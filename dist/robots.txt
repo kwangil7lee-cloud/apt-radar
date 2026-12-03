@@ -1,3 +1,3 @@
 User-agent: *
 Allow: /
-Sitemap: https://apt-radar.pages.dev/sitemap.xml
+Sitemap: https://jikno20-apt.pages.dev/sitemap.xml
