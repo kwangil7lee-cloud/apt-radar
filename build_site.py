@@ -486,6 +486,9 @@ def main():
     with open("dist/robots.txt", "w", encoding="utf-8") as f:
         f.write(f"User-agent: *\nAllow: /\nSitemap: {SITE_BASE_URL}/sitemap.xml\n")
 
+    with open("dist/google894f2b1e5c838284.html", "w", encoding="utf-8") as f:
+        f.write("google-site-verification: google894f2b1e5c838284.html\n")
+
     print(f"빌드 완료! dist/ 내 총 {len(results) + 1}개 HTML 페이지 + sitemap.xml 생성됨.")
 
 if __name__ == "__main__":
