@@ -1,4 +1,5 @@
 ﻿import os
+import re
 import json
 import time
 import shutil
@@ -29,6 +30,60 @@ def fmt_eok(man):
     elif eok > 0:
         return f"{eok}억"
     return f"{rem:,}만"
+
+def _norm_name(name):
+    s = re.sub(r"\(.*?\)", "", str(name or ""))
+    s = re.sub(r"[^가-힣a-zA-Z0-9]", "", s)
+    return s.lower()
+
+def load_realtrade_map():
+    candidates = [
+        "realtrade_weekly_cache.json",
+        r"C:\작업\realtrade_weekly_cache.json",
+    ]
+    raw_list = []
+    for path in candidates:
+        if os.path.exists(path):
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, list):
+                    raw_list = data
+                    break
+            except Exception:
+                pass
+
+    rt_map = {}
+    for row in raw_list:
+        gu = str(row.get("region_name") or "").strip().split()[-1]
+        apt = _norm_name(row.get("apt_nm"))
+        deal_amt = int(row.get("deal_amt") or 0)
+        if not gu or not apt or deal_amt <= 0:
+            continue
+        ymd = str(row.get("deal_ymd") or "")
+        ymd_fmt = f"{ymd[:4]}.{ymd[4:6]}.{ymd[6:8]}" if len(ymd) == 8 else ymd
+        diff_avg = round(float(row.get("diff_avg") or 0.0), 1)
+        sig_type = str(row.get("sig_type") or "NORMAL")
+        if diff_avg <= -4.5:
+            sig_type = "DROP"
+        elif diff_avg >= 2.0:
+            sig_type = "SURGE"
+
+        rec = {
+            "deal_amt": deal_amt,
+            "deal_ymd": ymd,
+            "deal_date": ymd_fmt,
+            "area": round(float(row.get("area") or 84.0), 1),
+            "pyeong": int(row.get("pyeong") or 25),
+            "diff_avg": diff_avg,
+            "sig_type": sig_type,
+        }
+        key = (gu, apt)
+        if key not in rt_map or ymd > rt_map[key]["deal_ymd"]:
+            rt_map[key] = rec
+    return rt_map
+
+REALTRADE_MAP = load_realtrade_map()
 
 def fetch_complex_price(args):
     cid, region_group, info = args
@@ -94,6 +149,10 @@ def fetch_complex_price(args):
     gap_man = max(0, sale_avg - lease_avg) if lease_avg > 0 else 0
     j_ratio = round((lease_avg / sale_avg) * 100, 1) if (lease_avg > 0 and sale_avg > 0) else 0.0
     pp_pyeong = int(sale_avg / max(1.0, target["area"] / 3.3058))
+    live_cash_man = int(round(sale_avg * 0.30))  # LTV 70% 기준 최소 자기자본
+
+    gu_short = sgg.split()[-1]
+    rt_info = REALTRADE_MAP.get((gu_short, _norm_name(nm)))
 
     return {
         "cid": str(cid),
@@ -106,18 +165,42 @@ def fetch_complex_price(args):
         "rep": target,
         "types": types_clean,
         "gap_man": gap_man,
+        "live_cash_man": live_cash_man,
         "j_ratio": j_ratio,
         "pp_pyeong": pp_pyeong,
+        "rt": rt_info,
     }
 
 def render_detail_html(item, related_items):
     rep = item["rep"]
-    title = f"[{item['sgg']} {item['emd']}] {item['nm']} KB시세·전세가율·갭투자 계산기 ({ISO_DATE[:4]} 최신)"
+    rt = item.get("rt")
+    title = f"[{item['sgg']} {item['emd']}] {item['nm']} 실거래·KB시세·갭투자·주식 기회비용 비교 ({ISO_DATE[:4]})"
     desc = (
         f"{item['sgg']} {item['emd']} {item['nm']}({item['hh']:,}세대, {item['ym']} 준공) "
         f"전용 {rep['area']}㎡({rep['pyeong']}평) 매매 KB일반가 {fmt_eok(rep['sale_avg'])}, "
         f"전세가 {fmt_eok(rep['lease_avg'])}, 전세가율 {item['j_ratio']}%, 실투자 갭 {fmt_eok(item['gap_man'])}."
     )
+
+    rt_banner_html = ""
+    if rt:
+        diff = rt["diff_avg"]
+        diff_man = rt["deal_amt"] - rep["sale_avg"]
+        if diff <= -4.5:
+            tag_cls = "rt-drop"
+            tag_txt = f"💎 진짜 급매 체결 (KB시세 대비 {diff:+.1f}% · {fmt_eok(abs(diff_man))} 저렴)"
+        elif diff >= 2.0:
+            tag_cls = "rt-surge"
+            tag_txt = f"🚀 상한 돌파 체결 (KB시세 대비 {diff:+.1f}% · +{fmt_eok(diff_man)})"
+        else:
+            tag_cls = "rt-norm"
+            tag_txt = f"🆕 최근 실거래 반영 (KB시세 대비 {diff:+.1f}%)"
+
+        rt_banner_html = f"""
+        <div class="rt-box {tag_cls}">
+          <div class="rt-tag">{tag_txt}</div>
+          <div class="rt-main">최근 국토부 실거래 <strong>{fmt_eok(rt['deal_amt'])}</strong> <span>({rt['deal_date']} 계약 · 전용 {rt['area']}㎡ / {rt['pyeong']}평)</span></div>
+        </div>
+        """
 
     types_rows = ""
     for t in item["types"]:
@@ -143,6 +226,8 @@ def render_detail_html(item, related_items):
         </a>
         """
 
+    init_seed = item["gap_man"] if item["gap_man"] > 0 else item["live_cash_man"]
+
     return f"""<!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -164,7 +249,16 @@ def render_detail_html(item, related_items):
   .badge {{ display: inline-block; background: #EFF6FF; color: #1D4ED8; font-weight: 700; font-size: 12px; padding: 4px 10px; border-radius: 6px; margin-bottom: 8px; }}
   h1 {{ font-size: 26px; font-weight: 900; letter-spacing: -0.5px; margin-bottom: 6px; }}
   .meta {{ font-size: 14px; color: #64748B; }}
-  .kpi-grid {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 20px; }}
+  .rt-box {{ margin-top: 16px; border-radius: 12px; padding: 14px 16px; border: 1px solid #CBD5E1; background: #F8FAFC; }}
+  .rt-box.rt-drop {{ background: #ECFDF5; border-color: #10B981; }}
+  .rt-box.rt-surge {{ background: #FFF1F2; border-color: #F43F5E; }}
+  .rt-tag {{ font-size: 12px; font-weight: 800; margin-bottom: 4px; color: #0F172A; }}
+  .rt-drop .rt-tag {{ color: #047857; }}
+  .rt-surge .rt-tag {{ color: #BE123C; }}
+  .rt-main {{ font-size: 16px; color: #0F172A; }}
+  .rt-main strong {{ font-size: 19px; font-weight: 900; }}
+  .rt-main span {{ font-size: 13px; color: #475569; }}
+  .kpi-grid {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 18px; }}
   @media (min-width: 640px) {{ .kpi-grid {{ grid-template-columns: repeat(4, 1fr); }} }}
   .kpi {{ background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 14px; }}
   .kpi-lbl {{ font-size: 12px; color: #64748B; font-weight: 600; }}
@@ -183,9 +277,16 @@ def render_detail_html(item, related_items):
   @media (min-width: 640px) {{ .calc-grid {{ grid-template-columns: repeat(3, 1fr); }} }}
   .field label {{ display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px; }}
   .field input {{ width: 100%; padding: 10px 12px; border: 1px solid #CBD5E1; border-radius: 8px; font-size: 15px; font-weight: 700; }}
-  .calc-res {{ background: #0F172A; color: #F8FAFC; border-radius: 12px; padding: 16px; margin-top: 14px; display: flex; justify-content: space-around; text-align: center; }}
+  .calc-res {{ background: #0F172A; color: #F8FAFC; border-radius: 12px; padding: 16px; margin-top: 14px; display: flex; justify-content: space-around; text-align: center; gap: 8px; flex-wrap: wrap; }}
   .calc-res div span {{ display: block; font-size: 12px; color: #94A3B8; }}
-  .calc-res div strong {{ font-size: 20px; color: #38BDF8; }}
+  .calc-res div strong {{ font-size: 19px; color: #38BDF8; }}
+  .vs-grid {{ display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 14px; }}
+  @media (min-width: 640px) {{ .vs-grid {{ grid-template-columns: repeat(2, 1fr); }} }}
+  .vs-card {{ border: 1px solid #E2E8F0; border-radius: 12px; padding: 16px; background: #F8FAFC; }}
+  .vs-card.win {{ border-color: #0284C7; background: #F0F9FF; }}
+  .vs-title {{ font-size: 13px; font-weight: 800; color: #475569; margin-bottom: 6px; }}
+  .vs-val {{ font-size: 22px; font-weight: 900; color: #0F172A; }}
+  .vs-sub {{ font-size: 12px; color: #64748B; margin-top: 4px; }}
   .cta-banner {{ background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%); color: #FFFFFF; border-radius: 16px; padding: 24px; text-align: center; margin-bottom: 18px; }}
   .cta-banner h3 {{ font-size: 19px; font-weight: 800; margin-bottom: 8px; }}
   .cta-banner p {{ font-size: 14px; color: #CBD5E1; margin-bottom: 16px; }}
@@ -202,7 +303,7 @@ def render_detail_html(item, related_items):
 </head>
 <body>
 <div class="topbar">
-  <a href="/">🏢 직노20퍼센트 아파트 시세·갭 레이더</a>
+  <a href="/">🏢 직노20퍼센트 아파트 시세·급매 레이더</a>
   <a href="{TELEGRAM_URL}" target="_blank" class="tg-top">📲 무료 급매 알람</a>
 </div>
 <div class="wrap">
@@ -212,6 +313,7 @@ def render_detail_html(item, related_items):
     <span class="badge">{item['sgg']} {item['emd']} · {NOW_STR} 기준</span>
     <h1>{item['nm']}</h1>
     <div class="meta">총 {item['hh']:,}세대 대단지 · 준공 {item['ym']} · 기준 전용 {rep['area']}㎡({rep['pyeong']}평) · 평당 {item['pp_pyeong']:,}만 원</div>
+    {rt_banner_html}
 
     <div class="kpi-grid">
       <div class="kpi">
@@ -222,7 +324,7 @@ def render_detail_html(item, related_items):
       <div class="kpi">
         <div class="kpi-lbl">KB 전세 일반가</div>
         <div class="kpi-val blue">{fmt_eok(rep['lease_avg']) if rep['lease_avg'] else '-'}</div>
-        <div class="kpi-sub">하한 {fmt_eok(rep['sale_low'])}</div>
+        <div class="kpi-sub">실거주 최소현금 {fmt_eok(item['live_cash_man'])}</div>
       </div>
       <div class="kpi">
         <div class="kpi-lbl">전세가율</div>
@@ -258,21 +360,52 @@ def render_detail_html(item, related_items):
     <div class="calc-grid">
       <div class="field">
         <label>희망 매수가 (만 원)</label>
-        <input type="number" id="inSale" value="{rep['sale_avg']}" oninput="calcGap()">
+        <input type="number" id="inSale" value="{rep['sale_avg']}" oninput="calcAll()">
       </div>
       <div class="field">
         <label>전세 보증금 / 대출금 (만 원)</label>
-        <input type="number" id="inLease" value="{rep['lease_avg']}" oninput="calcGap()">
+        <input type="number" id="inLease" value="{rep['lease_avg']}" oninput="calcAll()">
       </div>
       <div class="field">
         <label>대출 연금리 (% · 이자 계산용)</label>
-        <input type="number" id="inRate" value="4.2" step="0.1" oninput="calcGap()">
+        <input type="number" id="inRate" value="4.2" step="0.1" oninput="calcAll()">
       </div>
     </div>
     <div class="calc-res">
       <div><span>필요 실투자금 (현금)</span><strong id="outCash">-</strong></div>
       <div><span>계산 전세가율/LTV</span><strong id="outRatio">-</strong></div>
       <div><span>보증금만큼 대출 시 월이자</span><strong id="outInt">-</strong></div>
+    </div>
+  </div>
+
+  <div class="box">
+    <h2>⚖️ 종합투자자 기회비용 비교: 이 아파트 vs S&amp;P500·배당 ETF (5년)</h2>
+    <p style="font-size:13px;color:#64748B;margin-bottom:12px;">위 계산기의 <strong>필요 실투자금(자기자본)</strong>을 부동산 레버리지로 넣었을 때와, 동일 원금을 절세계좌(ISA·연금저축) ETF에 5년간 복리 투자했을 때의 세후 순자산을 비교합니다.</p>
+    <div class="calc-grid">
+      <div class="field">
+        <label>예상 아파트 연 상승률 (%)</label>
+        <input type="number" id="inAptGr" value="3.5" step="0.5" oninput="calcAll()">
+      </div>
+      <div class="field">
+        <label>ETF 연 복리 수익률 (%)</label>
+        <input type="number" id="inEtfGr" value="7.5" step="0.5" oninput="calcAll()">
+      </div>
+      <div class="field">
+        <label>보유 기간 (년)</label>
+        <input type="number" id="inYears" value="5" min="1" max="20" oninput="calcAll()">
+      </div>
+    </div>
+    <div class="vs-grid">
+      <div class="vs-card" id="cardApt">
+        <div class="vs-title">🏢 {item['nm']} 레버리지 보유 시 순자산</div>
+        <div class="vs-val" id="outAptNet">-</div>
+        <div class="vs-sub" id="outAptSub">-</div>
+      </div>
+      <div class="vs-card" id="cardEtf">
+        <div class="vs-title">📈 동일 현금 ETF 복리 투자 시 순자산</div>
+        <div class="vs-val" id="outEtfNet">-</div>
+        <div class="vs-sub" id="outEtfSub">-</div>
+      </div>
     </div>
   </div>
 
@@ -298,7 +431,7 @@ function fmtEok(m) {{
   if (e > 0) return e + "억";
   return r.toLocaleString() + "만";
 }}
-function calcGap() {{
+function calcAll() {{
   const s = parseFloat(document.getElementById("inSale").value) || 0;
   const l = parseFloat(document.getElementById("inLease").value) || 0;
   const r = parseFloat(document.getElementById("inRate").value) || 0;
@@ -308,18 +441,41 @@ function calcGap() {{
   document.getElementById("outCash").innerText = fmtEok(cash);
   document.getElementById("outRatio").innerText = ratio + "%";
   document.getElementById("outInt").innerText = "월 " + monthlyInt.toLocaleString() + "만";
+
+  const aptGr = (parseFloat(document.getElementById("inAptGr").value) || 0) / 100;
+  const etfGr = (parseFloat(document.getElementById("inEtfGr").value) || 0) / 100;
+  const yrs = Math.max(1, parseInt(document.getElementById("inYears").value) || 5);
+  const baseSeed = cash > 0 ? cash : {init_seed};
+
+  const futureApt = s * Math.pow(1 + aptGr, yrs);
+  const aptGain = futureApt - s;
+  const aptNet = baseSeed + aptGain;
+  const etfNet = baseSeed * Math.pow(1 + etfGr, yrs);
+  const etfGain = etfNet - baseSeed;
+
+  document.getElementById("outAptNet").innerText = fmtEok(aptNet);
+  document.getElementById("outAptSub").innerText = yrs + "년 후 예상 시세 " + fmtEok(futureApt) + " (시세차익 +" + fmtEok(aptGain) + ")";
+  document.getElementById("outEtfNet").innerText = fmtEok(etfNet);
+  document.getElementById("outEtfSub").innerText = "원금 " + fmtEok(baseSeed) + " → 복리수익 +" + fmtEok(etfGain);
+
+  document.getElementById("cardApt").classList.toggle("win", aptNet >= etfNet);
+  document.getElementById("cardEtf").classList.toggle("win", etfNet > aptNet);
 }}
-calcGap();
+calcAll();
 </script>
 </body>
 </html>"""
 
 def render_index_html(items):
     items_sorted = sorted(items, key=lambda x: x["hh"], reverse=True)
+    rt_matched = [x for x in items_sorted if x.get("rt")]
+    rt_matched.sort(key=lambda x: (x["rt"]["deal_ymd"], -x["rt"]["diff_avg"]), reverse=True)
     top_gap = sorted([x for x in items if x["j_ratio"] > 0], key=lambda x: x["j_ratio"], reverse=True)[:10]
 
-    search_data = [
-        {
+    search_data = []
+    for x in items_sorted:
+        rt = x.get("rt")
+        search_data.append({
             "c": x["cid"],
             "g": x["group"],
             "s": x["sgg"],
@@ -328,10 +484,29 @@ def render_index_html(items):
             "h": x["hh"],
             "p": fmt_eok(x["rep"]["sale_avg"]),
             "j": x["j_ratio"],
+            "gap_m": x["gap_man"],
             "gap": fmt_eok(x["gap_man"]),
-        }
-        for x in items_sorted
-    ]
+            "live_m": x["live_cash_man"],
+            "live": fmt_eok(x["live_cash_man"]),
+            "rt_sig": rt["sig_type"] if rt else "",
+            "rt_txt": f"{fmt_eok(rt['deal_amt'])} ({rt['diff_avg']:+.1f}%)" if rt else "",
+        })
+
+    rt_cards = ""
+    for x in rt_matched[:8]:
+        rt = x["rt"]
+        badge_bg = "#ECFDF5;color:#047857" if rt["sig_type"] == "DROP" else ("#FFF1F2;color:#BE123C" if rt["sig_type"] == "SURGE" else "#EFF6FF;color:#1D4ED8")
+        badge_lbl = "💎 진짜 급매" if rt["sig_type"] == "DROP" else ("🚀 상한 돌파" if rt["sig_type"] == "SURGE" else "🆕 최근 실거래")
+        rt_cards += f"""
+        <a href="/apt/{x['cid']}.html" class="top-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+            <span class="tc-sgg">{x['sgg']} {x['emd']} · {rt['deal_date']}</span>
+            <span style="font-size:11px;font-weight:800;padding:2px 7px;border-radius:5px;background:{badge_bg};">{badge_lbl}</span>
+          </div>
+          <div class="tc-nm">{x['nm']}</div>
+          <div class="tc-prc">실거래 <strong>{fmt_eok(rt['deal_amt'])}</strong> (KB대비 {rt['diff_avg']:+.1f}%) · 갭 {fmt_eok(x['gap_man'])}</div>
+        </a>
+        """
 
     top_cards = ""
     for x in top_gap:
@@ -343,26 +518,34 @@ def render_index_html(items):
         </a>
         """
 
+    rt_section_html = f"""
+    <div class="sec-title">📡 최근 실거래 × KB시세 괴리 포착 단지 ({len(rt_matched)}개 매칭)</div>
+    <div class="grid">{rt_cards}</div>
+    """ if rt_cards else ""
+
     return f"""<!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>전국·부산 {len(items):,}개 대단지 아파트 KB시세·전세가율·갭투자 조회기 ({ISO_DATE[:4]})</title>
-<meta name="description" content="서울 핵심구 및 부산 전역 {len(items):,}개 대단지 아파트의 최신 KB시세, 평형별 전세가율, 실투자 갭(Gap) 금액을 1초 만에 검색하세요.">
+<title>전국·부산 {len(items):,}개 대단지 아파트 실거래·KB시세·내 현금 역산 검색기 ({ISO_DATE[:4]})</title>
+<meta name="description" content="가용 현금만 입력하면 지금 당장 살 수 있는 서울 핵심구·부산 전역 {len(items):,}개 대단지 아파트를 1초 만에 찾아드립니다.">
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{ font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; background: #F1F5F9; color: #0F172A; line-height: 1.5; }}
-  .header {{ background: #0F172A; color: #FFFFFF; padding: 36px 20px; text-align: center; }}
-  .header h1 {{ font-size: 26px; font-weight: 900; margin-bottom: 8px; }}
-  .header p {{ font-size: 14px; color: #94A3B8; margin-bottom: 20px; }}
-  .search-box {{ max-width: 640px; margin: 0 auto; }}
-  .search-box input {{ width: 100%; padding: 15px 18px; border-radius: 12px; border: none; font-size: 16px; font-weight: 700; box-shadow: 0 4px 16px rgba(0,0,0,0.25); }}
-  .wrap {{ max-width: 960px; margin: 24px auto; padding: 0 16px 60px; }}
-  .tabs {{ display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }}
-  .tab {{ background: #FFFFFF; border: 1px solid #CBD5E1; padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; }}
+  .header {{ background: #0F172A; color: #FFFFFF; padding: 32px 20px; text-align: center; }}
+  .header h1 {{ font-size: 25px; font-weight: 900; margin-bottom: 8px; }}
+  .header p {{ font-size: 14px; color: #94A3B8; margin-bottom: 18px; }}
+  .budget-bar {{ max-width: 760px; margin: 0 auto 14px; background: #1E293B; border: 1px solid #334155; border-radius: 14px; padding: 14px; display: grid; grid-template-columns: 1fr; gap: 10px; text-align: left; }}
+  @media (min-width: 640px) {{ .budget-bar {{ grid-template-columns: 1fr 1fr 1.4fr; }} }}
+  .b-item label {{ display: block; font-size: 11px; font-weight: 700; color: #94A3B8; margin-bottom: 4px; }}
+  .b-item select, .b-item input {{ width: 100%; padding: 10px 12px; border-radius: 9px; border: none; font-size: 14px; font-weight: 800; background: #FFFFFF; color: #0F172A; }}
+  .wrap {{ max-width: 960px; margin: 22px auto; padding: 0 16px 60px; }}
+  .tabs {{ display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }}
+  .tab {{ background: #FFFFFF; border: 1px solid #CBD5E1; padding: 8px 13px; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; }}
   .tab.active {{ background: #0284C7; color: #FFFFFF; border-color: #0284C7; }}
-  .sec-title {{ font-size: 18px; font-weight: 800; margin: 22px 0 12px; }}
+  .res-stat {{ font-size: 13px; font-weight: 700; color: #475569; margin-bottom: 10px; }}
+  .sec-title {{ font-size: 18px; font-weight: 800; margin: 24px 0 12px; }}
   .grid {{ display: grid; grid-template-columns: 1fr; gap: 10px; }}
   @media (min-width: 640px) {{ .grid {{ grid-template-columns: repeat(2, 1fr); }} }}
   .top-card {{ display: block; background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; padding: 14px 16px; text-decoration: none; color: inherit; }}
@@ -371,27 +554,53 @@ def render_index_html(items):
   .tc-nm {{ font-size: 16px; font-weight: 800; margin: 2px 0; }}
   .tc-prc {{ font-size: 13px; color: #334155; }}
   .tc-prc strong {{ color: #E11D48; }}
+  .rt-pill {{ display: inline-block; margin-top: 5px; font-size: 11px; font-weight: 800; background: #ECFDF5; color: #047857; padding: 2px 8px; border-radius: 5px; }}
   .cta {{ background: #0F172A; color: #FFFFFF; border-radius: 14px; padding: 20px; margin-top: 28px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }}
   .cta a {{ background: #0284C7; color: #FFFFFF; text-decoration: none; font-weight: 800; padding: 10px 18px; border-radius: 8px; font-size: 14px; }}
 </style>
 </head>
 <body>
 <div class="header">
-  <h1>🏢 직노20퍼센트 아파트 시세·갭 레이더</h1>
-  <p>{NOW_STR} 기준 · 전국 핵심지 &amp; 부산 전역 {len(items):,}개 대단지 실시간 분석</p>
-  <div class="search-box">
-    <input type="text" id="q" placeholder="단지명, 구, 동 이름을 입력하세요 (예: 센텀파크, 래미안, 해운대구)" oninput="filterList()">
+  <h1>🏢 직노20퍼센트 아파트 시세·급매·예산 역산 레이더</h1>
+  <p>{NOW_STR} 기준 · 내 현금으로 지금 살 수 있는 서울·부산 {len(items):,}개 대단지 분석</p>
+  <div class="budget-bar">
+    <div class="b-item">
+      <label>① 매수 방식</label>
+      <select id="modeSel" onchange="filterList()">
+        <option value="GAP">전세 낀 갭투자 기준</option>
+        <option value="LIVE">실거주 (LTV 70% 대출) 기준</option>
+      </select>
+    </div>
+    <div class="b-item">
+      <label>② 내 가용 현금 한도</label>
+      <select id="cashSel" onchange="filterList()">
+        <option value="0">전체 예산 보기</option>
+        <option value="10000">1억 원 이하</option>
+        <option value="20000">2억 원 이하</option>
+        <option value="30000">3억 원 이하</option>
+        <option value="50000">5억 원 이하</option>
+        <option value="100000">10억 원 이하</option>
+      </select>
+    </div>
+    <div class="b-item">
+      <label>③ 단지명 · 구 · 동 검색</label>
+      <input type="text" id="q" placeholder="예: 센텀파크, 래미안, 해운대구" oninput="filterList()">
+    </div>
   </div>
 </div>
 
 <div class="wrap">
   <div class="tabs">
     <button class="tab active" onclick="setGrp('ALL', this)">전체 ({len(items):,})</button>
-    <button class="tab" onclick="setGrp('NAT', this)">전국 핵심지</button>
+    <button class="tab" onclick="setGrp('NAT', this)">서울·수도권 핵심</button>
     <button class="tab" onclick="setGrp('BUSAN', this)">부산 전역</button>
+    <button class="tab" onclick="setGrp('RT', this)">📡 최근 실거래 매칭 ({len(rt_matched)})</button>
   </div>
 
+  <div class="res-stat" id="resStat"></div>
   <div id="listGrid" class="grid"></div>
+
+  {rt_section_html}
 
   <div class="sec-title">🔥 전세가율 상위 핵심 대단지 TOP 10</div>
   <div class="grid">{top_cards}</div>
@@ -416,17 +625,32 @@ function setGrp(g, btn) {{
 }}
 function filterList() {{
   const kw = document.getElementById("q").value.trim().toLowerCase();
-  const filtered = DATA.filter(d => {{
-    if (curGrp !== "ALL" && d.g !== curGrp) return false;
+  const mode = document.getElementById("modeSel").value;
+  const maxCash = parseInt(document.getElementById("cashSel").value) || 0;
+
+  const allMatched = DATA.filter(d => {{
+    if (curGrp === "RT") {{
+      if (!d.rt_sig) return false;
+    }} else if (curGrp !== "ALL" && d.g !== curGrp) {{
+      return false;
+    }}
+    if (maxCash > 0) {{
+      const req = mode === "GAP" ? d.gap_m : d.live_m;
+      if (req <= 0 || req > maxCash) return false;
+    }}
     if (!kw) return true;
     return (d.n + " " + d.s + " " + d.e).toLowerCase().includes(kw);
-  }}).slice(0, 40);
+  }});
 
-  document.getElementById("listGrid").innerHTML = filtered.map(d => `
+  document.getElementById("resStat").innerText =
+    `조건 일치 단지: 총 ${{allMatched.length.toLocaleString()}}개 (세대수 순 상위 40개 표시)`;
+
+  document.getElementById("listGrid").innerHTML = allMatched.slice(0, 40).map(d => `
     <a href="/apt/${{d.c}}.html" class="top-card">
       <div class="tc-sgg">${{d.s}} ${{d.e}} · ${{d.h.toLocaleString()}}세대</div>
       <div class="tc-nm">${{d.n}}</div>
-      <div class="tc-prc">매매 ${{d.p}} · 전세가율 <strong>${{d.j}}%</strong> (갭 ${{d.gap}})</div>
+      <div class="tc-prc">매매 ${{d.p}} · 전세가율 <strong>${{d.j}}%</strong> (갭 ${{d.gap}} / 실거주현금 ${{d.live}})</div>
+      ${{d.rt_txt ? `<div class="rt-pill">📡 최근 실거래 ${{d.rt_txt}}</div>` : ""}}
     </a>
   `).join("");
 }}
@@ -436,6 +660,7 @@ filterList();
 </html>"""
 
 def main():
+    print(f"실거래 캐시 매칭 로드 완료: {len(REALTRADE_MAP)}개 단지")
     with open("kb_pool.json", encoding="utf-8") as f:
         pool = json.load(f)
 
