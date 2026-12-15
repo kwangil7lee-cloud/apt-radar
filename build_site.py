@@ -93,7 +93,7 @@ def fetch_complex_price(args):
     hh = int(info.get("hh") or 0)
     ym = str(info.get("ym") or "2015.01")
 
-    if not sgg or not nm or hh < 300:
+    if not sgg or not nm or hh < 150:
         return None
 
     url = "https://api.kbland.kr/land-complex/complex/mpriByType"
