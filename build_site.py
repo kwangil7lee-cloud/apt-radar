@@ -39,17 +39,24 @@ def _norm_name(name):
     return s.lower()
 
 def classify_region(info, default_grp):
-    bjd = str(info.get("bjd") or "")
-    sido = str(info.get("sido") or "")
-    sgg = str(info.get("sgg") or "")
+    bjd = str(info.get("bjd") or "").strip()
+    sido = str(info.get("sido") or "").strip()
+    sgg = str(info.get("sgg") or "").strip()
+    seoul_gu = ("강남구","서초구","송파구","강동구","용산구","성동구","광진구","마포구","서대문구","은평구","종로구","중구","성북구","강북구","도봉구","노원구","동대문구","중랑구","영등포구","동작구","관악구","강서구","양천구","구로구","금천구")
     busan_gu = ("해운대구","수영구","동래구","연제구","남구","부산진구","북구","사하구","금정구","강서구","기장군","사상구","영도구","동구","서구","중구")
-    if default_grp == "BUSAN" or bjd.startswith("26") or "부산" in sido:
-        return "BUSAN"
     if bjd.startswith("11") or "서울" in sido:
         return "SEOUL"
-    if bjd.startswith(("41", "28")) or "경기" in sido or "인천" in sido or sgg in ("성남시 분당구", "과천시", "연수구"):
+    if bjd.startswith("26") or "부산" in sido:
+        return "BUSAN"
+    if bjd.startswith(("41", "28")) or "경기" in sido or "인천" in sido:
         return "METRO"
-    if any(g == sgg or sgg.endswith(" " + g) for g in busan_gu) and not bjd:
+    if sgg in ("성남시 분당구", "과천시", "연수구") or any(x in sgg for x in ("수원시","용인시","성남시","화성시","하남시","고양시","안양시","광명시","부천시","평택시","남양주시","김포시","파주시","시흥시","의정부시","구리시","군포시","의왕시","광주시","오산시","이천시","안성시","양주시","포천시","여주시","남동구","부평구","계양구","미추홀구")):
+        return "METRO"
+    if default_grp == "BUSAN" and any(g == sgg or sgg.endswith(" " + g) for g in busan_gu):
+        return "BUSAN"
+    if sgg in seoul_gu:
+        return "SEOUL"
+    if any(g == sgg or sgg.endswith(" " + g) for g in busan_gu):
         return "BUSAN"
     return "LOCAL"
 
@@ -690,7 +697,8 @@ def main():
 
     meta = pool.get("meta", {})
     cached = {}
-    if not force_refresh and os.path.exists(CACHE_FILE):
+    use_cache_only = (not force_refresh) and os.path.exists(CACHE_FILE)
+    if use_cache_only:
         try:
             with open(CACHE_FILE, encoding="utf-8") as f:
                 cached = json.load(f)
@@ -709,7 +717,7 @@ def main():
                 item = cached[scid]
                 item["group"] = classify_region(info, grp)
                 results.append(item)
-            else:
+            elif not use_cache_only:
                 tasks.append((scid, grp, info))
 
     print(f"캐시 히트: {len(results)}개 | 신규 KB시세 조회 대상: {len(tasks)}개...", flush=True)
