@@ -859,19 +859,32 @@ function openSheet(cid) {
   document.getElementById("shSale").innerText = fmtEok(d[6]);
 
   var isToheo = d[26] === 1;
+  var dynLoan = calcDynamicLoan(Number(d[6]), isToheo, curHouses, curIncome);
+  var dynTax = calcDynamicAcqTax(Number(d[6]), Number(d[25] || 84), curHouses, isToheo);
+  var ltvPct = isToheo ? (curHouses === 1 ? 50 : 0) : (curHouses === 1 ? 70 : 60);
+  var dsrNote = curIncome > 0 ? (" · DSR " + fmtEok(curIncome)) : "";
+
   if (curMode === "GAP") {
-    document.getElementById("shDeductLbl").innerText = isToheo ? "토지거래허가구역 (갭투자 불가)" : "전세 보증금 차감 (KB 전세)";
-    document.getElementById("shDeduct").innerText = isToheo ? "실거주 2년 의무" : (d[7] > 0 ? ("-" + fmtEok(d[7])) : "데이터 없음");
-  } else if (isToheo) {
-    var capTxt = d[6] <= 150000 ? "최대 6억 한도" : (d[6] <= 250000 ? "15억초과 4억 한도" : "25억초과 2억 한도");
-    document.getElementById("shDeductLbl").innerText = "규제지역 대출 한도 (LTV 50% · " + capTxt + ")";
-    document.getElementById("shDeduct").innerText = "-" + fmtEok(getMaxLoanMan(d[6], true));
+    var gapBlocked = isToheo || curHouses >= 3;
+    document.getElementById("shDeductLbl").innerText = isToheo ? "토지거래허가구역 (갭투자 불가)" : (curHouses >= 3 ? "다주택(3주택+) 갭투자 제한" : "전세 보증금 차감 (KB 전세)");
+    document.getElementById("shDeduct").innerText = gapBlocked ? "매수 제한" : (d[7] > 0 ? ("-" + fmtEok(d[7])) : "데이터 없음");
+  } else if (ltvPct <= 0) {
+    document.getElementById("shDeductLbl").innerText = "규제지역 다주택 대출 제한 (LTV 0%)";
+    document.getElementById("shDeduct").innerText = "-0만 원";
   } else {
-    document.getElementById("shDeductLbl").innerText = "비규제 대출 추정 (LTV 70%)";
-    document.getElementById("shDeduct").innerText = "-" + fmtEok(getMaxLoanMan(d[6], false));
+    var regTag = isToheo ? "규제" : "비규제";
+    document.getElementById("shDeductLbl").innerText = regTag + " 대출 추정 (" + curHouses + "주택 LTV " + ltvPct + "%" + dsrNote + ")";
+    document.getElementById("shDeduct").innerText = "-" + fmtEok(dynLoan);
   }
 
-  document.getElementById("shTax").innerText = "+" + fmtEok(d[11]);
+  var over85 = Number(d[25] || 84) > 85;
+  var taxDesc = "1주택 기본";
+  if (curHouses >= 4) taxDesc = "4주택+ 중과 " + (over85 ? "13.4%" : "12.4%");
+  else if (curHouses === 3 || (curHouses === 2 && isToheo)) taxDesc = curHouses + "주택 중과 " + (over85 ? "9.0%" : "8.4%");
+  else if (curHouses === 2) taxDesc = "비규제 2주택 일반";
+  var taxLblEl = document.getElementById("shTaxLbl");
+  if (taxLblEl) taxLblEl.innerText = "취득세 추정 (" + taxDesc + ")";
+  document.getElementById("shTax").innerText = "+" + fmtEok(dynTax);
   document.getElementById("shFee").innerText = "+" + fmtEok(d[12]);
   var totalBurden = calcRealBurden(d, curMode);
   document.getElementById("shTotal").innerText = totalBurden === -1 ? "토허제 갭투자 불가 (실거주 선택)" : (totalBurden > 0 ? fmtEok(totalBurden) : "전세 데이터 없음");
@@ -1674,7 +1687,7 @@ def build_rows_and_index(items):
       <h4>01. 실부담금 내역 (전용 <span id="shArea">-</span>㎡ 기준)</h4>
       <div class="kv"><span>KB 매매 일반가 ({NOW_STR})</span><strong id="shSale">-</strong></div>
       <div class="kv"><span id="shDeductLbl">대출 가능액 (LTV 70%)</span><strong id="shDeduct">-</strong></div>
-      <div class="kv"><span>취득세 추정 (1주택 기본)</span><strong id="shTax">-</strong></div>
+      <div class="kv"><span id="shTaxLbl">취득세 추정 (1주택 기본)</span><strong id="shTax">-</strong></div>
       <div class="kv"><span>중개수수료 추정 (상한)</span><strong id="shFee">-</strong></div>
       <div class="kv total"><span>필요 총 실부담 현금</span><strong id="shTotal">-</strong></div>
     </div>
