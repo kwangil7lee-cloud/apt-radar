@@ -4,11 +4,11 @@ var ROW_MAP = new Map();
 var DATA_DATE = window.DATA_DATE || "";
 var isFullLoaded = false;
 
-var curView = "FILTER";   // FILTER | SEARCH | FAV
-var curMode = "LIVE";     // LIVE | GAP
-var curRegion = "ALL";    // ALL | SEOUL | METRO | BUSAN | LOCAL
-var curCash = 30000;      // 만 원 단위
-var curGoal = "BARGAIN";  // BARGAIN | SURGE | SAFE
+var curView = "FILTER";
+var curMode = "LIVE";
+var curRegion = "ALL";
+var curCash = 30000;
+var curGoal = "BARGAIN";
 var showLimit = 25;
 var currentSheetCid = null;
 
@@ -184,7 +184,6 @@ function renderAll() {
       });
     }
   } else {
-    // 4단계 맞춤 필터 모드
     list = ROWS.filter(function(d) {
       if (curRegion !== "ALL" && d[1] !== curRegion) return false;
       var req = calcRealBurden(d, curMode);
@@ -337,12 +336,12 @@ function openSheet(cid) {
   var warnBox = document.getElementById("shWarnBox");
   var warnTxt = document.getElementById("shWarnTxt");
   if (d[22]) {
-    warnBox.style.borderColor = d[21] === "RED" ? "#DC2626" : "#D97706";
-    warnTxt.style.color = d[21] === "RED" ? "#DC2626" : "#D97706";
+    warnBox.style.borderColor = d[21] === "RED" ? "rgba(244,63,94,0.65)" : "rgba(251,191,36,0.65)";
+    warnTxt.style.color = d[21] === "RED" ? "#FB7185" : "#FBBF24";
     warnTxt.innerText = "주의: " + d[22];
   } else {
-    warnBox.style.borderColor = "#E5E8EB";
-    warnTxt.style.color = "#059669";
+    warnBox.style.borderColor = "rgba(52,211,153,0.35)";
+    warnTxt.style.color = "#34D399";
     warnTxt.innerText = "정상: 전세가율 과열·무거래 호가 급등 등 특이 위험 없음";
   }
 
@@ -359,7 +358,7 @@ function syncSheetFavBtn() {
   var btn = document.getElementById("shSaveBtn");
   var isSaved = favs.indexOf(currentSheetCid) !== -1;
   btn.classList.toggle("saved", isSaved);
-  btn.innerText = isSaved ? "관심 단지 저장됨 (해제하려면 탭)" : "관심 단지 저장";
+  btn.innerText = isSaved ? "✓ 관심 단지 저장됨 (해제하려면 탭)" : "관심 단지 저장";
 }
 
 function toggleSheetFav() {
