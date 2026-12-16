@@ -2,7 +2,6 @@
 import re
 import sys
 import json
-import time
 import shutil
 from datetime import datetime, timezone, timedelta
 
@@ -165,7 +164,7 @@ def evaluate_decision_metrics(item):
         sig_code = "DROP"
         tags.append(f"시세 대비 {rt['diff_avg']:+.1f}%")
         tags.append("급매 실거래")
-        reason_line = f"KB시세({fmt_eok(sale_avg)}) 대비 {abs(rt['diff_avg']):.1f}% 낮은 실거래 체결"
+        reason_line = f"KB일반가({fmt_eok(sale_avg)}) 대비 {abs(rt['diff_avg']):.1f}% 할인 실거래 체결"
     elif rt and rt["sig_type"] == "SURGE":
         sig_code = "SURGE"
         tags.append(f"시세 대비 {rt['diff_avg']:+.1f}%")
@@ -252,33 +251,33 @@ def render_detail_html(item):
 <link rel="canonical" href="{SITE_BASE_URL}/apt/{item['cid']}.html">
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-  body {{ font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; background: #0B1120; color: #F8FAFC; font-size: 16px; line-height: 1.5; }}
-  .nav {{ background: #060A14; border-bottom: 1px solid #1E293B; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }}
-  .nav a {{ color: #F8FAFC; text-decoration: none; font-weight: 800; font-size: 15px; }}
-  .wrap {{ max-width: 540px; margin: 16px auto; padding: 0 16px 80px; }}
-  .card {{ background: #111827; border: 1px solid #1E293B; border-radius: 16px; padding: 18px; margin-bottom: 12px; }}
+  body {{ font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; background: #F4F5F7; color: #111827; font-size: 16px; line-height: 1.5; }}
+  .nav {{ background: #09090B; color: #FFFFFF; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }}
+  .nav a {{ color: #FFFFFF; text-decoration: none; font-weight: 700; font-size: 14px; }}
+  .wrap {{ max-width: 520px; margin: 16px auto; padding: 0 16px 80px; }}
+  .card {{ background: #FFFFFF; border-radius: 16px; padding: 18px; margin-bottom: 12px; border: 1px solid #E5E7EB; }}
   h1 {{ font-size: 22px; font-weight: 900; margin-bottom: 4px; }}
-  .sub {{ font-size: 13px; color: #94A3B8; }}
-  .prc {{ font-size: 24px; font-weight: 900; color: #38BDF8; margin: 12px 0 6px; }}
-  .row {{ display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #1E293B; font-size: 15px; }}
+  .sub {{ font-size: 13px; color: #6B7280; }}
+  .prc {{ font-size: 24px; font-weight: 900; color: #111827; margin: 12px 0 6px; }}
+  .row {{ display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #F3F4F6; font-size: 15px; }}
   .row:last-child {{ border-bottom: none; }}
-  .btn-main {{ display: block; width: 100%; text-align: center; background: #2563EB; color: #FFFFFF; font-weight: 800; font-size: 16px; padding: 15px; border-radius: 14px; text-decoration: none; margin-top: 14px; }}
+  .btn-main {{ display: block; width: 100%; text-align: center; background: #111827; color: #FFFFFF; font-weight: 800; font-size: 16px; padding: 15px; border-radius: 14px; text-decoration: none; margin-top: 14px; }}
 </style>
 </head>
 <body>
 <div class="nav">
-  <a href="/">← 아파트 레이더 목록</a>
+  <a href="/">← 아파트 레이더</a>
   <a href="{TELEGRAM_URL}" target="_blank">08:30 알람</a>
 </div>
 <div class="wrap">
   <div class="card">
     <div class="sub">{item['sgg']} {item['emd']} · {item['hh']:,}세대 · {NOW_STR} KB시세</div>
     <h1>{item['nm']}</h1>
-    <div class="prc">매매 {fmt_eok(rep['sale_avg'])} <span style="font-size:15px;color:#34D399;">(급매 {dm['bargain_score']}점)</span></div>
+    <div class="prc">매매 {fmt_eok(rep['sale_avg'])} <span style="font-size:15px;color:#16A34A;">(급매 {dm['bargain_score']}점)</span></div>
   </div>
   <div class="card">
-    <div class="row"><span>실거주 총 실부담 (LTV {int(ltv_rate*100)}%+세금·복비)</span><strong>{fmt_eok(live_total)}</strong></div>
-    <div class="row"><span>갭투자 총 실부담 (갭+세금·복비)</span><strong>{gap_total_txt}</strong></div>
+    <div class="row"><span>실거주 총 실부담 (LTV {int(ltv_rate*100)}%+부대비)</span><strong>{fmt_eok(live_total)}</strong></div>
+    <div class="row"><span>갭투자 총 실부담 (갭+부대비)</span><strong>{gap_total_txt}</strong></div>
     <div class="row"><span>전세가율 (KB 전세 {fmt_eok(rep['lease_avg'])})</span><strong>{f"{item['j_ratio']}%" if item['j_ratio'] > 0 else "데이터 없음"}</strong></div>
     <div class="row"><span>최근 실거래</span><strong>{f"{fmt_eok(rt['deal_amt'])} ({rt['deal_date']})" if rt else "데이터 없음"}</strong></div>
   </div>
@@ -290,10 +289,6 @@ def render_detail_html(item):
 def build_rows_and_index(items):
     items_sorted = sorted(items, key=lambda x: x["hh"], reverse=True)
 
-    # 경량 튜플 (data.json 분리 저장):
-    # [0:cid, 1:grp, 2:sgg, 3:emd, 4:nm, 5:hh, 6:sale_man, 7:lease_man, 8:j_ratio,
-    #  9:gap_man, 10:live_man, 11:tax_man, 12:fee_man, 13:score, 14:disc_pts, 15:j_pts, 16:hh_pts,
-    #  17:sig_code, 18:tag1, 19:tag2, 20:reason, 21:warn_lvl, 22:warn_lbl, 23:rt_date, 24:rt_amt, 25:area, 26:is_toheo]
     rows_data = []
     for x in items_sorted:
         rt = x.get("rt")
@@ -344,157 +339,156 @@ def build_rows_and_index(items):
     --red: #DC2626;
     --yellow: #D97706;
     --blue: #2563EB;
-    --bg: #0B1120;
-    --card: #111827;
-    --card-sub: #1E293B;
-    --line: #1E293B;
-    --text: #F8FAFC;
-    --muted: #94A3B8;
+    --ink: #09090B;
+    --bg: #F4F5F7;
+    --card: #FFFFFF;
+    --line: #E5E7EB;
+    --muted: #6B7280;
   }}
   * {{ box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }}
-  html, body {{ width: 100%; overflow-x: hidden; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; font-size: 16px; line-height: 1.45; }}
+  html, body {{ width: 100%; overflow-x: hidden; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; font-size: 16px; line-height: 1.45; }}
 
-  /* 헤더 한 줄만 네이비 브랜드 바 */
-  .brand-bar {{ background: #060A14; border-bottom: 1px solid var(--line); height: 46px; padding: 0 16px; display: flex; justify-content: space-between; align-items: center; }}
-  .brand-bar .logo {{ font-size: 15px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.3px; }}
-  .brand-bar .tg-link {{ color: #38BDF8; text-decoration: none; font-size: 13px; font-weight: 700; min-height: 44px; display: inline-flex; align-items: center; }}
+  /* 상단 블랙 브랜드 헤더 + 딥 차콜 예산 콘솔 (하이컨트라스트) */
+  .top-console {{ background: var(--ink); color: #FFFFFF; padding-bottom: 20px; border-radius: 0 0 24px 24px; }}
+  .brand-bar {{ max-width: 520px; margin: 0 auto; height: 48px; padding: 0 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1F2937; }}
+  .brand-bar .logo {{ font-size: 15px; font-weight: 800; letter-spacing: -0.4px; color: #FFFFFF; }}
+  .brand-bar .tg-link {{ color: #A1A1AA; text-decoration: none; font-size: 13px; font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }}
 
-  .container {{ max-width: 540px; margin: 0 auto; padding: 14px 16px 86px; }}
+  .console-in {{ max-width: 520px; margin: 0 auto; padding: 16px 16px 0; }}
+  .title-area {{ margin-bottom: 14px; }}
+  .title-area h1 {{ font-size: 25px; font-weight: 900; letter-spacing: -0.6px; color: #FFFFFF; line-height: 1.25; }}
+  .title-area .sub-line {{ font-size: 13px; color: #A1A1AA; margin-top: 4px; }}
 
-  /* 1. 질문형 큰 제목 + 간결한 부제 한 줄 */
-  .title-area {{ margin-bottom: 12px; }}
-  .title-area h1 {{ font-size: 23px; font-weight: 900; letter-spacing: -0.5px; color: #FFFFFF; line-height: 1.25; }}
-  .title-area .sub-line {{ font-size: 13px; color: var(--muted); margin-top: 3px; }}
+  /* 예산 입력 패널 */
+  .budget-box {{ background: #18181B; border: 1px solid #27272A; border-radius: 16px; padding: 15px; }}
+  .b-top {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }}
+  .b-label {{ font-size: 13px; font-weight: 700; color: #A1A1AA; }}
+  .mode-toggle {{ display: inline-flex; background: #09090B; border-radius: 9px; padding: 3px; }}
+  .mode-btn {{ border: none; background: transparent; padding: 5px 10px; font-size: 13px; font-weight: 700; color: #A1A1AA; border-radius: 7px; cursor: pointer; min-height: 32px; }}
+  .mode-btn.active {{ background: #FFFFFF; color: #09090B; }}
 
-  /* 2. 예산 입력 카드 (슬라이더 + 숫자 직접 입력, 본문 16px 이상 고정) */
-  .budget-card {{ background: var(--card); border: 1px solid #263244; border-radius: 16px; padding: 14px 16px; margin-bottom: 12px; }}
-  .b-top {{ display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }}
-  .b-label {{ font-size: 13px; font-weight: 700; color: var(--muted); }}
-  .mode-toggle {{ display: inline-flex; background: #0B1120; border-radius: 10px; padding: 3px; border: 1px solid var(--line); }}
-  .mode-btn {{ border: none; background: transparent; padding: 5px 10px; font-size: 13px; font-weight: 700; color: var(--muted); border-radius: 7px; cursor: pointer; min-height: 32px; }}
-  .mode-btn.active {{ background: var(--blue); color: #FFFFFF; }}
-
-  .input-row {{ display: flex; align-items: center; justify-content: space-between; background: #0B1120; border: 1px solid #2D3B50; border-radius: 12px; padding: 6px 12px; margin-bottom: 10px; }}
-  .input-row:focus-within {{ border-color: #38BDF8; }}
-  .cash-human {{ font-size: 18px; font-weight: 900; color: #38BDF8; white-space: nowrap; }}
+  .input-row {{ display: flex; align-items: center; justify-content: space-between; background: #09090B; border: 1px solid #27272A; border-radius: 12px; padding: 8px 14px; margin-bottom: 10px; }}
+  .input-row:focus-within {{ border-color: #FFFFFF; }}
+  .cash-human {{ font-size: 20px; font-weight: 900; color: #4ADE80; letter-spacing: -0.4px; white-space: nowrap; }}
   .num-box {{ display: flex; align-items: center; gap: 4px; }}
   .num-box input {{ width: 90px; border: none; outline: none; font-size: 18px; font-weight: 800; color: #FFFFFF; text-align: right; background: transparent; }}
-  .num-box span {{ font-size: 14px; font-weight: 700; color: var(--muted); }}
+  .num-box span {{ font-size: 14px; font-weight: 700; color: #71717A; }}
 
-  input[type="range"] {{ width: 100%; accent-color: #38BDF8; height: 6px; cursor: pointer; }}
-  .b-hint {{ font-size: 12px; color: var(--muted); margin-top: 6px; display: flex; justify-content: space-between; }}
-  .b-hint strong {{ color: #34D399; font-weight: 800; }}
+  input[type="range"] {{ width: 100%; accent-color: #4ADE80; height: 6px; cursor: pointer; }}
+  .impact-line {{ margin-top: 10px; padding-top: 10px; border-top: 1px solid #27272A; font-size: 13px; color: #D4D4D8; display: flex; justify-content: space-between; align-items: center; }}
+  .impact-line strong {{ color: #4ADE80; font-weight: 800; }}
 
-  /* 가로 스크롤 칩 한 줄 + 검색창 */
+  /* 하단 밝은 리스트 영역 (햇빛 시인성 극대화) */
+  .container {{ max-width: 520px; margin: 0 auto; padding: 14px 16px 88px; }}
+
   .chip-row {{ display: flex; gap: 7px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 8px; scrollbar-width: none; }}
   .chip-row::-webkit-scrollbar {{ display: none; }}
-  .chip {{ flex: 0 0 auto; height: 36px; padding: 0 13px; border-radius: 99px; border: 1px solid #263244; background: var(--card); color: #CBD5E1; font-size: 13px; font-weight: 700; cursor: pointer; }}
-  .chip.active {{ background: var(--blue); color: #FFFFFF; border-color: var(--blue); }}
+  .chip {{ flex: 0 0 auto; height: 36px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line); background: #FFFFFF; color: #374151; font-size: 13px; font-weight: 700; cursor: pointer; }}
+  .chip.active {{ background: var(--ink); color: #FFFFFF; border-color: var(--ink); }}
 
-  .search-wrap {{ margin-bottom: 8px; }}
-  .search-wrap input {{ width: 100%; height: 42px; padding: 0 14px; border: 1px solid #263244; border-radius: 12px; font-size: 16px; background: var(--card); color: #FFFFFF; outline: none; }}
-  .search-wrap input::placeholder {{ color: #64748B; }}
-  .search-wrap input:focus {{ border-color: #38BDF8; }}
+  .search-wrap {{ margin-bottom: 10px; position: relative; }}
+  .search-wrap input {{ width: 100%; height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; font-size: 16px; background: #FFFFFF; color: var(--ink); outline: none; }}
+  .search-wrap input:focus {{ border-color: var(--ink); }}
 
-  .status-line {{ font-size: 12px; color: var(--muted); margin-bottom: 10px; }}
+  .status-line {{ font-size: 13px; color: var(--muted); font-weight: 600; margin-bottom: 10px; }}
 
-  /* 3. 단지 카드 규칙 (간격 12px, 모서리 16px, 숫자 최대 4개) */
+  /* 단지 카드 (순백색 + 고대비 숫자 4개) */
   .card-list {{ display: flex; flex-direction: column; gap: 12px; }}
-  .apt-card {{ background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 15px 16px; cursor: pointer; transition: transform 0.1s; }}
+  .apt-card {{ background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,0.03); transition: transform 0.1s; }}
   .apt-card:active {{ transform: scale(0.99); }}
-  .apt-card.warn-RED {{ border-left: 4px solid var(--red); }}
-  .apt-card.warn-YELLOW {{ border-left: 4px solid var(--yellow); }}
+  .apt-card.warn-RED {{ border-left: 5px solid var(--red); }}
+  .apt-card.warn-YELLOW {{ border-left: 5px solid var(--yellow); }}
 
   .c-row1 {{ display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 6px; }}
-  .c-name {{ font-size: 17px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.3px; }}
-  .c-loc {{ font-size: 13px; color: var(--muted); }}
-  .score-badge {{ flex: 0 0 auto; font-size: 12px; font-weight: 800; padding: 4px 8px; border-radius: 8px; }}
-  .sb-green {{ background: rgba(22,163,74,0.2); color: #4ADE80; }}
-  .sb-blue {{ background: rgba(37,99,235,0.25); color: #60A5FA; }}
-  .sb-gray {{ background: #1E293B; color: var(--muted); }}
+  .c-name {{ font-size: 17px; font-weight: 800; color: var(--ink); letter-spacing: -0.3px; }}
+  .c-loc {{ font-size: 13px; color: var(--muted); margin-top: 1px; }}
+  .score-badge {{ flex: 0 0 auto; font-size: 12px; font-weight: 800; padding: 4px 8px; border-radius: 7px; }}
+  .sb-green {{ background: #DCFCE7; color: var(--green); }}
+  .sb-blue {{ background: #DBEAFE; color: var(--blue); }}
+  .sb-gray {{ background: #F3F4F6; color: var(--muted); }}
 
   .c-row2 {{ display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }}
-  .c-price {{ font-size: 22px; font-weight: 900; color: #FFFFFF; letter-spacing: -0.5px; }}
+  .c-price {{ font-size: 22px; font-weight: 900; color: var(--ink); letter-spacing: -0.5px; }}
   .ok-pill {{ font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 6px; }}
-  .ok-yes {{ background: rgba(22,163,74,0.2); color: #4ADE80; }}
-  .ok-no {{ background: rgba(220,38,38,0.2); color: #F87171; }}
-  .ok-warn {{ background: rgba(217,119,6,0.22); color: #FBBF24; }}
+  .ok-yes {{ background: #DCFCE7; color: var(--green); }}
+  .ok-no {{ background: #FEE2E2; color: var(--red); }}
+  .ok-warn {{ background: #FEF3C7; color: var(--yellow); }}
 
   .c-row3 {{ display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--muted); }}
-  .r-tag {{ background: #1E293B; color: #CBD5E1; font-weight: 700; padding: 2px 8px; border-radius: 6px; font-size: 12px; }}
-  .r-tag.surge {{ background: rgba(220,38,38,0.2); color: #F87171; }}
-  .r-tag.drop {{ background: rgba(22,163,74,0.2); color: #4ADE80; }}
+  .r-tag {{ background: #F3F4F6; color: #374151; font-weight: 700; padding: 2px 8px; border-radius: 6px; font-size: 12px; }}
+  .r-tag.surge {{ background: #FEF2F2; color: var(--red); }}
+  .r-tag.drop {{ background: #F0FDF4; color: var(--green); }}
 
-  /* 스켈레톤 로딩 & 0개 행동 제안 카드 */
-  .skel {{ background: #1E293B; border-radius: 16px; height: 112px; animation: pulse 1.2s infinite ease-in-out; }}
-  @keyframes pulse {{ 0%, 100% {{ opacity: 0.45; }} 50% {{ opacity: 0.85; }} }}
+  .skel {{ background: #E5E7EB; border-radius: 16px; height: 112px; animation: pulse 1.2s infinite ease-in-out; }}
+  @keyframes pulse {{ 0%, 100% {{ opacity: 0.55; }} 50% {{ opacity: 0.9; }} }}
 
-  .empty-card {{ background: var(--card); border: 1px solid #2D3B50; border-radius: 16px; padding: 22px 18px; text-align: center; }}
+  .empty-card {{ background: #FFFFFF; border: 1px solid var(--line); border-radius: 16px; padding: 22px 18px; text-align: center; }}
   .empty-card h3 {{ font-size: 17px; font-weight: 800; margin-bottom: 6px; }}
   .empty-card p {{ font-size: 14px; color: var(--muted); margin-bottom: 14px; }}
-  .suggest-btn {{ background: var(--blue); color: #FFFFFF; border: none; border-radius: 12px; padding: 13px 18px; font-size: 15px; font-weight: 800; cursor: pointer; width: 100%; min-height: 46px; }}
+  .suggest-btn {{ background: var(--ink); color: #FFFFFF; border: none; border-radius: 12px; padding: 13px 18px; font-size: 15px; font-weight: 800; cursor: pointer; width: 100%; min-height: 46px; }}
 
-  .more-btn {{ width: 100%; height: 46px; margin-top: 12px; background: var(--card); border: 1px solid #263244; border-radius: 12px; font-size: 14px; font-weight: 800; color: #38BDF8; cursor: pointer; }}
+  .more-btn {{ width: 100%; height: 46px; margin-top: 12px; background: #FFFFFF; border: 1px solid var(--line); border-radius: 12px; font-size: 14px; font-weight: 800; color: var(--ink); cursor: pointer; }}
 
-  /* 4. 하단 고정 탭 (엄지 영역 4개, 높이 60px) */
-  .bottom-nav {{ position: fixed; bottom: 0; left: 0; right: 0; height: 60px; background: #060A14; border-top: 1px solid var(--line); display: flex; justify-content: space-around; align-items: center; z-index: 40; padding-bottom: env(safe-area-inset-bottom); }}
-  .b-tab {{ flex: 1; height: 100%; border: none; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; font-weight: 500; color: var(--muted); cursor: pointer; min-width: 44px; min-height: 44px; }}
-  .b-tab span.ico {{ font-size: 17px; line-height: 1; }}
-  .b-tab.active {{ color: #38BDF8; font-weight: 900; }}
+  /* 하단 고정 탭 (이모지 완전 제거, 깔끔한 모노라인 SVG 아이콘 4개) */
+  .bottom-nav {{ position: fixed; bottom: 0; left: 0; right: 0; height: 60px; background: #FFFFFF; border-top: 1px solid var(--line); display: flex; justify-content: space-around; align-items: center; z-index: 40; padding-bottom: env(safe-area-inset-bottom); }}
+  .b-tab {{ flex: 1; height: 100%; border: none; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 600; color: #9CA3AF; cursor: pointer; min-width: 44px; min-height: 44px; }}
+  .b-tab svg {{ width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }}
+  .b-tab.active {{ color: var(--ink); font-weight: 900; }}
+  .b-tab.active svg {{ stroke-width: 2.3; }}
 
-  /* 7. 바텀시트 (상세 화면) */
-  .sheet-backdrop {{ position: fixed; inset: 0; background: rgba(0,0,0,0.68); z-index: 50; display: none; align-items: flex-end; justify-content: center; }}
+  /* 바텀시트 상세 보기 */
+  .sheet-backdrop {{ position: fixed; inset: 0; background: rgba(9,9,11,0.55); z-index: 50; display: none; align-items: flex-end; justify-content: center; }}
   .sheet-backdrop.open {{ display: flex; }}
-  .sheet {{ background: #111827; border-top: 1px solid #334155; width: 100%; max-width: 540px; max-height: 86vh; border-radius: 20px 20px 0 0; padding: 12px 18px 24px; overflow-y: auto; }}
-  .sheet-handle {{ width: 38px; height: 4px; background: #475569; border-radius: 99px; margin: 0 auto 12px; }}
+  .sheet {{ background: #FFFFFF; width: 100%; max-width: 520px; max-height: 86vh; border-radius: 20px 20px 0 0; padding: 12px 18px 26px; overflow-y: auto; }}
+  .sheet-handle {{ width: 38px; height: 4px; background: #D1D5DB; border-radius: 99px; margin: 0 auto 12px; }}
   .sheet-head {{ display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }}
-  .sheet-close {{ border: none; background: #1E293B; color: #CBD5E1; width: 34px; height: 34px; border-radius: 50%; font-size: 16px; font-weight: 800; cursor: pointer; }}
-  .sec-box {{ background: #0B1120; border: 1px solid #1E293B; border-radius: 14px; padding: 13px 14px; margin-bottom: 10px; }}
-  .sec-box h4 {{ font-size: 14px; font-weight: 800; margin-bottom: 8px; color: #E2E8F0; }}
-  .kv {{ display: flex; justify-content: space-between; font-size: 14px; padding: 5px 0; border-bottom: 1px solid #151F32; color: #CBD5E1; }}
+  .sheet-close {{ border: none; background: #F3F4F6; color: #111827; width: 34px; height: 34px; border-radius: 50%; font-size: 16px; font-weight: 800; cursor: pointer; }}
+  .sec-box {{ border: 1px solid var(--line); border-radius: 14px; padding: 13px 14px; margin-bottom: 10px; }}
+  .sec-box h4 {{ font-size: 14px; font-weight: 800; margin-bottom: 8px; color: var(--ink); }}
+  .kv {{ display: flex; justify-content: space-between; font-size: 14px; padding: 5px 0; border-bottom: 1px solid #F9FAFB; color: #374151; }}
   .kv:last-child {{ border-bottom: none; }}
-  .kv.total {{ font-size: 15px; font-weight: 900; color: #38BDF8; border-top: 1px solid #263244; margin-top: 4px; padding-top: 9px; }}
-  .sheet-save-btn {{ width: 100%; height: 50px; border: none; border-radius: 14px; background: var(--blue); color: #FFFFFF; font-size: 16px; font-weight: 800; cursor: pointer; margin-top: 4px; }}
+  .kv.total {{ font-size: 15px; font-weight: 900; color: var(--blue); border-top: 1px solid var(--line); margin-top: 4px; padding-top: 9px; }}
+  .sheet-save-btn {{ width: 100%; height: 50px; border: none; border-radius: 14px; background: var(--ink); color: #FFFFFF; font-size: 16px; font-weight: 800; cursor: pointer; margin-top: 4px; }}
   .sheet-save-btn.saved {{ background: var(--green); }}
 </style>
 </head>
 <body>
-<div class="brand-bar">
-  <span class="logo">⚡ 아파트 레이더</span>
-  <a href="{TELEGRAM_URL}" target="_blank" class="tg-link">08:30 변화 알람 ›</a>
+<div class="top-console">
+  <div class="brand-bar">
+    <span class="logo">아파트 레이더</span>
+    <a href="{TELEGRAM_URL}" target="_blank" class="tg-link">08:30 변화 알람 ›</a>
+  </div>
+  <div class="console-in">
+    <div class="title-area">
+      <h1>내 예산으로 어디까지 가능할까?</h1>
+      <div class="sub-line">아파트 레이더 · 전국 {len(items):,}개 단지 · 매일 08:30 업데이트 ({NOW_STR})</div>
+    </div>
+
+    <div class="budget-box">
+      <div class="b-top">
+        <span class="b-label">보유 현금</span>
+        <div class="mode-toggle">
+          <button class="mode-btn active" id="m-LIVE" onclick="setMode('LIVE')">실거주(대출포함)</button>
+          <button class="mode-btn" id="m-GAP" onclick="setMode('GAP')">전세 낀 갭투자</button>
+        </div>
+      </div>
+      <div class="input-row">
+        <div class="cash-human" id="cashHuman">3억 원</div>
+        <div class="num-box">
+          <input type="number" id="cashNum" value="30000" min="0" max="300000" step="1000" oninput="onCashInput()">
+          <span>만 원</span>
+        </div>
+      </div>
+      <input type="range" id="cashRange" min="5000" max="150000" step="1000" value="30000" oninput="onRangeInput()">
+      <div class="impact-line">
+        <span>대출·취득세·중개보수 포함 실부담 기준</span>
+        <strong id="budgetMatchHint">계산 중...</strong>
+      </div>
+    </div>
+  </div>
 </div>
 
 <div class="container">
-  <!-- 1. 질문형 큰 제목 + 간결한 부제 -->
-  <div class="title-area">
-    <h1>내 예산으로 어디까지 가능할까?</h1>
-    <div class="sub-line">아파트 레이더 · 전국 {len(items):,}개 단지 · 매일 08:30 업데이트 ({NOW_STR})</div>
-  </div>
-
-  <!-- 2. 예산 입력 카드 (슬라이더 + 숫자 직접 입력) -->
-  <div class="budget-card">
-    <div class="b-top">
-      <span class="b-label">보유 현금</span>
-      <div class="mode-toggle">
-        <button class="mode-btn active" id="m-LIVE" onclick="setMode('LIVE')">실거주(대출포함)</button>
-        <button class="mode-btn" id="m-GAP" onclick="setMode('GAP')">전세 낀 갭투자</button>
-      </div>
-    </div>
-    <div class="input-row">
-      <div class="cash-human" id="cashHuman">3억 원</div>
-      <div class="num-box">
-        <input type="number" id="cashNum" value="30000" min="0" max="300000" step="1000" oninput="onCashInput()">
-        <span>만 원</span>
-      </div>
-    </div>
-    <input type="range" id="cashRange" min="5000" max="150000" step="1000" value="30000" oninput="onRangeInput()">
-    <div class="b-hint">
-      <span>대출·취득세·중개보수 포함 실부담 기준</span>
-      <strong id="budgetMatchHint">계산 중...</strong>
-    </div>
-  </div>
-
-  <!-- 가로 스크롤 칩 1줄 -->
   <div class="chip-row">
     <button class="chip active" id="chip-BUDGET" onclick="setChip('BUDGET')">내 예산 가능</button>
     <button class="chip" id="chip-BARGAIN" onclick="setChip('BARGAIN')">급매 점수순</button>
@@ -504,14 +498,12 @@ def build_rows_and_index(items):
     <button class="chip" id="chip-SEOUL" onclick="setChip('SEOUL')">서울</button>
   </div>
 
-  <!-- 컴팩트 검색창 -->
   <div class="search-wrap">
     <input type="text" id="qInput" placeholder="단지명, 구, 동 검색 (예: 해운대, 래미안)" oninput="onSearchInput()">
   </div>
 
   <div class="status-line" id="statusLine">데이터 불러오는 중...</div>
 
-  <!-- 3. 결과 카드 목록 (초기 스켈레톤) -->
   <div class="card-list" id="cardList">
     <div class="skel"></div>
     <div class="skel"></div>
@@ -519,30 +511,34 @@ def build_rows_and_index(items):
   <button class="more-btn" id="moreBtn" onclick="loadMore()" style="display:none;">단지 더 보기</button>
 </div>
 
-<!-- 4. 하단 고정 탭 (엄지 영역 4개) -->
+<!-- 이모지 없이 정제된 벡터 SVG 하단 고정 탭 -->
 <nav class="bottom-nav">
   <button class="b-tab active" id="tab-BUDGET" onclick="setBottomTab('BUDGET')">
-    <span class="ico">💰</span><span>예산 역산</span>
+    <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="14" x2="12" y2="14"/></svg>
+    <span>예산 역산</span>
   </button>
   <button class="b-tab" id="tab-BARGAIN" onclick="setBottomTab('BARGAIN')">
-    <span class="ico">💎</span><span>급매</span>
+    <svg viewBox="0 0 24 24"><polyline points="22 17 13.5 8.5 8.5 13.5 2 7"/><polyline points="16 17 22 17 22 11"/></svg>
+    <span>급매</span>
   </button>
   <button class="b-tab" id="tab-SURGE" onclick="setBottomTab('SURGE')">
-    <span class="ico">🚀</span><span>상한돌파</span>
+    <svg viewBox="0 0 24 24"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
+    <span>상한돌파</span>
   </button>
   <button class="b-tab" id="tab-FAV" onclick="setBottomTab('FAV')">
-    <span class="ico">⭐</span><span id="favTabTxt">관심 단지</span>
+    <svg viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+    <span id="favTabTxt">관심 단지</span>
   </button>
 </nav>
 
-<!-- 7. 상세 화면 바텀시트 -->
+<!-- 상세 바텀시트 -->
 <div class="sheet-backdrop" id="sheetBackdrop" onclick="closeSheet()">
   <div class="sheet" onclick="event.stopPropagation()">
     <div class="sheet-handle"></div>
     <div class="sheet-head">
       <div>
-        <div style="font-size:13px;color:#94A3B8;" id="shLoc">-</div>
-        <h2 style="font-size:20px;font-weight:900;color:#FFFFFF;" id="shName">-</h2>
+        <div style="font-size:13px;color:#6B7280;" id="shLoc">-</div>
+        <h2 style="font-size:20px;font-weight:900;color:#09090B;" id="shName">-</h2>
       </div>
       <button class="sheet-close" onclick="closeSheet()">✕</button>
     </div>
@@ -561,7 +557,7 @@ def build_rows_and_index(items):
       <div class="kv"><span>시세 대비 할인·낙폭 (50점)</span><strong id="shPtsDisc">-</strong></div>
       <div class="kv"><span>전세가율 안전마진 (30점)</span><strong id="shPtsJ">-</strong></div>
       <div class="kv"><span>단지 세대수·환금성 (20점)</span><strong id="shPtsHh">-</strong></div>
-      <div style="font-size:13px;color:#38BDF8;font-weight:700;margin-top:8px;" id="shReason">-</div>
+      <div style="font-size:13px;color:#2563EB;font-weight:700;margin-top:8px;" id="shReason">-</div>
     </div>
 
     <div class="sec-box">
@@ -589,6 +585,10 @@ let curChip = "BUDGET";
 let curTab = "BUDGET";
 let showLimit = 25;
 let currentSheetCid = null;
+
+function cleanStr(s) {{
+  return String(s || "").toLowerCase().split(" ").join("");
+}}
 
 function fmtEok(m) {{
   m = Math.round(m || 0);
@@ -689,15 +689,20 @@ function addExtraCash(addMan) {{
 function renderList() {{
   if (!ROWS.length) return;
   const cash = getCash();
-  const kw = document.getElementById("qInput").value.trim().toLowerCase().replace(/\\s+/g, "");
+  const kw = cleanStr(document.getElementById("qInput").value);
   const favs = getFavs();
 
   let affordableAll = 0;
+  let hotBargainCnt = 0;
   for (let i = 0; i < ROWS.length; i++) {{
     const req = calcRealBurden(ROWS[i], curMode);
-    if (req > 0 && req <= cash) affordableAll++;
+    if (req > 0 && req <= cash) {{
+      affordableAll++;
+      if (ROWS[i][13] >= 80) hotBargainCnt++;
+    }}
   }}
-  document.getElementById("budgetMatchHint").innerText = "가능 " + affordableAll.toLocaleString() + "곳";
+  document.getElementById("budgetMatchHint").innerText =
+    "가능 " + affordableAll.toLocaleString() + "곳 (급매 " + hotBargainCnt + "곳)";
 
   let list = ROWS.filter(d => {{
     if (curTab === "FAV" && !favs.includes(d[0])) return false;
@@ -710,7 +715,7 @@ function renderList() {{
       if (req <= 0 || req > cash) return false;
     }}
     if (kw) {{
-      const hay = (d[4] + d[2] + d[3]).toLowerCase().replace(/\\s+/g, "");
+      const hay = cleanStr(d[4] + d[2] + d[3]);
       if (!hay.includes(kw)) return false;
     }}
     return true;
@@ -767,7 +772,7 @@ function renderList() {{
     if (req === -1) {{
       okHtml = '<span class="ok-pill ok-warn">토허제 · 갭투자 불가</span>';
     }} else if (req === 0) {{
-      okHtml = '<span class="ok-pill" style="background:#1E293B;color:#94A3B8;">전세 데이터 없음</span>';
+      okHtml = '<span class="ok-pill" style="background:#F3F4F6;color:#6B7280;">전세 데이터 없음</span>';
     }} else if (canBuy) {{
       okHtml = '<span class="ok-pill ok-yes">실부담 ' + fmtEok(req) + ' · 가능</span>';
     }} else {{
@@ -841,12 +846,12 @@ function openSheet(cid) {{
   const warnTxt = document.getElementById("shWarnTxt");
   if (d[22]) {{
     warnBox.style.borderColor = d[21] === "RED" ? "#DC2626" : "#D97706";
-    warnTxt.style.color = d[21] === "RED" ? "#F87171" : "#FBBF24";
-    warnTxt.innerText = "⚠️ " + d[22];
+    warnTxt.style.color = d[21] === "RED" ? "#DC2626" : "#D97706";
+    warnTxt.innerText = "주의: " + d[22];
   }} else {{
-    warnBox.style.borderColor = "#1E293B";
-    warnTxt.style.color = "#4ADE80";
-    warnTxt.innerText = "✅ 전세가율 과열·무거래 호가 급등 등 특이 위험 없음";
+    warnBox.style.borderColor = "#E5E7EB";
+    warnTxt.style.color = "#16A34A";
+    warnTxt.innerText = "정상: 전세가율 과열·무거래 호가 급등 등 특이 위험 없음";
   }}
 
   syncSheetFavBtn();
@@ -862,7 +867,7 @@ function syncSheetFavBtn() {{
   const btn = document.getElementById("shSaveBtn");
   const isSaved = favs.includes(currentSheetCid);
   btn.classList.toggle("saved", isSaved);
-  btn.innerText = isSaved ? "✓ 관심 단지 저장됨 (해제하려면 탭)" : "관심 단지 저장";
+  btn.innerText = isSaved ? "관심 단지 저장됨 (해제하려면 탭)" : "관심 단지 저장";
 }}
 
 function toggleSheetFav() {{
@@ -955,7 +960,7 @@ def main():
     with open("dist/naver88d08aa267b4ce5fe3521adc264171ae.html", "w", encoding="utf-8") as f:
         f.write("naver-site-verification: naver88d08aa267b4ce5fe3521adc264171ae.html\n")
 
-    print(f"🎉 모바일 간결·심플 UI 빌드 완료! ({len(results)}개 단지 + data.json)", flush=True)
+    print(f"🎉 빌드 완료! ({len(results)}개 단지 + data.json)", flush=True)
 
 if __name__ == "__main__":
     main()
