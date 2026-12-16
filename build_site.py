@@ -254,13 +254,13 @@ def render_detail_html(item):
   .nav {{ background: #191F28; color: #FFFFFF; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }}
   .nav a {{ color: #FFFFFF; text-decoration: none; font-weight: 700; font-size: 14px; }}
   .wrap {{ max-width: 480px; margin: 16px auto; padding: 0 16px 80px; }}
-  .card {{ background: #FFFFFF; border-radius: 20px; padding: 20px; margin-bottom: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.03); }}
+  .card {{ background: #FFFFFF; border-radius: 18px; padding: 20px; margin-bottom: 12px; border: 1px solid #E5E8EB; }}
   h1 {{ font-size: 22px; font-weight: 900; margin-bottom: 4px; }}
   .sub {{ font-size: 13px; color: #8B95A1; }}
   .prc {{ font-size: 24px; font-weight: 900; color: #191F28; margin: 12px 0 6px; }}
   .row {{ display: flex; justify-content: space-between; padding: 11px 0; border-bottom: 1px solid #F2F4F6; font-size: 15px; }}
   .row:last-child {{ border-bottom: none; }}
-  .btn-main {{ display: block; width: 100%; text-align: center; background: #3182F6; color: #FFFFFF; font-weight: 800; font-size: 16px; padding: 15px; border-radius: 14px; text-decoration: none; margin-top: 14px; }}
+  .btn-main {{ display: block; width: 100%; text-align: center; background: #2563EB; color: #FFFFFF; font-weight: 800; font-size: 16px; padding: 15px; border-radius: 14px; text-decoration: none; margin-top: 14px; }}
 </style>
 </head>
 <body>
@@ -285,16 +285,17 @@ def render_detail_html(item):
 </body>
 </html>"""
 
-# 순수 원시 문자열(raw string)로 분리된 app.js -> 파이썬 이스케이프 오류 0% 보장
 APP_JS_CODE = r'''
 var ROWS = window.SEED_ROWS || [];
 var ROW_MAP = new Map();
 var DATA_DATE = window.DATA_DATE || "";
 var isFullLoaded = false;
 
-var curMode = "LIVE";
-var curChip = "BUDGET";
-var curTab = "BUDGET";
+var curView = "FILTER";   // FILTER | SEARCH | FAV
+var curMode = "LIVE";     // LIVE | GAP
+var curRegion = "ALL";    // ALL | SEOUL | METRO | BUSAN | LOCAL
+var curCash = 30000;      // 만 원 단위
+var curGoal = "BARGAIN";  // BARGAIN | SURGE | SAFE
 var showLimit = 25;
 var currentSheetCid = null;
 
@@ -310,7 +311,7 @@ window.onFullRowsLoaded = function() {
     ROWS = window.FULL_ROWS;
     rebuildMap();
     isFullLoaded = true;
-    renderList();
+    renderAll();
   }
 };
 
@@ -338,42 +339,25 @@ function updateFavBadge() {
   if (el) el.innerText = cnt > 0 ? ("관심 (" + cnt + ")") : "관심 단지";
 }
 
-function getCash() {
-  return Math.max(0, parseInt(document.getElementById("cashNum").value, 10) || 0);
-}
+function setView(v) {
+  curView = v;
+  document.getElementById("viewFilter").style.display = (v === "FILTER") ? "block" : "none";
+  document.getElementById("viewSearch").style.display = (v === "SEARCH") ? "block" : "none";
+  document.getElementById("viewFavHead").style.display = (v === "FAV") ? "block" : "none";
 
-function setPresetCash(val) {
-  document.getElementById("cashNum").value = val;
-  onCashInput();
-}
+  document.querySelectorAll(".b-tab").forEach(function(el) { el.classList.remove("active"); });
+  var tabEl = document.getElementById("tab-" + v);
+  if (tabEl) tabEl.classList.add("active");
 
-function onCashInput() {
-  var v = getCash();
-  document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, v));
-  document.getElementById("cashHuman").innerText = v > 0 ? fmtEok(v) : "0원";
-  document.querySelectorAll(".p-btn").forEach(function(b) {
-    b.classList.toggle("active", parseInt(b.getAttribute("data-v"), 10) === v);
-  });
   showLimit = 25;
-  renderList();
-}
-
-function onRangeInput() {
-  var v = parseInt(document.getElementById("cashRange").value, 10) || 30000;
-  document.getElementById("cashNum").value = v;
-  onCashInput();
-}
-
-function onSearchInput() {
-  var kw = document.getElementById("qInput").value.trim();
-  if (kw && curChip === "BUDGET") {
-    curChip = "BARGAIN";
-    document.querySelectorAll(".chip").forEach(function(el) { el.classList.remove("active"); });
-    var bEl = document.getElementById("chip-BARGAIN");
-    if (bEl) bEl.classList.add("active");
+  renderAll();
+  window.scrollTo(0, 0);
+  if (v === "SEARCH") {
+    setTimeout(function() {
+      var inp = document.getElementById("qInput");
+      if (inp) inp.focus();
+    }, 60);
   }
-  showLimit = 25;
-  renderList();
 }
 
 function setMode(m) {
@@ -381,30 +365,69 @@ function setMode(m) {
   document.getElementById("m-LIVE").classList.toggle("active", m === "LIVE");
   document.getElementById("m-GAP").classList.toggle("active", m === "GAP");
   showLimit = 25;
-  renderList();
+  renderAll();
 }
 
-function setChip(c) {
-  curChip = c;
-  document.querySelectorAll(".chip").forEach(function(el) { el.classList.remove("active"); });
-  var el = document.getElementById("chip-" + c);
-  if (el) el.classList.add("active");
+function setRegion(r) {
+  curRegion = r;
+  document.querySelectorAll(".reg-btn").forEach(function(el) {
+    el.classList.toggle("active", el.getAttribute("data-r") === r);
+  });
   showLimit = 25;
-  renderList();
+  renderAll();
 }
 
-function setBottomTab(t) {
-  curTab = t;
-  document.querySelectorAll(".b-tab").forEach(function(el) { el.classList.remove("active"); });
-  var tEl = document.getElementById("tab-" + t);
-  if (tEl) tEl.classList.add("active");
-  if (t === "BUDGET") setChip("BUDGET");
-  else if (t === "BARGAIN") setChip("BARGAIN");
-  else if (t === "SURGE") setChip("SURGE");
-  else {
-    showLimit = 25;
-    renderList();
+function setPresetCash(val) {
+  curCash = val;
+  document.getElementById("cashNum").value = val;
+  document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, val));
+  document.getElementById("customCashWrap").style.display = "none";
+  document.querySelectorAll(".bud-btn").forEach(function(el) {
+    el.classList.toggle("active", parseInt(el.getAttribute("data-v"), 10) === val);
+  });
+  document.getElementById("btnCustomCash").classList.remove("active");
+  showLimit = 25;
+  renderAll();
+}
+
+function toggleCustomCash() {
+  var wrap = document.getElementById("customCashWrap");
+  var isOpen = wrap.style.display === "block";
+  wrap.style.display = isOpen ? "none" : "block";
+  if (!isOpen) {
+    document.querySelectorAll(".bud-btn").forEach(function(el) { el.classList.remove("active"); });
+    document.getElementById("btnCustomCash").classList.add("active");
   }
+}
+
+function onCustomCashInput() {
+  var v = Math.max(0, parseInt(document.getElementById("cashNum").value, 10) || 0);
+  curCash = v;
+  document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, v));
+  document.getElementById("customCashLabel").innerText = v > 0 ? fmtEok(v) : "0원";
+  showLimit = 25;
+  renderAll();
+}
+
+function onCustomRangeInput() {
+  var v = parseInt(document.getElementById("cashRange").value, 10) || 30000;
+  document.getElementById("cashNum").value = v;
+  onCustomCashInput();
+}
+
+function setGoal(g) {
+  curGoal = g;
+  document.querySelectorAll(".goal-btn").forEach(function(el) {
+    el.classList.toggle("active", el.getAttribute("data-g") === g);
+  });
+  showLimit = 25;
+  renderAll();
+}
+
+function quickSearch(word) {
+  document.getElementById("qInput").value = word;
+  showLimit = 25;
+  renderAll();
 }
 
 function calcRealBurden(d, mode) {
@@ -421,43 +444,46 @@ function calcRealBurden(d, mode) {
 }
 
 function addExtraCash(addMan) {
-  var next = getCash() + addMan;
-  document.getElementById("cashNum").value = next;
-  onCashInput();
+  curCash = curCash + addMan;
+  document.getElementById("cashNum").value = curCash;
+  document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, curCash));
+  document.getElementById("customCashLabel").innerText = fmtEok(curCash);
+  document.getElementById("customCashWrap").style.display = "block";
+  document.querySelectorAll(".bud-btn").forEach(function(el) { el.classList.remove("active"); });
+  document.getElementById("btnCustomCash").classList.add("active");
+  showLimit = 25;
+  renderAll();
 }
 
-function renderList() {
-  var cash = getCash();
-  var kw = cleanStr(document.getElementById("qInput").value);
+function renderAll() {
   var favs = getFavs();
+  var kw = cleanStr(document.getElementById("qInput").value);
+  var list = [];
 
-  var affordableAll = 0;
-  for (var i = 0; i < ROWS.length; i++) {
-    var req = calcRealBurden(ROWS[i], curMode);
-    if (req > 0 && req <= cash) affordableAll++;
+  if (curView === "FAV") {
+    list = ROWS.filter(function(d) { return favs.indexOf(d[0]) !== -1; });
+  } else if (curView === "SEARCH") {
+    if (!kw) {
+      list = ROWS.slice(0, 30);
+    } else {
+      list = ROWS.filter(function(d) {
+        return cleanStr(d[4] + d[2] + d[3]).indexOf(kw) !== -1;
+      });
+    }
+  } else {
+    // 4단계 맞춤 필터 모드
+    list = ROWS.filter(function(d) {
+      if (curRegion !== "ALL" && d[1] !== curRegion) return false;
+      var req = calcRealBurden(d, curMode);
+      if (req <= 0 || req > curCash) return false;
+      if (curGoal === "SURGE" && d[17] !== "SURGE" && d[17] !== "KB_TOP") return false;
+      if (curGoal === "SAFE" && (d[8] <= 0 || d[8] > 78 || d[21] === "RED")) return false;
+      return true;
+    });
   }
-  document.getElementById("budgetMatchHint").innerText =
-    "가능 " + affordableAll.toLocaleString() + "곳" + (isFullLoaded ? "" : " (전체 로딩중)");
-
-  var list = ROWS.filter(function(d) {
-    if (curTab === "FAV" && favs.indexOf(d[0]) === -1) return false;
-    if (curChip === "BUSAN" && d[1] !== "BUSAN") return false;
-    if (curChip === "SEOUL" && d[1] !== "SEOUL") return false;
-    if (curChip === "SURGE" && d[17] !== "SURGE" && d[17] !== "KB_TOP") return false;
-    if (curChip === "SAFE" && (d[8] <= 0 || d[8] > 78 || d[21] === "RED")) return false;
-    if (curChip === "BUDGET" && curTab !== "FAV" && !kw) {
-      var r = calcRealBurden(d, curMode);
-      if (r <= 0 || r > cash) return false;
-    }
-    if (kw) {
-      var hay = cleanStr(d[4] + d[2] + d[3]);
-      if (hay.indexOf(kw) === -1) return false;
-    }
-    return true;
-  });
 
   list.sort(function(a, b) {
-    if (curChip === "SURGE") {
+    if (curView === "FILTER" && curGoal === "SURGE") {
       var sa = (a[17] === "SURGE" ? 2 : 1);
       var sb = (b[17] === "SURGE" ? 2 : 1);
       return sb - sa || b[13] - a[13];
@@ -465,35 +491,47 @@ function renderList() {
     return b[13] - a[13] || b[5] - a[5];
   });
 
-  document.getElementById("statusLine").innerText =
-    "조건 일치 " + list.length.toLocaleString() + "개 단지 · KB시세(" + DATA_DATE + ")";
+  var statText = "";
+  if (curView === "FAV") {
+    statText = "저장한 관심 단지 " + list.length + "개";
+  } else if (curView === "SEARCH") {
+    statText = kw ? ("검색 결과 " + list.length.toLocaleString() + "개 단지") : "인기 대단지 TOP 30 · 단지명·구·동을 입력하세요";
+  } else {
+    var modeTxt = (curMode === "LIVE") ? "실거주" : "전세 낀 갭";
+    statText = modeTxt + " · " + fmtEok(curCash) + " 이하 맞춤 단지 " + list.length.toLocaleString() + "개" + (isFullLoaded ? "" : " (로딩중)");
+  }
+  document.getElementById("statusLine").innerText = statText;
 
   var container = document.getElementById("cardList");
   if (list.length === 0) {
-    var stepAdd = 5000;
-    var opened = 0;
-    var steps = [3000, 5000, 10000, 20000, 30000];
-    for (var sIdx = 0; sIdx < steps.length; sIdx++) {
-      var step = steps[sIdx];
-      var cnt = ROWS.filter(function(d) {
-        if (curChip === "BUSAN" && d[1] !== "BUSAN") return false;
-        if (curChip === "SEOUL" && d[1] !== "SEOUL") return false;
-        var r2 = calcRealBurden(d, curMode);
-        return r2 > 0 && r2 <= (cash + step);
-      }).length;
-      if (cnt > 0) {
-        stepAdd = step;
-        opened = cnt;
-        break;
+    if (curView === "FAV") {
+      container.innerHTML = '<div class="empty-card"><h3>저장한 관심 단지가 없습니다</h3><p>마음에 드는 단지를 눌러 상세 화면에서 [관심 단지 저장]을 눌러보세요.</p></div>';
+    } else if (curView === "SEARCH") {
+      container.innerHTML = '<div class="empty-card"><h3>검색 결과가 없습니다</h3><p>띄어쓰기 없이 단지명이나 구·동 이름으로 다시 검색해 보세요.</p></div>';
+    } else {
+      var stepAdd = 5000;
+      var opened = 0;
+      var steps = [3000, 5000, 10000, 20000, 30000];
+      for (var sIdx = 0; sIdx < steps.length; sIdx++) {
+        var step = steps[sIdx];
+        var cnt = ROWS.filter(function(d) {
+          if (curRegion !== "ALL" && d[1] !== curRegion) return false;
+          var r2 = calcRealBurden(d, curMode);
+          return r2 > 0 && r2 <= (curCash + step);
+        }).length;
+        if (cnt > 0) {
+          stepAdd = step;
+          opened = cnt;
+          break;
+        }
       }
+      container.innerHTML =
+        '<div class="empty-card">' +
+        '<h3>선택한 조건에 맞는 단지가 0개입니다</h3>' +
+        '<p>' + (opened > 0 ? ('보유 현금을 <strong>' + fmtEok(stepAdd) + '</strong> 더하면 <strong>' + opened.toLocaleString() + '개 단지</strong>가 열립니다.') : '지역이나 기준 조건을 넓혀서 확인해 보세요.') + '</p>' +
+        (opened > 0 ? ('<button class="suggest-btn" onclick="addExtraCash(' + stepAdd + ')">+' + fmtEok(stepAdd) + ' 높여서 ' + opened.toLocaleString() + '개 보기</button>') : '') +
+        '</div>';
     }
-
-    container.innerHTML =
-      '<div class="empty-card">' +
-      '<h3>조건에 맞는 단지가 0개입니다</h3>' +
-      '<p>' + (opened > 0 && !kw ? ('현금을 <strong>' + fmtEok(stepAdd) + '</strong> 더하면 <strong>' + opened.toLocaleString() + '개 단지</strong>가 열립니다.') : '검색어나 지역 필터를 넓혀서 확인해 보세요.') + '</p>' +
-      (opened > 0 && !kw ? ('<button class="suggest-btn" onclick="addExtraCash(' + stepAdd + ')">+' + fmtEok(stepAdd) + ' 높여서 ' + opened.toLocaleString() + '개 보기</button>') : '') +
-      '</div>';
     document.getElementById("moreBtn").style.display = "none";
     return;
   }
@@ -507,7 +545,7 @@ function renderList() {
     var sbTxt = score >= 80 ? (score + "점 급매") : (score >= 60 ? (score + "점 관심") : (score + "점 보통"));
 
     var req = calcRealBurden(d, curMode);
-    var canBuy = req > 0 && req <= cash;
+    var canBuy = req > 0 && req <= curCash;
     var okHtml = "";
     if (req === -1) {
       okHtml = '<span class="ok-pill ok-warn">토허제 · 갭불가</span>';
@@ -516,7 +554,7 @@ function renderList() {
     } else if (canBuy) {
       okHtml = '<span class="ok-pill ok-yes">실부담 ' + fmtEok(req) + ' · 가능</span>';
     } else {
-      okHtml = '<span class="ok-pill ok-no">실부담 ' + fmtEok(req) + ' · ' + fmtEok(req - cash) + ' 부족</span>';
+      okHtml = '<span class="ok-pill ok-no">실부담 ' + fmtEok(req) + ' · ' + fmtEok(req - curCash) + ' 부족</span>';
     }
 
     var warnCls = d[21] ? ("warn-" + d[21]) : "";
@@ -544,7 +582,7 @@ function renderList() {
 
 function loadMore() {
   showLimit += 25;
-  renderList();
+  renderAll();
 }
 
 function openSheet(cid) {
@@ -572,7 +610,7 @@ function openSheet(cid) {
   document.getElementById("shTax").innerText = "+" + fmtEok(d[11]);
   document.getElementById("shFee").innerText = "+" + fmtEok(d[12]);
   var totalBurden = calcRealBurden(d, curMode);
-  document.getElementById("shTotal").innerText = totalBurden === -1 ? "토허제 갭투자 불가 (실거주 탭 선택)" : (totalBurden > 0 ? fmtEok(totalBurden) : "전세 데이터 없음");
+  document.getElementById("shTotal").innerText = totalBurden === -1 ? "토허제 갭투자 불가 (실거주 선택)" : (totalBurden > 0 ? fmtEok(totalBurden) : "전세 데이터 없음");
 
   document.getElementById("shScore").innerText = d[13];
   document.getElementById("shPtsDisc").innerText = d[14] + "점";
@@ -622,10 +660,9 @@ function toggleSheetFav() {
   localStorage.setItem("jikno_favs", JSON.stringify(favs));
   updateFavBadge();
   syncSheetFavBtn();
-  if (curTab === "FAV") renderList();
+  if (curView === "FAV") renderAll();
 }
 
-// 이벤트 위임으로 카드 클릭 처리 (따옴표 이스케이프 제거)
 document.getElementById("cardList").addEventListener("click", function(e) {
   var card = e.target.closest(".apt-card");
   if (card) {
@@ -635,11 +672,14 @@ document.getElementById("cardList").addEventListener("click", function(e) {
 });
 
 var initQ = new URLSearchParams(location.search).get("q");
-if (initQ) document.getElementById("qInput").value = initQ;
-
 rebuildMap();
 updateFavBadge();
-renderList();
+if (initQ) {
+  document.getElementById("qInput").value = initQ;
+  setView("SEARCH");
+} else {
+  renderAll();
+}
 '''
 
 def build_rows_and_index(items):
@@ -691,14 +731,14 @@ def build_rows_and_index(items):
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>아파트 레이더 | 내 예산으로 가능한 단지·급매 점수·전세가율</title>
-<meta name="description" content="내 예산으로 어디까지 가능할까? 대출·취득세·중개수수료까지 뺀 실부담금 역산, 급매 점수, 상한돌파, 전세가율 위험 점검까지 한 손으로 3초 안에 확인하세요.">
+<meta name="description" content="내 예산으로 어디까지 가능할까? 매수 방식, 지역, 보유 현금, 급매 기준 4단계만 선택하면 실부담금 기준 가능한 단지를 바로 보여줍니다.">
 <style>
   :root {{
     --green: #059669;
     --red: #E11D48;
     --yellow: #D97706;
-    --blue: #3182F6;
-    --bg: #F2F4F6;
+    --blue: #2563EB;
+    --bg: #F3F5F8;
     --card: #FFFFFF;
     --line: #E5E8EB;
     --text: #191F28;
@@ -707,71 +747,77 @@ def build_rows_and_index(items):
   * {{ box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }}
   html, body {{ width: 100%; overflow-x: hidden; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; font-size: 16px; line-height: 1.45; }}
 
-  /* 미니멀 상단 헤더 */
-  .brand-bar {{ background: #191F28; color: #FFFFFF; height: 44px; padding: 0 18px; display: flex; justify-content: space-between; align-items: center; }}
-  .brand-bar .logo {{ font-size: 14px; font-weight: 800; letter-spacing: -0.3px; display: flex; align-items: center; gap: 6px; }}
-  .brand-bar .live-dot {{ width: 7px; height: 7px; border-radius: 50%; background: #34D399; }}
-  .brand-bar .tg-link {{ color: #93C5FD; text-decoration: none; font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; height: 44px; }}
+  /* 상단 고정 브랜드 바 */
+  .brand-bar {{ background: #191F28; color: #FFFFFF; height: 48px; padding: 0 16px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 30; }}
+  .brand-bar .logo {{ font-size: 15px; font-weight: 800; letter-spacing: -0.3px; }}
+  .brand-actions {{ display: flex; align-items: center; gap: 12px; }}
+  .top-search-btn {{ background: rgba(255,255,255,0.12); border: none; color: #FFFFFF; font-size: 13px; font-weight: 700; padding: 6px 11px; border-radius: 8px; cursor: pointer; }}
+  .tg-link {{ color: #93C5FD; text-decoration: none; font-size: 12.5px; font-weight: 700; }}
 
-  .container {{ max-width: 480px; margin: 0 auto; padding: 14px 16px 82px; }}
+  .container {{ max-width: 480px; margin: 0 auto; padding: 16px 16px 96px; }}
 
-  /* 1. 질문형 제목 */
-  .title-area {{ margin-bottom: 12px; }}
-  .title-area h1 {{ font-size: 22px; font-weight: 900; letter-spacing: -0.7px; color: var(--text); line-height: 1.25; }}
+  .title-area {{ margin-bottom: 14px; }}
+  .title-area h1 {{ font-size: 22px; font-weight: 900; letter-spacing: -0.6px; color: var(--text); line-height: 1.25; }}
   .title-area .sub-line {{ font-size: 12.5px; color: var(--muted); margin-top: 3px; }}
 
-  /* 2. 핀테크 스타일 예산 컨트롤 카드 */
-  .budget-box {{ background: var(--card); border-radius: 20px; padding: 16px; margin-bottom: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.04); }}
-  .b-top {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }}
-  .cash-human {{ font-size: 22px; font-weight: 900; color: var(--blue); letter-spacing: -0.6px; }}
-  .mode-toggle {{ display: inline-flex; background: #F2F4F6; border-radius: 10px; padding: 3px; }}
-  .mode-btn {{ border: none; background: transparent; padding: 5px 10px; font-size: 12.5px; font-weight: 700; color: var(--muted); border-radius: 8px; cursor: pointer; min-height: 30px; }}
-  .mode-btn.active {{ background: #FFFFFF; color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }}
+  /* 4단계 카드형 선택 콘솔 */
+  .step-card {{ background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-bottom: 14px; }}
+  .step-block {{ margin-bottom: 14px; }}
+  .step-block:last-child {{ margin-bottom: 0; }}
+  .step-lbl {{ font-size: 12.5px; font-weight: 800; color: var(--muted); margin-bottom: 7px; display: flex; align-items: center; gap: 6px; }}
+  .step-num {{ background: #EEF2FF; color: var(--blue); font-size: 11px; font-weight: 900; padding: 1px 6px; border-radius: 5px; }}
 
-  /* 원클릭 현금 프리셋 버튼 */
-  .preset-row {{ display: flex; gap: 6px; margin-bottom: 10px; }}
-  .p-btn {{ flex: 1; height: 32px; border: none; border-radius: 8px; background: #F2F4F6; color: #4E5968; font-size: 12.5px; font-weight: 700; cursor: pointer; }}
-  .p-btn.active {{ background: #E8F3FF; color: var(--blue); font-weight: 800; }}
+  /* 1. 매수 방식 2분할 카드 */
+  .seg-2 {{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }}
+  .seg-btn {{ height: 42px; border: 1.5px solid var(--line); border-radius: 11px; background: #FFFFFF; color: #4E5968; font-size: 14px; font-weight: 800; cursor: pointer; }}
+  .seg-btn.active {{ border-color: var(--blue); background: #EFF6FF; color: var(--blue); }}
 
-  .slider-row {{ display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }}
-  .slider-row input[type="range"] {{ flex: 1; accent-color: var(--blue); height: 6px; cursor: pointer; }}
-  .num-mini {{ display: flex; align-items: center; background: #F9FAFB; border: 1px solid var(--line); border-radius: 10px; padding: 4px 9px; }}
-  .num-mini input {{ width: 68px; border: none; outline: none; font-size: 16px; font-weight: 800; color: var(--text); text-align: right; background: transparent; }}
-  .num-mini span {{ font-size: 12px; font-weight: 700; color: var(--muted); margin-left: 2px; }}
+  /* 2. 지역 5개 필 */
+  .pill-grid-5 {{ display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }}
+  .reg-btn {{ height: 36px; border: 1px solid var(--line); border-radius: 9px; background: #F9FAFB; color: #4E5968; font-size: 12.5px; font-weight: 700; cursor: pointer; }}
+  .reg-btn.active {{ background: #191F28; color: #FFFFFF; border-color: #191F28; }}
 
-  .impact-line {{ font-size: 12.5px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; padding-top: 8px; border-top: 1px solid #F2F4F6; }}
-  .impact-line strong {{ color: var(--green); font-weight: 800; }}
+  /* 3. 예산 6개 버튼 (3x2) */
+  .pill-grid-3 {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }}
+  .bud-btn {{ height: 38px; border: 1px solid var(--line); border-radius: 9px; background: #F9FAFB; color: #333D4B; font-size: 13.5px; font-weight: 800; cursor: pointer; }}
+  .bud-btn.active {{ background: var(--blue); color: #FFFFFF; border-color: var(--blue); }}
 
-  /* 가로 칩 + 검색 */
-  .chip-row {{ display: flex; gap: 7px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 6px; scrollbar-width: none; }}
-  .chip-row::-webkit-scrollbar {{ display: none; }}
-  .chip {{ flex: 0 0 auto; height: 34px; padding: 0 14px; border-radius: 99px; border: none; background: #FFFFFF; color: #4E5968; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,0.04); }}
-  .chip.active {{ background: var(--text); color: #FFFFFF; }}
+  .custom-cash-wrap {{ display: none; margin-top: 10px; padding: 12px; background: #F8FAFC; border: 1px solid var(--line); border-radius: 12px; }}
+  .cc-top {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }}
+  .cc-human {{ font-size: 17px; font-weight: 900; color: var(--blue); }}
+  .cc-input {{ display: flex; align-items: center; gap: 4px; background: #FFFFFF; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; }}
+  .cc-input input {{ width: 76px; border: none; outline: none; font-size: 16px; font-weight: 800; text-align: right; }}
+  .custom-cash-wrap input[type="range"] {{ width: 100%; accent-color: var(--blue); }}
 
-  .search-wrap {{ margin-bottom: 10px; }}
-  .search-wrap input {{ width: 100%; height: 44px; padding: 0 14px; border: none; border-radius: 14px; font-size: 16px; background: #FFFFFF; color: var(--text); outline: none; box-shadow: 0 1px 4px rgba(0,0,0,0.04); }}
-  .search-wrap input:focus {{ box-shadow: 0 0 0 2px var(--blue); }}
+  /* 4. 정렬·필터 기준 3분할 */
+  .goal-btn {{ height: 38px; border: 1px solid var(--line); border-radius: 9px; background: #F9FAFB; color: #4E5968; font-size: 12.5px; font-weight: 800; cursor: pointer; }}
+  .goal-btn.active {{ border-color: var(--green); background: #ECFDF5; color: var(--green); }}
 
-  .status-line {{ font-size: 12.5px; color: var(--muted); font-weight: 600; margin-bottom: 10px; padding-left: 2px; }}
+  /* 별도 검색 화면 */
+  .search-card {{ background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-bottom: 14px; }}
+  .search-card input {{ width: 100%; height: 46px; padding: 0 14px; border: 1.5px solid var(--blue); border-radius: 12px; font-size: 16px; outline: none; margin-bottom: 10px; }}
+  .quick-tags {{ display: flex; gap: 6px; flex-wrap: wrap; }}
+  .q-tag {{ border: none; background: #F2F4F6; color: #4E5968; font-size: 13px; font-weight: 700; padding: 6px 11px; border-radius: 8px; cursor: pointer; }}
 
-  /* 3. 소프트 단지 카드 */
+  .status-line {{ font-size: 13px; color: var(--muted); font-weight: 700; margin-bottom: 10px; padding-left: 2px; }}
+
+  /* 결과 단지 카드 */
   .card-list {{ display: flex; flex-direction: column; gap: 12px; }}
-  .apt-card {{ background: var(--card); border-radius: 20px; padding: 16px 18px; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,0.035); transition: transform 0.1s; }}
-  .apt-card:active {{ transform: scale(0.99); }}
+  .apt-card {{ background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; cursor: pointer; }}
   .apt-card.warn-RED {{ border-left: 4px solid var(--red); }}
   .apt-card.warn-YELLOW {{ border-left: 4px solid var(--yellow); }}
 
   .c-row1 {{ display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }}
-  .c-loc {{ font-size: 12.5px; color: var(--muted); font-weight: 500; }}
-  .score-badge {{ flex: 0 0 auto; font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 8px; }}
+  .c-loc {{ font-size: 12.5px; color: var(--muted); }}
+  .score-badge {{ flex: 0 0 auto; font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 7px; }}
   .sb-green {{ background: #ECFDF5; color: var(--green); }}
-  .sb-blue {{ background: #E8F3FF; color: var(--blue); }}
+  .sb-blue {{ background: #EFF6FF; color: var(--blue); }}
   .sb-gray {{ background: #F2F4F6; color: var(--muted); }}
 
   .c-name {{ font-size: 18px; font-weight: 800; color: var(--text); letter-spacing: -0.4px; margin-bottom: 6px; }}
   .c-row2 {{ display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }}
-  .c-price {{ font-size: 22px; font-weight: 900; color: var(--text); letter-spacing: -0.6px; font-variant-numeric: tabular-nums; }}
-  .ok-pill {{ font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 7px; }}
+  .c-price {{ font-size: 22px; font-weight: 900; color: var(--text); letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }}
+  .ok-pill {{ font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 6px; }}
   .ok-yes {{ background: #ECFDF5; color: var(--green); }}
   .ok-no {{ background: #FFF1F2; color: var(--red); }}
   .ok-warn {{ background: #FFFBEB; color: var(--yellow); }}
@@ -782,115 +828,154 @@ def build_rows_and_index(items):
   .r-tag.surge {{ background: #FFF1F2; color: var(--red); }}
   .r-tag.drop {{ background: #ECFDF5; color: var(--green); }}
 
-  .empty-card {{ background: #FFFFFF; border-radius: 20px; padding: 24px 18px; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,0.035); }}
+  .empty-card {{ background: #FFFFFF; border: 1px solid var(--line); border-radius: 18px; padding: 24px 18px; text-align: center; }}
   .empty-card h3 {{ font-size: 17px; font-weight: 800; margin-bottom: 6px; }}
   .empty-card p {{ font-size: 14px; color: var(--muted); margin-bottom: 14px; }}
-  .suggest-btn {{ background: var(--blue); color: #FFFFFF; border: none; border-radius: 14px; padding: 14px 18px; font-size: 15px; font-weight: 800; cursor: pointer; width: 100%; }}
+  .suggest-btn {{ background: var(--blue); color: #FFFFFF; border: none; border-radius: 12px; padding: 13px 18px; font-size: 15px; font-weight: 800; cursor: pointer; width: 100%; }}
 
-  .more-btn {{ width: 100%; height: 48px; margin-top: 12px; background: #FFFFFF; border: none; border-radius: 14px; font-size: 14px; font-weight: 800; color: var(--blue); cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.03); }}
+  .more-btn {{ width: 100%; height: 48px; margin-top: 12px; background: #FFFFFF; border: 1px solid var(--line); border-radius: 14px; font-size: 14px; font-weight: 800; color: var(--blue); cursor: pointer; }}
 
-  /* 반투명 글래스 하단 탭 */
-  .bottom-nav {{ position: fixed; bottom: 0; left: 0; right: 0; height: 60px; background: rgba(255,255,255,0.92); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-top: 1px solid rgba(0,0,0,0.06); display: flex; justify-content: space-around; align-items: center; z-index: 40; padding-bottom: env(safe-area-inset-bottom); }}
-  .b-tab {{ flex: 1; height: 100%; border: none; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11.5px; font-weight: 600; color: #8B95A1; cursor: pointer; min-width: 44px; min-height: 44px; }}
-  .b-tab svg {{ width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }}
-  .b-tab.active {{ color: var(--text); font-weight: 800; }}
-  .b-tab.active svg {{ stroke-width: 2.3; }}
+  /* 완전 불투명·단단한 하단 고정 탭바 (글씨 겹침 0%) */
+  .bottom-nav {{ position: fixed; bottom: 0; left: 0; right: 0; height: 62px; background: #FFFFFF; border-top: 1px solid #D1D6DB; box-shadow: 0 -4px 16px rgba(0,0,0,0.06); display: flex; justify-content: space-around; align-items: center; z-index: 40; padding-bottom: env(safe-area-inset-bottom); }}
+  .b-tab {{ flex: 1; height: 100%; border: none; background: #FFFFFF; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 600; color: #8B95A1; cursor: pointer; min-width: 44px; min-height: 44px; }}
+  .b-tab svg {{ width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }}
+  .b-tab.active {{ color: var(--blue); font-weight: 900; }}
 
   /* 바텀시트 */
   .sheet-backdrop {{ position: fixed; inset: 0; background: rgba(25,31,40,0.55); z-index: 50; display: none; align-items: flex-end; justify-content: center; }}
   .sheet-backdrop.open {{ display: flex; }}
-  .sheet {{ background: #FFFFFF; width: 100%; max-width: 480px; max-height: 86vh; border-radius: 24px 24px 0 0; padding: 12px 20px 26px; overflow-y: auto; }}
+  .sheet {{ background: #FFFFFF; width: 100%; max-width: 480px; max-height: 86vh; border-radius: 22px 22px 0 0; padding: 12px 20px 26px; overflow-y: auto; }}
   .sheet-handle {{ width: 38px; height: 4px; background: #D1D6DB; border-radius: 99px; margin: 0 auto 12px; }}
   .sheet-head {{ display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }}
   .sheet-close {{ border: none; background: #F2F4F6; color: #191F28; width: 34px; height: 34px; border-radius: 50%; font-size: 15px; font-weight: 800; cursor: pointer; }}
-  .sec-box {{ background: #F9FAFB; border-radius: 16px; padding: 14px 16px; margin-bottom: 10px; }}
+  .sec-box {{ background: #F9FAFB; border: 1px solid #EEF2F6; border-radius: 14px; padding: 14px 16px; margin-bottom: 10px; }}
   .sec-box h4 {{ font-size: 14px; font-weight: 800; margin-bottom: 8px; color: var(--text); }}
   .kv {{ display: flex; justify-content: space-between; font-size: 14px; padding: 5px 0; color: #4E5968; }}
   .kv strong {{ color: var(--text); }}
   .kv.total {{ font-size: 15px; font-weight: 900; color: var(--blue); border-top: 1px solid #E5E8EB; margin-top: 6px; padding-top: 10px; }}
   .kv.total strong {{ color: var(--blue); }}
-  .sheet-save-btn {{ width: 100%; height: 52px; border: none; border-radius: 16px; background: var(--blue); color: #FFFFFF; font-size: 16px; font-weight: 800; cursor: pointer; margin-top: 6px; }}
+  .sheet-save-btn {{ width: 100%; height: 50px; border: none; border-radius: 14px; background: var(--blue); color: #FFFFFF; font-size: 16px; font-weight: 800; cursor: pointer; margin-top: 6px; }}
   .sheet-save-btn.saved {{ background: var(--green); }}
 </style>
 </head>
 <body>
 <div class="brand-bar">
-  <span class="logo"><span class="live-dot"></span>아파트 레이더</span>
-  <a href="{TELEGRAM_URL}" target="_blank" class="tg-link">08:30 변화 알람 ›</a>
+  <span class="logo">아파트 레이더</span>
+  <div class="brand-actions">
+    <button class="top-search-btn" onclick="setView('SEARCH')">단지 검색</button>
+    <a href="{TELEGRAM_URL}" target="_blank" class="tg-link">08:30 알람 ›</a>
+  </div>
 </div>
 
 <div class="container">
-  <div class="title-area">
-    <h1>내 예산으로 어디까지 가능할까?</h1>
-    <div class="sub-line">아파트 레이더 · 전국 {len(items):,}개 단지 · 매일 08:30 업데이트</div>
-  </div>
+  <!-- [탭 1] 4단계 원터치 맞춤 찾기 -->
+  <div id="viewFilter">
+    <div class="title-area">
+      <h1>내 예산으로 어디까지 가능할까?</h1>
+      <div class="sub-line">전국 {len(items):,}개 단지 · 대출·세금·토허제 반영 · 매일 08:30 업데이트</div>
+    </div>
 
-  <div class="budget-box">
-    <div class="b-top">
-      <div class="cash-human" id="cashHuman">3억 원</div>
-      <div class="mode-toggle">
-        <button class="mode-btn active" id="m-LIVE" onclick="setMode('LIVE')">실거주</button>
-        <button class="mode-btn" id="m-GAP" onclick="setMode('GAP')">전세 낀 갭</button>
+    <div class="step-card">
+      <div class="step-block">
+        <div class="step-lbl"><span class="step-num">01</span>매수 방식</div>
+        <div class="seg-2">
+          <button class="seg-btn active" id="m-LIVE" onclick="setMode('LIVE')">실거주 (대출포함)</button>
+          <button class="seg-btn" id="m-GAP" onclick="setMode('GAP')">전세 낀 갭투자</button>
+        </div>
+      </div>
+
+      <div class="step-block">
+        <div class="step-lbl"><span class="step-num">02</span>지역 선택</div>
+        <div class="pill-grid-5">
+          <button class="reg-btn active" data-r="ALL" onclick="setRegion('ALL')">전국</button>
+          <button class="reg-btn" data-r="SEOUL" onclick="setRegion('SEOUL')">서울</button>
+          <button class="reg-btn" data-r="METRO" onclick="setRegion('METRO')">경기·인천</button>
+          <button class="reg-btn" data-r="BUSAN" onclick="setRegion('BUSAN')">부산</button>
+          <button class="reg-btn" data-r="LOCAL" onclick="setRegion('LOCAL')">지방</button>
+        </div>
+      </div>
+
+      <div class="step-block">
+        <div class="step-lbl"><span class="step-num">03</span>보유 현금 (취득세·중개보수 포함 실부담)</div>
+        <div class="pill-grid-3">
+          <button class="bud-btn" data-v="10000" onclick="setPresetCash(10000)">1억 이하</button>
+          <button class="bud-btn" data-v="20000" onclick="setPresetCash(20000)">2억 이하</button>
+          <button class="bud-btn active" data-v="30000" onclick="setPresetCash(30000)">3억 이하</button>
+          <button class="bud-btn" data-v="50000" onclick="setPresetCash(50000)">5억 이하</button>
+          <button class="bud-btn" data-v="100000" onclick="setPresetCash(100000)">10억 이하</button>
+          <button class="bud-btn" id="btnCustomCash" onclick="toggleCustomCash()">직접 입력</button>
+        </div>
+        <div class="custom-cash-wrap" id="customCashWrap">
+          <div class="cc-top">
+            <span class="cc-human" id="customCashLabel">3억 원</span>
+            <div class="cc-input">
+              <input type="number" id="cashNum" value="30000" min="0" max="300000" step="1000" oninput="onCustomCashInput()">
+              <span style="font-size:12px;color:#6B7684;font-weight:700;">만 원</span>
+            </div>
+          </div>
+          <input type="range" id="cashRange" min="5000" max="150000" step="1000" value="30000" oninput="onCustomRangeInput()">
+        </div>
+      </div>
+
+      <div class="step-block">
+        <div class="step-lbl"><span class="step-num">04</span>우선 볼 기준</div>
+        <div class="pill-grid-3">
+          <button class="goal-btn active" data-g="BARGAIN" onclick="setGoal('BARGAIN')">급매 점수순</button>
+          <button class="goal-btn" data-g="SURGE" onclick="setGoal('SURGE')">상한돌파</button>
+          <button class="goal-btn" data-g="SAFE" onclick="setGoal('SAFE')">전세가율 안전</button>
+        </div>
       </div>
     </div>
-    <div class="preset-row">
-      <button class="p-btn" data-v="10000" onclick="setPresetCash(10000)">1억</button>
-      <button class="p-btn" data-v="20000" onclick="setPresetCash(20000)">2억</button>
-      <button class="p-btn active" data-v="30000" onclick="setPresetCash(30000)">3억</button>
-      <button class="p-btn" data-v="50000" onclick="setPresetCash(50000)">5억</button>
-      <button class="p-btn" data-v="100000" onclick="setPresetCash(100000)">10억</button>
+  </div>
+
+  <!-- [탭 2] 분리된 단지 검색 화면 -->
+  <div id="viewSearch" style="display:none;">
+    <div class="title-area">
+      <h1>단지명 · 지역 직접 검색</h1>
+      <div class="sub-line">예산 제한 없이 전국 {len(items):,}개 단지를 바로 조회합니다</div>
     </div>
-    <div class="slider-row">
-      <input type="range" id="cashRange" min="5000" max="150000" step="1000" value="30000" oninput="onRangeInput()">
-      <div class="num-mini">
-        <input type="number" id="cashNum" value="30000" min="0" max="300000" step="1000" oninput="onCashInput()">
-        <span>만</span>
+    <div class="search-card">
+      <input type="text" id="qInput" placeholder="단지명, 구, 동 입력 (예: 해운대센트럴푸르지오)" oninput="renderAll()">
+      <div class="quick-tags">
+        <button class="q-tag" onclick="quickSearch('해운대구')">해운대구</button>
+        <button class="q-tag" onclick="quickSearch('수영구')">수영구</button>
+        <button class="q-tag" onclick="quickSearch('강남구')">강남구</button>
+        <button class="q-tag" onclick="quickSearch('분당구')">분당구</button>
+        <button class="q-tag" onclick="quickSearch('래미안')">래미안</button>
       </div>
     </div>
-    <div class="impact-line">
-      <span>대출·취득세·중개보수·토허제 반영</span>
-      <strong id="budgetMatchHint">계산 중...</strong>
+  </div>
+
+  <!-- [탭 3] 관심 단지 헤더 -->
+  <div id="viewFavHead" style="display:none;">
+    <div class="title-area">
+      <h1>내 관심 단지 보관함</h1>
+      <div class="sub-line">기기에 저장된 단지의 실부담금과 급매 점수를 비교하세요</div>
     </div>
-  </div>
-
-  <div class="chip-row">
-    <button class="chip active" id="chip-BUDGET" onclick="setChip('BUDGET')">내 예산 가능</button>
-    <button class="chip" id="chip-BARGAIN" onclick="setChip('BARGAIN')">급매 점수순</button>
-    <button class="chip" id="chip-SURGE" onclick="setChip('SURGE')">상한돌파</button>
-    <button class="chip" id="chip-SAFE" onclick="setChip('SAFE')">전세가율 안전</button>
-    <button class="chip" id="chip-BUSAN" onclick="setChip('BUSAN')">부산</button>
-    <button class="chip" id="chip-SEOUL" onclick="setChip('SEOUL')">서울</button>
-  </div>
-
-  <div class="search-wrap">
-    <input type="text" id="qInput" placeholder="단지명, 구, 동 검색 (예: 해운대, 래미안)" oninput="onSearchInput()">
   </div>
 
   <div class="status-line" id="statusLine">불러오는 중...</div>
-
   <div class="card-list" id="cardList"></div>
   <button class="more-btn" id="moreBtn" onclick="loadMore()" style="display:none;">단지 더 보기</button>
 </div>
 
+<!-- 완전 불투명 3개 하단 고정 탭 -->
 <nav class="bottom-nav">
-  <button class="b-tab active" id="tab-BUDGET" onclick="setBottomTab('BUDGET')">
-    <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="14" x2="12" y2="14"/></svg>
-    <span>예산 역산</span>
+  <button class="b-tab active" id="tab-FILTER" onclick="setView('FILTER')">
+    <svg viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="14" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg>
+    <span>맞춤 찾기</span>
   </button>
-  <button class="b-tab" id="tab-BARGAIN" onclick="setBottomTab('BARGAIN')">
-    <svg viewBox="0 0 24 24"><polyline points="22 17 13.5 8.5 8.5 13.5 2 7"/><polyline points="16 17 22 17 22 11"/></svg>
-    <span>급매</span>
+  <button class="b-tab" id="tab-SEARCH" onclick="setView('SEARCH')">
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <span>단지 검색</span>
   </button>
-  <button class="b-tab" id="tab-SURGE" onclick="setBottomTab('SURGE')">
-    <svg viewBox="0 0 24 24"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
-    <span>상한돌파</span>
-  </button>
-  <button class="b-tab" id="tab-FAV" onclick="setBottomTab('FAV')">
+  <button class="b-tab" id="tab-FAV" onclick="setView('FAV')">
     <svg viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
     <span id="favTabTxt">관심 단지</span>
   </button>
 </nav>
 
+<!-- 바텀시트 -->
 <div class="sheet-backdrop" id="sheetBackdrop" onclick="closeSheet()">
   <div class="sheet" onclick="event.stopPropagation()">
     <div class="sheet-handle"></div>
@@ -916,7 +1001,7 @@ def build_rows_and_index(items):
       <div class="kv"><span>시세 대비 할인·낙폭 (50점)</span><strong id="shPtsDisc">-</strong></div>
       <div class="kv"><span>전세가율 안전마진 (30점)</span><strong id="shPtsJ">-</strong></div>
       <div class="kv"><span>단지 세대수·환금성 (20점)</span><strong id="shPtsHh">-</strong></div>
-      <div style="font-size:13px;color:#3182F6;font-weight:700;margin-top:8px;" id="shReason">-</div>
+      <div style="font-size:13px;color:#2563EB;font-weight:700;margin-top:8px;" id="shReason">-</div>
     </div>
 
     <div class="sec-box">
@@ -1005,7 +1090,7 @@ def main():
     with open("dist/naver88d08aa267b4ce5fe3521adc264171ae.html", "w", encoding="utf-8") as f:
         f.write("naver-site-verification: naver88d08aa267b4ce5fe3521adc264171ae.html\n")
 
-    print(f"🎉 빌드 완료! app.js + data.js ({len(results)}개 단지) 생성됨.", flush=True)
+    print(f"🎉 4단계 카드 UI 빌드 완료! ({len(results)}개 단지)", flush=True)
 
 if __name__ == "__main__":
     main()

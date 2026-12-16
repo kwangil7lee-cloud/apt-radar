@@ -4,9 +4,11 @@ var ROW_MAP = new Map();
 var DATA_DATE = window.DATA_DATE || "";
 var isFullLoaded = false;
 
-var curMode = "LIVE";
-var curChip = "BUDGET";
-var curTab = "BUDGET";
+var curView = "FILTER";   // FILTER | SEARCH | FAV
+var curMode = "LIVE";     // LIVE | GAP
+var curRegion = "ALL";    // ALL | SEOUL | METRO | BUSAN | LOCAL
+var curCash = 30000;      // 만 원 단위
+var curGoal = "BARGAIN";  // BARGAIN | SURGE | SAFE
 var showLimit = 25;
 var currentSheetCid = null;
 
@@ -22,7 +24,7 @@ window.onFullRowsLoaded = function() {
     ROWS = window.FULL_ROWS;
     rebuildMap();
     isFullLoaded = true;
-    renderList();
+    renderAll();
   }
 };
 
@@ -50,42 +52,25 @@ function updateFavBadge() {
   if (el) el.innerText = cnt > 0 ? ("관심 (" + cnt + ")") : "관심 단지";
 }
 
-function getCash() {
-  return Math.max(0, parseInt(document.getElementById("cashNum").value, 10) || 0);
-}
+function setView(v) {
+  curView = v;
+  document.getElementById("viewFilter").style.display = (v === "FILTER") ? "block" : "none";
+  document.getElementById("viewSearch").style.display = (v === "SEARCH") ? "block" : "none";
+  document.getElementById("viewFavHead").style.display = (v === "FAV") ? "block" : "none";
 
-function setPresetCash(val) {
-  document.getElementById("cashNum").value = val;
-  onCashInput();
-}
+  document.querySelectorAll(".b-tab").forEach(function(el) { el.classList.remove("active"); });
+  var tabEl = document.getElementById("tab-" + v);
+  if (tabEl) tabEl.classList.add("active");
 
-function onCashInput() {
-  var v = getCash();
-  document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, v));
-  document.getElementById("cashHuman").innerText = v > 0 ? fmtEok(v) : "0원";
-  document.querySelectorAll(".p-btn").forEach(function(b) {
-    b.classList.toggle("active", parseInt(b.getAttribute("data-v"), 10) === v);
-  });
   showLimit = 25;
-  renderList();
-}
-
-function onRangeInput() {
-  var v = parseInt(document.getElementById("cashRange").value, 10) || 30000;
-  document.getElementById("cashNum").value = v;
-  onCashInput();
-}
-
-function onSearchInput() {
-  var kw = document.getElementById("qInput").value.trim();
-  if (kw && curChip === "BUDGET") {
-    curChip = "BARGAIN";
-    document.querySelectorAll(".chip").forEach(function(el) { el.classList.remove("active"); });
-    var bEl = document.getElementById("chip-BARGAIN");
-    if (bEl) bEl.classList.add("active");
+  renderAll();
+  window.scrollTo(0, 0);
+  if (v === "SEARCH") {
+    setTimeout(function() {
+      var inp = document.getElementById("qInput");
+      if (inp) inp.focus();
+    }, 60);
   }
-  showLimit = 25;
-  renderList();
 }
 
 function setMode(m) {
@@ -93,30 +78,69 @@ function setMode(m) {
   document.getElementById("m-LIVE").classList.toggle("active", m === "LIVE");
   document.getElementById("m-GAP").classList.toggle("active", m === "GAP");
   showLimit = 25;
-  renderList();
+  renderAll();
 }
 
-function setChip(c) {
-  curChip = c;
-  document.querySelectorAll(".chip").forEach(function(el) { el.classList.remove("active"); });
-  var el = document.getElementById("chip-" + c);
-  if (el) el.classList.add("active");
+function setRegion(r) {
+  curRegion = r;
+  document.querySelectorAll(".reg-btn").forEach(function(el) {
+    el.classList.toggle("active", el.getAttribute("data-r") === r);
+  });
   showLimit = 25;
-  renderList();
+  renderAll();
 }
 
-function setBottomTab(t) {
-  curTab = t;
-  document.querySelectorAll(".b-tab").forEach(function(el) { el.classList.remove("active"); });
-  var tEl = document.getElementById("tab-" + t);
-  if (tEl) tEl.classList.add("active");
-  if (t === "BUDGET") setChip("BUDGET");
-  else if (t === "BARGAIN") setChip("BARGAIN");
-  else if (t === "SURGE") setChip("SURGE");
-  else {
-    showLimit = 25;
-    renderList();
+function setPresetCash(val) {
+  curCash = val;
+  document.getElementById("cashNum").value = val;
+  document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, val));
+  document.getElementById("customCashWrap").style.display = "none";
+  document.querySelectorAll(".bud-btn").forEach(function(el) {
+    el.classList.toggle("active", parseInt(el.getAttribute("data-v"), 10) === val);
+  });
+  document.getElementById("btnCustomCash").classList.remove("active");
+  showLimit = 25;
+  renderAll();
+}
+
+function toggleCustomCash() {
+  var wrap = document.getElementById("customCashWrap");
+  var isOpen = wrap.style.display === "block";
+  wrap.style.display = isOpen ? "none" : "block";
+  if (!isOpen) {
+    document.querySelectorAll(".bud-btn").forEach(function(el) { el.classList.remove("active"); });
+    document.getElementById("btnCustomCash").classList.add("active");
   }
+}
+
+function onCustomCashInput() {
+  var v = Math.max(0, parseInt(document.getElementById("cashNum").value, 10) || 0);
+  curCash = v;
+  document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, v));
+  document.getElementById("customCashLabel").innerText = v > 0 ? fmtEok(v) : "0원";
+  showLimit = 25;
+  renderAll();
+}
+
+function onCustomRangeInput() {
+  var v = parseInt(document.getElementById("cashRange").value, 10) || 30000;
+  document.getElementById("cashNum").value = v;
+  onCustomCashInput();
+}
+
+function setGoal(g) {
+  curGoal = g;
+  document.querySelectorAll(".goal-btn").forEach(function(el) {
+    el.classList.toggle("active", el.getAttribute("data-g") === g);
+  });
+  showLimit = 25;
+  renderAll();
+}
+
+function quickSearch(word) {
+  document.getElementById("qInput").value = word;
+  showLimit = 25;
+  renderAll();
 }
 
 function calcRealBurden(d, mode) {
@@ -133,43 +157,46 @@ function calcRealBurden(d, mode) {
 }
 
 function addExtraCash(addMan) {
-  var next = getCash() + addMan;
-  document.getElementById("cashNum").value = next;
-  onCashInput();
+  curCash = curCash + addMan;
+  document.getElementById("cashNum").value = curCash;
+  document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, curCash));
+  document.getElementById("customCashLabel").innerText = fmtEok(curCash);
+  document.getElementById("customCashWrap").style.display = "block";
+  document.querySelectorAll(".bud-btn").forEach(function(el) { el.classList.remove("active"); });
+  document.getElementById("btnCustomCash").classList.add("active");
+  showLimit = 25;
+  renderAll();
 }
 
-function renderList() {
-  var cash = getCash();
-  var kw = cleanStr(document.getElementById("qInput").value);
+function renderAll() {
   var favs = getFavs();
+  var kw = cleanStr(document.getElementById("qInput").value);
+  var list = [];
 
-  var affordableAll = 0;
-  for (var i = 0; i < ROWS.length; i++) {
-    var req = calcRealBurden(ROWS[i], curMode);
-    if (req > 0 && req <= cash) affordableAll++;
+  if (curView === "FAV") {
+    list = ROWS.filter(function(d) { return favs.indexOf(d[0]) !== -1; });
+  } else if (curView === "SEARCH") {
+    if (!kw) {
+      list = ROWS.slice(0, 30);
+    } else {
+      list = ROWS.filter(function(d) {
+        return cleanStr(d[4] + d[2] + d[3]).indexOf(kw) !== -1;
+      });
+    }
+  } else {
+    // 4단계 맞춤 필터 모드
+    list = ROWS.filter(function(d) {
+      if (curRegion !== "ALL" && d[1] !== curRegion) return false;
+      var req = calcRealBurden(d, curMode);
+      if (req <= 0 || req > curCash) return false;
+      if (curGoal === "SURGE" && d[17] !== "SURGE" && d[17] !== "KB_TOP") return false;
+      if (curGoal === "SAFE" && (d[8] <= 0 || d[8] > 78 || d[21] === "RED")) return false;
+      return true;
+    });
   }
-  document.getElementById("budgetMatchHint").innerText =
-    "가능 " + affordableAll.toLocaleString() + "곳" + (isFullLoaded ? "" : " (전체 로딩중)");
-
-  var list = ROWS.filter(function(d) {
-    if (curTab === "FAV" && favs.indexOf(d[0]) === -1) return false;
-    if (curChip === "BUSAN" && d[1] !== "BUSAN") return false;
-    if (curChip === "SEOUL" && d[1] !== "SEOUL") return false;
-    if (curChip === "SURGE" && d[17] !== "SURGE" && d[17] !== "KB_TOP") return false;
-    if (curChip === "SAFE" && (d[8] <= 0 || d[8] > 78 || d[21] === "RED")) return false;
-    if (curChip === "BUDGET" && curTab !== "FAV" && !kw) {
-      var r = calcRealBurden(d, curMode);
-      if (r <= 0 || r > cash) return false;
-    }
-    if (kw) {
-      var hay = cleanStr(d[4] + d[2] + d[3]);
-      if (hay.indexOf(kw) === -1) return false;
-    }
-    return true;
-  });
 
   list.sort(function(a, b) {
-    if (curChip === "SURGE") {
+    if (curView === "FILTER" && curGoal === "SURGE") {
       var sa = (a[17] === "SURGE" ? 2 : 1);
       var sb = (b[17] === "SURGE" ? 2 : 1);
       return sb - sa || b[13] - a[13];
@@ -177,35 +204,47 @@ function renderList() {
     return b[13] - a[13] || b[5] - a[5];
   });
 
-  document.getElementById("statusLine").innerText =
-    "조건 일치 " + list.length.toLocaleString() + "개 단지 · KB시세(" + DATA_DATE + ")";
+  var statText = "";
+  if (curView === "FAV") {
+    statText = "저장한 관심 단지 " + list.length + "개";
+  } else if (curView === "SEARCH") {
+    statText = kw ? ("검색 결과 " + list.length.toLocaleString() + "개 단지") : "인기 대단지 TOP 30 · 단지명·구·동을 입력하세요";
+  } else {
+    var modeTxt = (curMode === "LIVE") ? "실거주" : "전세 낀 갭";
+    statText = modeTxt + " · " + fmtEok(curCash) + " 이하 맞춤 단지 " + list.length.toLocaleString() + "개" + (isFullLoaded ? "" : " (로딩중)");
+  }
+  document.getElementById("statusLine").innerText = statText;
 
   var container = document.getElementById("cardList");
   if (list.length === 0) {
-    var stepAdd = 5000;
-    var opened = 0;
-    var steps = [3000, 5000, 10000, 20000, 30000];
-    for (var sIdx = 0; sIdx < steps.length; sIdx++) {
-      var step = steps[sIdx];
-      var cnt = ROWS.filter(function(d) {
-        if (curChip === "BUSAN" && d[1] !== "BUSAN") return false;
-        if (curChip === "SEOUL" && d[1] !== "SEOUL") return false;
-        var r2 = calcRealBurden(d, curMode);
-        return r2 > 0 && r2 <= (cash + step);
-      }).length;
-      if (cnt > 0) {
-        stepAdd = step;
-        opened = cnt;
-        break;
+    if (curView === "FAV") {
+      container.innerHTML = '<div class="empty-card"><h3>저장한 관심 단지가 없습니다</h3><p>마음에 드는 단지를 눌러 상세 화면에서 [관심 단지 저장]을 눌러보세요.</p></div>';
+    } else if (curView === "SEARCH") {
+      container.innerHTML = '<div class="empty-card"><h3>검색 결과가 없습니다</h3><p>띄어쓰기 없이 단지명이나 구·동 이름으로 다시 검색해 보세요.</p></div>';
+    } else {
+      var stepAdd = 5000;
+      var opened = 0;
+      var steps = [3000, 5000, 10000, 20000, 30000];
+      for (var sIdx = 0; sIdx < steps.length; sIdx++) {
+        var step = steps[sIdx];
+        var cnt = ROWS.filter(function(d) {
+          if (curRegion !== "ALL" && d[1] !== curRegion) return false;
+          var r2 = calcRealBurden(d, curMode);
+          return r2 > 0 && r2 <= (curCash + step);
+        }).length;
+        if (cnt > 0) {
+          stepAdd = step;
+          opened = cnt;
+          break;
+        }
       }
+      container.innerHTML =
+        '<div class="empty-card">' +
+        '<h3>선택한 조건에 맞는 단지가 0개입니다</h3>' +
+        '<p>' + (opened > 0 ? ('보유 현금을 <strong>' + fmtEok(stepAdd) + '</strong> 더하면 <strong>' + opened.toLocaleString() + '개 단지</strong>가 열립니다.') : '지역이나 기준 조건을 넓혀서 확인해 보세요.') + '</p>' +
+        (opened > 0 ? ('<button class="suggest-btn" onclick="addExtraCash(' + stepAdd + ')">+' + fmtEok(stepAdd) + ' 높여서 ' + opened.toLocaleString() + '개 보기</button>') : '') +
+        '</div>';
     }
-
-    container.innerHTML =
-      '<div class="empty-card">' +
-      '<h3>조건에 맞는 단지가 0개입니다</h3>' +
-      '<p>' + (opened > 0 && !kw ? ('현금을 <strong>' + fmtEok(stepAdd) + '</strong> 더하면 <strong>' + opened.toLocaleString() + '개 단지</strong>가 열립니다.') : '검색어나 지역 필터를 넓혀서 확인해 보세요.') + '</p>' +
-      (opened > 0 && !kw ? ('<button class="suggest-btn" onclick="addExtraCash(' + stepAdd + ')">+' + fmtEok(stepAdd) + ' 높여서 ' + opened.toLocaleString() + '개 보기</button>') : '') +
-      '</div>';
     document.getElementById("moreBtn").style.display = "none";
     return;
   }
@@ -219,7 +258,7 @@ function renderList() {
     var sbTxt = score >= 80 ? (score + "점 급매") : (score >= 60 ? (score + "점 관심") : (score + "점 보통"));
 
     var req = calcRealBurden(d, curMode);
-    var canBuy = req > 0 && req <= cash;
+    var canBuy = req > 0 && req <= curCash;
     var okHtml = "";
     if (req === -1) {
       okHtml = '<span class="ok-pill ok-warn">토허제 · 갭불가</span>';
@@ -228,7 +267,7 @@ function renderList() {
     } else if (canBuy) {
       okHtml = '<span class="ok-pill ok-yes">실부담 ' + fmtEok(req) + ' · 가능</span>';
     } else {
-      okHtml = '<span class="ok-pill ok-no">실부담 ' + fmtEok(req) + ' · ' + fmtEok(req - cash) + ' 부족</span>';
+      okHtml = '<span class="ok-pill ok-no">실부담 ' + fmtEok(req) + ' · ' + fmtEok(req - curCash) + ' 부족</span>';
     }
 
     var warnCls = d[21] ? ("warn-" + d[21]) : "";
@@ -256,7 +295,7 @@ function renderList() {
 
 function loadMore() {
   showLimit += 25;
-  renderList();
+  renderAll();
 }
 
 function openSheet(cid) {
@@ -284,7 +323,7 @@ function openSheet(cid) {
   document.getElementById("shTax").innerText = "+" + fmtEok(d[11]);
   document.getElementById("shFee").innerText = "+" + fmtEok(d[12]);
   var totalBurden = calcRealBurden(d, curMode);
-  document.getElementById("shTotal").innerText = totalBurden === -1 ? "토허제 갭투자 불가 (실거주 탭 선택)" : (totalBurden > 0 ? fmtEok(totalBurden) : "전세 데이터 없음");
+  document.getElementById("shTotal").innerText = totalBurden === -1 ? "토허제 갭투자 불가 (실거주 선택)" : (totalBurden > 0 ? fmtEok(totalBurden) : "전세 데이터 없음");
 
   document.getElementById("shScore").innerText = d[13];
   document.getElementById("shPtsDisc").innerText = d[14] + "점";
@@ -334,10 +373,9 @@ function toggleSheetFav() {
   localStorage.setItem("jikno_favs", JSON.stringify(favs));
   updateFavBadge();
   syncSheetFavBtn();
-  if (curTab === "FAV") renderList();
+  if (curView === "FAV") renderAll();
 }
 
-// 이벤트 위임으로 카드 클릭 처리 (따옴표 이스케이프 제거)
 document.getElementById("cardList").addEventListener("click", function(e) {
   var card = e.target.closest(".apt-card");
   if (card) {
@@ -347,8 +385,11 @@ document.getElementById("cardList").addEventListener("click", function(e) {
 });
 
 var initQ = new URLSearchParams(location.search).get("q");
-if (initQ) document.getElementById("qInput").value = initQ;
-
 rebuildMap();
 updateFavBadge();
-renderList();
+if (initQ) {
+  document.getElementById("qInput").value = initQ;
+  setView("SEARCH");
+} else {
+  renderAll();
+}
