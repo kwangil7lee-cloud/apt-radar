@@ -24,7 +24,7 @@ KB_HEADERS = {
 def fmt_eok(man):
     man = int(round(man))
     if man <= 0:
-        return "데이터 없음"
+        return "-"
     eok = man // 10000
     rem = man % 10000
     if eok > 0 and rem > 0:
@@ -141,89 +141,6 @@ def load_realtrade_map():
 
 REALTRADE_MAP = load_realtrade_map()
 
-def fetch_complex_price(args):
-    cid, region_group, info = args
-    sgg = info.get("sgg", "").strip()
-    emd = info.get("emd", "").strip()
-    nm = info.get("nm", "").strip()
-    hh = int(info.get("hh") or 0)
-    ym = str(info.get("ym") or "2015.01")
-
-    if not sgg or not nm or hh < 150:
-        return None
-
-    url = "https://api.kbland.kr/land-complex/complex/mpriByType"
-    mpri_list = None
-    for _ in range(2):
-        try:
-            time.sleep(0.05)
-            r = requests.get(url, params={"단지기본일련번호": str(cid)}, headers=KB_HEADERS, timeout=6)
-            if r.status_code == 200:
-                js = r.json()
-                if str(js.get("dataHeader", {}).get("resultCode")) == "10000":
-                    mpri_list = js.get("dataBody", {}).get("data")
-                    break
-        except Exception:
-            time.sleep(0.35)
-
-    if not isinstance(mpri_list, list) or not mpri_list:
-        return None
-
-    types_clean = []
-    target = None
-    for m in mpri_list:
-        sale_avg = int(m.get("매매일반거래가") or 0)
-        ex_ar = float(m.get("전용면적") or 0)
-        if sale_avg <= 0 or ex_ar < 40.0:
-            continue
-        sale_high = int(m.get("매매상한가") or sale_avg)
-        sale_low = int(m.get("매매하한가") or sale_avg)
-        lease_avg = int(m.get("전세일반거래가") or 0)
-        pyeong = max(1, round(float(m.get("전용면적평") or (ex_ar / 3.3058))))
-        t_obj = {
-            "area": round(ex_ar, 1),
-            "pyeong": pyeong,
-            "sale_avg": sale_avg,
-            "sale_high": sale_high,
-            "sale_low": sale_low,
-            "lease_avg": lease_avg,
-        }
-        types_clean.append(t_obj)
-        if target is None and ex_ar >= 59.0:
-            target = t_obj
-        if 80.0 <= ex_ar <= 86.0:
-            target = t_obj
-
-    if not types_clean:
-        return None
-    if target is None:
-        target = types_clean[0]
-
-    sale_avg = target["sale_avg"]
-    lease_avg = target["lease_avg"]
-    gap_man = max(0, sale_avg - lease_avg) if lease_avg > 0 else 0
-    j_ratio = round((lease_avg / sale_avg) * 100, 1) if (lease_avg > 0 and sale_avg > 0) else 0.0
-    pp_pyeong = int(sale_avg / max(1.0, target["area"] / 3.3058))
-    live_cash_man = int(round(sale_avg * 0.30))
-    r_code = classify_region(info, region_group)
-
-    return {
-        "cid": str(cid),
-        "group": r_code,
-        "sgg": sgg,
-        "emd": emd,
-        "nm": nm,
-        "hh": hh,
-        "ym": ym,
-        "rc": str(info.get("rc") or "0"),
-        "rep": target,
-        "types": types_clean,
-        "gap_man": gap_man,
-        "live_cash_man": live_cash_man,
-        "j_ratio": j_ratio,
-        "pp_pyeong": pp_pyeong,
-    }
-
 def evaluate_decision_metrics(item):
     rep = item["rep"]
     rt = item.get("rt")
@@ -241,83 +158,63 @@ def evaluate_decision_metrics(item):
     extra_cost_man = tax_man + fee_man
 
     if rt and rt["diff_avg"] < 0:
-        disc_pts = int(round(min(50.0, abs(rt["diff_avg"]) * 5.5 + 12.0)))
+        disc_pts = min(50.0, abs(rt["diff_avg"]) * 5.5 + 12.0)
     else:
-        disc_pts = int(round(min(45.0, abs(min(0.0, gap_high)) * 3.8)))
+        disc_pts = min(45.0, abs(min(0.0, gap_high)) * 3.8)
+    j_pts = min(30.0, max(0.0, (j_ratio - 40.0) * 0.75)) if j_ratio > 0 else 5.0
+    hh_pts = min(20.0, (hh / 1500.0) * 20.0)
+    bargain_score = int(round(min(99, max(12, disc_pts + j_pts + hh_pts))))
 
-    j_pts = int(round(min(30.0, max(0.0, (j_ratio - 40.0) * 0.75)))) if j_ratio > 0 else 0
-    hh_pts = int(round(min(20.0, (hh / 1500.0) * 20.0)))
-    bargain_score = min(99, max(10, disc_pts + j_pts + hh_pts))
-
-    tags = []
     reason_line = ""
     if rt and rt["sig_type"] == "DROP":
         sig_code = "DROP"
-        tags.append(f"시세 대비 {rt['diff_avg']:+.1f}%")
-        tags.append("급매 실거래")
-        reason_line = f"KB시세({fmt_eok(sale_avg)}) 대비 {abs(rt['diff_avg']):.1f}% 낮은 실거래({fmt_eok(rt['deal_amt'])}) 체결"
+        sig_label = f"💎 급매실거래 {rt['diff_avg']:+.1f}%"
+        reason_line = f"💡 판단근거: KB일반가 대비 {abs(rt['diff_avg']):.1f}% 할인 실거래 체결 · 급매 {bargain_score}점"
     elif rt and rt["sig_type"] == "SURGE":
         sig_code = "SURGE"
-        tags.append(f"시세 대비 {rt['diff_avg']:+.1f}%")
-        tags.append("상한돌파 거래" if j_ratio < 65 else f"전세가율 {j_ratio:.0f}% 지지")
-        reason_line = f"전세가율 {j_ratio:.0f}% 하방 지지 속 급매 소진되며 상한 돌파 체결" if j_ratio >= 65 else "거래 회전율 상승과 함께 KB 상한선을 뚫는 실거래 출현"
+        sig_label = f"🚀 상한돌파 {rt['diff_avg']:+.1f}%"
+        reason_line = f"💡 돌파원인: 전세가율 {j_ratio:.0f}% 하방 지지 속 급매 소진되며 상한 돌파 체결" if j_ratio >= 65 else "💡 돌파원인: KB 시세 상단 뚫는 실거래 출현으로 호가 상향 압력 확대"
     elif gap_high >= -1.8:
         sig_code = "KB_TOP"
-        tags.append(f"상한선 {gap_high:+.1f}%")
-        tags.append("급매 소진" if j_ratio >= 65 else "호가 상향")
-        reason_line = f"전세가율 {j_ratio:.0f}% 상승 압력이 매매 상한선을 밀어 올리는 구간" if j_ratio >= 65 else "매물 잠김 속 호가 상한선 근접 (실거래 동반 여부 점검 필요)"
+        sig_label = f"🔥 상한선근접 ({gap_high:+.1f}%)"
+        reason_line = f"💡 돌파원인: 전세가율 {j_ratio:.0f}% 상승 압력이 매매 상한선을 밀어 올리는 구간" if j_ratio >= 65 else "💡 돌파원인: 매물 잠김 속 호가 상한선 근접 · 실거래 동반 여부 체크 필요"
     elif gap_high <= -8.5:
         sig_code = "KB_LOW"
-        tags.append(f"상한 대비 {gap_high:+.1f}%")
-        tags.append("저평가 밴드")
-        reason_line = f"KB 상한가({fmt_eok(sale_high)}) 대비 {abs(gap_high):.1f}% 눌린 저평가 밴드"
+        sig_label = f"📉 저평가밴드 ({gap_high:+.1f}%)"
+        reason_line = f"💡 판단근거: 상한가 대비 {abs(gap_high):.1f}% 눌린 저평가 구간 · 급매 {bargain_score}점"
     elif rt:
         sig_code = "RT_NORM"
-        tags.append(f"실거래 {rt['diff_avg']:+.1f}%")
-        tags.append("최근 거래반영")
-        reason_line = f"최근 실거래({fmt_eok(rt['deal_amt'])})가 KB 일반가 밴드 내 정상 안착"
+        sig_label = f"📡 실거래 {rt['diff_avg']:+.1f}%"
+        reason_line = f"💡 판단근거: 최근 실거래가 KB 밴드 내 안착 · 전세가율 {j_ratio:.0f}% 수준"
     else:
         sig_code = "NORMAL"
-        if j_ratio == 0:
-            tags.append("전세 데이터 없음(점수 제외)")
-        elif j_ratio >= 70.0:
-            tags.append(f"전세가율 {j_ratio:.0f}% 탄탄")
-        if hh >= 1000:
-            tags.append(f"{hh:,}세대 대단지")
+        sig_label = ""
 
-    warn_level = ""
+    warn_code = ""
     warn_label = ""
     if j_ratio >= 82.0:
-        warn_level = "RED"
-        warn_label = f"전세가율 과열 ({j_ratio:.0f}% · 역전세 위험)"
+        warn_code = "J_OVERHEAT"
+        warn_label = f"🚨 전세가율 과열 ({j_ratio:.0f}%)"
     elif sig_code == "KB_TOP" and not rt and band_spread >= 14.0:
-        warn_level = "RED"
-        warn_label = "거래 없는 호가 상승 주의 (상하한 격차 과다)"
+        warn_code = "NO_TRADE_UP"
+        warn_label = "🚨 거래없는 호가상승 주의"
     elif gap_man >= 100000 or (0 < j_ratio <= 42.0):
-        warn_level = "YELLOW"
-        warn_label = f"갭 확대 구간 (필요 갭 {fmt_eok(gap_man)})"
+        warn_code = "GAP_WIDE"
+        warn_label = f"🚨 갭 확대 ({fmt_eok(gap_man)})"
 
     if is_toheo:
-        tags = (["토허제·실거주전용"] + tags)[:2]
-        if not warn_level:
-            warn_level = "YELLOW"
-            warn_label = "토지거래허가구역 (실거주 2년 의무 · 갭투자 불가)"
-        if reason_line:
-            reason_line += " · 토허제 구역으로 실거주 매수만 가능"
+        warn_code = warn_code or "TOHEO"
+        warn_label = "⚠️ 토허제·실거주전용(갭불가)"
+        reason_line = (reason_line + " · 토지거래허가구역(실거주 2년 의무)") if reason_line else "⚠️ 토지거래허가구역: 전세 낀 갭투자 불가 · 실거주 매수만 가능"
 
     return {
         "is_toheo": is_toheo,
         "sig_code": sig_code,
-        "tags": tags[:2],
+        "sig_label": sig_label,
         "reason_line": reason_line,
         "bargain_score": bargain_score,
-        "disc_pts": disc_pts,
-        "j_pts": j_pts,
-        "hh_pts": hh_pts,
-        "warn_level": warn_level,
+        "warn_code": warn_code,
         "warn_label": warn_label,
-        "tax_man": tax_man,
-        "fee_man": fee_man,
         "extra_cost_man": extra_cost_man,
     }
 
@@ -325,15 +222,47 @@ def render_detail_html(item, related_items):
     rep = item["rep"]
     rt = item.get("rt")
     dm = evaluate_decision_metrics(item)
-    title = f"아파트 레이더 | {item['sgg']} {item['nm']} 실부담금·급매점수·전세가율"
-    desc = f"{item['sgg']} {item['emd']} {item['nm']}({item['hh']:,}세대) 매매 {fmt_eok(rep['sale_avg'])}, 실부담금 계산 및 급매 점수 {dm['bargain_score']}점."
+    title = f"[{item['sgg']} {item['emd']}] {item['nm']} 실부담금·급매점수·기회비용 분석 ({ISO_DATE[:4]})"
+    desc = f"{item['sgg']} {item['emd']} {item['nm']}({item['hh']:,}세대) 매매 {fmt_eok(rep['sale_avg'])}, 세금·중개보수 포함 실부담금 및 급매 점수 {dm['bargain_score']}점."
 
-    rt_str = f"{fmt_eok(rt['deal_amt'])} ({rt['deal_date']})" if rt else "데이터 없음"
-    warn_html = f'<div class="warn-box {dm["warn_level"]}">⚠️ {dm["warn_label"]}</div>' if dm["warn_label"] else ""
-    ltv_txt = "규제지역 대출 추정 (LTV 50%)" if dm["is_toheo"] else "실거주 대출 가능액 (LTV 70%)"
-    ltv_amt = int(rep["sale_avg"] * (0.5 if dm["is_toheo"] else 0.7))
-    live_total = (rep["sale_avg"] - ltv_amt) + dm["extra_cost_man"]
-    gap_total_str = "토허제 · 갭투자 불가" if dm["is_toheo"] else (fmt_eok(item["gap_man"] + dm["extra_cost_man"]) if item["gap_man"] else "데이터 없음")
+    low_p = rep.get("sale_low") or rep["sale_avg"]
+    high_p = rep.get("sale_high") or rep["sale_avg"]
+    span = max(1, high_p - low_p)
+    avg_pos = min(100, max(0, round((rep["sale_avg"] - low_p) / span * 100)))
+    rt_pos = min(100, max(0, round((rt["deal_amt"] - low_p) / span * 100))) if rt else avg_pos
+
+    ltv_rate = 0.50 if dm["is_toheo"] else 0.70
+    live_total = int(round(rep["sale_avg"] * (1.0 - ltv_rate))) + dm["extra_cost_man"]
+    gap_total_txt = "토허제·갭불가" if dm["is_toheo"] else (fmt_eok(item["gap_man"] + dm["extra_cost_man"]) if item["gap_man"] else "-")
+
+    reason_html = f'<div style="margin-top:12px;background:rgba(2,132,199,0.15);border:1px solid rgba(56,189,248,0.35);color:#E0F2FE;padding:10px 14px;border-radius:10px;font-size:13px;font-weight:700;">{dm["reason_line"]}</div>' if dm["reason_line"] else ""
+    warn_html = f'<span style="background:rgba(239,68,68,0.2);color:#FCA5A5;border:1px solid rgba(239,68,68,0.4);font-weight:800;font-size:12px;padding:4px 10px;border-radius:6px;">{dm["warn_label"]}</span>' if dm["warn_label"] else ""
+
+    types_rows = ""
+    for t in item["types"]:
+        g = max(0, t["sale_avg"] - t["lease_avg"]) if t["lease_avg"] > 0 else 0
+        jr = round(t["lease_avg"] / t["sale_avg"] * 100, 1) if (t["lease_avg"] > 0 and t["sale_avg"] > 0) else 0
+        tx, fe = calc_acq_and_fee(t["sale_avg"])
+        real_g = "토허제 불가" if dm["is_toheo"] else (fmt_eok(g + tx + fe) if g > 0 else "-")
+        types_rows += f"""
+        <tr>
+          <td>전용 <strong>{t['area']}㎡</strong> ({t['pyeong']}평)</td>
+          <td class="num"><strong>{fmt_eok(t['sale_avg'])}</strong></td>
+          <td class="num">{fmt_eok(t['lease_avg']) if t['lease_avg'] else '-'}</td>
+          <td class="num">{f"{jr}%" if jr else '-'}</td>
+          <td class="num accent">{real_g}</td>
+        </tr>
+        """
+
+    rel_links = ""
+    for r in related_items[:6]:
+        rel_links += f"""
+        <a href="/apt/{r['cid']}.html" class="rel-card">
+          <div class="rel-top">{r['sgg']} {r['emd']} · {r['hh']:,}세대</div>
+          <div class="rel-nm">{r['nm']}</div>
+          <div class="rel-prc">{fmt_eok(r['rep']['sale_avg'])} <span>(전세가율 {r['j_ratio']}%)</span></div>
+        </a>
+        """
 
     return f"""<!DOCTYPE html>
 <html lang="ko">
@@ -345,64 +274,157 @@ def render_detail_html(item, related_items):
 <link rel="canonical" href="{SITE_BASE_URL}/apt/{item['cid']}.html">
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-  body {{ font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; background: #F4F6F9; color: #111827; font-size: 16px; line-height: 1.5; }}
-  .nav {{ background: #0F172A; color: #FFFFFF; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }}
-  .nav a {{ color: #FFFFFF; text-decoration: none; font-weight: 800; font-size: 15px; }}
-  .wrap {{ max-width: 540px; margin: 16px auto; padding: 0 16px 80px; }}
-  .card {{ background: #FFFFFF; border-radius: 18px; padding: 20px; margin-bottom: 12px; box-shadow: 0 2px 10px rgba(15,23,42,0.04); }}
-  h1 {{ font-size: 22px; font-weight: 900; margin-bottom: 4px; }}
-  .sub {{ font-size: 14px; color: #6B7280; }}
-  .prc {{ font-size: 24px; font-weight: 900; color: #111827; margin: 12px 0 6px; }}
-  .row {{ display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #F3F4F6; font-size: 15px; }}
-  .row:last-child {{ border-bottom: none; }}
-  .warn-box {{ padding: 12px; border-radius: 12px; font-size: 14px; font-weight: 700; margin-top: 10px; }}
-  .warn-box.RED {{ background: #FEF2F2; color: #DC2626; }}
-  .warn-box.YELLOW {{ background: #FFFBEB; color: #D97706; }}
-  .btn-main {{ display: block; width: 100%; text-align: center; background: #2563EB; color: #FFFFFF; font-weight: 800; font-size: 16px; padding: 15px; border-radius: 14px; text-decoration: none; margin-top: 14px; }}
+  body {{ font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; background: #0B1120; color: #F8FAFC; line-height: 1.5; }}
+  .topbar {{ background: #060A14; border-bottom: 1px solid #1E293B; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; }}
+  .topbar a {{ color: #F8FAFC; text-decoration: none; font-weight: 900; font-size: 15px; }}
+  .topbar .tg-top {{ background: #0284C7; padding: 6px 13px; border-radius: 8px; font-size: 13px; }}
+  .wrap {{ max-width: 840px; margin: 24px auto; padding: 0 16px 60px; }}
+  .breadcrumb {{ font-size: 13px; color: #94A3B8; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }}
+  .breadcrumb a {{ color: #38BDF8; text-decoration: none; }}
+  .hero {{ background: #111827; border: 1px solid #1E293B; border-radius: 18px; padding: 24px; margin-bottom: 18px; }}
+  .badges {{ display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }}
+  .badge {{ background: rgba(56,189,248,0.14); color: #38BDF8; border: 1px solid rgba(56,189,248,0.3); font-weight: 800; font-size: 12px; padding: 4px 10px; border-radius: 6px; }}
+  .score-b {{ background: rgba(16,185,129,0.18); color: #34D399; border: 1px solid rgba(16,185,129,0.35); font-weight: 900; font-size: 12px; padding: 4px 10px; border-radius: 6px; }}
+  h1 {{ font-size: 26px; font-weight: 900; margin-bottom: 6px; color: #FFFFFF; }}
+  .meta {{ font-size: 14px; color: #94A3B8; }}
+  .band-wrap {{ margin-top: 16px; background: #0F172A; border: 1px solid #1E293B; border-radius: 12px; padding: 14px 16px; }}
+  .band-labels {{ display: flex; justify-content: space-between; font-size: 12px; color: #94A3B8; margin-bottom: 8px; }}
+  .band-track {{ position: relative; height: 10px; background: #1E293B; border-radius: 99px; }}
+  .band-fill {{ position: absolute; left: 0; top: 0; height: 100%; background: linear-gradient(90deg, #0284C7, #38BDF8); border-radius: 99px; }}
+  .band-dot {{ position: absolute; top: -4px; width: 18px; height: 18px; border-radius: 50%; background: #F43F5E; border: 3px solid #FFFFFF; transform: translateX(-50%); }}
+  .kpi-grid {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 16px; }}
+  @media (min-width: 640px) {{ .kpi-grid {{ grid-template-columns: repeat(4, 1fr); }} }}
+  .kpi {{ background: #0F172A; border: 1px solid #1E293B; border-radius: 12px; padding: 14px; }}
+  .kpi-lbl {{ font-size: 12px; color: #94A3B8; font-weight: 600; }}
+  .kpi-val {{ font-size: 19px; font-weight: 900; color: #FFFFFF; margin-top: 4px; }}
+  .kpi-sub {{ font-size: 11px; color: #64748B; margin-top: 3px; }}
+  .accent {{ color: #FB7185; }}
+  .blue {{ color: #38BDF8; }}
+  .box {{ background: #111827; border: 1px solid #1E293B; border-radius: 18px; padding: 24px; margin-bottom: 18px; }}
+  h2 {{ font-size: 18px; font-weight: 800; margin-bottom: 14px; color: #F8FAFC; }}
+  table {{ width: 100%; border-collapse: collapse; font-size: 14px; }}
+  th {{ background: #0F172A; text-align: left; padding: 10px; border-bottom: 1px solid #334155; color: #94A3B8; font-weight: 700; }}
+  th.num, td.num {{ text-align: right; }}
+  td {{ padding: 11px 10px; border-bottom: 1px solid #1E293B; color: #E2E8F0; }}
+  .rel-grid {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }}
+  @media (min-width: 640px) {{ .rel-grid {{ grid-template-columns: repeat(3, 1fr); }} }}
+  .rel-card {{ display: block; background: #0F172A; border: 1px solid #1E293B; border-radius: 10px; padding: 12px; text-decoration: none; color: inherit; }}
+  .rel-top {{ font-size: 11px; color: #94A3B8; }}
+  .rel-nm {{ font-size: 14px; font-weight: 800; margin: 2px 0; color: #F8FAFC; }}
+  .rel-prc {{ font-size: 13px; font-weight: 700; color: #38BDF8; }}
 </style>
 </head>
 <body>
-<div class="nav">
-  <a href="/">← 아파트 레이더 목록</a>
-  <a href="{TELEGRAM_URL}" target="_blank">08:30 알람</a>
+<div class="topbar">
+  <a href="/">⚡ JIKNO20 DECISION TERMINAL</a>
+  <a href="{TELEGRAM_URL}" target="_blank" class="tg-top">📲 매일 08:30 변화 알람</a>
 </div>
 <div class="wrap">
-  <div class="card">
-    <div class="sub">{item['sgg']} {item['emd']} · {item['hh']:,}세대 · {NOW_STR} KB시세 기준</div>
+  <div class="breadcrumb">
+    <div><a href="/">터미널 홈</a> &gt; {item['sgg']} &gt; {item['emd']} &gt; {item['nm']}</div>
+  </div>
+  <div class="hero">
+    <div class="badges">
+      <span class="badge">{item['sgg']} {item['emd']} · {NOW_STR}</span>
+      <span class="score-b">급매 {dm['bargain_score']}점 / 100</span>
+      {warn_html}
+    </div>
     <h1>{item['nm']}</h1>
-    <div class="prc">매매 {fmt_eok(rep['sale_avg'])} <span style="font-size:15px;color:#16A34A;">(급매 {dm['bargain_score']}점)</span></div>
-    {warn_html}
+    <div class="meta">총 {item['hh']:,}세대 · 준공 {item['ym']} · 기준 전용 {rep['area']}㎡({rep['pyeong']}평) · 평당 {item['pp_pyeong']:,}만 원</div>
+    {reason_html}
+    <div class="band-wrap">
+      <div class="band-labels">
+        <span>KB 하한 {fmt_eok(low_p)}</span>
+        <span>시세 밴드 위치 ({avg_pos}%)</span>
+        <span>KB 상한 {fmt_eok(high_p)}</span>
+      </div>
+      <div class="band-track">
+        <div class="band-fill" style="width:{avg_pos}%;"></div>
+        <div class="band-dot" style="left:{rt_pos}%;"></div>
+      </div>
+    </div>
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-lbl">KB 매매 일반가</div>
+        <div class="kpi-val">{fmt_eok(rep['sale_avg'])}</div>
+        <div class="kpi-sub">취득세+복비 약 {fmt_eok(dm['extra_cost_man'])}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-lbl">실거주 총 실부담금</div>
+        <div class="kpi-val blue">{fmt_eok(live_total)}</div>
+        <div class="kpi-sub">LTV {int(ltv_rate*100)}% + 세금·복비</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-lbl">전세가율</div>
+        <div class="kpi-val accent">{item['j_ratio']}%</div>
+        <div class="kpi-sub">전세 {fmt_eok(rep['lease_avg'])}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-lbl">갭투자 총 실부담금</div>
+        <div class="kpi-val">{gap_total_txt}</div>
+        <div class="kpi-sub">순수갭 {fmt_eok(item['gap_man'])} + 부대비</div>
+      </div>
+    </div>
   </div>
-  <div class="card">
-    <h2 style="font-size:17px;margin-bottom:8px;">💰 실부담금 내역 (전용 {rep['area']}㎡ 기준)</h2>
-    <div class="row"><span>KB 매매 일반가</span><strong>{fmt_eok(rep['sale_avg'])}</strong></div>
-    <div class="row"><span>{ltv_txt}</span><strong>-{fmt_eok(ltv_amt)}</strong></div>
-    <div class="row"><span>취득세 추정 (1주택 기준)</span><strong>+{fmt_eok(dm['tax_man'])}</strong></div>
-    <div class="row"><span>중개수수료 추정 (상한 기준)</span><strong>+{fmt_eok(dm['fee_man'])}</strong></div>
-    <div class="row" style="color:#2563EB;font-weight:800;"><span>실거주 총 실부담 현금</span><strong>{fmt_eok(live_total)}</strong></div>
-    <div class="row" style="color:#16A34A;font-weight:800;"><span>갭투자 총 실부담 현금</span><strong>{gap_total_str}</strong></div>
+  <div class="box">
+    <h2>📐 평형별 KB시세 · 전세가율 · 총 실부담금(세금·중개비 포함)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>면적(평형)</th>
+          <th class="num">매매 일반가</th>
+          <th class="num">전세 일반가</th>
+          <th class="num">전세가율</th>
+          <th class="num">갭+세금·복비</th>
+        </tr>
+      </thead>
+      <tbody>{types_rows}</tbody>
+    </table>
   </div>
-  <div class="card">
-    <h2 style="font-size:17px;margin-bottom:8px;">📊 전세가율 · 최근 실거래</h2>
-    <div class="row"><span>전세가율 (KB 전세 {fmt_eok(rep['lease_avg'])})</span><strong>{f"{item['j_ratio']}%" if item['j_ratio'] > 0 else "데이터 없음"}</strong></div>
-    <div class="row"><span>최근 국토부 실거래</span><strong>{rt_str}</strong></div>
+  <div class="box">
+    <h2>🏘️ {item['sgg']} 인근 주요 단지 비교</h2>
+    <div class="rel-grid">{rel_links}</div>
   </div>
-  <a href="/?q={item['nm']}" class="btn-main">내 예산으로 다른 단지와 비교하기</a>
 </div>
 </body>
 </html>"""
 
-def render_index_html(items):
+def build_rows_and_index(items):
     items_sorted = sorted(items, key=lambda x: x["hh"], reverse=True)
 
-    rows_data = []
+    cnt_seoul = sum(1 for x in items if x["group"] == "SEOUL")
+    cnt_metro = sum(1 for x in items if x["group"] == "METRO")
+    cnt_busan = sum(1 for x in items if x["group"] == "BUSAN")
+    cnt_local = sum(1 for x in items if x["group"] == "LOCAL")
+
+    cnt_surge = 0
+    cnt_drop = 0
+    cnt_warn = 0
+    cnt_rt = sum(1 for x in items if x.get("rt"))
+
+    # [0:cid, 1:grp, 2:sgg, 3:emd, 4:nm, 5:hh, 6:sale_man, 7:j_ratio, 8:gap_man, 9:live_man,
+    #  10:sig_code, 11:sig_label, 12:bargain_score, 13:band_pct, 14:rt_txt,
+    #  15:extra_cost_man, 16:reason_line, 17:warn_code, 18:warn_label, 19:is_toheo]
+    search_rows = []
     for x in items_sorted:
         rt = x.get("rt")
         dm = evaluate_decision_metrics(x)
+        sc = dm["sig_code"]
+        if sc in ("SURGE", "KB_TOP"):
+            cnt_surge += 1
+        if sc in ("DROP", "KB_LOW"):
+            cnt_drop += 1
+        if dm["warn_code"]:
+            cnt_warn += 1
+
         rep = x["rep"]
-        t1 = dm["tags"][0] if len(dm["tags"]) > 0 else ""
-        t2 = dm["tags"][1] if len(dm["tags"]) > 1 else ""
-        rows_data.append([
+        low_p = rep.get("sale_low") or rep["sale_avg"]
+        high_p = rep.get("sale_high") or rep["sale_avg"]
+        span = max(1, high_p - low_p)
+        cur_p = rt["deal_amt"] if rt else rep["sale_avg"]
+        band_pct = min(100, max(0, round((cur_p - low_p) / span * 100)))
+
+        search_rows.append([
             x["cid"],
             x["group"],
             x["sgg"],
@@ -410,622 +432,448 @@ def render_index_html(items):
             x["nm"],
             x["hh"],
             rep["sale_avg"],
-            rep["lease_avg"],
             x["j_ratio"],
             x["gap_man"],
             x["live_cash_man"],
-            dm["tax_man"],
-            dm["fee_man"],
+            sc,
+            dm["sig_label"],
             dm["bargain_score"],
-            dm["disc_pts"],
-            dm["j_pts"],
-            dm["hh_pts"],
-            dm["sig_code"],
-            t1,
-            t2,
+            band_pct,
+            f"{fmt_eok(rt['deal_amt'])} ({rt['diff_avg']:+.1f}%)" if rt else "",
+            dm["extra_cost_man"],
             dm["reason_line"],
-            dm["warn_level"],
+            dm["warn_code"],
             dm["warn_label"],
-            rt["deal_date"] if rt else "",
-            rt["deal_amt"] if rt else 0,
-            rep["area"],
             1 if dm["is_toheo"] else 0,
         ])
 
-    rows_json = json.dumps(rows_data, ensure_ascii=False, separators=(",", ":"))
-
-    return f"""<!DOCTYPE html>
+    html = f"""<!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>아파트 레이더 | 내 예산으로 가능한 단지·급매 점수·전세가율</title>
-<meta name="description" content="내 예산으로 어디까지 가능할까? 대출·취득세·중개수수료까지 뺀 실부담금 역산, 급매 점수, 상한돌파, 전세가율 위험 점검까지 한 손으로 3초 안에 확인하세요.">
+<title>직노20퍼센트 전국 {len(items):,}개 아파트 매수 판단 터미널 · 실부담금·급매점수·토허제 반영 ({ISO_DATE[:4]})</title>
+<meta name="description" content="대출·취득세·중개수수료까지 뺀 총 실부담금 역산, 급매 점수 100점 정렬, 상한돌파 원인, 토지거래허가구역 갭투자 차단까지 한 번에 결정하세요.">
 <style>
-  :root {{
-    --green: #16A34A;
-    --red: #DC2626;
-    --yellow: #D97706;
-    --blue: #2563EB;
-    --bg: #F3F5F8;
-    --card: #FFFFFF;
-    --text: #111827;
-    --muted: #6B7280;
-  }}
-  * {{ box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }}
-  html, body {{ width: 100%; overflow-x: hidden; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; font-size: 16px; line-height: 1.45; }}
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  body {{ font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; background: #0B1120; color: #F8FAFC; line-height: 1.5; }}
+  .topbar {{ background: #060A14; border-bottom: 1px solid #1E293B; padding: 13px 20px; display: flex; justify-content: space-between; align-items: center; }}
+  .brand {{ font-size: 15px; font-weight: 900; letter-spacing: -0.3px; color: #FFFFFF; display: flex; align-items: center; gap: 8px; }}
+  .brand span {{ background: #0284C7; font-size: 11px; padding: 2px 7px; border-radius: 5px; }}
+  .tg-btn {{ background: #1E293B; border: 1px solid #334155; color: #38BDF8; text-decoration: none; font-size: 12px; font-weight: 800; padding: 6px 12px; border-radius: 8px; }}
+  .hero {{ background: radial-gradient(circle at top center, #172554 0%, #0B1120 72%); padding: 26px 16px 22px; border-bottom: 1px solid #1E293B; }}
+  .hero-in {{ max-width: 1040px; margin: 0 auto; }}
+  .hero-top {{ margin-bottom: 16px; }}
+  .hero h1 {{ font-size: 24px; font-weight: 900; letter-spacing: -0.5px; color: #FFFFFF; }}
+  .hero p {{ font-size: 13px; color: #94A3B8; margin-top: 4px; }}
+  .kpi-strip {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 16px; }}
+  @media (min-width: 640px) {{ .kpi-strip {{ grid-template-columns: repeat(4, 1fr); }} }}
+  .k-card {{ background: rgba(15, 23, 42, 0.85); border: 1px solid #1E293B; border-radius: 12px; padding: 12px 14px; cursor: pointer; transition: 0.15s; }}
+  .k-card:hover {{ border-color: #38BDF8; }}
+  .k-lbl {{ font-size: 11px; font-weight: 700; color: #94A3B8; }}
+  .k-val {{ font-size: 19px; font-weight: 900; margin-top: 2px; font-variant-numeric: tabular-nums; }}
+  .c-cyan {{ color: #38BDF8; }}
+  .c-rose {{ color: #FB7185; }}
+  .c-emerald {{ color: #34D399; }}
+  .c-amber {{ color: #FBBF24; }}
 
-  /* 헤더 한 줄만 네이비 */
-  .brand-bar {{ background: #0F172A; color: #FFFFFF; height: 48px; padding: 0 16px; display: flex; justify-content: space-between; align-items: center; }}
-  .brand-bar .logo {{ font-size: 15px; font-weight: 800; letter-spacing: -0.3px; display: flex; align-items: center; gap: 6px; }}
-  .brand-bar .dot {{ width: 7px; height: 7px; border-radius: 50%; background: #38BDF8; }}
-  .brand-bar .tg-link {{ color: #93C5FD; text-decoration: none; font-size: 13px; font-weight: 700; min-height: 44px; display: inline-flex; align-items: center; }}
+  .cmd-box {{ background: #111827; border: 1px solid #334155; border-radius: 14px; padding: 14px; display: grid; grid-template-columns: 1fr; gap: 10px; }}
+  @media (min-width: 768px) {{ .cmd-box {{ grid-template-columns: 1.2fr 1fr 1fr 1.5fr; }} }}
+  .c-field label {{ display: block; font-size: 11px; font-weight: 700; color: #94A3B8; margin-bottom: 4px; }}
+  .c-field select, .c-field input {{ width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #0B1120; color: #FFFFFF; font-size: 14px; font-weight: 800; }}
+  .c-field input::placeholder {{ color: #64748B; font-weight: 500; }}
 
-  .container {{ max-width: 540px; margin: 0 auto; padding: 16px 16px 90px; }}
+  .wrap {{ max-width: 1040px; margin: 20px auto; padding: 0 16px 64px; }}
+  .filter-row {{ display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }}
+  .tabs {{ display: flex; gap: 6px; flex-wrap: wrap; }}
+  .tab {{ background: #111827; border: 1px solid #1E293B; color: #CBD5E1; padding: 7px 12px; border-radius: 8px; font-size: 12px; font-weight: 800; cursor: pointer; }}
+  .tab.active {{ background: #0284C7; color: #FFFFFF; border-color: #0284C7; }}
+  .tab.fav-tab {{ color: #FBBF24; border-color: rgba(251,191,36,0.4); }}
+  .tab.fav-tab.active {{ background: #D97706; color: #FFFFFF; border-color: #D97706; }}
 
-  /* 1. 질문형 큰 제목 + 업데이트 시각 한 줄 */
-  .title-area {{ margin-bottom: 14px; }}
-  .title-area h1 {{ font-size: 24px; font-weight: 900; letter-spacing: -0.6px; color: var(--text); line-height: 1.25; }}
-  .title-area .sub-line {{ font-size: 13px; color: var(--muted); margin-top: 4px; font-weight: 500; }}
+  .sig-chips {{ display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }}
+  .chip {{ background: #0F172A; border: 1px solid #334155; color: #94A3B8; padding: 6px 11px; border-radius: 99px; font-size: 12px; font-weight: 800; cursor: pointer; }}
+  .chip.active {{ background: #F8FAFC; color: #0B1120; border-color: #F8FAFC; }}
+  .chip.c-s.active {{ background: #E11D48; color: #FFFFFF; border-color: #E11D48; }}
+  .chip.c-d.active {{ background: #059669; color: #FFFFFF; border-color: #059669; }}
+  .chip.c-w.active {{ background: #B91C1C; color: #FFFFFF; border-color: #EF4444; }}
 
-  /* 2. 예산 입력 카드 (토스/핀테크 스타일 소프트 카드, 16px 이상 입력 폰트) */
-  .budget-card {{ background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 12px; box-shadow: 0 2px 10px rgba(15,23,42,0.04); }}
-  .b-top {{ display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }}
-  .b-label {{ font-size: 14px; font-weight: 700; color: var(--muted); }}
-  .mode-toggle {{ display: inline-flex; background: #F1F5F9; border-radius: 10px; padding: 3px; }}
-  .mode-btn {{ border: none; background: transparent; padding: 6px 11px; font-size: 13px; font-weight: 700; color: var(--muted); border-radius: 8px; cursor: pointer; min-height: 34px; }}
-  .mode-btn.active {{ background: #FFFFFF; color: var(--blue); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }}
+  .status-bar {{ display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #94A3B8; margin-bottom: 12px; flex-wrap: wrap; gap: 8px; }}
 
-  .input-row {{ display: flex; align-items: center; justify-content: space-between; background: #F8FAFC; border-radius: 12px; padding: 8px 14px; margin-bottom: 12px; border: 1.5px solid transparent; transition: 0.15s; }}
-  .input-row:focus-within {{ background: #FFFFFF; border-color: var(--blue); }}
-  .cash-human {{ font-size: 19px; font-weight: 900; color: var(--blue); letter-spacing: -0.4px; white-space: nowrap; }}
-  .num-box {{ display: flex; align-items: center; gap: 4px; }}
-  .num-box input {{ width: 92px; border: none; outline: none; font-size: 18px; font-weight: 800; color: var(--text); text-align: right; background: transparent; }}
-  .num-box span {{ font-size: 14px; font-weight: 700; color: var(--muted); }}
+  .grid {{ display: grid; grid-template-columns: 1fr; gap: 12px; }}
+  @media (min-width: 680px) {{ .grid {{ grid-template-columns: repeat(2, 1fr); }} }}
 
-  input[type="range"] {{ width: 100%; accent-color: var(--blue); height: 6px; cursor: pointer; }}
-  .b-hint {{ font-size: 13px; color: var(--muted); margin-top: 8px; display: flex; justify-content: space-between; align-items: center; }}
-  .b-hint strong {{ color: var(--blue); font-weight: 800; }}
+  .apt-card {{ position: relative; display: block; background: #111827; border: 1px solid #1E293B; border-left: 4px solid #334155; border-radius: 12px; padding: 15px 16px; text-decoration: none; color: inherit; transition: 0.15s; }}
+  .apt-card:hover {{ border-color: #38BDF8; transform: translateY(-1px); }}
+  .apt-card.edge-surge {{ border-left-color: #F43F5E; }}
+  .apt-card.edge-drop {{ border-left-color: #10B981; }}
+  .apt-card.edge-warn {{ border-left-color: #EF4444; }}
 
-  /* 가로 스크롤 칩 + 검색바 */
-  .chip-row {{ display: flex; gap: 7px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 8px; scrollbar-width: none; }}
-  .chip-row::-webkit-scrollbar {{ display: none; }}
-  .chip {{ flex: 0 0 auto; height: 36px; padding: 0 14px; border-radius: 99px; border: none; background: #FFFFFF; color: #374151; font-size: 14px; font-weight: 700; cursor: pointer; box-shadow: 0 1px 3px rgba(15,23,42,0.05); }}
-  .chip.active {{ background: var(--blue); color: #FFFFFF; }}
+  .ac-head {{ display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }}
+  .ac-loc {{ font-size: 12px; color: #94A3B8; font-weight: 600; }}
+  .pill-row {{ display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }}
+  .b-score {{ font-size: 11px; font-weight: 900; padding: 2px 7px; border-radius: 5px; background: rgba(16,185,129,0.16); color: #34D399; }}
+  .sig-tag {{ font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 5px; background: #1E293B; color: #CBD5E1; }}
+  .sig-tag.t-surge {{ background: rgba(244,63,94,0.18); color: #FB7185; }}
+  .sig-tag.t-drop {{ background: rgba(16,185,129,0.18); color: #34D399; }}
+  .warn-tag {{ font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 5px; background: rgba(239,68,68,0.22); color: #FCA5A5; border: 1px solid rgba(239,68,68,0.45); }}
+  .star-btn {{ background: none; border: none; color: #64748B; font-size: 16px; cursor: pointer; padding: 0 2px; line-height: 1; }}
+  .star-btn.on {{ color: #FBBF24; }}
 
-  .search-wrap {{ margin-bottom: 10px; }}
-  .search-wrap input {{ width: 100%; height: 44px; padding: 0 14px; border: 1.5px solid #E5E7EB; border-radius: 12px; font-size: 16px; background: #FFFFFF; color: var(--text); outline: none; }}
-  .search-wrap input:focus {{ border-color: var(--blue); }}
+  .ac-mid {{ display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }}
+  .ac-nm {{ font-size: 17px; font-weight: 900; color: #FFFFFF; letter-spacing: -0.3px; }}
+  .ac-prc {{ font-size: 18px; font-weight: 900; color: #38BDF8; font-variant-numeric: tabular-nums; white-space: nowrap; }}
 
-  .status-line {{ font-size: 13px; color: var(--muted); font-weight: 600; margin-bottom: 10px; }}
+  .reason-line {{ font-size: 12px; color: #BAE6FD; background: rgba(2,132,199,0.12); padding: 5px 9px; border-radius: 6px; margin-bottom: 8px; font-weight: 600; }}
 
-  /* 3. 단지 카드 규칙 */
-  .card-list {{ display: flex; flex-direction: column; gap: 12px; }}
-  .apt-card {{ background: var(--card); border-radius: 16px; padding: 16px; cursor: pointer; box-shadow: 0 2px 8px rgba(15,23,42,0.04); border: 1px solid #EEF2F6; transition: transform 0.1s; }}
-  .apt-card:active {{ transform: scale(0.99); }}
-  .apt-card.warn-RED {{ border-left: 5px solid var(--red); }}
-  .apt-card.warn-YELLOW {{ border-left: 5px solid var(--yellow); }}
+  .mini-bar {{ height: 4px; background: #1E293B; border-radius: 99px; overflow: hidden; margin-bottom: 8px; }}
+  .mini-fill {{ height: 100%; background: linear-gradient(90deg, #0284C7, #38BDF8); }}
+  .edge-surge .mini-fill {{ background: linear-gradient(90deg, #F43F5E, #FB7185); }}
+  .edge-drop .mini-fill {{ background: linear-gradient(90deg, #059669, #34D399); }}
 
-  .c-row1 {{ display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 6px; }}
-  .c-name {{ font-size: 17px; font-weight: 800; color: var(--text); letter-spacing: -0.3px; }}
-  .c-loc {{ font-size: 13px; color: var(--muted); font-weight: 500; margin-top: 1px; }}
-  .score-badge {{ flex: 0 0 auto; font-size: 13px; font-weight: 800; padding: 4px 9px; border-radius: 8px; }}
-  .sb-green {{ background: #DCFCE7; color: var(--green); }}
-  .sb-blue {{ background: #DBEAFE; color: var(--blue); }}
-  .sb-gray {{ background: #F3F4F6; color: var(--muted); }}
+  .ac-foot {{ display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #94A3B8; flex-wrap: wrap; gap: 6px; }}
+  .ac-foot strong {{ color: #F8FAFC; }}
+  .rt-inline {{ font-size: 11px; font-weight: 800; color: #34D399; }}
 
-  .c-row2 {{ display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }}
-  .c-price {{ font-size: 22px; font-weight: 900; color: var(--text); letter-spacing: -0.5px; }}
-  .ok-pill {{ font-size: 13px; font-weight: 800; padding: 3px 8px; border-radius: 6px; }}
-  .ok-yes {{ background: #DCFCE7; color: var(--green); }}
-  .ok-no {{ background: #FEE2E2; color: var(--red); }}
-  .ok-warn {{ background: #FEF3C7; color: var(--yellow); }}
+  .more-btn {{ width: 100%; margin-top: 16px; padding: 13px; background: #1E293B; border: 1px solid #334155; color: #F8FAFC; font-size: 13px; font-weight: 800; border-radius: 10px; cursor: pointer; }}
+  .more-btn:hover {{ background: #334155; }}
 
-  .c-row3 {{ display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--muted); }}
-  .r-tag {{ background: #F3F4F6; color: #374151; font-weight: 700; padding: 2px 8px; border-radius: 6px; font-size: 13px; }}
-  .r-tag.surge {{ background: #FEF2F2; color: var(--red); }}
-  .r-tag.drop {{ background: #F0FDF4; color: var(--green); }}
-
-  .skel {{ background: #E5E7EB; border-radius: 16px; height: 116px; animation: pulse 1.2s infinite ease-in-out; }}
-  @keyframes pulse {{ 0%, 100% {{ opacity: 0.6; }} 50% {{ opacity: 1; }} }}
-
-  .empty-card {{ background: #FFFFFF; border-radius: 16px; padding: 24px 18px; text-align: center; box-shadow: 0 2px 8px rgba(15,23,42,0.04); }}
-  .empty-card h3 {{ font-size: 18px; font-weight: 800; margin-bottom: 8px; }}
-  .empty-card p {{ font-size: 15px; color: var(--muted); margin-bottom: 16px; }}
-  .suggest-btn {{ background: var(--blue); color: #FFFFFF; border: none; border-radius: 12px; padding: 14px 20px; font-size: 16px; font-weight: 800; cursor: pointer; width: 100%; min-height: 48px; }}
-
-  .more-btn {{ width: 100%; height: 48px; margin-top: 12px; background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 12px; font-size: 15px; font-weight: 800; color: var(--blue); cursor: pointer; }}
-
-  /* 4. 하단 고정 탭 */
-  .bottom-nav {{ position: fixed; bottom: 0; left: 0; right: 0; height: 62px; background: #FFFFFF; border-top: 1px solid #E5E7EB; display: flex; justify-content: space-around; align-items: center; z-index: 40; padding-bottom: env(safe-area-inset-bottom); }}
-  .b-tab {{ flex: 1; height: 100%; border: none; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 13px; font-weight: 500; color: var(--muted); cursor: pointer; min-width: 44px; min-height: 44px; }}
-  .b-tab span.ico {{ font-size: 18px; line-height: 1; }}
-  .b-tab.active {{ color: var(--blue); font-weight: 900; }}
-
-  /* 7. 바텀시트 */
-  .sheet-backdrop {{ position: fixed; inset: 0; background: rgba(15,23,42,0.55); z-index: 50; display: none; align-items: flex-end; justify-content: center; }}
-  .sheet-backdrop.open {{ display: flex; }}
-  .sheet {{ background: #FFFFFF; width: 100%; max-width: 540px; max-height: 88vh; border-radius: 20px 20px 0 0; padding: 14px 18px 26px; overflow-y: auto; }}
-  .sheet-handle {{ width: 40px; height: 4px; background: #D1D5DB; border-radius: 99px; margin: 0 auto 14px; }}
-  .sheet-head {{ display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }}
-  .sheet-close {{ border: none; background: #F3F4F6; width: 36px; height: 36px; border-radius: 50%; font-size: 18px; font-weight: 800; cursor: pointer; }}
-  .sec-box {{ border: 1px solid #E5E7EB; border-radius: 14px; padding: 14px; margin-bottom: 12px; }}
-  .sec-box h4 {{ font-size: 15px; font-weight: 800; margin-bottom: 8px; }}
-  .kv {{ display: flex; justify-content: space-between; font-size: 14px; padding: 6px 0; border-bottom: 1px solid #F9FAFB; }}
-  .kv:last-child {{ border-bottom: none; }}
-  .kv.total {{ font-size: 16px; font-weight: 900; color: var(--blue); border-top: 1px solid #E5E7EB; margin-top: 4px; padding-top: 10px; }}
-  .sheet-save-btn {{ width: 100%; height: 52px; border: none; border-radius: 14px; background: var(--blue); color: #FFFFFF; font-size: 16px; font-weight: 800; cursor: pointer; margin-top: 6px; }}
-  .sheet-save-btn.saved {{ background: var(--green); }}
+  .cta {{ background: linear-gradient(135deg, #0284C7 0%, #1E3A8A 100%); border-radius: 16px; padding: 22px; margin-top: 30px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; }}
+  .cta a {{ background: #0B1120; color: #FFFFFF; text-decoration: none; font-weight: 800; padding: 11px 20px; border-radius: 9px; font-size: 14px; }}
 </style>
 </head>
 <body>
-<div class="brand-bar">
-  <span class="logo"><span class="dot"></span>아파트 레이더</span>
-  <a href="{TELEGRAM_URL}" target="_blank" class="tg-link">08:30 변화 알람 ›</a>
+<div class="topbar">
+  <div class="brand">⚡ JIKNO20 DECISION TERMINAL <span>판단 앱</span></div>
+  <a href="{TELEGRAM_URL}" target="_blank" class="tg-btn">📲 매일 08:30 변화 알람</a>
 </div>
 
-<div class="container">
-  <div class="title-area">
-    <h1>내 예산으로 어디까지 가능할까?</h1>
-    <div class="sub-line">아파트 레이더 · 전국 {len(items):,}개 단지 · 매일 08:30 업데이트 ({NOW_STR})</div>
-  </div>
+<div class="hero">
+  <div class="hero-in">
+    <div class="hero-top">
+      <h1>전국 {len(items):,}개 아파트 매수 판단 · 총 실부담금 역산 터미널</h1>
+      <p>{NOW_STR} 기준 · 대출·취득세·중개보수 + 토허제(갭불가·LTV50%) + 급매 점수 + 위험 경고등</p>
+    </div>
 
-  <div class="budget-card">
-    <div class="b-top">
-      <span class="b-label">내 보유 현금</span>
-      <div class="mode-toggle">
-        <button class="mode-btn active" id="m-LIVE" onclick="setMode('LIVE')">실거주(대출포함)</button>
-        <button class="mode-btn" id="m-GAP" onclick="setMode('GAP')">전세 낀 갭투자</button>
+    <div class="kpi-strip">
+      <div class="k-card" onclick="quickSort('BARGAIN')">
+        <div class="k-lbl">💎 급매·저평가 포착</div>
+        <div class="k-val c-emerald">{cnt_drop:,}개 (점수순)</div>
+      </div>
+      <div class="k-card" onclick="quickSig('SURGE_ALL')">
+        <div class="k-lbl">🚀 상한선 돌파·근접</div>
+        <div class="k-val c-rose">{cnt_surge:,}개 (원인분석)</div>
+      </div>
+      <div class="k-card" onclick="quickSig('WARN')">
+        <div class="k-lbl">🚨 위험 경고등 · 토허제</div>
+        <div class="k-val c-amber">{cnt_warn:,}개 주의</div>
+      </div>
+      <div class="k-card" onclick="quickFav()">
+        <div class="k-lbl">⭐ 내 관심단지 보관함</div>
+        <div class="k-val c-cyan" id="favCountKpi">0개 저장됨</div>
       </div>
     </div>
-    <div class="input-row">
-      <div class="cash-human" id="cashHuman">3억 원</div>
-      <div class="num-box">
-        <input type="number" id="cashNum" value="30000" min="0" max="300000" step="1000" oninput="onCashInput()">
-        <span>만 원</span>
+
+    <div class="cmd-box">
+      <div class="c-field">
+        <label>① 매수 전략 (세금·중개비·토허제 반영)</label>
+        <select id="modeSel" onchange="resetAndRender()">
+          <option value="GAP">전세 낀 갭투자 총 실부담금</option>
+          <option value="LIVE70">실거주 (LTV 70%·토허제50%)</option>
+          <option value="LIVE80">생애최초 (LTV 80%) 실부담금</option>
+        </select>
+      </div>
+      <div class="c-field">
+        <label>② 내 총 실부담 현금 한도</label>
+        <select id="cashSel" onchange="resetAndRender()">
+          <option value="0">전체 예산 보기</option>
+          <option value="10000">1억 원 이하</option>
+          <option value="20000">2억 원 이하</option>
+          <option value="30000">3억 원 이하</option>
+          <option value="50000">5억 원 이하</option>
+          <option value="100000">10억 원 이하</option>
+        </select>
+      </div>
+      <div class="c-field">
+        <label>③ 판단 정렬 기준</label>
+        <select id="sortSel" onchange="resetAndRender()">
+          <option value="BARGAIN">급매 점수 높은 순 (지금 볼 단지)</option>
+          <option value="SIG">상한돌파·실거래 시그널 우선</option>
+          <option value="REAL_ASC">총 실부담금 적은 순</option>
+          <option value="JRATIO">전세가율 높은 순</option>
+          <option value="HH">세대수 큰 순</option>
+        </select>
+      </div>
+      <div class="c-field">
+        <label>④ 단지명 · 시 · 구 · 동 검색</label>
+        <input type="text" id="q" placeholder="예: 해운대구, 해운대센트럴푸르지오, 래미안" oninput="resetAndRender()">
       </div>
     </div>
-    <input type="range" id="cashRange" min="5000" max="150000" step="1000" value="30000" oninput="onRangeInput()">
-    <div class="b-hint">
-      <span>대출·취득세·중개비 반영 실부담금</span>
-      <strong id="budgetMatchHint">계산 중...</strong>
-    </div>
   </div>
-
-  <div class="chip-row">
-    <button class="chip active" id="chip-BUDGET" onclick="setChip('BUDGET')">내 예산 가능</button>
-    <button class="chip" id="chip-BARGAIN" onclick="setChip('BARGAIN')">급매 점수순</button>
-    <button class="chip" id="chip-SURGE" onclick="setChip('SURGE')">상한돌파</button>
-    <button class="chip" id="chip-SAFE" onclick="setChip('SAFE')">전세가율 안전</button>
-    <button class="chip" id="chip-BUSAN" onclick="setChip('BUSAN')">부산</button>
-    <button class="chip" id="chip-SEOUL" onclick="setChip('SEOUL')">서울</button>
-  </div>
-
-  <div class="search-wrap">
-    <input type="text" id="qInput" placeholder="단지명, 구, 동 검색 (예: 해운대센트럴푸르지오)" oninput="onSearchInput()">
-  </div>
-
-  <div class="status-line" id="statusLine">데이터 불러오는 중...</div>
-
-  <div class="card-list" id="cardList">
-    <div class="skel"></div>
-    <div class="skel"></div>
-  </div>
-  <button class="more-btn" id="moreBtn" onclick="loadMore()" style="display:none;">단지 더 보기</button>
 </div>
 
-<nav class="bottom-nav">
-  <button class="b-tab active" id="tab-BUDGET" onclick="setBottomTab('BUDGET')">
-    <span class="ico">💰</span><span>예산 역산</span>
-  </button>
-  <button class="b-tab" id="tab-BARGAIN" onclick="setBottomTab('BARGAIN')">
-    <span class="ico">💎</span><span>급매</span>
-  </button>
-  <button class="b-tab" id="tab-SURGE" onclick="setBottomTab('SURGE')">
-    <span class="ico">🚀</span><span>상한돌파</span>
-  </button>
-  <button class="b-tab" id="tab-FAV" onclick="setBottomTab('FAV')">
-    <span class="ico">⭐</span><span id="favTabTxt">관심 단지</span>
-  </button>
-</nav>
-
-<div class="sheet-backdrop" id="sheetBackdrop" onclick="closeSheet(event)">
-  <div class="sheet" onclick="event.stopPropagation()">
-    <div class="sheet-handle"></div>
-    <div class="sheet-head">
-      <div>
-        <div style="font-size:13px;color:#6B7280;" id="shLoc">-</div>
-        <h2 style="font-size:20px;font-weight:900;" id="shName">-</h2>
-      </div>
-      <button class="sheet-close" onclick="closeSheet()">✕</button>
+<div class="wrap">
+  <div class="filter-row">
+    <div class="tabs">
+      <button class="tab active" onclick="setGrp('ALL', this)">전국 ({len(items):,})</button>
+      <button class="tab" onclick="setGrp('SEOUL', this)">서울 ({cnt_seoul:,})</button>
+      <button class="tab" onclick="setGrp('METRO', this)">경기·인천 ({cnt_metro:,})</button>
+      <button class="tab" onclick="setGrp('BUSAN', this)">부산 ({cnt_busan:,})</button>
+      <button class="tab" onclick="setGrp('LOCAL', this)">광역시·지방 ({cnt_local:,})</button>
+      <button class="tab fav-tab" id="tab-FAV" onclick="setGrp('FAV', this)">⭐ 내 관심단지</button>
     </div>
+  </div>
 
-    <div class="sec-box">
-      <h4>1. 실부담금 내역 (추정치 · 전용 <span id="shArea">-</span>㎡)</h4>
-      <div class="kv"><span>KB 매매 일반가 ({NOW_STR})</span><strong id="shSale">-</strong></div>
-      <div class="kv"><span id="shDeductLbl">대출 가능액 (LTV 70%)</span><strong id="shDeduct">-</strong></div>
-      <div class="kv"><span>취득세 추정 (1주택 기본세율)</span><strong id="shTax">-</strong></div>
-      <div class="kv"><span>중개수수료 추정 (법정 상한)</span><strong id="shFee">-</strong></div>
-      <div class="kv total"><span>필요 총 실부담 현금</span><strong id="shTotal">-</strong></div>
+  <div class="sig-chips">
+    <button class="chip active" id="chip-ALL" onclick="setSig('ALL')">전체 보기</button>
+    <button class="chip c-d" id="chip-DROP_ALL" onclick="setSig('DROP_ALL')">💎 급매·저평가 ({cnt_drop:,})</button>
+    <button class="chip c-s" id="chip-SURGE_ALL" onclick="setSig('SURGE_ALL')">🚀 상한 돌파·근접 ({cnt_surge:,})</button>
+    <button class="chip c-w" id="chip-WARN" onclick="setSig('WARN')">🚨 위험 경고등·토허제 ({cnt_warn:,})</button>
+    <button class="chip" id="chip-RT" onclick="setSig('RT')">📡 최근 실거래 ({cnt_rt})</button>
+    <button class="chip" id="chip-SAFE_ONLY" onclick="setSig('SAFE_ONLY')">✅ 경고등 없는 안전단지</button>
+  </div>
+
+  <div class="status-bar">
+    <span id="resStat">데이터 로딩 중...</span>
+    <span>* 토허제(강남·송파·주요 재건축)는 갭투자 자동 제외 및 LTV 50% 적용</span>
+  </div>
+
+  <div id="listGrid" class="grid"></div>
+  <button id="moreBtn" class="more-btn" onclick="loadMore()" style="display:none;">+ 더 많은 단지 불러오기</button>
+
+  <div class="cta">
+    <div>
+      <strong style="font-size:16px;">📲 매일 아침 08:30 관심 단지 가격·거래·전세가율 변화 브리핑</strong>
+      <div style="font-size:13px;color:#E0F2FE;margin-top:3px;">변동이 포착된 날 아침 08:30, 가격·실거래·전세가율 핵심 변화만 텔레그램으로 짧게 받아보세요.</div>
     </div>
-
-    <div class="sec-box">
-      <h4>2. 급매 점수 구성 (<span id="shScore">-</span>점 / 100점)</h4>
-      <div class="kv"><span>시세 대비 할인·낙폭 점수 (50점 만점)</span><strong id="shPtsDisc">-</strong></div>
-      <div class="kv"><span>전세가율 하방 안전마진 (30점 만점)</span><strong id="shPtsJ">-</strong></div>
-      <div class="kv"><span>단지 세대수·환금성 (20점 만점)</span><strong id="shPtsHh">-</strong></div>
-      <div style="font-size:13px;color:#2563EB;font-weight:700;margin-top:8px;" id="shReason">-</div>
-    </div>
-
-    <div class="sec-box">
-      <h4>3. 전세가율 · 최근 실거래 추이</h4>
-      <div class="kv"><span>KB 전세 일반가 · 전세가율</span><strong id="shJeonse">-</strong></div>
-      <div class="kv"><span>최근 국토부 실거래가</span><strong id="shRt">-</strong></div>
-    </div>
-
-    <div class="sec-box" id="shWarnBox">
-      <h4>4. 위험 점검 항목</h4>
-      <div style="font-size:14px;font-weight:700;" id="shWarnTxt">-</div>
-    </div>
-
-    <button class="sheet-save-btn" id="shSaveBtn" onclick="toggleSheetFav()">관심 단지 저장</button>
+    <a href="{TELEGRAM_URL}" target="_blank">08:30 변화 알람 무료 구독</a>
   </div>
 </div>
 
 <script>
-const ROWS = {rows_json};
-const ROW_MAP = new Map(ROWS.map(r => [r[0], r]));
-const DATA_DATE = "{NOW_STR}";
+let ROWS = [];
+let curGrp = "ALL";
+let curSig = "ALL";
+let limitCnt = 40;
+let filteredCache = [];
 
-let curMode = "LIVE";
-let curChip = "BUDGET";
-let curTab = "BUDGET";
-let showLimit = 25;
-let currentSheetCid = null;
+function getFavs() {{
+  try {{ return JSON.parse(localStorage.getItem("jikno_favs") || "[]"); }} catch (e) {{ return []; }}
+}}
+function updateFavKpi() {{
+  const cnt = getFavs().length;
+  document.getElementById("favCountKpi").innerText = cnt + "개 저장됨";
+  document.getElementById("tab-FAV").innerText = "⭐ 내 관심단지 (" + cnt + ")";
+}}
+function toggleCardFav(e, cid) {{
+  e.preventDefault();
+  e.stopPropagation();
+  let favs = getFavs();
+  if (favs.includes(cid)) favs = favs.filter(x => x !== cid);
+  else favs.push(cid);
+  localStorage.setItem("jikno_favs", JSON.stringify(favs));
+  updateFavKpi();
+  renderCards();
+}}
 
 function fmtEok(m) {{
-  m = Math.round(m || 0);
-  if (m <= 0) return "데이터 없음";
+  m = Math.max(0, Math.round(m));
+  if (m === 0) return "-";
   const e = Math.floor(m / 10000);
   const r = m % 10000;
   if (e > 0 && r > 0) return e + "억 " + r.toLocaleString() + "만";
-  if (e > 0) return e + "억 원";
-  return r.toLocaleString() + "만 원";
+  if (e > 0) return e + "억";
+  return r.toLocaleString() + "만";
 }}
 
-function getFavs() {{
-  try {{
-    return JSON.parse(localStorage.getItem("jikno_favs") || "[]");
-  }} catch (e) {{
-    return [];
-  }}
-}}
-function updateFavBadge() {{
-  const cnt = getFavs().length;
-  document.getElementById("favTabTxt").innerText = cnt > 0 ? ("관심 (" + cnt + ")") : "관심 단지";
-}}
-
-function getCash() {{
-  return Math.max(0, parseInt(document.getElementById("cashNum").value, 10) || 0);
-}}
-function onCashInput() {{
-  const v = getCash();
-  document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, v));
-  document.getElementById("cashHuman").innerText = v > 0 ? fmtEok(v) : "0원";
-  showLimit = 25;
-  renderList();
-}}
-function onRangeInput() {{
-  const v = parseInt(document.getElementById("cashRange").value, 10) || 30000;
-  document.getElementById("cashNum").value = v;
-  document.getElementById("cashHuman").innerText = fmtEok(v);
-  showLimit = 25;
-  renderList();
-}}
-
-function onSearchInput() {{
-  const kw = document.getElementById("qInput").value.trim();
-  // 단지명을 직접 검색할 때는 예산 제한에 가려지지 않도록 자동으로 전체 범위로 전환
-  if (kw && curChip === "BUDGET") {{
-    curChip = "BARGAIN";
-    document.querySelectorAll(".chip").forEach(el => el.classList.remove("active"));
-    document.getElementById("chip-BARGAIN").classList.add("active");
-  }}
-  showLimit = 25;
-  renderList();
-}}
-
-function setMode(m) {{
-  curMode = m;
-  document.getElementById("m-LIVE").classList.toggle("active", m === "LIVE");
-  document.getElementById("m-GAP").classList.toggle("active", m === "GAP");
-  showLimit = 25;
-  renderList();
-}}
-
-function setChip(c) {{
-  curChip = c;
-  document.querySelectorAll(".chip").forEach(el => el.classList.remove("active"));
-  const el = document.getElementById("chip-" + c);
-  if (el) el.classList.add("active");
-  showLimit = 25;
-  renderList();
-}}
-
-function setBottomTab(t) {{
-  curTab = t;
-  document.querySelectorAll(".b-tab").forEach(el => el.classList.remove("active"));
-  document.getElementById("tab-" + t).classList.add("active");
-  if (t === "BUDGET") setChip("BUDGET");
-  else if (t === "BARGAIN") setChip("BARGAIN");
-  else if (t === "SURGE") setChip("SURGE");
-  else {{
-    showLimit = 25;
-    renderList();
-  }}
-}}
-
-function calcRealBurden(d, mode) {{
-  const extra = d[11] + d[12];
-  const isToheo = d[26] === 1;
+function getRealBurden(d, mode) {{
+  const sale = d[6];
+  const cost = d[15];
+  const isToheo = d[19] === 1;
   if (mode === "GAP") {{
     if (isToheo) return -1;
-    return d[9] > 0 ? (d[9] + extra) : 0;
+    return d[8] > 0 ? (d[8] + cost) : 0;
+  }}
+  if (mode === "LIVE80") {{
+    return Math.round(sale * 0.20) + cost;
   }}
   if (isToheo) {{
-    return Math.round(d[6] * 0.50) + extra;
+    return Math.round(sale * 0.50) + cost;
   }}
-  return d[10] + extra;
+  return Math.round(sale * 0.30) + cost;
 }}
 
-function addExtraCash(addMan) {{
-  const next = getCash() + addMan;
-  document.getElementById("cashNum").value = next;
-  onCashInput();
+function setGrp(g, btn) {{
+  curGrp = g;
+  document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  resetAndRender();
 }}
 
-function renderList() {{
-  const cash = getCash();
-  const kw = document.getElementById("qInput").value.trim().toLowerCase().replace(/\s+/g, "");
+function setSig(s) {{
+  curSig = s;
+  document.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+  const el = document.getElementById("chip-" + s);
+  if (el) el.classList.add("active");
+  resetAndRender();
+}}
+
+function quickSig(s) {{
+  setSig(s);
+  document.getElementById("listGrid").scrollIntoView({{ behavior: "smooth", block: "start" }});
+}}
+function quickSort(s) {{
+  document.getElementById("sortSel").value = s;
+  setSig("ALL");
+  document.getElementById("listGrid").scrollIntoView({{ behavior: "smooth", block: "start" }});
+}}
+function quickFav() {{
+  setGrp("FAV", document.getElementById("tab-FAV"));
+  document.getElementById("listGrid").scrollIntoView({{ behavior: "smooth", block: "start" }});
+}}
+
+function resetAndRender() {{
+  limitCnt = 40;
+  const kw = document.getElementById("q").value.trim().toLowerCase().replace(/\\s+/g, "");
+  const mode = document.getElementById("modeSel").value;
+  const maxCash = parseInt(document.getElementById("cashSel").value, 10) || 0;
+  const sortBy = document.getElementById("sortSel").value;
   const favs = getFavs();
 
-  let affordableAll = 0;
-  for (let i = 0; i < ROWS.length; i++) {{
-    const req = calcRealBurden(ROWS[i], curMode);
-    if (req > 0 && req <= cash) affordableAll++;
-  }}
-  document.getElementById("budgetMatchHint").innerText = "가능 " + affordableAll.toLocaleString() + "곳";
+  filteredCache = ROWS.filter(d => {{
+    if (curGrp === "FAV") {{
+      if (!favs.includes(d[0])) return false;
+    }} else if (curGrp !== "ALL" && d[1] !== curGrp) {{
+      return false;
+    }}
+    if (curSig === "SURGE_ALL" && d[10] !== "SURGE" && d[10] !== "KB_TOP") return false;
+    if (curSig === "DROP_ALL" && d[10] !== "DROP" && d[10] !== "KB_LOW") return false;
+    if (curSig === "WARN" && !d[17]) return false;
+    if (curSig === "SAFE_ONLY" && d[17]) return false;
+    if (curSig === "RT" && !d[14]) return false;
 
-  let list = ROWS.filter(d => {{
-    if (curTab === "FAV" && !favs.includes(d[0])) return false;
-    if (curChip === "BUSAN" && d[1] !== "BUSAN") return false;
-    if (curChip === "SEOUL" && d[1] !== "SEOUL") return false;
-    if (curChip === "SURGE" && d[17] !== "SURGE" && d[17] !== "KB_TOP") return false;
-    if (curChip === "SAFE" && (d[8] <= 0 || d[8] > 78 || d[21] === "RED")) return false;
-    if (curChip === "BUDGET" && curTab !== "FAV" && !kw) {{
-      const req = calcRealBurden(d, curMode);
-      if (req <= 0 || req > cash) return false;
+    if (maxCash > 0) {{
+      const req = getRealBurden(d, mode);
+      if (req <= 0 || req > maxCash) return false;
     }}
-    if (kw) {{
-      const targetStr = (d[4] + d[2] + d[3]).toLowerCase().replace(/\s+/g, "");
-      if (!targetStr.includes(kw)) return false;
-    }}
-    return true;
+    if (!kw) return true;
+    const hay = (d[4] + d[2] + d[3]).toLowerCase().replace(/\\s+/g, "");
+    return hay.includes(kw);
   }});
 
-  list.sort((a, b) => {{
-    if (curChip === "SURGE") {{
-      const sa = (a[17] === "SURGE" ? 2 : 1);
-      const sb = (b[17] === "SURGE" ? 2 : 1);
-      return sb - sa || b[13] - a[13];
+  const sigWeight = {{ "DROP": 5, "SURGE": 5, "KB_TOP": 3, "KB_LOW": 3, "RT_NORM": 2, "NORMAL": 0 }};
+  filteredCache.sort((a, b) => {{
+    if (sortBy === "BARGAIN") {{
+      if (b[12] !== a[12]) return b[12] - a[12];
+      return b[5] - a[5];
     }}
-    return b[13] - a[13] || b[5] - a[5];
+    if (sortBy === "SIG") {{
+      const wa = sigWeight[a[10]] || 0;
+      const wb = sigWeight[b[10]] || 0;
+      if (wb !== wa) return wb - wa;
+      return b[12] - a[12];
+    }}
+    if (sortBy === "REAL_ASC") {{
+      const ra = getRealBurden(a, mode) > 0 ? getRealBurden(a, mode) : 9999999;
+      const rb = getRealBurden(b, mode) > 0 ? getRealBurden(b, mode) : 9999999;
+      return ra - rb;
+    }}
+    if (sortBy === "JRATIO") return b[7] - a[7];
+    return b[5] - a[5];
   }});
 
-  document.getElementById("statusLine").innerText =
-    "조건 일치 " + list.length.toLocaleString() + "개 단지 · KB시세(" + DATA_DATE + ") 기준";
-
-  const container = document.getElementById("cardList");
-  if (list.length === 0) {{
-    let stepAdd = 5000;
-    let opened = 0;
-    for (const step of [3000, 5000, 10000, 20000, 30000]) {{
-      const cnt = ROWS.filter(d => {{
-        if (curChip === "BUSAN" && d[1] !== "BUSAN") return false;
-        if (curChip === "SEOUL" && d[1] !== "SEOUL") return false;
-        const req = calcRealBurden(d, curMode);
-        return req > 0 && req <= (cash + step);
-      }}).length;
-      if (cnt > 0) {{
-        stepAdd = step;
-        opened = cnt;
-        break;
-      }}
-    }}
-
-    container.innerHTML =
-      '<div class="empty-card">' +
-      '<h3>조건에 맞는 단지가 0개입니다</h3>' +
-      '<p>' + (opened > 0 && !kw ? ('보유 현금을 <strong>' + fmtEok(stepAdd) + '</strong> 더 확보하면 <strong>' + opened.toLocaleString() + '개 단지</strong>가 열립니다.') : '검색어나 지역 필터를 넓혀서 확인해 보세요.') + '</p>' +
-      (opened > 0 && !kw ? ('<button class="suggest-btn" onclick="addExtraCash(' + stepAdd + ')">+' + fmtEok(stepAdd) + ' 높여서 ' + opened.toLocaleString() + '개 단지 보기</button>') : '') +
-      '</div>';
-    document.getElementById("moreBtn").style.display = "none";
-    return;
-  }}
-
-  container.innerHTML = list.slice(0, showLimit).map(d => {{
-    const score = d[13];
-    const sbCls = score >= 80 ? "sb-green" : (score >= 60 ? "sb-blue" : "sb-gray");
-    const sbTxt = score >= 80 ? (score + "점 지금 봐야 할 급매") : (score >= 60 ? (score + "점 관심") : (score + "점 보통"));
-
-    const req = calcRealBurden(d, curMode);
-    const canBuy = req > 0 && req <= cash;
-    let okHtml = "";
-    if (req === -1) {{
-      okHtml = '<span class="ok-pill ok-warn">토허제 · 갭투자 불가</span>';
-    }} else if (req === 0) {{
-      okHtml = '<span class="ok-pill" style="background:#F3F4F6;color:#6B7280;">전세 데이터 없음</span>';
-    }} else if (canBuy) {{
-      okHtml = '<span class="ok-pill ok-yes">실부담 ' + fmtEok(req) + ' · 가능</span>';
-    }} else {{
-      okHtml = '<span class="ok-pill ok-no">실부담 ' + fmtEok(req) + ' · ' + fmtEok(req - cash) + ' 부족</span>';
-    }}
-
-    const warnCls = d[21] ? ("warn-" + d[21]) : "";
-    const jTxt = d[8] > 0 ? ("전세가율 " + d[8] + "%") : "전세 데이터 없음";
-    const rtTxt = d[23] ? ("거래 " + d[23]) : "최근 거래 없음";
-    const tag1Cls = (d[17] === "SURGE" || d[17] === "KB_TOP") ? "surge" : (d[17] === "DROP" ? "drop" : "");
-    const tag1 = d[18] ? ('<span class="r-tag ' + tag1Cls + '">' + d[18] + '</span>') : "";
-    const tag2 = d[19] ? ('<span class="r-tag">' + d[19] + '</span>') : "";
-
-    return (
-      '<div class="apt-card ' + warnCls + '" onclick="openSheet(\'' + d[0] + '\')">' +
-        '<div class="c-row1">' +
-          '<div><div class="c-name">' + d[4] + '</div><div class="c-loc">' + d[2] + ' ' + d[3] + ' · ' + d[5].toLocaleString() + '세대</div></div>' +
-          '<span class="score-badge ' + sbCls + '">' + sbTxt + '</span>' +
-        '</div>' +
-        '<div class="c-row2"><span class="c-price">' + fmtEok(d[6]) + '</span>' + okHtml + '</div>' +
-        '<div class="c-row3"><span>' + jTxt + ' · ' + rtTxt + '</span>' + tag1 + tag2 + '</div>' +
-      '</div>'
-    );
-  }}).join("");
-
-  document.getElementById("moreBtn").style.display = list.length > showLimit ? "block" : "none";
+  renderCards();
 }}
 
 function loadMore() {{
-  showLimit += 25;
-  renderList();
+  limitCnt += 40;
+  renderCards();
 }}
 
-function openSheet(cid) {{
-  const d = ROW_MAP.get(cid);
-  if (!d) return;
-  currentSheetCid = cid;
-
-  document.getElementById("shLoc").innerText = d[2] + " " + d[3] + " · " + d[5].toLocaleString() + "세대";
-  document.getElementById("shName").innerText = d[4];
-  document.getElementById("shArea").innerText = d[25];
-  document.getElementById("shSale").innerText = fmtEok(d[6]);
-
-  const isToheo = d[26] === 1;
-  if (curMode === "GAP") {{
-    document.getElementById("shDeductLbl").innerText = isToheo ? "토지거래허가구역 (갭투자 불가)" : "전세 보증금 차감 (KB 전세 일반가)";
-    document.getElementById("shDeduct").innerText = isToheo ? "실거주 2년 의무" : (d[7] > 0 ? ("-" + fmtEok(d[7])) : "데이터 없음");
-  }} else if (isToheo) {{
-    document.getElementById("shDeductLbl").innerText = "규제지역 대출 추정 (LTV 50%)";
-    document.getElementById("shDeduct").innerText = "-" + fmtEok(Math.round(d[6] * 0.5));
-  }} else {{
-    document.getElementById("shDeductLbl").innerText = "대출 가능액 추정 (LTV 70%)";
-    document.getElementById("shDeduct").innerText = "-" + fmtEok(Math.round(d[6] * 0.7));
-  }}
-
-  document.getElementById("shTax").innerText = "+" + fmtEok(d[11]);
-  document.getElementById("shFee").innerText = "+" + fmtEok(d[12]);
-  const totalBurden = calcRealBurden(d, curMode);
-  document.getElementById("shTotal").innerText = totalBurden === -1 ? "토허제 갭투자 불가 (실거주 탭 선택)" : (totalBurden > 0 ? fmtEok(totalBurden) : "전세 데이터 없음");
-
-  document.getElementById("shScore").innerText = d[13];
-  document.getElementById("shPtsDisc").innerText = d[14] + "점";
-  document.getElementById("shPtsJ").innerText = d[8] > 0 ? (d[15] + "점") : "0점 (전세 데이터 없음)";
-  document.getElementById("shPtsHh").innerText = d[16] + "점";
-  document.getElementById("shReason").innerText = d[20] || "KB 일반가 밴드 내 안정 흐름";
-
-  document.getElementById("shJeonse").innerText = d[8] > 0 ? (fmtEok(d[7]) + " (" + d[8] + "%)") : "데이터 없음";
-  document.getElementById("shRt").innerText = d[24] > 0 ? (fmtEok(d[24]) + " (" + d[23] + ")") : "데이터 없음";
-
-  const warnBox = document.getElementById("shWarnBox");
-  const warnTxt = document.getElementById("shWarnTxt");
-  if (d[22]) {{
-    warnBox.style.borderColor = d[21] === "RED" ? "#DC2626" : "#D97706";
-    warnTxt.style.color = d[21] === "RED" ? "#DC2626" : "#D97706";
-    warnTxt.innerText = "⚠️ " + d[22];
-  }} else {{
-    warnBox.style.borderColor = "#E5E7EB";
-    warnTxt.style.color = "#16A34A";
-    warnTxt.innerText = "✅ 전세가율 과열·무거래 호가 급등 등 특이 위험 신호 없음";
-  }}
-
-  syncSheetFavBtn();
-  document.getElementById("sheetBackdrop").classList.add("open");
-}}
-
-function closeSheet() {{
-  document.getElementById("sheetBackdrop").classList.remove("open");
-}}
-
-function syncSheetFavBtn() {{
+function renderCards() {{
+  const mode = document.getElementById("modeSel").value;
   const favs = getFavs();
-  const btn = document.getElementById("shSaveBtn");
-  const isSaved = favs.includes(currentSheetCid);
-  btn.classList.toggle("saved", isSaved);
-  btn.innerText = isSaved ? "✓ 관심 단지 저장됨 (해제하려면 탭)" : "관심 단지 저장";
+  document.getElementById("resStat").innerText =
+    "조건 일치 단지: 총 " + filteredCache.length.toLocaleString() + "개 (현재 " + Math.min(limitCnt, filteredCache.length).toLocaleString() + "개 표시)";
+
+  document.getElementById("listGrid").innerHTML = filteredCache.slice(0, limitCnt).map(d => {{
+    const sc = d[10];
+    const isSurge = (sc === "SURGE" || sc === "KB_TOP");
+    const isDrop = (sc === "DROP" || sc === "KB_LOW");
+    const hasWarn = Boolean(d[17]);
+    const edgeCls = hasWarn ? "edge-warn" : (isSurge ? "edge-surge" : (isDrop ? "edge-drop" : ""));
+    const tagCls = isSurge ? "t-surge" : (isDrop ? "t-drop" : "");
+    const badge = d[11] ? ('<span class="sig-tag ' + tagCls + '">' + d[11] + '</span>') : "";
+    const warnBadge = hasWarn ? ('<span class="warn-tag">' + d[18] + '</span>') : "";
+    const isFav = favs.includes(d[0]);
+    const burden = getRealBurden(d, mode);
+    const burdenTxt = burden === -1 ? "토허제·갭불가" : fmtEok(burden);
+    const modeLbl = mode === "GAP" ? "갭+세금·복비" : (mode === "LIVE80" ? "LTV80%+부대비" : (d[19]===1 ? "토허제LTV50%+부대비" : "LTV70%+부대비"));
+
+    return (
+      '<a href="/apt/' + d[0] + '.html" class="apt-card ' + edgeCls + '">' +
+        '<div class="ac-head">' +
+          '<span class="ac-loc">' + d[2] + ' ' + d[3] + ' · ' + d[5].toLocaleString() + '세대</span>' +
+          '<div class="pill-row">' +
+            '<span class="b-score">급매 ' + d[12] + '점</span>' +
+            badge + warnBadge +
+            '<button class="star-btn ' + (isFav ? "on" : "") + '" onclick="toggleCardFav(event, \'' + d[0] + '\')">' + (isFav ? "★" : "☆") + '</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="ac-mid">' +
+          '<span class="ac-nm">' + d[4] + '</span>' +
+          '<span class="ac-prc">' + fmtEok(d[6]) + '</span>' +
+        '</div>' +
+        (d[16] ? ('<div class="reason-line">' + d[16] + '</div>') : "") +
+        '<div class="mini-bar"><div class="mini-fill" style="width:' + d[13] + '%;"></div></div>' +
+        '<div class="ac-foot">' +
+          '<span>' + modeLbl + ' <strong>' + burdenTxt + '</strong> · 전세가율 <strong>' + d[7] + '%</strong></span>' +
+          (d[14] ? ('<span class="rt-inline">📡 실거래 ' + d[14] + '</span>') : "") +
+        '</div>' +
+      '</a>'
+    );
+  }}).join("");
+
+  document.getElementById("moreBtn").style.display =
+    filteredCache.length > limitCnt ? "block" : "none";
 }}
 
-function toggleSheetFav() {{
-  if (!currentSheetCid) return;
-  let favs = getFavs();
-  if (favs.includes(currentSheetCid)) favs = favs.filter(x => x !== currentSheetCid);
-  else favs.push(currentSheetCid);
-  localStorage.setItem("jikno_favs", JSON.stringify(favs));
-  updateFavBadge();
-  syncSheetFavBtn();
-  if (curTab === "FAV") renderList();
-}}
-
-const initQ = new URLSearchParams(location.search).get("q");
-if (initQ) document.getElementById("qInput").value = initQ;
-
-updateFavBadge();
-renderList();
+updateFavKpi();
+fetch("/data.json?v=" + Date.now())
+  .then(r => r.json())
+  .then(data => {{
+    ROWS = data;
+    resetAndRender();
+  }})
+  .catch(err => {{
+    document.getElementById("resStat").innerText = "데이터 로드 오류: 새로고침 해주세요.";
+  }});
 </script>
 </body>
 </html>"""
+    return search_rows, html
 
 def main():
-    force_refresh = "--refresh" in sys.argv
     with open("kb_pool.json", encoding="utf-8") as f:
         pool = json.load(f)
 
     meta = pool.get("meta", {})
-    use_cache_only = (not force_refresh) and os.path.exists(CACHE_FILE)
     cached = {}
-    if use_cache_only:
-        try:
-            with open(CACHE_FILE, encoding="utf-8") as f:
-                cached = json.load(f)
-        except Exception:
-            cached = {}
+    if os.path.exists(CACHE_FILE):
+        with open(CACHE_FILE, encoding="utf-8") as f:
+            cached = json.load(f)
 
-    tasks = []
     results = []
     for grp, id_list in [("NAT", pool.get("nat", [])), ("BUSAN", pool.get("busan", []))]:
         for cid in id_list:
             scid = str(cid)
             info = meta.get(scid)
-            if not info:
+            if not info or scid not in cached:
                 continue
-            if scid in cached:
-                item = cached[scid]
-                item["group"] = classify_region(info, grp)
-                item["rc"] = str(info.get("rc") or item.get("rc") or "0")
-                results.append(item)
-            elif not use_cache_only:
-                tasks.append((scid, grp, info))
-
-    print(f"캐시 히트: {len(results)}개 | 신규 KB시세 조회 대상: {len(tasks)}개...", flush=True)
-
-    if tasks:
-        batch_size = 1500
-        for i in range(0, len(tasks), batch_size):
-            batch = tasks[i:i + batch_size]
-            with ThreadPoolExecutor(max_workers=8) as ex:
-                for res in ex.map(fetch_complex_price, batch):
-                    if res:
-                        results.append(res)
-                        cached[res["cid"]] = res
-            with open(CACHE_FILE, "w", encoding="utf-8") as f:
-                json.dump(cached, f, ensure_ascii=False)
+            item = cached[scid]
+            item["group"] = classify_region(info, grp)
+            item["rc"] = str(info.get("rc") or item.get("rc") or "0")
+            results.append(item)
 
     matched_rt = 0
     for item in results:
@@ -1054,8 +902,12 @@ def main():
             f.write(html)
         sitemap_urls.append(f"{SITE_BASE_URL}/apt/{item['cid']}.html")
 
+    search_rows, index_html = build_rows_and_index(results)
+    with open("dist/data.json", "w", encoding="utf-8") as f:
+        json.dump(search_rows, f, ensure_ascii=False, separators=(",", ":"))
+
     with open("dist/index.html", "w", encoding="utf-8") as f:
-        f.write(render_index_html(results))
+        f.write(index_html)
 
     sitemap_xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     for u in sitemap_urls:
@@ -1073,7 +925,7 @@ def main():
     with open("dist/naver88d08aa267b4ce5fe3521adc264171ae.html", "w", encoding="utf-8") as f:
         f.write("naver-site-verification: naver88d08aa267b4ce5fe3521adc264171ae.html\n")
 
-    print(f"🎉 빌드 완료! dist/ 내 총 {len(results) + 1}개 페이지 생성됨.", flush=True)
+    print(f"🎉 원복 및 data.json 분리 빌드 완료! 총 {len(results) + 1}개 HTML + data.json 생성됨.", flush=True)
 
 if __name__ == "__main__":
     main()
