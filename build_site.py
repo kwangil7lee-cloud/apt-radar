@@ -187,7 +187,7 @@ def evaluate_decision_metrics(item):
     else:
         sig_code = "NORMAL"
         if j_ratio == 0:
-            tags.append("전세 데이터 없음(점수 제외)")
+            tags.append("전세 데이터 없음")
         elif j_ratio >= 70.0:
             tags.append(f"전세가율 {j_ratio:.0f}% 탄탄")
         if hh >= 1000:
@@ -250,17 +250,17 @@ def render_detail_html(item):
 <link rel="canonical" href="{SITE_BASE_URL}/apt/{item['cid']}.html">
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-  body {{ font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; background: #F4F5F7; color: #111827; font-size: 16px; line-height: 1.5; }}
-  .nav {{ background: #111827; color: #FFFFFF; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }}
+  body {{ font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; background: #F2F4F6; color: #191F28; font-size: 16px; line-height: 1.5; }}
+  .nav {{ background: #191F28; color: #FFFFFF; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }}
   .nav a {{ color: #FFFFFF; text-decoration: none; font-weight: 700; font-size: 14px; }}
   .wrap {{ max-width: 480px; margin: 16px auto; padding: 0 16px 80px; }}
-  .card {{ background: #FFFFFF; border-radius: 16px; padding: 18px; margin-bottom: 12px; border: 1px solid #E5E7EB; }}
+  .card {{ background: #FFFFFF; border-radius: 20px; padding: 20px; margin-bottom: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.03); }}
   h1 {{ font-size: 22px; font-weight: 900; margin-bottom: 4px; }}
-  .sub {{ font-size: 13px; color: #6B7280; }}
-  .prc {{ font-size: 24px; font-weight: 900; color: #111827; margin: 12px 0 6px; }}
-  .row {{ display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #F3F4F6; font-size: 15px; }}
+  .sub {{ font-size: 13px; color: #8B95A1; }}
+  .prc {{ font-size: 24px; font-weight: 900; color: #191F28; margin: 12px 0 6px; }}
+  .row {{ display: flex; justify-content: space-between; padding: 11px 0; border-bottom: 1px solid #F2F4F6; font-size: 15px; }}
   .row:last-child {{ border-bottom: none; }}
-  .btn-main {{ display: block; width: 100%; text-align: center; background: #2563EB; color: #FFFFFF; font-weight: 800; font-size: 16px; padding: 15px; border-radius: 14px; text-decoration: none; margin-top: 14px; }}
+  .btn-main {{ display: block; width: 100%; text-align: center; background: #3182F6; color: #FFFFFF; font-weight: 800; font-size: 16px; padding: 15px; border-radius: 14px; text-decoration: none; margin-top: 14px; }}
 </style>
 </head>
 <body>
@@ -272,7 +272,7 @@ def render_detail_html(item):
   <div class="card">
     <div class="sub">{item['sgg']} {item['emd']} · {item['hh']:,}세대 · {NOW_STR} KB시세</div>
     <h1>{item['nm']}</h1>
-    <div class="prc">매매 {fmt_eok(rep['sale_avg'])} <span style="font-size:15px;color:#16A34A;">(급매 {dm['bargain_score']}점)</span></div>
+    <div class="prc">매매 {fmt_eok(rep['sale_avg'])} <span style="font-size:15px;color:#059669;">(급매 {dm['bargain_score']}점)</span></div>
   </div>
   <div class="card">
     <div class="row"><span>실거주 총 실부담 (LTV {int(ltv_rate*100)}%+부대비)</span><strong>{fmt_eok(live_total)}</strong></div>
@@ -285,8 +285,364 @@ def render_detail_html(item):
 </body>
 </html>"""
 
+# 순수 원시 문자열(raw string)로 분리된 app.js -> 파이썬 이스케이프 오류 0% 보장
+APP_JS_CODE = r'''
+var ROWS = window.SEED_ROWS || [];
+var ROW_MAP = new Map();
+var DATA_DATE = window.DATA_DATE || "";
+var isFullLoaded = false;
+
+var curMode = "LIVE";
+var curChip = "BUDGET";
+var curTab = "BUDGET";
+var showLimit = 25;
+var currentSheetCid = null;
+
+function rebuildMap() {
+  ROW_MAP = new Map();
+  for (var i = 0; i < ROWS.length; i++) {
+    ROW_MAP.set(ROWS[i][0], ROWS[i]);
+  }
+}
+
+window.onFullRowsLoaded = function() {
+  if (window.FULL_ROWS && window.FULL_ROWS.length > 0) {
+    ROWS = window.FULL_ROWS;
+    rebuildMap();
+    isFullLoaded = true;
+    renderList();
+  }
+};
+
+function cleanStr(s) {
+  return String(s || "").toLowerCase().split(" ").join("");
+}
+
+function fmtEok(m) {
+  m = Math.round(m || 0);
+  if (m <= 0) return "데이터 없음";
+  var e = Math.floor(m / 10000);
+  var r = m % 10000;
+  if (e > 0 && r > 0) return e + "억 " + r.toLocaleString() + "만";
+  if (e > 0) return e + "억 원";
+  return r.toLocaleString() + "만 원";
+}
+
+function getFavs() {
+  try { return JSON.parse(localStorage.getItem("jikno_favs") || "[]"); } catch (e) { return []; }
+}
+
+function updateFavBadge() {
+  var cnt = getFavs().length;
+  var el = document.getElementById("favTabTxt");
+  if (el) el.innerText = cnt > 0 ? ("관심 (" + cnt + ")") : "관심 단지";
+}
+
+function getCash() {
+  return Math.max(0, parseInt(document.getElementById("cashNum").value, 10) || 0);
+}
+
+function setPresetCash(val) {
+  document.getElementById("cashNum").value = val;
+  onCashInput();
+}
+
+function onCashInput() {
+  var v = getCash();
+  document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, v));
+  document.getElementById("cashHuman").innerText = v > 0 ? fmtEok(v) : "0원";
+  document.querySelectorAll(".p-btn").forEach(function(b) {
+    b.classList.toggle("active", parseInt(b.getAttribute("data-v"), 10) === v);
+  });
+  showLimit = 25;
+  renderList();
+}
+
+function onRangeInput() {
+  var v = parseInt(document.getElementById("cashRange").value, 10) || 30000;
+  document.getElementById("cashNum").value = v;
+  onCashInput();
+}
+
+function onSearchInput() {
+  var kw = document.getElementById("qInput").value.trim();
+  if (kw && curChip === "BUDGET") {
+    curChip = "BARGAIN";
+    document.querySelectorAll(".chip").forEach(function(el) { el.classList.remove("active"); });
+    var bEl = document.getElementById("chip-BARGAIN");
+    if (bEl) bEl.classList.add("active");
+  }
+  showLimit = 25;
+  renderList();
+}
+
+function setMode(m) {
+  curMode = m;
+  document.getElementById("m-LIVE").classList.toggle("active", m === "LIVE");
+  document.getElementById("m-GAP").classList.toggle("active", m === "GAP");
+  showLimit = 25;
+  renderList();
+}
+
+function setChip(c) {
+  curChip = c;
+  document.querySelectorAll(".chip").forEach(function(el) { el.classList.remove("active"); });
+  var el = document.getElementById("chip-" + c);
+  if (el) el.classList.add("active");
+  showLimit = 25;
+  renderList();
+}
+
+function setBottomTab(t) {
+  curTab = t;
+  document.querySelectorAll(".b-tab").forEach(function(el) { el.classList.remove("active"); });
+  var tEl = document.getElementById("tab-" + t);
+  if (tEl) tEl.classList.add("active");
+  if (t === "BUDGET") setChip("BUDGET");
+  else if (t === "BARGAIN") setChip("BARGAIN");
+  else if (t === "SURGE") setChip("SURGE");
+  else {
+    showLimit = 25;
+    renderList();
+  }
+}
+
+function calcRealBurden(d, mode) {
+  var extra = d[11] + d[12];
+  var isToheo = d[26] === 1;
+  if (mode === "GAP") {
+    if (isToheo) return -1;
+    return d[9] > 0 ? (d[9] + extra) : 0;
+  }
+  if (isToheo) {
+    return Math.round(d[6] * 0.50) + extra;
+  }
+  return d[10] + extra;
+}
+
+function addExtraCash(addMan) {
+  var next = getCash() + addMan;
+  document.getElementById("cashNum").value = next;
+  onCashInput();
+}
+
+function renderList() {
+  var cash = getCash();
+  var kw = cleanStr(document.getElementById("qInput").value);
+  var favs = getFavs();
+
+  var affordableAll = 0;
+  for (var i = 0; i < ROWS.length; i++) {
+    var req = calcRealBurden(ROWS[i], curMode);
+    if (req > 0 && req <= cash) affordableAll++;
+  }
+  document.getElementById("budgetMatchHint").innerText =
+    "가능 " + affordableAll.toLocaleString() + "곳" + (isFullLoaded ? "" : " (전체 로딩중)");
+
+  var list = ROWS.filter(function(d) {
+    if (curTab === "FAV" && favs.indexOf(d[0]) === -1) return false;
+    if (curChip === "BUSAN" && d[1] !== "BUSAN") return false;
+    if (curChip === "SEOUL" && d[1] !== "SEOUL") return false;
+    if (curChip === "SURGE" && d[17] !== "SURGE" && d[17] !== "KB_TOP") return false;
+    if (curChip === "SAFE" && (d[8] <= 0 || d[8] > 78 || d[21] === "RED")) return false;
+    if (curChip === "BUDGET" && curTab !== "FAV" && !kw) {
+      var r = calcRealBurden(d, curMode);
+      if (r <= 0 || r > cash) return false;
+    }
+    if (kw) {
+      var hay = cleanStr(d[4] + d[2] + d[3]);
+      if (hay.indexOf(kw) === -1) return false;
+    }
+    return true;
+  });
+
+  list.sort(function(a, b) {
+    if (curChip === "SURGE") {
+      var sa = (a[17] === "SURGE" ? 2 : 1);
+      var sb = (b[17] === "SURGE" ? 2 : 1);
+      return sb - sa || b[13] - a[13];
+    }
+    return b[13] - a[13] || b[5] - a[5];
+  });
+
+  document.getElementById("statusLine").innerText =
+    "조건 일치 " + list.length.toLocaleString() + "개 단지 · KB시세(" + DATA_DATE + ")";
+
+  var container = document.getElementById("cardList");
+  if (list.length === 0) {
+    var stepAdd = 5000;
+    var opened = 0;
+    var steps = [3000, 5000, 10000, 20000, 30000];
+    for (var sIdx = 0; sIdx < steps.length; sIdx++) {
+      var step = steps[sIdx];
+      var cnt = ROWS.filter(function(d) {
+        if (curChip === "BUSAN" && d[1] !== "BUSAN") return false;
+        if (curChip === "SEOUL" && d[1] !== "SEOUL") return false;
+        var r2 = calcRealBurden(d, curMode);
+        return r2 > 0 && r2 <= (cash + step);
+      }).length;
+      if (cnt > 0) {
+        stepAdd = step;
+        opened = cnt;
+        break;
+      }
+    }
+
+    container.innerHTML =
+      '<div class="empty-card">' +
+      '<h3>조건에 맞는 단지가 0개입니다</h3>' +
+      '<p>' + (opened > 0 && !kw ? ('현금을 <strong>' + fmtEok(stepAdd) + '</strong> 더하면 <strong>' + opened.toLocaleString() + '개 단지</strong>가 열립니다.') : '검색어나 지역 필터를 넓혀서 확인해 보세요.') + '</p>' +
+      (opened > 0 && !kw ? ('<button class="suggest-btn" onclick="addExtraCash(' + stepAdd + ')">+' + fmtEok(stepAdd) + ' 높여서 ' + opened.toLocaleString() + '개 보기</button>') : '') +
+      '</div>';
+    document.getElementById("moreBtn").style.display = "none";
+    return;
+  }
+
+  var htmlArr = [];
+  var sliceList = list.slice(0, showLimit);
+  for (var idx = 0; idx < sliceList.length; idx++) {
+    var d = sliceList[idx];
+    var score = d[13];
+    var sbCls = score >= 80 ? "sb-green" : (score >= 60 ? "sb-blue" : "sb-gray");
+    var sbTxt = score >= 80 ? (score + "점 급매") : (score >= 60 ? (score + "점 관심") : (score + "점 보통"));
+
+    var req = calcRealBurden(d, curMode);
+    var canBuy = req > 0 && req <= cash;
+    var okHtml = "";
+    if (req === -1) {
+      okHtml = '<span class="ok-pill ok-warn">토허제 · 갭불가</span>';
+    } else if (req === 0) {
+      okHtml = '<span class="ok-pill ok-gray">전세 데이터 없음</span>';
+    } else if (canBuy) {
+      okHtml = '<span class="ok-pill ok-yes">실부담 ' + fmtEok(req) + ' · 가능</span>';
+    } else {
+      okHtml = '<span class="ok-pill ok-no">실부담 ' + fmtEok(req) + ' · ' + fmtEok(req - cash) + ' 부족</span>';
+    }
+
+    var warnCls = d[21] ? ("warn-" + d[21]) : "";
+    var jTxt = d[8] > 0 ? ("전세가율 " + d[8] + "%") : "전세 데이터 없음";
+    var rtTxt = d[23] ? ("거래 " + d[23]) : "최근 거래 없음";
+    var tag1Cls = (d[17] === "SURGE" || d[17] === "KB_TOP") ? "surge" : (d[17] === "DROP" ? "drop" : "");
+    var tag1 = d[18] ? ('<span class="r-tag ' + tag1Cls + '">' + d[18] + '</span>') : "";
+    var tag2 = d[19] ? ('<span class="r-tag">' + d[19] + '</span>') : "";
+
+    htmlArr.push(
+      '<div class="apt-card ' + warnCls + '" data-cid="' + d[0] + '">' +
+        '<div class="c-row1">' +
+          '<div class="c-loc">' + d[2] + ' ' + d[3] + ' · ' + d[5].toLocaleString() + '세대</div>' +
+          '<span class="score-badge ' + sbCls + '">' + sbTxt + '</span>' +
+        '</div>' +
+        '<div class="c-name">' + d[4] + '</div>' +
+        '<div class="c-row2"><span class="c-price">' + fmtEok(d[6]) + '</span>' + okHtml + '</div>' +
+        '<div class="c-row3"><span>' + jTxt + ' · ' + rtTxt + '</span>' + tag1 + tag2 + '</div>' +
+      '</div>'
+    );
+  }
+  container.innerHTML = htmlArr.join("");
+  document.getElementById("moreBtn").style.display = list.length > showLimit ? "block" : "none";
+}
+
+function loadMore() {
+  showLimit += 25;
+  renderList();
+}
+
+function openSheet(cid) {
+  var d = ROW_MAP.get(cid);
+  if (!d) return;
+  currentSheetCid = cid;
+
+  document.getElementById("shLoc").innerText = d[2] + " " + d[3] + " · " + d[5].toLocaleString() + "세대";
+  document.getElementById("shName").innerText = d[4];
+  document.getElementById("shArea").innerText = d[25];
+  document.getElementById("shSale").innerText = fmtEok(d[6]);
+
+  var isToheo = d[26] === 1;
+  if (curMode === "GAP") {
+    document.getElementById("shDeductLbl").innerText = isToheo ? "토지거래허가구역 (갭투자 불가)" : "전세 보증금 차감 (KB 전세)";
+    document.getElementById("shDeduct").innerText = isToheo ? "실거주 2년 의무" : (d[7] > 0 ? ("-" + fmtEok(d[7])) : "데이터 없음");
+  } else if (isToheo) {
+    document.getElementById("shDeductLbl").innerText = "규제지역 대출 추정 (LTV 50%)";
+    document.getElementById("shDeduct").innerText = "-" + fmtEok(Math.round(d[6] * 0.5));
+  } else {
+    document.getElementById("shDeductLbl").innerText = "대출 가능액 추정 (LTV 70%)";
+    document.getElementById("shDeduct").innerText = "-" + fmtEok(Math.round(d[6] * 0.7));
+  }
+
+  document.getElementById("shTax").innerText = "+" + fmtEok(d[11]);
+  document.getElementById("shFee").innerText = "+" + fmtEok(d[12]);
+  var totalBurden = calcRealBurden(d, curMode);
+  document.getElementById("shTotal").innerText = totalBurden === -1 ? "토허제 갭투자 불가 (실거주 탭 선택)" : (totalBurden > 0 ? fmtEok(totalBurden) : "전세 데이터 없음");
+
+  document.getElementById("shScore").innerText = d[13];
+  document.getElementById("shPtsDisc").innerText = d[14] + "점";
+  document.getElementById("shPtsJ").innerText = d[8] > 0 ? (d[15] + "점") : "0점 (데이터 없음)";
+  document.getElementById("shPtsHh").innerText = d[16] + "점";
+  document.getElementById("shReason").innerText = d[20] || "KB 일반가 밴드 내 안정 흐름";
+
+  document.getElementById("shJeonse").innerText = d[8] > 0 ? (fmtEok(d[7]) + " (" + d[8] + "%)") : "데이터 없음";
+  document.getElementById("shRt").innerText = d[24] > 0 ? (fmtEok(d[24]) + " (" + d[23] + ")") : "데이터 없음";
+
+  var warnBox = document.getElementById("shWarnBox");
+  var warnTxt = document.getElementById("shWarnTxt");
+  if (d[22]) {
+    warnBox.style.borderColor = d[21] === "RED" ? "#DC2626" : "#D97706";
+    warnTxt.style.color = d[21] === "RED" ? "#DC2626" : "#D97706";
+    warnTxt.innerText = "주의: " + d[22];
+  } else {
+    warnBox.style.borderColor = "#E5E8EB";
+    warnTxt.style.color = "#059669";
+    warnTxt.innerText = "정상: 전세가율 과열·무거래 호가 급등 등 특이 위험 없음";
+  }
+
+  syncSheetFavBtn();
+  document.getElementById("sheetBackdrop").classList.add("open");
+}
+
+function closeSheet() {
+  document.getElementById("sheetBackdrop").classList.remove("open");
+}
+
+function syncSheetFavBtn() {
+  var favs = getFavs();
+  var btn = document.getElementById("shSaveBtn");
+  var isSaved = favs.indexOf(currentSheetCid) !== -1;
+  btn.classList.toggle("saved", isSaved);
+  btn.innerText = isSaved ? "관심 단지 저장됨 (해제하려면 탭)" : "관심 단지 저장";
+}
+
+function toggleSheetFav() {
+  if (!currentSheetCid) return;
+  var favs = getFavs();
+  if (favs.indexOf(currentSheetCid) !== -1) {
+    favs = favs.filter(function(x) { return x !== currentSheetCid; });
+  } else {
+    favs.push(currentSheetCid);
+  }
+  localStorage.setItem("jikno_favs", JSON.stringify(favs));
+  updateFavBadge();
+  syncSheetFavBtn();
+  if (curTab === "FAV") renderList();
+}
+
+// 이벤트 위임으로 카드 클릭 처리 (따옴표 이스케이프 제거)
+document.getElementById("cardList").addEventListener("click", function(e) {
+  var card = e.target.closest(".apt-card");
+  if (card) {
+    var cid = card.getAttribute("data-cid");
+    if (cid) openSheet(cid);
+  }
+});
+
+var initQ = new URLSearchParams(location.search).get("q");
+if (initQ) document.getElementById("qInput").value = initQ;
+
+rebuildMap();
+updateFavBadge();
+renderList();
+'''
+
 def build_rows_and_index(items):
-    # 급매 점수 + 세대수 순으로 정렬해 상위 250개는 HTML에 즉시 내장(0초 표시), 전체는 data.js로 로드
     rows_data = []
     for x in items:
         rt = x.get("rt")
@@ -338,118 +694,128 @@ def build_rows_and_index(items):
 <meta name="description" content="내 예산으로 어디까지 가능할까? 대출·취득세·중개수수료까지 뺀 실부담금 역산, 급매 점수, 상한돌파, 전세가율 위험 점검까지 한 손으로 3초 안에 확인하세요.">
 <style>
   :root {{
-    --green: #16A34A;
-    --red: #DC2626;
+    --green: #059669;
+    --red: #E11D48;
     --yellow: #D97706;
-    --blue: #2563EB;
-    --bg: #F4F5F7;
+    --blue: #3182F6;
+    --bg: #F2F4F6;
     --card: #FFFFFF;
-    --line: #E5E7EB;
-    --text: #111827;
-    --muted: #6B7280;
+    --line: #E5E8EB;
+    --text: #191F28;
+    --muted: #6B7684;
   }}
   * {{ box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }}
-  html, body {{ width: 100%; overflow-x: hidden; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; font-size: 16px; line-height: 1.4; }}
+  html, body {{ width: 100%; overflow-x: hidden; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; font-size: 16px; line-height: 1.45; }}
 
-  /* 헤더 1줄만 네이비 */
-  .brand-bar {{ background: #111827; color: #FFFFFF; height: 42px; padding: 0 16px; display: flex; justify-content: space-between; align-items: center; }}
-  .brand-bar .logo {{ font-size: 14px; font-weight: 800; letter-spacing: -0.3px; }}
-  .brand-bar .tg-link {{ color: #93C5FD; text-decoration: none; font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; height: 42px; }}
+  /* 미니멀 상단 헤더 */
+  .brand-bar {{ background: #191F28; color: #FFFFFF; height: 44px; padding: 0 18px; display: flex; justify-content: space-between; align-items: center; }}
+  .brand-bar .logo {{ font-size: 14px; font-weight: 800; letter-spacing: -0.3px; display: flex; align-items: center; gap: 6px; }}
+  .brand-bar .live-dot {{ width: 7px; height: 7px; border-radius: 50%; background: #34D399; }}
+  .brand-bar .tg-link {{ color: #93C5FD; text-decoration: none; font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; height: 44px; }}
 
-  .container {{ max-width: 480px; margin: 0 auto; padding: 12px 16px 76px; }}
+  .container {{ max-width: 480px; margin: 0 auto; padding: 14px 16px 82px; }}
 
-  /* 1. 질문형 제목 + 부제 한 줄 (모바일 360px 한 줄 맞춤) */
-  .title-area {{ margin-bottom: 10px; }}
-  .title-area h1 {{ font-size: 21px; font-weight: 900; letter-spacing: -0.6px; color: var(--text); line-height: 1.25; }}
-  .title-area .sub-line {{ font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+  /* 1. 질문형 제목 */
+  .title-area {{ margin-bottom: 12px; }}
+  .title-area h1 {{ font-size: 22px; font-weight: 900; letter-spacing: -0.7px; color: var(--text); line-height: 1.25; }}
+  .title-area .sub-line {{ font-size: 12.5px; color: var(--muted); margin-top: 3px; }}
 
-  /* 2. 초슬림 예산 입력 카드 (첫 화면에 결과 카드 1.5장 이상 무조건 노출) */
-  .budget-box {{ background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; }}
-  .b-top {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }}
-  .cash-human {{ font-size: 20px; font-weight: 900; color: var(--blue); letter-spacing: -0.5px; }}
-  .mode-toggle {{ display: inline-flex; background: #F3F4F6; border-radius: 8px; padding: 2px; }}
-  .mode-btn {{ border: none; background: transparent; padding: 4px 8px; font-size: 12px; font-weight: 700; color: var(--muted); border-radius: 6px; cursor: pointer; min-height: 28px; }}
-  .mode-btn.active {{ background: #FFFFFF; color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,0.08); }}
+  /* 2. 핀테크 스타일 예산 컨트롤 카드 */
+  .budget-box {{ background: var(--card); border-radius: 20px; padding: 16px; margin-bottom: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.04); }}
+  .b-top {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }}
+  .cash-human {{ font-size: 22px; font-weight: 900; color: var(--blue); letter-spacing: -0.6px; }}
+  .mode-toggle {{ display: inline-flex; background: #F2F4F6; border-radius: 10px; padding: 3px; }}
+  .mode-btn {{ border: none; background: transparent; padding: 5px 10px; font-size: 12.5px; font-weight: 700; color: var(--muted); border-radius: 8px; cursor: pointer; min-height: 30px; }}
+  .mode-btn.active {{ background: #FFFFFF; color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }}
 
-  .slider-row {{ display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }}
-  .slider-row input[type="range"] {{ flex: 1; accent-color: var(--blue); height: 5px; cursor: pointer; }}
-  .num-mini {{ display: flex; align-items: center; background: #F9FAFB; border: 1px solid var(--line); border-radius: 8px; padding: 3px 8px; }}
+  /* 원클릭 현금 프리셋 버튼 */
+  .preset-row {{ display: flex; gap: 6px; margin-bottom: 10px; }}
+  .p-btn {{ flex: 1; height: 32px; border: none; border-radius: 8px; background: #F2F4F6; color: #4E5968; font-size: 12.5px; font-weight: 700; cursor: pointer; }}
+  .p-btn.active {{ background: #E8F3FF; color: var(--blue); font-weight: 800; }}
+
+  .slider-row {{ display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }}
+  .slider-row input[type="range"] {{ flex: 1; accent-color: var(--blue); height: 6px; cursor: pointer; }}
+  .num-mini {{ display: flex; align-items: center; background: #F9FAFB; border: 1px solid var(--line); border-radius: 10px; padding: 4px 9px; }}
   .num-mini input {{ width: 68px; border: none; outline: none; font-size: 16px; font-weight: 800; color: var(--text); text-align: right; background: transparent; }}
   .num-mini span {{ font-size: 12px; font-weight: 700; color: var(--muted); margin-left: 2px; }}
 
-  .impact-line {{ font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }}
+  .impact-line {{ font-size: 12.5px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; padding-top: 8px; border-top: 1px solid #F2F4F6; }}
   .impact-line strong {{ color: var(--green); font-weight: 800; }}
 
-  /* 가로 스크롤 칩 1줄 + 검색창 */
-  .chip-row {{ display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 8px; scrollbar-width: none; }}
+  /* 가로 칩 + 검색 */
+  .chip-row {{ display: flex; gap: 7px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 6px; scrollbar-width: none; }}
   .chip-row::-webkit-scrollbar {{ display: none; }}
-  .chip {{ flex: 0 0 auto; height: 32px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--line); background: #FFFFFF; color: #374151; font-size: 13px; font-weight: 700; cursor: pointer; }}
-  .chip.active {{ background: var(--blue); color: #FFFFFF; border-color: var(--blue); }}
+  .chip {{ flex: 0 0 auto; height: 34px; padding: 0 14px; border-radius: 99px; border: none; background: #FFFFFF; color: #4E5968; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,0.04); }}
+  .chip.active {{ background: var(--text); color: #FFFFFF; }}
 
-  .search-wrap {{ margin-bottom: 8px; }}
-  .search-wrap input {{ width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; font-size: 16px; background: #FFFFFF; color: var(--text); outline: none; }}
-  .search-wrap input:focus {{ border-color: var(--blue); }}
+  .search-wrap {{ margin-bottom: 10px; }}
+  .search-wrap input {{ width: 100%; height: 44px; padding: 0 14px; border: none; border-radius: 14px; font-size: 16px; background: #FFFFFF; color: var(--text); outline: none; box-shadow: 0 1px 4px rgba(0,0,0,0.04); }}
+  .search-wrap input:focus {{ box-shadow: 0 0 0 2px var(--blue); }}
 
-  .status-line {{ font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 8px; }}
+  .status-line {{ font-size: 12.5px; color: var(--muted); font-weight: 600; margin-bottom: 10px; padding-left: 2px; }}
 
-  /* 3. 단지 카드 */
+  /* 3. 소프트 단지 카드 */
   .card-list {{ display: flex; flex-direction: column; gap: 12px; }}
-  .apt-card {{ background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 15px; cursor: pointer; }}
+  .apt-card {{ background: var(--card); border-radius: 20px; padding: 16px 18px; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,0.035); transition: transform 0.1s; }}
+  .apt-card:active {{ transform: scale(0.99); }}
   .apt-card.warn-RED {{ border-left: 4px solid var(--red); }}
   .apt-card.warn-YELLOW {{ border-left: 4px solid var(--yellow); }}
 
-  .c-row1 {{ display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 4px; }}
-  .c-name {{ font-size: 17px; font-weight: 800; color: var(--text); letter-spacing: -0.3px; }}
-  .c-loc {{ font-size: 13px; color: var(--muted); }}
-  .score-badge {{ flex: 0 0 auto; font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 7px; }}
-  .sb-green {{ background: #DCFCE7; color: var(--green); }}
-  .sb-blue {{ background: #DBEAFE; color: var(--blue); }}
-  .sb-gray {{ background: #F3F4F6; color: var(--muted); }}
+  .c-row1 {{ display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }}
+  .c-loc {{ font-size: 12.5px; color: var(--muted); font-weight: 500; }}
+  .score-badge {{ flex: 0 0 auto; font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 8px; }}
+  .sb-green {{ background: #ECFDF5; color: var(--green); }}
+  .sb-blue {{ background: #E8F3FF; color: var(--blue); }}
+  .sb-gray {{ background: #F2F4F6; color: var(--muted); }}
 
-  .c-row2 {{ display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }}
-  .c-price {{ font-size: 22px; font-weight: 900; color: var(--text); letter-spacing: -0.5px; }}
-  .ok-pill {{ font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 6px; }}
-  .ok-yes {{ background: #DCFCE7; color: var(--green); }}
-  .ok-no {{ background: #FEE2E2; color: var(--red); }}
-  .ok-warn {{ background: #FEF3C7; color: var(--yellow); }}
+  .c-name {{ font-size: 18px; font-weight: 800; color: var(--text); letter-spacing: -0.4px; margin-bottom: 6px; }}
+  .c-row2 {{ display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }}
+  .c-price {{ font-size: 22px; font-weight: 900; color: var(--text); letter-spacing: -0.6px; font-variant-numeric: tabular-nums; }}
+  .ok-pill {{ font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 7px; }}
+  .ok-yes {{ background: #ECFDF5; color: var(--green); }}
+  .ok-no {{ background: #FFF1F2; color: var(--red); }}
+  .ok-warn {{ background: #FFFBEB; color: var(--yellow); }}
+  .ok-gray {{ background: #F2F4F6; color: var(--muted); }}
 
   .c-row3 {{ display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--muted); }}
-  .r-tag {{ background: #F3F4F6; color: #374151; font-weight: 700; padding: 2px 7px; border-radius: 6px; font-size: 12px; }}
-  .r-tag.surge {{ background: #FEF2F2; color: var(--red); }}
-  .r-tag.drop {{ background: #F0FDF4; color: var(--green); }}
+  .r-tag {{ background: #F2F4F6; color: #4E5968; font-weight: 700; padding: 2px 8px; border-radius: 6px; font-size: 12px; }}
+  .r-tag.surge {{ background: #FFF1F2; color: var(--red); }}
+  .r-tag.drop {{ background: #ECFDF5; color: var(--green); }}
 
-  .empty-card {{ background: #FFFFFF; border: 1px solid var(--line); border-radius: 16px; padding: 20px 16px; text-align: center; }}
+  .empty-card {{ background: #FFFFFF; border-radius: 20px; padding: 24px 18px; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,0.035); }}
   .empty-card h3 {{ font-size: 17px; font-weight: 800; margin-bottom: 6px; }}
   .empty-card p {{ font-size: 14px; color: var(--muted); margin-bottom: 14px; }}
-  .suggest-btn {{ background: var(--blue); color: #FFFFFF; border: none; border-radius: 12px; padding: 13px 18px; font-size: 15px; font-weight: 800; cursor: pointer; width: 100%; min-height: 46px; }}
+  .suggest-btn {{ background: var(--blue); color: #FFFFFF; border: none; border-radius: 14px; padding: 14px 18px; font-size: 15px; font-weight: 800; cursor: pointer; width: 100%; }}
 
-  .more-btn {{ width: 100%; height: 46px; margin-top: 12px; background: #FFFFFF; border: 1px solid var(--line); border-radius: 12px; font-size: 14px; font-weight: 800; color: var(--blue); cursor: pointer; }}
+  .more-btn {{ width: 100%; height: 48px; margin-top: 12px; background: #FFFFFF; border: none; border-radius: 14px; font-size: 14px; font-weight: 800; color: var(--blue); cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.03); }}
 
-  /* 4. 하단 고정 탭 */
-  .bottom-nav {{ position: fixed; bottom: 0; left: 0; right: 0; height: 56px; background: #FFFFFF; border-top: 1px solid var(--line); display: flex; justify-content: space-around; align-items: center; z-index: 40; padding-bottom: env(safe-area-inset-bottom); }}
-  .b-tab {{ flex: 1; height: 100%; border: none; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; font-weight: 600; color: #9CA3AF; cursor: pointer; min-width: 44px; min-height: 44px; }}
-  .b-tab svg {{ width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }}
-  .b-tab.active {{ color: var(--blue); font-weight: 900; }}
+  /* 반투명 글래스 하단 탭 */
+  .bottom-nav {{ position: fixed; bottom: 0; left: 0; right: 0; height: 60px; background: rgba(255,255,255,0.92); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-top: 1px solid rgba(0,0,0,0.06); display: flex; justify-content: space-around; align-items: center; z-index: 40; padding-bottom: env(safe-area-inset-bottom); }}
+  .b-tab {{ flex: 1; height: 100%; border: none; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11.5px; font-weight: 600; color: #8B95A1; cursor: pointer; min-width: 44px; min-height: 44px; }}
+  .b-tab svg {{ width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }}
+  .b-tab.active {{ color: var(--text); font-weight: 800; }}
+  .b-tab.active svg {{ stroke-width: 2.3; }}
 
-  /* 7. 바텀시트 */
-  .sheet-backdrop {{ position: fixed; inset: 0; background: rgba(17,24,39,0.55); z-index: 50; display: none; align-items: flex-end; justify-content: center; }}
+  /* 바텀시트 */
+  .sheet-backdrop {{ position: fixed; inset: 0; background: rgba(25,31,40,0.55); z-index: 50; display: none; align-items: flex-end; justify-content: center; }}
   .sheet-backdrop.open {{ display: flex; }}
-  .sheet {{ background: #FFFFFF; width: 100%; max-width: 480px; max-height: 85vh; border-radius: 20px 20px 0 0; padding: 12px 18px 24px; overflow-y: auto; }}
-  .sheet-handle {{ width: 36px; height: 4px; background: #D1D5DB; border-radius: 99px; margin: 0 auto 10px; }}
-  .sheet-head {{ display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }}
-  .sheet-close {{ border: none; background: #F3F4F6; color: #111827; width: 32px; height: 32px; border-radius: 50%; font-size: 15px; font-weight: 800; cursor: pointer; }}
-  .sec-box {{ border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }}
-  .sec-box h4 {{ font-size: 14px; font-weight: 800; margin-bottom: 6px; color: var(--text); }}
-  .kv {{ display: flex; justify-content: space-between; font-size: 14px; padding: 5px 0; border-bottom: 1px solid #F9FAFB; color: #374151; }}
-  .kv:last-child {{ border-bottom: none; }}
-  .kv.total {{ font-size: 15px; font-weight: 900; color: var(--blue); border-top: 1px solid var(--line); margin-top: 4px; padding-top: 8px; }}
-  .sheet-save-btn {{ width: 100%; height: 48px; border: none; border-radius: 14px; background: var(--blue); color: #FFFFFF; font-size: 16px; font-weight: 800; cursor: pointer; margin-top: 4px; }}
+  .sheet {{ background: #FFFFFF; width: 100%; max-width: 480px; max-height: 86vh; border-radius: 24px 24px 0 0; padding: 12px 20px 26px; overflow-y: auto; }}
+  .sheet-handle {{ width: 38px; height: 4px; background: #D1D6DB; border-radius: 99px; margin: 0 auto 12px; }}
+  .sheet-head {{ display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }}
+  .sheet-close {{ border: none; background: #F2F4F6; color: #191F28; width: 34px; height: 34px; border-radius: 50%; font-size: 15px; font-weight: 800; cursor: pointer; }}
+  .sec-box {{ background: #F9FAFB; border-radius: 16px; padding: 14px 16px; margin-bottom: 10px; }}
+  .sec-box h4 {{ font-size: 14px; font-weight: 800; margin-bottom: 8px; color: var(--text); }}
+  .kv {{ display: flex; justify-content: space-between; font-size: 14px; padding: 5px 0; color: #4E5968; }}
+  .kv strong {{ color: var(--text); }}
+  .kv.total {{ font-size: 15px; font-weight: 900; color: var(--blue); border-top: 1px solid #E5E8EB; margin-top: 6px; padding-top: 10px; }}
+  .kv.total strong {{ color: var(--blue); }}
+  .sheet-save-btn {{ width: 100%; height: 52px; border: none; border-radius: 16px; background: var(--blue); color: #FFFFFF; font-size: 16px; font-weight: 800; cursor: pointer; margin-top: 6px; }}
   .sheet-save-btn.saved {{ background: var(--green); }}
 </style>
 </head>
 <body>
 <div class="brand-bar">
-  <span class="logo">아파트 레이더</span>
+  <span class="logo"><span class="live-dot"></span>아파트 레이더</span>
   <a href="{TELEGRAM_URL}" target="_blank" class="tg-link">08:30 변화 알람 ›</a>
 </div>
 
@@ -463,9 +829,16 @@ def build_rows_and_index(items):
     <div class="b-top">
       <div class="cash-human" id="cashHuman">3억 원</div>
       <div class="mode-toggle">
-        <button class="mode-btn active" id="m-LIVE" onclick="setMode('LIVE')">실거주(대출포함)</button>
-        <button class="mode-btn" id="m-GAP" onclick="setMode('GAP')">전세 낀 갭투자</button>
+        <button class="mode-btn active" id="m-LIVE" onclick="setMode('LIVE')">실거주</button>
+        <button class="mode-btn" id="m-GAP" onclick="setMode('GAP')">전세 낀 갭</button>
       </div>
+    </div>
+    <div class="preset-row">
+      <button class="p-btn" data-v="10000" onclick="setPresetCash(10000)">1억</button>
+      <button class="p-btn" data-v="20000" onclick="setPresetCash(20000)">2억</button>
+      <button class="p-btn active" data-v="30000" onclick="setPresetCash(30000)">3억</button>
+      <button class="p-btn" data-v="50000" onclick="setPresetCash(50000)">5억</button>
+      <button class="p-btn" data-v="100000" onclick="setPresetCash(100000)">10억</button>
     </div>
     <div class="slider-row">
       <input type="range" id="cashRange" min="5000" max="150000" step="1000" value="30000" oninput="onRangeInput()">
@@ -475,8 +848,8 @@ def build_rows_and_index(items):
       </div>
     </div>
     <div class="impact-line">
-      <span>대출·취득세·중개보수 포함 실부담</span>
-      <strong id="budgetMatchHint">계산 완료</strong>
+      <span>대출·취득세·중개보수·토허제 반영</span>
+      <strong id="budgetMatchHint">계산 중...</strong>
     </div>
   </div>
 
@@ -493,7 +866,7 @@ def build_rows_and_index(items):
     <input type="text" id="qInput" placeholder="단지명, 구, 동 검색 (예: 해운대, 래미안)" oninput="onSearchInput()">
   </div>
 
-  <div class="status-line" id="statusLine">KB시세({NOW_STR}) 기준</div>
+  <div class="status-line" id="statusLine">불러오는 중...</div>
 
   <div class="card-list" id="cardList"></div>
   <button class="more-btn" id="moreBtn" onclick="loadMore()" style="display:none;">단지 더 보기</button>
@@ -523,8 +896,8 @@ def build_rows_and_index(items):
     <div class="sheet-handle"></div>
     <div class="sheet-head">
       <div>
-        <div style="font-size:13px;color:#6B7280;" id="shLoc">-</div>
-        <h2 style="font-size:20px;font-weight:900;color:#111827;" id="shName">-</h2>
+        <div style="font-size:13px;color:#8B95A1;" id="shLoc">-</div>
+        <h2 style="font-size:20px;font-weight:900;color:#191F28;" id="shName">-</h2>
       </div>
       <button class="sheet-close" onclick="closeSheet()">✕</button>
     </div>
@@ -543,7 +916,7 @@ def build_rows_and_index(items):
       <div class="kv"><span>시세 대비 할인·낙폭 (50점)</span><strong id="shPtsDisc">-</strong></div>
       <div class="kv"><span>전세가율 안전마진 (30점)</span><strong id="shPtsJ">-</strong></div>
       <div class="kv"><span>단지 세대수·환금성 (20점)</span><strong id="shPtsHh">-</strong></div>
-      <div style="font-size:13px;color:#2563EB;font-weight:700;margin-top:6px;" id="shReason">-</div>
+      <div style="font-size:13px;color:#3182F6;font-weight:700;margin-top:8px;" id="shReason">-</div>
     </div>
 
     <div class="sec-box">
@@ -562,327 +935,10 @@ def build_rows_and_index(items):
 </div>
 
 <script>
-// 1단계: 핵심 250개 단지는 통신 없이 즉시 0초 렌더링
-var ROWS = {seed_json};
-var ROW_MAP = new Map(ROWS.map(function(r) {{ return [r[0], r]; }}));
-var DATA_DATE = "{NOW_STR}";
-var isFullLoaded = false;
-
-var curMode = "LIVE";
-var curChip = "BUDGET";
-var curTab = "BUDGET";
-var showLimit = 25;
-var currentSheetCid = null;
-
-window.onFullRowsLoaded = function() {{
-  if (window.FULL_ROWS && window.FULL_ROWS.length > 0) {{
-    ROWS = window.FULL_ROWS;
-    ROW_MAP = new Map(ROWS.map(function(r) {{ return [r[0], r]; }}));
-    isFullLoaded = true;
-    renderList();
-  }}
-}};
-
-function cleanStr(s) {{
-  return String(s || "").toLowerCase().split(" ").join("");
-}}
-
-function fmtEok(m) {{
-  m = Math.round(m || 0);
-  if (m <= 0) return "데이터 없음";
-  var e = Math.floor(m / 10000);
-  var r = m % 10000;
-  if (e > 0 && r > 0) return e + "억 " + r.toLocaleString() + "만";
-  if (e > 0) return e + "억 원";
-  return r.toLocaleString() + "만 원";
-}}
-
-function getFavs() {{
-  try {{ return JSON.parse(localStorage.getItem("jikno_favs") || "[]"); }} catch (e) {{ return []; }}
-}}
-function updateFavBadge() {{
-  var cnt = getFavs().length;
-  document.getElementById("favTabTxt").innerText = cnt > 0 ? ("관심 (" + cnt + ")") : "관심 단지";
-}}
-
-function getCash() {{
-  return Math.max(0, parseInt(document.getElementById("cashNum").value, 10) || 0);
-}}
-function onCashInput() {{
-  var v = getCash();
-  document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, v));
-  document.getElementById("cashHuman").innerText = v > 0 ? fmtEok(v) : "0원";
-  showLimit = 25;
-  renderList();
-}}
-function onRangeInput() {{
-  var v = parseInt(document.getElementById("cashRange").value, 10) || 30000;
-  document.getElementById("cashNum").value = v;
-  document.getElementById("cashHuman").innerText = fmtEok(v);
-  showLimit = 25;
-  renderList();
-}}
-
-function onSearchInput() {{
-  var kw = document.getElementById("qInput").value.trim();
-  if (kw && curChip === "BUDGET") {{
-    curChip = "BARGAIN";
-    document.querySelectorAll(".chip").forEach(function(el) {{ el.classList.remove("active"); }});
-    document.getElementById("chip-BARGAIN").classList.add("active");
-  }}
-  showLimit = 25;
-  renderList();
-}}
-
-function setMode(m) {{
-  curMode = m;
-  document.getElementById("m-LIVE").classList.toggle("active", m === "LIVE");
-  document.getElementById("m-GAP").classList.toggle("active", m === "GAP");
-  showLimit = 25;
-  renderList();
-}}
-
-function setChip(c) {{
-  curChip = c;
-  document.querySelectorAll(".chip").forEach(function(el) {{ el.classList.remove("active"); }});
-  var el = document.getElementById("chip-" + c);
-  if (el) el.classList.add("active");
-  showLimit = 25;
-  renderList();
-}}
-
-function setBottomTab(t) {{
-  curTab = t;
-  document.querySelectorAll(".b-tab").forEach(function(el) {{ el.classList.remove("active"); }});
-  document.getElementById("tab-" + t).classList.add("active");
-  if (t === "BUDGET") setChip("BUDGET");
-  else if (t === "BARGAIN") setChip("BARGAIN");
-  else if (t === "SURGE") setChip("SURGE");
-  else {{
-    showLimit = 25;
-    renderList();
-  }}
-}}
-
-function calcRealBurden(d, mode) {{
-  var extra = d[11] + d[12];
-  var isToheo = d[26] === 1;
-  if (mode === "GAP") {{
-    if (isToheo) return -1;
-    return d[9] > 0 ? (d[9] + extra) : 0;
-  }}
-  if (isToheo) {{
-    return Math.round(d[6] * 0.50) + extra;
-  }}
-  return d[10] + extra;
-}}
-
-function addExtraCash(addMan) {{
-  var next = getCash() + addMan;
-  document.getElementById("cashNum").value = next;
-  onCashInput();
-}}
-
-function renderList() {{
-  var cash = getCash();
-  var kw = cleanStr(document.getElementById("qInput").value);
-  var favs = getFavs();
-
-  var affordableAll = 0;
-  for (var i = 0; i < ROWS.length; i++) {{
-    var req = calcRealBurden(ROWS[i], curMode);
-    if (req > 0 && req <= cash) affordableAll++;
-  }}
-  document.getElementById("budgetMatchHint").innerText =
-    "가능 " + affordableAll.toLocaleString() + "곳" + (isFullLoaded ? "" : " (로딩중)");
-
-  var list = ROWS.filter(function(d) {{
-    if (curTab === "FAV" && !favs.includes(d[0])) return false;
-    if (curChip === "BUSAN" && d[1] !== "BUSAN") return false;
-    if (curChip === "SEOUL" && d[1] !== "SEOUL") return false;
-    if (curChip === "SURGE" && d[17] !== "SURGE" && d[17] !== "KB_TOP") return false;
-    if (curChip === "SAFE" && (d[8] <= 0 || d[8] > 78 || d[21] === "RED")) return false;
-    if (curChip === "BUDGET" && curTab !== "FAV" && !kw) {{
-      var r = calcRealBurden(d, curMode);
-      if (r <= 0 || r > cash) return false;
-    }}
-    if (kw) {{
-      var hay = cleanStr(d[4] + d[2] + d[3]);
-      if (hay.indexOf(kw) === -1) return false;
-    }}
-    return true;
-  }});
-
-  list.sort(function(a, b) {{
-    if (curChip === "SURGE") {{
-      var sa = (a[17] === "SURGE" ? 2 : 1);
-      var sb = (b[17] === "SURGE" ? 2 : 1);
-      return sb - sa || b[13] - a[13];
-    }}
-    return b[13] - a[13] || b[5] - a[5];
-  }});
-
-  document.getElementById("statusLine").innerText =
-    "조건 일치 " + list.length.toLocaleString() + "개 단지 · KB시세(" + DATA_DATE + ")";
-
-  var container = document.getElementById("cardList");
-  if (list.length === 0) {{
-    var stepAdd = 5000;
-    var opened = 0;
-    var steps = [3000, 5000, 10000, 20000, 30000];
-    for (var sIdx = 0; sIdx < steps.length; sIdx++) {{
-      var step = steps[sIdx];
-      var cnt = ROWS.filter(function(d) {{
-        if (curChip === "BUSAN" && d[1] !== "BUSAN") return false;
-        if (curChip === "SEOUL" && d[1] !== "SEOUL") return false;
-        var r2 = calcRealBurden(d, curMode);
-        return r2 > 0 && r2 <= (cash + step);
-      }}).length;
-      if (cnt > 0) {{
-        stepAdd = step;
-        opened = cnt;
-        break;
-      }}
-    }}
-
-    container.innerHTML =
-      '<div class="empty-card">' +
-      '<h3>가능한 단지가 0개입니다</h3>' +
-      '<p>' + (opened > 0 && !kw ? ('현금을 <strong>' + fmtEok(stepAdd) + '</strong> 더하면 <strong>' + opened.toLocaleString() + '개 단지</strong>가 열립니다.') : '검색어나 지역 필터를 넓혀서 확인해 보세요.') + '</p>' +
-      (opened > 0 && !kw ? ('<button class="suggest-btn" onclick="addExtraCash(' + stepAdd + ')">+' + fmtEok(stepAdd) + ' 높여서 ' + opened.toLocaleString() + '개 보기</button>') : '') +
-      '</div>';
-    document.getElementById("moreBtn").style.display = "none";
-    return;
-  }}
-
-  container.innerHTML = list.slice(0, showLimit).map(function(d) {{
-    var score = d[13];
-    var sbCls = score >= 80 ? "sb-green" : (score >= 60 ? "sb-blue" : "sb-gray");
-    var sbTxt = score >= 80 ? (score + "점 지금 봐야 할 급매") : (score >= 60 ? (score + "점 관심") : (score + "점 보통"));
-
-    var req = calcRealBurden(d, curMode);
-    var canBuy = req > 0 && req <= cash;
-    var okHtml = "";
-    if (req === -1) {{
-      okHtml = '<span class="ok-pill ok-warn">토허제 · 갭투자 불가</span>';
-    }} else if (req === 0) {{
-      okHtml = '<span class="ok-pill" style="background:#F3F4F6;color:#6B7280;">전세 데이터 없음</span>';
-    }} else if (canBuy) {{
-      okHtml = '<span class="ok-pill ok-yes">실부담 ' + fmtEok(req) + ' · 가능</span>';
-    }} else {{
-      okHtml = '<span class="ok-pill ok-no">실부담 ' + fmtEok(req) + ' · ' + fmtEok(req - cash) + ' 부족</span>';
-    }}
-
-    var warnCls = d[21] ? ("warn-" + d[21]) : "";
-    var jTxt = d[8] > 0 ? ("전세가율 " + d[8] + "%") : "전세 데이터 없음";
-    var rtTxt = d[23] ? ("거래 " + d[23]) : "최근 거래 없음";
-    var tag1Cls = (d[17] === "SURGE" || d[17] === "KB_TOP") ? "surge" : (d[17] === "DROP" ? "drop" : "");
-    var tag1 = d[18] ? ('<span class="r-tag ' + tag1Cls + '">' + d[18] + '</span>') : "";
-    var tag2 = d[19] ? ('<span class="r-tag">' + d[19] + '</span>') : "";
-
-    return (
-      '<div class="apt-card ' + warnCls + '" onclick="openSheet(\'' + d[0] + '\')">' +
-        '<div class="c-row1">' +
-          '<div><div class="c-name">' + d[4] + '</div><div class="c-loc">' + d[2] + ' ' + d[3] + ' · ' + d[5].toLocaleString() + '세대</div></div>' +
-          '<span class="score-badge ' + sbCls + '">' + sbTxt + '</span>' +
-        '</div>' +
-        '<div class="c-row2"><span class="c-price">' + fmtEok(d[6]) + '</span>' + okHtml + '</div>' +
-        '<div class="c-row3"><span>' + jTxt + ' · ' + rtTxt + '</span>' + tag1 + tag2 + '</div>' +
-      '</div>'
-    );
-  }}).join("");
-
-  document.getElementById("moreBtn").style.display = list.length > showLimit ? "block" : "none";
-}}
-
-function loadMore() {{
-  showLimit += 25;
-  renderList();
-}}
-
-function openSheet(cid) {{
-  var d = ROW_MAP.get(cid);
-  if (!d) return;
-  currentSheetCid = cid;
-
-  document.getElementById("shLoc").innerText = d[2] + " " + d[3] + " · " + d[5].toLocaleString() + "세대";
-  document.getElementById("shName").innerText = d[4];
-  document.getElementById("shArea").innerText = d[25];
-  document.getElementById("shSale").innerText = fmtEok(d[6]);
-
-  var isToheo = d[26] === 1;
-  if (curMode === "GAP") {{
-    document.getElementById("shDeductLbl").innerText = isToheo ? "토지거래허가구역 (갭투자 불가)" : "전세 보증금 차감 (KB 전세)";
-    document.getElementById("shDeduct").innerText = isToheo ? "실거주 2년 의무" : (d[7] > 0 ? ("-" + fmtEok(d[7])) : "데이터 없음");
-  }} else if (isToheo) {{
-    document.getElementById("shDeductLbl").innerText = "규제지역 대출 추정 (LTV 50%)";
-    document.getElementById("shDeduct").innerText = "-" + fmtEok(Math.round(d[6] * 0.5));
-  }} else {{
-    document.getElementById("shDeductLbl").innerText = "대출 가능액 추정 (LTV 70%)";
-    document.getElementById("shDeduct").innerText = "-" + fmtEok(Math.round(d[6] * 0.7));
-  }}
-
-  document.getElementById("shTax").innerText = "+" + fmtEok(d[11]);
-  document.getElementById("shFee").innerText = "+" + fmtEok(d[12]);
-  var totalBurden = calcRealBurden(d, curMode);
-  document.getElementById("shTotal").innerText = totalBurden === -1 ? "토허제 갭투자 불가 (실거주 탭 선택)" : (totalBurden > 0 ? fmtEok(totalBurden) : "전세 데이터 없음");
-
-  document.getElementById("shScore").innerText = d[13];
-  document.getElementById("shPtsDisc").innerText = d[14] + "점";
-  document.getElementById("shPtsJ").innerText = d[8] > 0 ? (d[15] + "점") : "0점 (데이터 없음)";
-  document.getElementById("shPtsHh").innerText = d[16] + "점";
-  document.getElementById("shReason").innerText = d[20] || "KB 일반가 밴드 내 안정 흐름";
-
-  document.getElementById("shJeonse").innerText = d[8] > 0 ? (fmtEok(d[7]) + " (" + d[8] + "%)") : "데이터 없음";
-  document.getElementById("shRt").innerText = d[24] > 0 ? (fmtEok(d[24]) + " (" + d[23] + ")") : "데이터 없음";
-
-  var warnBox = document.getElementById("shWarnBox");
-  var warnTxt = document.getElementById("shWarnTxt");
-  if (d[22]) {{
-    warnBox.style.borderColor = d[21] === "RED" ? "#DC2626" : "#D97706";
-    warnTxt.style.color = d[21] === "RED" ? "#DC2626" : "#D97706";
-    warnTxt.innerText = "주의: " + d[22];
-  }} else {{
-    warnBox.style.borderColor = "#E5E7EB";
-    warnTxt.style.color = "#16A34A";
-    warnTxt.innerText = "정상: 전세가율 과열·무거래 호가 급등 등 특이 위험 없음";
-  }}
-
-  syncSheetFavBtn();
-  document.getElementById("sheetBackdrop").classList.add("open");
-}}
-
-function closeSheet() {{
-  document.getElementById("sheetBackdrop").classList.remove("open");
-}}
-
-function syncSheetFavBtn() {{
-  var favs = getFavs();
-  var btn = document.getElementById("shSaveBtn");
-  var isSaved = favs.includes(currentSheetCid);
-  btn.classList.toggle("saved", isSaved);
-  btn.innerText = isSaved ? "관심 단지 저장됨 (해제하려면 탭)" : "관심 단지 저장";
-}}
-
-function toggleSheetFav() {{
-  if (!currentSheetCid) return;
-  var favs = getFavs();
-  if (favs.includes(currentSheetCid)) favs = favs.filter(function(x) {{ return x !== currentSheetCid; }});
-  else favs.push(currentSheetCid);
-  localStorage.setItem("jikno_favs", JSON.stringify(favs));
-  updateFavBadge();
-  syncSheetFavBtn();
-  if (curTab === "FAV") renderList();
-}}
-
-var initQ = new URLSearchParams(location.search).get("q");
-if (initQ) document.getElementById("qInput").value = initQ;
-
-updateFavBadge();
-// 페이지 열리자마자 250개 즉시 표시 (통신 대기 0초)
-renderList();
+window.DATA_DATE = "{NOW_STR}";
+window.SEED_ROWS = {seed_json};
 </script>
-<!-- 나머지 15,277개 전체 데이터는 script 태그로 안전 로드 -->
+<script src="app.js?v={ISO_DATE}"></script>
 <script src="data.js?v={ISO_DATE}" defer></script>
 </body>
 </html>"""
@@ -926,9 +982,10 @@ def main():
         sitemap_urls.append(f"{SITE_BASE_URL}/apt/{item['cid']}.html")
 
     full_js, index_html = build_rows_and_index(results)
+    with open("dist/app.js", "w", encoding="utf-8") as f:
+        f.write(APP_JS_CODE)
     with open("dist/data.js", "w", encoding="utf-8") as f:
         f.write(full_js)
-
     with open("dist/index.html", "w", encoding="utf-8") as f:
         f.write(index_html)
 
@@ -948,7 +1005,7 @@ def main():
     with open("dist/naver88d08aa267b4ce5fe3521adc264171ae.html", "w", encoding="utf-8") as f:
         f.write("naver-site-verification: naver88d08aa267b4ce5fe3521adc264171ae.html\n")
 
-    print(f"🎉 빌드 완료! 인라인 250개 + data.js ({len(results)}개 전체) 생성됨.", flush=True)
+    print(f"🎉 빌드 완료! app.js + data.js ({len(results)}개 단지) 생성됨.", flush=True)
 
 if __name__ == "__main__":
     main()
