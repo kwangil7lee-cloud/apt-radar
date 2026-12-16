@@ -3,364 +3,54 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>[진주시 상봉동] 상봉 실부담금·급매점수·상한돌파 판단 리포트 (2026)</title>
-<meta name="description" content="진주시 상봉동 상봉(650세대) 매매 7,500만, 취득세·중개보수 포함 실부담금 계산 및 급매 점수 61점 분석.">
+<title>아파트 레이더 | 진주시 상봉 실부담금·급매점수·전세가율</title>
+<meta name="description" content="진주시 상봉동 상봉(650세대) 매매 7,500만, 실부담금 계산 및 급매 점수 62점.">
 <link rel="canonical" href="https://jikno20-apt.pages.dev/apt/9566.html">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; background: #0B1120; color: #F8FAFC; line-height: 1.5; }
-  .topbar { background: #060A14; border-bottom: 1px solid #1E293B; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; }
-  .topbar a { color: #F8FAFC; text-decoration: none; font-weight: 900; font-size: 15px; }
-  .topbar .tg-top { background: #0284C7; padding: 6px 13px; border-radius: 8px; font-size: 13px; }
-  .wrap { max-width: 840px; margin: 24px auto; padding: 0 16px 60px; }
-  .breadcrumb { font-size: 13px; color: #94A3B8; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
-  .breadcrumb a { color: #38BDF8; text-decoration: none; }
-  .fav-btn { background: #1E293B; border: 1px solid #334155; color: #FBBF24; padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 800; cursor: pointer; }
-  .fav-btn.on { background: rgba(251,191,36,0.18); border-color: #FBBF24; }
-  .hero { background: #111827; border: 1px solid #1E293B; border-radius: 18px; padding: 24px; margin-bottom: 18px; }
-  .top-badges { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
-  .badge { background: rgba(56,189,248,0.14); color: #38BDF8; border: 1px solid rgba(56,189,248,0.3); font-weight: 800; font-size: 12px; padding: 4px 10px; border-radius: 6px; }
-  .score-pill { background: rgba(16,185,129,0.16); color: #34D399; border: 1px solid rgba(16,185,129,0.35); font-weight: 900; font-size: 12px; padding: 4px 10px; border-radius: 6px; }
-  .warn-pill { background: rgba(244,63,94,0.18); color: #FB7185; border: 1px solid rgba(244,63,94,0.4); font-weight: 800; font-size: 12px; padding: 4px 10px; border-radius: 6px; }
-  .safe-pill { background: #1E293B; color: #94A3B8; font-weight: 700; font-size: 12px; padding: 4px 10px; border-radius: 6px; }
-  h1 { font-size: 28px; font-weight: 900; letter-spacing: -0.6px; margin-bottom: 6px; color: #FFFFFF; }
-  .meta { font-size: 14px; color: #94A3B8; }
-  .reason-box { margin-top: 14px; background: rgba(2,132,199,0.14); border: 1px solid rgba(56,189,248,0.35); color: #E0F2FE; padding: 11px 14px; border-radius: 10px; font-size: 13px; font-weight: 700; }
-  .rt-box { margin-top: 14px; border-radius: 12px; padding: 14px 16px; border: 1px solid #334155; background: #1E293B; }
-  .rt-box.rt-drop { background: rgba(16,185,129,0.12); border-color: #10B981; }
-  .rt-box.rt-surge { background: rgba(244,63,94,0.14); border-color: #F43F5E; }
-  .rt-tag { font-size: 12px; font-weight: 800; margin-bottom: 4px; color: #38BDF8; }
-  .rt-drop .rt-tag { color: #34D399; }
-  .rt-surge .rt-tag { color: #FB7185; }
-  .rt-main { font-size: 16px; color: #F1F5F9; }
-  .rt-main strong { font-size: 20px; font-weight: 900; color: #FFFFFF; }
-  .rt-main span { font-size: 13px; color: #94A3B8; }
-  .band-wrap { margin-top: 16px; background: #0F172A; border: 1px solid #1E293B; border-radius: 12px; padding: 14px 16px; }
-  .band-labels { display: flex; justify-content: space-between; font-size: 12px; color: #94A3B8; margin-bottom: 8px; }
-  .band-track { position: relative; height: 10px; background: #1E293B; border-radius: 99px; }
-  .band-fill { position: absolute; left: 0; top: 0; height: 100%; background: linear-gradient(90deg, #0284C7, #38BDF8); border-radius: 99px; }
-  .band-dot { position: absolute; top: -4px; width: 18px; height: 18px; border-radius: 50%; background: #F43F5E; border: 3px solid #FFFFFF; transform: translateX(-50%); }
-  .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 16px; }
-  @media (min-width: 640px) { .kpi-grid { grid-template-columns: repeat(4, 1fr); } }
-  .kpi { background: #0F172A; border: 1px solid #1E293B; border-radius: 12px; padding: 14px; }
-  .kpi-lbl { font-size: 12px; color: #94A3B8; font-weight: 600; }
-  .kpi-val { font-size: 20px; font-weight: 900; color: #FFFFFF; margin-top: 4px; }
-  .kpi-sub { font-size: 11px; color: #64748B; margin-top: 3px; }
-  .accent { color: #FB7185; }
-  .blue { color: #38BDF8; }
-  .box { background: #111827; border: 1px solid #1E293B; border-radius: 18px; padding: 24px; margin-bottom: 18px; }
-  h2 { font-size: 18px; font-weight: 800; margin-bottom: 14px; color: #F8FAFC; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th { background: #0F172A; text-align: left; padding: 10px; border-bottom: 1px solid #334155; color: #94A3B8; font-weight: 700; }
-  th.num, td.num { text-align: right; }
-  td { padding: 11px 10px; border-bottom: 1px solid #1E293B; color: #E2E8F0; }
-  .calc-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
-  @media (min-width: 640px) { .calc-grid { grid-template-columns: repeat(3, 1fr); } }
-  .field label { display: block; font-size: 12px; font-weight: 700; color: #94A3B8; margin-bottom: 4px; }
-  .field input { width: 100%; padding: 10px 12px; border: 1px solid #334155; background: #0F172A; color: #FFFFFF; border-radius: 8px; font-size: 15px; font-weight: 700; }
-  .calc-res { background: #0F172A; border: 1px solid #334155; border-radius: 12px; padding: 16px; margin-top: 14px; display: flex; justify-content: space-around; text-align: center; gap: 8px; flex-wrap: wrap; }
-  .calc-res div span { display: block; font-size: 12px; color: #94A3B8; }
-  .calc-res div strong { font-size: 19px; color: #38BDF8; }
-  .vs-grid { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 14px; }
-  @media (min-width: 640px) { .vs-grid { grid-template-columns: repeat(2, 1fr); } }
-  .vs-card { border: 1px solid #334155; border-radius: 12px; padding: 16px; background: #0F172A; }
-  .vs-card.win { border-color: #38BDF8; background: rgba(2,132,199,0.14); }
-  .vs-title { font-size: 13px; font-weight: 800; color: #94A3B8; margin-bottom: 6px; }
-  .vs-val { font-size: 22px; font-weight: 900; color: #FFFFFF; }
-  .vs-sub { font-size: 12px; color: #94A3B8; margin-top: 4px; }
-  .cta-banner { background: linear-gradient(135deg, #0284C7 0%, #1D4ED8 100%); color: #FFFFFF; border-radius: 18px; padding: 24px; text-align: center; margin-bottom: 18px; }
-  .cta-banner h3 { font-size: 19px; font-weight: 900; margin-bottom: 8px; }
-  .cta-banner p { font-size: 14px; color: #E0F2FE; margin-bottom: 16px; }
-  .cta-btn { display: inline-block; background: #0B1120; color: #FFFFFF; font-weight: 800; font-size: 15px; padding: 12px 24px; border-radius: 10px; text-decoration: none; }
-  .rel-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-  @media (min-width: 640px) { .rel-grid { grid-template-columns: repeat(3, 1fr); } }
-  .rel-card { display: block; background: #0F172A; border: 1px solid #1E293B; border-radius: 10px; padding: 12px; text-decoration: none; color: inherit; }
-  .rel-card:hover { border-color: #38BDF8; }
-  .rel-top { font-size: 11px; color: #94A3B8; }
-  .rel-nm { font-size: 14px; font-weight: 800; margin: 2px 0; color: #F8FAFC; }
-  .rel-prc { font-size: 13px; font-weight: 700; color: #38BDF8; }
-  .rel-prc span { color: #64748B; font-weight: 500; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; background: #F8FAFC; color: #0F172A; font-size: 16px; line-height: 1.5; }
+  .nav { background: #0F172A; color: #FFFFFF; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }
+  .nav a { color: #FFFFFF; text-decoration: none; font-weight: 800; font-size: 15px; }
+  .wrap { max-width: 560px; margin: 16px auto; padding: 0 16px 80px; }
+  .card { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px; padding: 18px; margin-bottom: 12px; }
+  h1 { font-size: 22px; font-weight: 800; margin-bottom: 4px; }
+  .sub { font-size: 14px; color: #64748B; }
+  .prc { font-size: 24px; font-weight: 900; color: #0F172A; margin: 12px 0 6px; }
+  .row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #F1F5F9; font-size: 15px; }
+  .row:last-child { border-bottom: none; }
+  .warn-box { padding: 12px; border-radius: 12px; font-size: 14px; font-weight: 700; margin-top: 10px; }
+  .warn-box.RED { background: #FEF2F2; color: #DC2626; border: 1px solid #FECACA; }
+  .warn-box.YELLOW { background: #FFFBEB; color: #D97706; border: 1px solid #FDE68A; }
+  .btn-main { display: block; width: 100%; text-align: center; background: #2563EB; color: #FFFFFF; font-weight: 800; font-size: 16px; padding: 15px; border-radius: 14px; text-decoration: none; margin-top: 14px; }
 </style>
 </head>
 <body>
-<div class="topbar">
-  <a href="/">⚡ JIKNO20 DECISION TERMINAL</a>
-  <a href="https://t.me/jikno20_radar" target="_blank" class="tg-top">📲 매일 08:30 변화 알람</a>
+<div class="nav">
+  <a href="/">← 아파트 레이더 목록</a>
+  <a href="https://t.me/jikno20_radar" target="_blank">08:30 알람</a>
 </div>
 <div class="wrap">
-  <div class="breadcrumb">
-    <div><a href="/">판단 터미널 홈</a> &gt; 진주시 &gt; 상봉동 &gt; 상봉</div>
-    <button class="fav-btn" id="favBtn" onclick="toggleFav()">☆ 내 관심단지 저장</button>
-  </div>
-
-  <div class="hero">
-    <div class="top-badges">
-      <span class="badge">진주시 상봉동 · 2026.12.16</span>
-      <span class="score-pill">급매 점수 61점 / 100</span>
-      <span class="safe-pill">✅ 위험 경고등 정상</span>
-    </div>
+  <div class="card">
+    <div class="sub">진주시 상봉동 · 650세대 · 2026.12.16 KB시세 기준</div>
     <h1>상봉</h1>
-    <div class="meta">총 650세대 · 준공 1979.06 · 기준 전용 40.4㎡(12평) · 평당 613만 원</div>
-    <div class="reason-box">💡 판단근거: 상한가 대비 14.3% 눌린 저평가 구간 · 급매 점수 61점</div>
+    <div class="prc">매매 7,500만 <span style="font-size:15px;color:#16A34A;">(급매 62점)</span></div>
     
-
-    <div class="band-wrap">
-      <div class="band-labels">
-        <span>KB 하한 6,500만</span>
-        <span>시세 밴드 위치 (일반가 44%)</span>
-        <span>KB 상한 8,750만</span>
-      </div>
-      <div class="band-track">
-        <div class="band-fill" style="width:44%;"></div>
-        <div class="band-dot" style="left:44%;"></div>
-      </div>
-    </div>
-
-    <div class="kpi-grid">
-      <div class="kpi">
-        <div class="kpi-lbl">KB 매매 일반가</div>
-        <div class="kpi-val">7,500만</div>
-        <div class="kpi-sub">취득세+중개비 약 120만</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-lbl">실거주 총 실부담금</div>
-        <div class="kpi-val blue">2,370만</div>
-        <div class="kpi-sub">LTV70% 자기자본+부대비용</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-lbl">전세가율</div>
-        <div class="kpi-val accent">50.0%</div>
-        <div class="kpi-sub">전세 3,750만</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-lbl">갭투자 총 실부담금</div>
-        <div class="kpi-val">3,870만</div>
-        <div class="kpi-sub">순수갭 3,750만 + 세금·복비</div>
-      </div>
-    </div>
   </div>
-
-  <div class="box">
-    <h2>📐 평형별 KB시세 · 전세가율 · 총 실부담금(세금·중개비 포함)</h2>
-    <table>
-      <thead>
-        <tr>
-          <th>면적(평형)</th>
-          <th class="num">매매 일반가</th>
-          <th class="num">전세 일반가</th>
-          <th class="num">전세가율</th>
-          <th class="num">갭+세금·복비 실부담</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>전용 <strong>40.4㎡</strong> (12평)</td>
-          <td class="num"><strong>7,500만</strong></td>
-          <td class="num">3,750만</td>
-          <td class="num">50.0%</td>
-          <td class="num accent">3,870만</td>
-        </tr>
-        
-        <tr>
-          <td>전용 <strong>40.5㎡</strong> (12평)</td>
-          <td class="num"><strong>7,500만</strong></td>
-          <td class="num">3,750만</td>
-          <td class="num">50.0%</td>
-          <td class="num accent">3,870만</td>
-        </tr>
-        
-        <tr>
-          <td>전용 <strong>41.0㎡</strong> (12평)</td>
-          <td class="num"><strong>7,500만</strong></td>
-          <td class="num">3,750만</td>
-          <td class="num">50.0%</td>
-          <td class="num accent">3,870만</td>
-        </tr>
-        
-        <tr>
-          <td>전용 <strong>41.4㎡</strong> (13평)</td>
-          <td class="num"><strong>7,500만</strong></td>
-          <td class="num">3,750만</td>
-          <td class="num">50.0%</td>
-          <td class="num accent">3,870만</td>
-        </tr>
-        
-        <tr>
-          <td>전용 <strong>41.9㎡</strong> (13평)</td>
-          <td class="num"><strong>7,500만</strong></td>
-          <td class="num">3,750만</td>
-          <td class="num">50.0%</td>
-          <td class="num accent">3,870만</td>
-        </tr>
-        </tbody>
-    </table>
+  <div class="card">
+    <h2 style="font-size:17px;margin-bottom:8px;">💰 실부담금 내역 (전용 40.4㎡ 기준)</h2>
+    <div class="row"><span>KB 매매 일반가</span><strong>7,500만</strong></div>
+    <div class="row"><span>실거주 대출 가능액 (LTV 70%)</span><strong>-5,250만</strong></div>
+    <div class="row"><span>취득세 추정 (1주택 기준)</span><strong>+82만</strong></div>
+    <div class="row"><span>중개수수료 추정 (상한 기준)</span><strong>+38만</strong></div>
+    <div class="row" style="color:#2563EB;font-weight:800;"><span>실거주 총 실부담 현금</span><strong>2,370만</strong></div>
+    <div class="row" style="color:#16A34A;font-weight:800;"><span>갭투자 총 실부담 현금</span><strong>3,870만</strong></div>
   </div>
-
-  <div class="box">
-    <h2>🧮 상봉 부대비용 포함 실부담금 · 대출 계산기</h2>
-    <div class="calc-grid">
-      <div class="field">
-        <label>희망 매수가 (만 원)</label>
-        <input type="number" id="inSale" value="7500" oninput="calcAll()">
-      </div>
-      <div class="field">
-        <label>전세 보증금 / 대출금 (만 원)</label>
-        <input type="number" id="inLease" value="3750" oninput="calcAll()">
-      </div>
-      <div class="field">
-        <label>취득세+중개수수료 합계 (만 원)</label>
-        <input type="number" id="inCost" value="120" oninput="calcAll()">
-      </div>
-    </div>
-    <div class="calc-res">
-      <div><span>최종 총 실부담 현금</span><strong id="outCash">-</strong></div>
-      <div><span>레버리지(전세/LTV) 비율</span><strong id="outRatio">-</strong></div>
-      <div><span>연 4.2% 대출 시 월이자</span><strong id="outInt">-</strong></div>
-    </div>
+  <div class="card">
+    <h2 style="font-size:17px;margin-bottom:8px;">📊 전세가율 · 최근 실거래</h2>
+    <div class="row"><span>전세가율 (KB 전세 3,750만)</span><strong>50.0%</strong></div>
+    <div class="row"><span>최근 국토부 실거래</span><strong>데이터 없음</strong></div>
   </div>
-
-  <div class="box">
-    <h2>⚖️ 종합투자자 기회비용 비교: 이 아파트 vs S&amp;P500·배당 ETF (5년)</h2>
-    <p style="font-size:13px;color:#94A3B8;margin-bottom:12px;">취득세·중개수수료까지 합산한 <strong>최종 총 실부담 현금</strong>을 부동산에 투입했을 때와, 동일 원금을 절세계좌 ETF(연 7.5%)에 5년 복리 투자했을 때의 세후 순자산을 비교합니다.</p>
-    <div class="calc-grid">
-      <div class="field">
-        <label>예상 아파트 연 상승률 (%)</label>
-        <input type="number" id="inAptGr" value="3.5" step="0.5" oninput="calcAll()">
-      </div>
-      <div class="field">
-        <label>ETF 연 복리 수익률 (%)</label>
-        <input type="number" id="inEtfGr" value="7.5" step="0.5" oninput="calcAll()">
-      </div>
-      <div class="field">
-        <label>보유 기간 (년)</label>
-        <input type="number" id="inYears" value="5" min="1" max="20" oninput="calcAll()">
-      </div>
-    </div>
-    <div class="vs-grid">
-      <div class="vs-card" id="cardApt">
-        <div class="vs-title">🏢 상봉 보유 시 순자산 (부대비용 차감 후)</div>
-        <div class="vs-val" id="outAptNet">-</div>
-        <div class="vs-sub" id="outAptSub">-</div>
-      </div>
-      <div class="vs-card" id="cardEtf">
-        <div class="vs-title">📈 동일 실부담 현금 ETF 복리 투자 시 순자산</div>
-        <div class="vs-val" id="outEtfNet">-</div>
-        <div class="vs-sub" id="outEtfSub">-</div>
-      </div>
-    </div>
-  </div>
-
-  <div class="cta-banner">
-    <h3>📡 매일 아침 08:30 관심 단지 가격·거래·전세가율 변화 브리핑</h3>
-    <p>저장한 관심 단지 및 핵심구의 가격·실거래·전세가율 변화만 매일 아침 08:30 텔레그램으로 짧게 받아보세요.</p>
-    <a href="https://t.me/jikno20_radar" target="_blank" class="cta-btn">👉 직노20퍼센트 08:30 변화 알람 구독하기</a>
-  </div>
-
-  <div class="box">
-    <h2>🏘️ 진주시 인근 주요 단지 비교</h2>
-    <div class="rel-grid">
-        <a href="/apt/9616.html" class="rel-card">
-          <div class="rel-top">진주시 가좌동 · 2,157세대</div>
-          <div class="rel-nm">진주가좌2주공</div>
-          <div class="rel-prc">1억 3,250만 <span>(전세가율 88.7%)</span></div>
-        </a>
-        
-        <a href="/apt/13530.html" class="rel-card">
-          <div class="rel-top">진주시 금산면 · 1,709세대</div>
-          <div class="rel-nm">금산흥한골든빌</div>
-          <div class="rel-prc">1억 8,250만 <span>(전세가율 75.3%)</span></div>
-        </a>
-        
-        <a href="/apt/34656.html" class="rel-card">
-          <div class="rel-top">진주시 정촌면 · 1,465세대</div>
-          <div class="rel-nm">진주정촌대경파미르</div>
-          <div class="rel-prc">3억 9,500만 <span>(전세가율 74.7%)</span></div>
-        </a>
-        
-        <a href="/apt/28015.html" class="rel-card">
-          <div class="rel-top">진주시 충무공동 · 1,421세대</div>
-          <div class="rel-nm">한림풀에버(진주혁신도시)</div>
-          <div class="rel-prc">5억 6,000만 <span>(전세가율 75.9%)</span></div>
-        </a>
-        
-        <a href="/apt/13849.html" class="rel-card">
-          <div class="rel-top">진주시 가좌동 · 1,372세대</div>
-          <div class="rel-nm">가좌그린빌주공</div>
-          <div class="rel-prc">3억 750만 <span>(전세가율 84.6%)</span></div>
-        </a>
-        
-        <a href="/apt/26651.html" class="rel-card">
-          <div class="rel-top">진주시 평거동 · 1,308세대</div>
-          <div class="rel-nm">더퀸즈웰가</div>
-          <div class="rel-prc">5억 5,000만 <span>(전세가율 70.0%)</span></div>
-        </a>
-        </div>
-  </div>
+  <a href="/?q=상봉" class="btn-main">내 예산으로 다른 단지와 비교하기</a>
 </div>
-
-<script>
-const CID = "9566";
-function updateFavBtn() {
-  const favs = JSON.parse(localStorage.getItem("jikno_favs") || "[]");
-  const btn = document.getElementById("favBtn");
-  if (favs.includes(CID)) {
-    btn.classList.add("on");
-    btn.innerText = "★ 관심단지 저장됨";
-  } else {
-    btn.classList.remove("on");
-    btn.innerText = "☆ 내 관심단지 저장";
-  }
-}
-function toggleFav() {
-  let favs = JSON.parse(localStorage.getItem("jikno_favs") || "[]");
-  if (favs.includes(CID)) favs = favs.filter(x => x !== CID);
-  else favs.push(CID);
-  localStorage.setItem("jikno_favs", JSON.stringify(favs));
-  updateFavBtn();
-}
-updateFavBtn();
-
-function fmtEok(m) {
-  m = Math.max(0, Math.round(m));
-  if (m === 0) return "0원";
-  const e = Math.floor(m / 10000);
-  const r = m % 10000;
-  if (e > 0 && r > 0) return e + "억 " + r.toLocaleString() + "만";
-  if (e > 0) return e + "억";
-  return r.toLocaleString() + "만";
-}
-function calcAll() {
-  const s = parseFloat(document.getElementById("inSale").value) || 0;
-  const l = parseFloat(document.getElementById("inLease").value) || 0;
-  const c = parseFloat(document.getElementById("inCost").value) || 0;
-  const pureCash = Math.max(0, s - l);
-  const totalCash = pureCash + c;
-  const ratio = s > 0 ? ((l / s) * 100).toFixed(1) : "0.0";
-  const monthlyInt = Math.round((l * 0.042) / 12);
-  document.getElementById("outCash").innerText = fmtEok(totalCash);
-  document.getElementById("outRatio").innerText = ratio + "%";
-  document.getElementById("outInt").innerText = "월 " + monthlyInt.toLocaleString() + "만";
-
-  const aptGr = (parseFloat(document.getElementById("inAptGr").value) || 0) / 100;
-  const etfGr = (parseFloat(document.getElementById("inEtfGr").value) || 0) / 100;
-  const yrs = Math.max(1, parseInt(document.getElementById("inYears").value) || 5);
-  const baseSeed = totalCash > 0 ? totalCash : 3870;
-
-  const futureApt = s * Math.pow(1 + aptGr, yrs);
-  const aptGain = futureApt - s - c;
-  const aptNet = baseSeed + aptGain;
-  const etfNet = baseSeed * Math.pow(1 + etfGr, yrs);
-  const etfGain = etfNet - baseSeed;
-
-  document.getElementById("outAptNet").innerText = fmtEok(aptNet);
-  document.getElementById("outAptSub").innerText = yrs + "년 후 예상 시세 " + fmtEok(futureApt) + " (부대비용 차감 순수익 " + (aptGain >= 0 ? "+" : "") + fmtEok(aptGain) + ")";
-  document.getElementById("outEtfNet").innerText = fmtEok(etfNet);
-  document.getElementById("outEtfSub").innerText = "실부담원금 " + fmtEok(baseSeed) + " → 복리수익 +" + fmtEok(etfGain);
-
-  document.getElementById("cardApt").classList.toggle("win", aptNet >= etfNet);
-  document.getElementById("cardEtf").classList.toggle("win", etfNet > aptNet);
-}
-calcAll();
-</script>
 </body>
 </html>
