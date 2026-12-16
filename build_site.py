@@ -73,7 +73,7 @@ def classify_region(info, default_grp):
     emd = str(info.get("emd") or "").strip()
     nm = str(info.get("nm") or "").strip()
 
-    # 1. 법정동코드 / 시도명 명시된 경우 최우선
+    # 1. 명시적 법정동코드 / 시도명 최우선
     if bjd.startswith("11") or "서울" in sido:
         return "SEOUL"
     if bjd.startswith("26") or "부산" in sido:
@@ -81,7 +81,7 @@ def classify_region(info, default_grp):
     if bjd.startswith(("41", "28")) or "경기" in sido or "인천" in sido:
         return "METRO"
 
-    # 2. 경기도 전 시·군 및 인천 전 구·군 -> 무조건 METRO (과천·안산·인천 연수구 등 모두 포함)
+    # 2. 경기도 전 시·군 및 인천 전용 구·군 -> METRO
     metro_prefixes = (
         "수원시","용인시","성남시","화성시","하남시","고양시","안양시","안산시","광명시","부천시",
         "평택시","남양주시","김포시","파주시","시흥시","의정부시","구리시","군포시","의왕시","광주시",
@@ -93,7 +93,19 @@ def classify_region(info, default_grp):
     if any(k in nm for k in ("송도", "청라", "검단", "영종")):
         return "METRO"
 
-    # 3. 서울 전용 23개 구 -> 무조건 SEOUL
+    # 3. 타 지역(울산·대구·대전·광주 등) 고유 구 -> default_grp 무관하게 무조건 LOCAL
+    local_only_gu = (
+        "수성구","달서구","달성군","군위군",
+        "울주군",
+        "유성구","대덕구",
+        "광산구",
+        "마산합포구","마산회원구","성산구","의창구","진해구",
+        "덕진구","완산구","상당구","서원구","청원구","흥덕구","동남구","서북구"
+    )
+    if any(g == sgg or sgg.endswith(" " + g) for g in local_only_gu):
+        return "LOCAL"
+
+    # 4. 서울 전용 23개 구 -> 무조건 SEOUL
     seoul_only_gu = (
         "강남구","서초구","송파구","강동구","용산구","성동구","광진구","마포구","서대문구","은평구",
         "종로구","성북구","강북구","도봉구","노원구","동대문구","중랑구","영등포구","동작구","관악구",
@@ -102,21 +114,30 @@ def classify_region(info, default_grp):
     if sgg in seoul_only_gu:
         return "SEOUL"
 
-    # 4. pool["busan"] 그룹 소속 단지 판별 (서울 중구·강서구 오혼입만 분리)
-    if default_grp == "BUSAN":
-        if sgg in ("중구", "강서구") and (
-            any(k in nm for k in ("서울역", "마곡", "힐스테이트마스터", "엠밸리", "남산", "회현", "약수", "청구"))
-            or any(d in emd for d in ("만리동", "마곡동", "신당동", "황학동", "회현동", "화곡동", "염창동", "가양동", "등촌동", "방화동"))
-        ):
-            return "SEOUL"
+    # 5. 부산 전용 10개 구·군 -> 무조건 BUSAN
+    busan_only_gu = ("해운대구","수영구","동래구","연제구","부산진구","사하구","금정구","기장군","사상구","영도구")
+    if any(g == sgg or sgg.endswith(" " + g) for g in busan_only_gu):
         return "BUSAN"
 
-    # 5. default_grp == "NAT"인 경우 중복 구(중구/강서구) 중 서울 동명만 SEOUL, 나머지(울산 중구·남구, 대구, 대전, 광주 등)는 LOCAL
-    if sgg in ("중구", "강서구") and (
-        any(k in nm for k in ("서울역", "마곡", "힐스테이트마스터", "엠밸리", "남산", "회현", "약수", "청구"))
-        or any(d in emd for d in ("만리동", "마곡동", "신당동", "황학동", "회현동", "화곡동", "염창동", "가양동", "등촌동", "방화동"))
-    ):
-        return "SEOUL"
+    # 6. 타 광역시와 겹치는 6개 구(중구/남구/북구/동구/서구/강서구)는 구별 부산 실제 법정동 화이트리스트로만 BUSAN 허용
+    busan_shared_gu_dongs = {
+        "남구": ("대연동","용호동","문현동","감만동","우암동","용당동"),
+        "북구": ("화명동","덕천동","만덕동","구포동","금곡동"),
+        "강서구": ("명지동","대저동","대저1동","대저2동","강동동","신호동","지사동","녹산동","송정동","범방동","미음동","생곡동","구랑동","화전동","가덕도동","천성동","대항동","성북동","동선동","눌차동","죽림동","식만동","봉림동"),
+        "동구": ("초량동","수정동","좌천동","범일동"),
+        "서구": ("대신동","서대신동","동대신동","부민동","토성동","아미동","초장동","충무동","남부민동","암남동"),
+        "중구": ("중앙동","동광동","대청동","보수동","부평동","신창동","창선동","광복동","남포동","영주동")
+    }
+    for g, valid_dongs in busan_shared_gu_dongs.items():
+        if sgg == g or sgg.endswith(" " + g):
+            if any(emd.startswith(vd.replace("동", "")) and emd == vd for vd in valid_dongs) or "부산" in nm:
+                return "BUSAN"
+            if g in ("중구", "강서구") and (
+                any(k in nm for k in ("서울역", "마곡", "힐스테이트마스터", "엠밸리", "남산", "회현", "약수", "청구"))
+                or any(d in emd for d in ("만리동", "마곡동", "신당동", "황학동", "회현동", "화곡동", "염창동", "가양동", "등촌동", "방화동"))
+            ):
+                return "SEOUL"
+            return "LOCAL"
 
     return "LOCAL"
 
