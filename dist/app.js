@@ -563,7 +563,7 @@ function downloadCardImage() {
 
     var canvas = document.createElement("canvas");
     canvas.width = 1080;
-    canvas.height = 1350;
+    canvas.height = 1380;
     var ctx = canvas.getContext("2d");
 
     // 1. 배경
@@ -665,15 +665,16 @@ function downloadCardImage() {
     ctx.fillText("직노20퍼센트", 540, 825);
     ctx.restore();
 
-    // 5. 4대 핵심 지표 그리드 (실제 데이터 인덱스 d[7]=KB전세, d[8]=전세가율, d[13]=급매점수, d[24]=실거래가 정확 매핑)
+    // 5. 4대 핵심 지표 그리드 (실거래 날짜 2줄 분리 + 시세진단 박스 내부 자동 맞춤)
     var jeonseTxt = Number(d[8]) > 0 ? (fmtCardEok(d[7]) + " (" + d[8] + "%)") : "데이터 미제공";
-    var rtVal = Number(d[24]) > 0 ? (fmtCardEok(d[24]) + " (" + d[23] + ")") : "최근 거래 없음";
-    var statusTxt = d[20] ? String(d[20]).slice(0, 18) : "KB 일반가 밴드 내 안정";
+    var rtMain = Number(d[24]) > 0 ? fmtCardEok(d[24]) : "최근 거래 없음";
+    var rtSub = Number(d[24]) > 0 && d[23] ? ("(" + d[23] + ")") : "";
+    var statusTxt = d[20] ? String(d[20]) : "KB 일반가 밴드 내 안정";
     var metrics = [
-      { lbl: "급매 저평가 점수", val: d[13] + "점 / 100점", col: Number(d[13]) >= 75 ? "#38BDF8" : "#F8FAFC" },
-      { lbl: "KB 전세가 · 전세가율", val: jeonseTxt, col: (Number(d[8]) >= 58 && Number(d[8]) <= 78) ? "#34D399" : (Number(d[8]) >= 80 ? "#F87171" : "#F8FAFC") },
-      { lbl: "최근 국토부 실거래가", val: rtVal, col: Number(d[24]) > 0 ? "#FBBF24" : "#94A3B8" },
-      { lbl: "시세·위험 진단", val: statusTxt, col: "#E2E8F0" }
+      { lbl: "급매 저평가 점수", val: d[13] + "점 / 100점", sub: "", col: Number(d[13]) >= 75 ? "#38BDF8" : "#F8FAFC" },
+      { lbl: "KB 전세가 · 전세가율", val: jeonseTxt, sub: "", col: (Number(d[8]) >= 58 && Number(d[8]) <= 78) ? "#34D399" : (Number(d[8]) >= 80 ? "#F87171" : "#F8FAFC") },
+      { lbl: "최근 국토부 실거래가", val: rtMain, sub: rtSub, col: Number(d[24]) > 0 ? "#FBBF24" : "#94A3B8" },
+      { lbl: "시세·위험 진단", val: statusTxt, sub: "", col: "#E2E8F0", wrap: true }
     ];
 
     for (var i = 0; i < metrics.length; i++) {
@@ -681,6 +682,7 @@ function downloadCardImage() {
       var rowIdx = Math.floor(i / 2);
       var bx = 64 + colIdx * 488;
       var by = 620 + rowIdx * 206;
+      var maxInnerW = 396;
       roundRectPath(ctx, bx, by, 464, 178, 22);
       ctx.fillStyle = "rgba(17, 24, 39, 0.92)";
       ctx.fill();
@@ -689,12 +691,45 @@ function downloadCardImage() {
       ctx.stroke();
 
       ctx.fillStyle = "#94A3B8";
-      ctx.font = "700 25px sans-serif";
-      ctx.fillText(metrics[i].lbl, bx + 34, by + 62);
+      ctx.font = "700 24px sans-serif";
+      ctx.fillText(metrics[i].lbl, bx + 34, by + 56);
 
       ctx.fillStyle = metrics[i].col;
-      ctx.font = "900 38px sans-serif";
-      ctx.fillText(metrics[i].val, bx + 34, by + 130);
+      if (metrics[i].sub) {
+        ctx.font = "900 36px sans-serif";
+        ctx.fillText(metrics[i].val, bx + 34, by + 114, maxInnerW);
+        ctx.fillStyle = "#D97706";
+        ctx.font = "700 23px sans-serif";
+        ctx.fillText(metrics[i].sub, bx + 36, by + 148, maxInnerW);
+      } else if (metrics[i].wrap) {
+        var fSize = 34;
+        ctx.font = "900 " + fSize + "px sans-serif";
+        while (fSize > 24 && ctx.measureText(metrics[i].val).width > maxInnerW) {
+          fSize -= 2;
+          ctx.font = "900 " + fSize + "px sans-serif";
+        }
+        if (ctx.measureText(metrics[i].val).width <= maxInnerW) {
+          ctx.fillText(metrics[i].val, bx + 34, by + 124, maxInnerW);
+        } else {
+          var words = metrics[i].val.split(" ");
+          var line1 = "", line2 = "";
+          for (var w = 0; w < words.length; w++) {
+            var test = line1 ? (line1 + " " + words[w]) : words[w];
+            if (ctx.measureText(test).width <= maxInnerW) line1 = test;
+            else line2 += (line2 ? " " : "") + words[w];
+          }
+          ctx.fillText(line1, bx + 34, by + 106, maxInnerW);
+          ctx.fillText(line2, bx + 34, by + 144, maxInnerW);
+        }
+      } else {
+        var fs = 38;
+        ctx.font = "900 " + fs + "px sans-serif";
+        while (fs > 24 && ctx.measureText(metrics[i].val).width > maxInnerW) {
+          fs -= 2;
+          ctx.font = "900 " + fs + "px sans-serif";
+        }
+        ctx.fillText(metrics[i].val, bx + 34, by + 126, maxInnerW);
+      }
     }
 
     // 6. 한줄 판정 요약 박스
@@ -717,7 +752,7 @@ function downloadCardImage() {
 
     // 7. 하단 직노20퍼센트 공식 브랜드 푸터
     ctx.fillStyle = "#0B1120";
-    ctx.fillRect(0, 1205, 1080, 145);
+    ctx.fillRect(0, 1205, 1080, 175);
     ctx.strokeStyle = "#1E293B";
     ctx.lineWidth = 2;
     ctx.beginPath();
