@@ -252,6 +252,11 @@ def render_detail_html(item):
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="아파트 레이더">
+<meta name="theme-color" content="#070B14">
+<link rel="manifest" href="manifest.json">
 <title>{title}</title>
 <meta name="description" content="{desc}">
 <link rel="canonical" href="{SITE_BASE_URL}/apt/{item['cid']}.html">
@@ -303,6 +308,31 @@ var ROWS = window.SEED_ROWS || [];
 var ROW_MAP = new Map();
 var DATA_DATE = window.DATA_DATE || "";
 var isFullLoaded = false;
+
+
+var deferredPrompt = null;
+window.addEventListener("beforeinstallprompt", function(e) {
+  e.preventDefault();
+  deferredPrompt = e;
+});
+
+function openInstallGuide() {
+  document.getElementById("installModal").classList.add("open");
+}
+function closeInstallGuide() {
+  document.getElementById("installModal").classList.remove("open");
+}
+function triggerInstallPrompt() {
+  if (deferredPrompt) {
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.then(function() {
+      deferredPrompt = null;
+      closeInstallGuide();
+    });
+  } else {
+    closeInstallGuide();
+  }
+}
 
 var curView = "FILTER";
 var curMode = "LIVE";
@@ -736,7 +766,7 @@ function syncSheetFavBtn() {
   var btn = document.getElementById("shSaveBtn");
   var isSaved = favs.indexOf(currentSheetCid) !== -1;
   btn.classList.toggle("saved", isSaved);
-  btn.innerText = isSaved ? "✓ 관심 단지 저장됨 (해제하려면 탭)" : "관심 단지 저장";
+  btn.innerText = isSaved ? "✓ 저장 완료! 상단 [+ 홈 화면 추가]로 매일 1초 조회" : "관심 단지 저장";
 }
 
 function toggleSheetFav() {
@@ -1001,7 +1031,7 @@ def build_rows_and_index(items):
 <div class="brand-bar">
   <span class="logo"><span class="logo-dot"></span>아파트 레이더</span>
   <div class="brand-actions">
-    <button class="top-search-btn" onclick="setView('SEARCH')">단지 검색</button>
+    <button class="top-search-btn" style="border-color:rgba(251,191,36,0.45);color:#FBBF24;" onclick="openInstallGuide()">+ 홈 화면 추가</button>
     <a href="{TELEGRAM_URL}" target="_blank" class="tg-link">08:30 알람 ›</a>
   </div>
 </div>
@@ -1118,6 +1148,41 @@ def build_rows_and_index(items):
     <span id="favTabTxt">관심 단지</span>
   </button>
 </nav>
+
+
+<!-- 홈 화면 앱 설치 안내 모달 -->
+<div class="sheet-backdrop" id="installModal" onclick="closeInstallGuide()">
+  <div class="sheet" onclick="event.stopPropagation()">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div>
+        <div style="font-size:12px;color:#FBBF24;font-weight:800;margin-bottom:2px;">BOOKMARK &amp; APP SHORTCUT</div>
+        <h2 style="font-size:20px;font-weight:900;color:#FFFFFF;">바탕화면에 앱처럼 깔아두기</h2>
+      </div>
+      <button class="sheet-close" onclick="closeInstallGuide()">✕</button>
+    </div>
+    <div class="sec-box gold-b">
+      <h4>안드로이드 (삼성 인터넷 · 크롬)</h4>
+      <div style="font-size:14px;color:#E2E8F0;line-height:1.6;">
+        1. 화면 오른쪽 위(또는 아래) <strong>메뉴(⋮ 또는 ≡)</strong> 터치<br>
+        2. <strong>[현재 페이지 추가] → [홈 화면]</strong> 선택 시 바탕화면에 앱 아이콘 생성
+      </div>
+    </div>
+    <div class="sec-box">
+      <h4>아이폰 (Safari)</h4>
+      <div style="font-size:14px;color:#E2E8F0;line-height:1.6;">
+        1. 화면 하단 가운데 <strong>공유 버튼(□↑)</strong> 터치<br>
+        2. 아래로 내려 <strong>[홈 화면에 추가]</strong> 터치 시 전체화면 앱으로 실행
+      </div>
+    </div>
+    <div class="sec-box purple-b">
+      <h4>매일 아침 자동 푸시로 받아보기</h4>
+      <div style="font-size:13.5px;color:#CBD5E1;margin-bottom:10px;">직접 들어오기 번거롭다면 매일 08:30 가격·실거래 변화만 텔레그램으로 받아보세요.</div>
+      <a href="{TELEGRAM_URL}" target="_blank" style="display:block;text-align:center;background:#38BDF8;color:#0B101E;font-weight:900;padding:12px;border-radius:12px;text-decoration:none;font-size:15px;">텔레그램 08:30 알람 채널 입장 ›</a>
+    </div>
+    <button class="sheet-save-btn" id="btnNativeInstall" onclick="triggerInstallPrompt()">원클릭 바탕화면 바로가기 추가</button>
+  </div>
+</div>
 
 <!-- 프리미엄 다크 바텀시트 (골드·시안·퍼플 포인트) -->
 <div class="sheet-backdrop" id="sheetBackdrop" onclick="closeSheet()">
@@ -1305,6 +1370,24 @@ def main():
     sitemap_xml += "</urlset>\n"
     with open("dist/sitemap.xml", "w", encoding="utf-8") as f:
         f.write(sitemap_xml)
+
+    icon_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0B101E"/><circle cx="256" cy="256" r="160" fill="none" stroke="#38BDF8" stroke-width="24" opacity="0.35"/><circle cx="256" cy="256" r="96" fill="none" stroke="#FBBF24" stroke-width="24"/><circle cx="256" cy="256" r="28" fill="#FBBF24"/><path d="M256 256 L370 142" stroke="#38BDF8" stroke-width="26" stroke-linecap="round"/></svg>'
+    with open("dist/icon.svg", "w", encoding="utf-8") as f:
+        f.write(icon_svg)
+
+    manifest_obj = {
+        "name": "아파트 레이더 · 실부담금 역산",
+        "short_name": "아파트 레이더",
+        "start_url": "/",
+        "display": "standalone",
+        "background_color": "#0B101E",
+        "theme_color": "#070B14",
+        "icons": [
+            {"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}
+        ]
+    }
+    with open("dist/manifest.json", "w", encoding="utf-8") as f:
+        json.dump(manifest_obj, f, ensure_ascii=False, indent=2)
 
     with open("dist/robots.txt", "w", encoding="utf-8") as f:
         f.write(f"User-agent: *\nAllow: /\nSitemap: {SITE_BASE_URL}/sitemap.xml\n")

@@ -4,6 +4,31 @@ var ROW_MAP = new Map();
 var DATA_DATE = window.DATA_DATE || "";
 var isFullLoaded = false;
 
+
+var deferredPrompt = null;
+window.addEventListener("beforeinstallprompt", function(e) {
+  e.preventDefault();
+  deferredPrompt = e;
+});
+
+function openInstallGuide() {
+  document.getElementById("installModal").classList.add("open");
+}
+function closeInstallGuide() {
+  document.getElementById("installModal").classList.remove("open");
+}
+function triggerInstallPrompt() {
+  if (deferredPrompt) {
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.then(function() {
+      deferredPrompt = null;
+      closeInstallGuide();
+    });
+  } else {
+    closeInstallGuide();
+  }
+}
+
 var curView = "FILTER";
 var curMode = "LIVE";
 var curRegion = "ALL";
@@ -436,7 +461,7 @@ function syncSheetFavBtn() {
   var btn = document.getElementById("shSaveBtn");
   var isSaved = favs.indexOf(currentSheetCid) !== -1;
   btn.classList.toggle("saved", isSaved);
-  btn.innerText = isSaved ? "✓ 관심 단지 저장됨 (해제하려면 탭)" : "관심 단지 저장";
+  btn.innerText = isSaved ? "✓ 저장 완료! 상단 [+ 홈 화면 추가]로 매일 1초 조회" : "관심 단지 저장";
 }
 
 function toggleSheetFav() {
