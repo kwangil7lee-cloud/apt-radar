@@ -588,6 +588,15 @@ function renderAll() {
       ruleEl.innerText = "급매 판정 기준: 급매점수(시세낙폭 50 + 전세가율 30 + 세대수 20) 70점 이상 또는 KB상한 대비 -8.5% 이하 단지 중 최고가순";
     } else if (curGoal === "SURGE") {
       ruleEl.innerText = "상한돌파 기준: 최근 실거래가 KB일반가 대비 +1.5% 이상 상향 체결되었거나 KB매매상한선 -1.8% 이내 근접한 단지";
+    } else if (curGoal === "REBOUND") {
+      list = list.filter(function(d) {
+        var dropFromHigh = d[7] > 0 ? ((d[6] - d[7]) / d[7] * 100) : 0;
+        var hasDrop = dropFromHigh <= -10.0 || d[13] >= 75;
+        var hasLeaseSupport = d[8] >= 60.0 && d[8] < 78.0;
+        return hasDrop && hasLeaseSupport;
+      });
+    } else if (curGoal === "REBOUND") {
+      ruleEl.innerText = "알짜반등 기준: KB매매상한 대비 -10% 이상 눌렸으나(또는 급매 75점↑) 전세가율 60~78%로 하방이 지지되는 반등 후보";
     } else if (curGoal === "SAFE") {
       ruleEl.innerText = "전세가율 안전 기준: 전세가율 1~78% 구간(80% 이상 역전세 위험 빨간띠 제외 · 전세 데이터 미제공 단지 제외)";
     } else {
@@ -780,6 +789,228 @@ function openSheet(cid) {
 
 function closeSheet() {
   document.getElementById("sheetBackdrop").classList.remove("open");
+}
+
+function roundRectPath(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawJiknoEmblem(ctx, x, y, size) {
+  ctx.save();
+  roundRectPath(ctx, x, y, size, size, Math.round(size * 0.24));
+  var bgGrad = ctx.createLinearGradient(x, y, x + size, y + size);
+  bgGrad.addColorStop(0, "#1E293B");
+  bgGrad.addColorStop(1, "#0F172A");
+  ctx.fillStyle = bgGrad;
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  var ringGrad = ctx.createLinearGradient(x, y, x + size, y + size);
+  ringGrad.addColorStop(0, "#38BDF8");
+  ringGrad.addColorStop(0.5, "#A855F7");
+  ringGrad.addColorStop(1, "#FBBF24");
+  ctx.strokeStyle = ringGrad;
+  ctx.stroke();
+
+  ctx.fillStyle = ringGrad;
+  ctx.font = "900 " + Math.round(size * 0.44) + "px Pretendard, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("J%", x + size / 2, y + size / 2 + 2);
+  ctx.restore();
+}
+
+function renderAndDownloadCard(d, logoImg) {
+  var canvas = document.createElement("canvas");
+  canvas.width = 1080;
+  canvas.height = 1350;
+  var ctx = canvas.getContext("2d");
+
+  ctx.fillStyle = "#070B14";
+  ctx.fillRect(0, 0, 1080, 1350);
+
+  var gradTop = ctx.createLinearGradient(0, 0, 1080, 0);
+  gradTop.addColorStop(0, "#38BDF8");
+  gradTop.addColorStop(0.5, "#A855F7");
+  gradTop.addColorStop(1, "#FBBF24");
+  ctx.fillStyle = gradTop;
+  ctx.fillRect(0, 0, 1080, 14);
+
+  drawJiknoEmblem(ctx, 68, 48, 76);
+
+  ctx.fillStyle = "#FFFFFF";
+  ctx.font = "900 30px Pretendard, sans-serif";
+  ctx.fillText("직노20퍼센트 RESEARCH", 162, 82);
+
+  ctx.fillStyle = "#FBBF24";
+  ctx.font = "800 22px Pretendard, sans-serif";
+  ctx.fillText("APT RADAR · 실부담금 & 알짜반등 리서치 카드", 162, 116);
+
+  var todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, ".");
+  ctx.save();
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#94A3B8";
+  ctx.font = "600 22px Pretendard, sans-serif";
+  ctx.fillText("기준일 " + todayStr, 1012, 82);
+  ctx.fillText("KB시세·실거래 추정", 1012, 114);
+  ctx.restore();
+
+  ctx.strokeStyle = "#1E293B";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(68, 152);
+  ctx.lineTo(1012, 152);
+  ctx.stroke();
+
+  ctx.fillStyle = "#FFFFFF";
+  ctx.font = "900 54px Pretendard, sans-serif";
+  var titleTxt = d[4].length > 15 ? d[4].slice(0, 15) + "…" : d[4];
+  ctx.fillText(titleTxt, 68, 224);
+
+  var ymTxt = d[27] ? (" · " + String(d[27]).slice(0, 4) + "년식") : "";
+  ctx.fillStyle = "#CBD5E1";
+  ctx.font = "700 29px Pretendard, sans-serif";
+  ctx.fillText(d[2] + " " + d[3] + " · " + d[5].toLocaleString() + "세대 · 전용 " + d[25] + "㎡" + ymTxt, 68, 276);
+
+  roundRectPath(ctx, 64, 318, 952, 265, 28);
+  ctx.fillStyle = "#0F172A";
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#FBBF24";
+  ctx.stroke();
+
+  var isToheo = d[26] === 1;
+  var reqCash = calcRealBurden(d, curMode);
+  var modeLabel = curMode === "GAP" ? "전세 승계(갭투자)" : (isToheo ? "실거주(토허제·규제 적용)" : "실거주(비규제 LTV 70%)");
+
+  ctx.fillStyle = "#94A3B8";
+  ctx.font = "700 26px Pretendard, sans-serif";
+  ctx.fillText("KB 매매 일반가 (추정)", 108, 380);
+  ctx.fillStyle = "#FFFFFF";
+  ctx.font = "900 52px Pretendard, sans-serif";
+  ctx.fillText(fmtEok(d[6]), 108, 446);
+
+  ctx.fillStyle = "#38BDF8";
+  ctx.font = "700 26px Pretendard, sans-serif";
+  ctx.fillText("필요 실부담 현금 [" + modeLabel + "]", 530, 380);
+  ctx.fillStyle = reqCash < 0 ? "#F87171" : "#FBBF24";
+  ctx.font = "900 52px Pretendard, sans-serif";
+  ctx.fillText(reqCash < 0 ? "갭투자 불가" : fmtEok(reqCash), 530, 446);
+
+  var loanMan = curMode === "GAP" ? d[14] : getMaxLoanMan(d[6], isToheo);
+  var loanDesc = curMode === "GAP" ? ("전세보증금 -" + fmtEok(d[14])) : ("대출차감 -" + fmtEok(loanMan));
+  ctx.fillStyle = "#CBD5E1";
+  ctx.font = "600 24px Pretendard, sans-serif";
+  ctx.fillText(loanDesc + "  |  취득세·중개보수 +" + fmtEok(d[11] + d[12]) + " 포함", 108, 535);
+
+  ctx.save();
+  ctx.globalAlpha = 0.045;
+  ctx.fillStyle = "#FFFFFF";
+  ctx.font = "900 84px Pretendard, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("직노20퍼센트", 540, 825);
+  ctx.restore();
+
+  var dropHigh = d[7] > 0 ? (((d[6] - d[7]) / d[7]) * 100).toFixed(1) + "%" : "0.0%";
+  var rtVal = d[24] > 0 ? (fmtEok(d[24]) + " (" + d[23] + ")") : "최근 90일 거래없음";
+  var metrics = [
+    { lbl: "급매 저평가 점수", val: d[13] + "점 / 100점", col: d[13] >= 80 ? "#38BDF8" : "#F8FAFC" },
+    { lbl: "전세가율 (하방지지)", val: d[8] > 0 ? (d[8] + "%") : "미제공", col: (d[8] >= 60 && d[8] < 78) ? "#34D399" : (d[8] >= 80 ? "#F87171" : "#F8FAFC") },
+    { lbl: "KB매매상한 대비 낙폭", val: dropHigh, col: parseFloat(dropHigh) <= -10 ? "#FBBF24" : "#F8FAFC" },
+    { lbl: "최근 국토부 실거래가", val: rtVal, col: "#E2E8F0" }
+  ];
+
+  for (var i = 0; i < metrics.length; i++) {
+    var colIdx = i % 2;
+    var rowIdx = Math.floor(i / 2);
+    var bx = 64 + colIdx * 488;
+    var by = 620 + rowIdx * 206;
+    roundRectPath(ctx, bx, by, 464, 178, 22);
+    ctx.fillStyle = "rgba(17, 24, 39, 0.92)";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#1E293B";
+    ctx.stroke();
+
+    ctx.fillStyle = "#94A3B8";
+    ctx.font = "700 25px Pretendard, sans-serif";
+    ctx.fillText(metrics[i].lbl, bx + 34, by + 62);
+
+    ctx.fillStyle = metrics[i].col;
+    ctx.font = "900 38px Pretendard, sans-serif";
+    ctx.fillText(metrics[i].val, bx + 34, by + 130);
+  }
+
+  roundRectPath(ctx, 64, 1052, 952, 114, 20);
+  ctx.fillStyle = "rgba(56, 189, 248, 0.12)";
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+  ctx.stroke();
+
+  var verdict = "내 보유 현금(" + fmtEok(curCash) + ") 기준 ";
+  if (reqCash < 0) verdict += "토허제·규제지역으로 전세 승계 매수가 제한됩니다.";
+  else if (reqCash <= curCash) verdict += "실부담금 충족! 예산 내 매수 가능한 단지입니다.";
+  else verdict += "현금 " + fmtEok(reqCash - curCash) + " 추가 확보 시 진입 가능합니다.";
+
+  ctx.fillStyle = "#E0F2FE";
+  ctx.font = "700 27px Pretendard, sans-serif";
+  ctx.fillText("💡 " + verdict, 96, 1118);
+
+  ctx.fillStyle = "#0B1120";
+  ctx.fillRect(0, 1205, 1080, 145);
+  ctx.strokeStyle = "#1E293B";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, 1205);
+  ctx.lineTo(1080, 1205);
+  ctx.stroke();
+
+  if (logoImg && logoImg.complete && logoImg.naturalWidth > 0) {
+    ctx.save();
+    roundRectPath(ctx, 64, 1226, 102, 102, 18);
+    ctx.clip();
+    ctx.drawImage(logoImg, 64, 1226, 102, 102);
+    ctx.restore();
+  } else {
+    drawJiknoEmblem(ctx, 64, 1226, 102);
+  }
+
+  ctx.fillStyle = "#FFFFFF";
+  ctx.font = "900 28px Pretendard, sans-serif";
+  ctx.fillText("직노20퍼센트 · AI & AUTOMATION", 188, 1265);
+
+  ctx.fillStyle = "#FBBF24";
+  ctx.font = "800 23px Pretendard, sans-serif";
+  ctx.fillText("내 현금 역산 조회: apt-radar-5gh.pages.dev", 188, 1301);
+
+  ctx.fillStyle = "#94A3B8";
+  ctx.font = "600 20px Pretendard, sans-serif";
+  ctx.fillText("매일 08:30 변화 알람 @jikno20_radar  |  표기 가격은 KB·실거래 추정치(실제 호가 아님)", 188, 1331);
+
+  var link = document.createElement("a");
+  link.download = "직노20퍼센트_아파트레이더_" + d[2] + "_" + d[4].replace(/\s+/g, "") + ".png";
+  link.href = canvas.toDataURL("image/png");
+  link.click();
+}
+
+function downloadCardImage() {
+  if (!currentSheetCid || !ROW_MAP[currentSheetCid]) return;
+  var d = ROW_MAP[currentSheetCid];
+  var img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = function() { renderAndDownloadCard(d, img); };
+  img.onerror = function() { renderAndDownloadCard(d, null); };
+  img.src = "brand_logo.png";
 }
 
 function syncSheetFavBtn() {
@@ -1112,6 +1343,7 @@ def build_rows_and_index(items):
           <div class="step-lbl"><span class="step-num">04</span>우선 볼 기준 (매매가 높은 상급지순)</div>
           <div class="seg-2">
             <button class="goal-btn active" data-g="MAX" onclick="setGoal('MAX')">최대 가능 (고가순)</button>
+            <button class="goal-btn" data-g="REBOUND" onclick="setGoal('REBOUND')">알짜반등 (낙폭+전세)</button>
             <button class="goal-btn" data-g="BARGAIN" onclick="setGoal('BARGAIN')">급매 중 최고가</button>
             <button class="goal-btn" data-g="SURGE" onclick="setGoal('SURGE')">상한돌파</button>
             <button class="goal-btn" data-g="SAFE" onclick="setGoal('SAFE')">전세가율 안전</button>
@@ -1246,7 +1478,11 @@ def build_rows_and_index(items):
       <div style="font-size:14px;font-weight:700;" id="shWarnTxt">-</div>
     </div>
 
-    <button class="sheet-save-btn" id="shSaveBtn" onclick="toggleSheetFav()">관심 단지 저장</button>
+    <div style="display:grid;grid-template-columns:1fr 1.25fr;gap:8px;margin-top:8px;">
+      <button class="sheet-save-btn" style="margin-top:0;background:#1E293B;color:#F8FAFC;border:1px solid #334155;" id="shSaveBtn" onclick="toggleSheetFav()">관심 단지 저장</button>
+      <button class="sheet-save-btn" style="margin-top:0;background:linear-gradient(135deg,#FBBF24,#38BDF8);color:#070B14;" onclick="downloadCardImage()">리서치 카드 저장</button>
+    </div>
+    <div style="text-align:center;font-size:11.5px;color:#94A3B8;margin-top:8px;">가족·배우자 공유 및 블로그·스레드 첨부용 직노20퍼센트 리서치 카드가 저장됩니다</div>
   </div>
 </div>
 
@@ -1445,6 +1681,11 @@ def main():
     with open("dist/manifest.json", "w", encoding="utf-8") as f:
         json.dump(manifest_obj, f, ensure_ascii=False, indent=2)
 
+    import shutil
+    for _lp in ["brand_logo.png", r"C:\작업\brand_logo.png"]:
+        if os.path.exists(_lp):
+            shutil.copy2(_lp, "dist/brand_logo.png")
+            break
     with open("dist/robots.txt", "w", encoding="utf-8") as f:
         f.write(f"User-agent: *\nAllow: /\nSitemap: {SITE_BASE_URL}/sitemap.xml\n")
 
