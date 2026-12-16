@@ -53,6 +53,8 @@ var curView = "FILTER";
 var curMode = "LIVE";
 var curRegion = "ALL";
 var curCash = 30000;
+var curHouses = 1;
+var curIncome = 10000;
 var curGoal = "MAX";
 var showLimit = 25;
 var currentSheetCid = null;
@@ -247,15 +249,66 @@ function getMaxLoanMan(saleMan, isToheo) {
   return Math.min(ltv50, cap);
 }
 
+function calcDynamicAcqTax(priceMan, areaM2, houses, isToheo) {
+  var over85 = Number(areaM2 || 84) > 85;
+  var rate = 0.011;
+  if (houses >= 4) {
+    rate = over85 ? 0.134 : 0.124;
+  } else if (houses === 3 || (houses === 2 && isToheo)) {
+    rate = over85 ? 0.090 : 0.084;
+  } else {
+    if (priceMan <= 60000) rate = 0.01;
+    else if (priceMan <= 90000) rate = ((priceMan / 10000) * 2 / 3 - 3) / 100;
+    else rate = 0.03;
+    var edu = rate * 0.1;
+    var nong = over85 ? 0.002 : 0.0;
+    rate = rate + edu + nong;
+  }
+  return Math.round(priceMan * rate);
+}
+
+function calcDynamicLoan(priceMan, isToheo, houses, incomeMan) {
+  var ltv = 0.7;
+  if (isToheo) {
+    ltv = houses === 1 ? 0.5 : 0.0;
+  } else {
+    ltv = houses === 1 ? 0.7 : 0.6;
+  }
+  if (ltv <= 0) return 0;
+  var ltvCap = Math.floor(priceMan * ltv);
+  var regCap = isToheo ? 40000 : 60000;
+  var dsrCap = (incomeMan && incomeMan > 0) ? Math.floor(incomeMan * 6.0) : 999999;
+  return Math.max(0, Math.min(ltvCap, regCap, dsrCap));
+}
+
+function setHouses(h) {
+  curHouses = h;
+  document.querySelectorAll(".house-btn").forEach(function(el) {
+    el.classList.toggle("active", parseInt(el.getAttribute("data-h"), 10) === h);
+  });
+  showLimit = 25;
+  renderAll();
+}
+
+function setIncome(inc) {
+  curIncome = inc;
+  document.querySelectorAll(".inc-btn").forEach(function(el) {
+    el.classList.toggle("active", parseInt(el.getAttribute("data-inc"), 10) === inc);
+  });
+  showLimit = 25;
+  renderAll();
+}
+
 function calcRealBurden(d, mode) {
-  var extra = d[11] + d[12];
   var isToheo = d[26] === 1;
+  var acqTax = calcDynamicAcqTax(Number(d[6]), Number(d[25] || 84), curHouses, isToheo);
+  var extra = acqTax + Number(d[12] || 0);
   if (mode === "GAP") {
-    if (isToheo) return -1;
+    if (isToheo || curHouses >= 3) return -1;
     return d[9] > 0 ? (d[9] + extra) : 0;
   }
-  var loan = getMaxLoanMan(d[6], isToheo);
-  return (d[6] - loan) + extra;
+  var loan = calcDynamicLoan(Number(d[6]), isToheo, curHouses, curIncome);
+  return (Number(d[6]) - loan) + extra;
 }
 
 function addExtraCash(addMan) {
@@ -625,16 +678,22 @@ function downloadCardImage() {
     ctx.stroke();
 
     var modeNow = (typeof curMode !== "undefined") ? curMode : "LIVE";
+    var hNow = (typeof curHouses !== "undefined") ? curHouses : 1;
+    var incNow = (typeof curIncome !== "undefined") ? curIncome : 10000;
     var isToheo = Number(d[26]) === 1;
+    var dynTax = calcDynamicAcqTax(Number(d[6]), Number(d[25] || 84), hNow, isToheo);
+    var dynBroker = Number(d[12] || 0);
+    var maxLoan = calcDynamicLoan(Number(d[6]), isToheo, hNow, incNow);
     var reqCash = 0;
     if (modeNow === "GAP") {
-      reqCash = isToheo ? -1 : (Number(d[6]) - Number(d[14]) + Number(d[11]) + Number(d[12]));
+      reqCash = (isToheo || hNow >= 3) ? -1 : (Number(d[6]) - Number(d[14]) + dynTax + dynBroker);
     } else {
-      var ltv = isToheo ? 0.5 : 0.7;
-      var maxLoan = Math.min(Math.floor(Number(d[6]) * ltv), isToheo ? 40000 : 60000);
-      reqCash = Number(d[6]) - maxLoan + Number(d[11]) + Number(d[12]);
+      reqCash = Number(d[6]) - maxLoan + dynTax + dynBroker;
     }
-    var modeLabel = modeNow === "GAP" ? "전세 승계(갭투자)" : (isToheo ? "실거주(토허제·규제 적용)" : "실거주(비규제 LTV 70%)");
+    var ltvPct = isToheo ? (hNow === 1 ? 50 : 0) : (hNow === 1 ? 70 : 60);
+    var modeLabel = modeNow === "GAP"
+      ? ("갭투자 · " + hNow + "주택")
+      : (hNow + "주택 · LTV " + ltvPct + "%" + (incNow > 0 ? (" · 연소득 " + fmtCardEok(incNow)) : ""));
 
     ctx.fillStyle = "#94A3B8";
     ctx.font = "700 26px sans-serif";
@@ -650,11 +709,11 @@ function downloadCardImage() {
     ctx.font = "900 52px sans-serif";
     ctx.fillText(reqCash < 0 ? "갭투자 불가" : fmtCardEok(reqCash), 510, 446);
 
-    var loanMan = modeNow === "GAP" ? Number(d[14]) : Math.min(Math.floor(Number(d[6]) * (isToheo ? 0.5 : 0.7)), isToheo ? 40000 : 60000);
+    var loanMan = modeNow === "GAP" ? Number(d[14]) : maxLoan;
     var loanDesc = modeNow === "GAP" ? ("전세보증금 -" + fmtCardEok(d[14])) : ("대출차감 -" + fmtCardEok(loanMan));
     ctx.fillStyle = "#CBD5E1";
     ctx.font = "600 24px sans-serif";
-    ctx.fillText(loanDesc + "  |  취득세·중개보수 +" + fmtCardEok(Number(d[11]) + Number(d[12])) + " 포함", 108, 535);
+    ctx.fillText(loanDesc + "  |  취득세·중개보수 +" + fmtCardEok(dynTax + dynBroker) + " 포함", 108, 535);
 
     // 배경 중앙 은은한 브랜드 워터마크
     ctx.save();

@@ -218,6 +218,27 @@
             <button class="bud-btn" data-v="100000" onclick="setPresetCash(100000)">10억 이하</button>
             <button class="bud-btn" id="btnCustomCash" onclick="toggleCustomCash()">직접 입력</button>
           </div>
+        <div class="step-block" style="margin-top:12px;">
+          <div class="step-lbl"><span class="step-num">04</span>보유 주택 수 (취득세 중과 · LTV 자동반영)</div>
+          <div class="pill-grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
+            <button class="bud-btn house-btn active" data-h="1" onclick="setHouses(1)">무주택·1주택</button>
+            <button class="bud-btn house-btn" data-h="2" onclick="setHouses(2)">2주택</button>
+            <button class="bud-btn house-btn" data-h="3" onclick="setHouses(3)">3주택 (8.4%)</button>
+            <button class="bud-btn house-btn" data-h="4" onclick="setHouses(4)">4주택+ (12.4%)</button>
+          </div>
+        </div>
+
+        <div class="step-block" style="margin-top:12px;">
+          <div class="step-lbl"><span class="step-num">05</span>연소득 기준 (DSR 40% 대출한도 반영)</div>
+          <div class="pill-grid-5">
+            <button class="bud-btn inc-btn" data-inc="5000" onclick="setIncome(5000)">5천만</button>
+            <button class="bud-btn inc-btn" data-inc="7000" onclick="setIncome(7000)">7천만</button>
+            <button class="bud-btn inc-btn active" data-inc="10000" onclick="setIncome(10000)">1억</button>
+            <button class="bud-btn inc-btn" data-inc="15000" onclick="setIncome(15000)">1.5억</button>
+            <button class="bud-btn inc-btn" data-inc="0" onclick="setIncome(0)">제한없음</button>
+          </div>
+        </div>
+
           <div class="custom-cash-wrap" id="customCashWrap">
             <div class="cc-top">
               <span class="cc-human" id="customCashLabel">3억 원</span>

@@ -416,6 +416,8 @@ var curView = "FILTER";
 var curMode = "LIVE";
 var curRegion = "ALL";
 var curCash = 30000;
+var curHouses = 1;
+var curIncome = 10000;
 var curGoal = "MAX";
 var showLimit = 25;
 var currentSheetCid = null;
@@ -610,15 +612,66 @@ function getMaxLoanMan(saleMan, isToheo) {
   return Math.min(ltv50, cap);
 }
 
+function calcDynamicAcqTax(priceMan, areaM2, houses, isToheo) {
+  var over85 = Number(areaM2 || 84) > 85;
+  var rate = 0.011;
+  if (houses >= 4) {
+    rate = over85 ? 0.134 : 0.124;
+  } else if (houses === 3 || (houses === 2 && isToheo)) {
+    rate = over85 ? 0.090 : 0.084;
+  } else {
+    if (priceMan <= 60000) rate = 0.01;
+    else if (priceMan <= 90000) rate = ((priceMan / 10000) * 2 / 3 - 3) / 100;
+    else rate = 0.03;
+    var edu = rate * 0.1;
+    var nong = over85 ? 0.002 : 0.0;
+    rate = rate + edu + nong;
+  }
+  return Math.round(priceMan * rate);
+}
+
+function calcDynamicLoan(priceMan, isToheo, houses, incomeMan) {
+  var ltv = 0.7;
+  if (isToheo) {
+    ltv = houses === 1 ? 0.5 : 0.0;
+  } else {
+    ltv = houses === 1 ? 0.7 : 0.6;
+  }
+  if (ltv <= 0) return 0;
+  var ltvCap = Math.floor(priceMan * ltv);
+  var regCap = isToheo ? 40000 : 60000;
+  var dsrCap = (incomeMan && incomeMan > 0) ? Math.floor(incomeMan * 6.0) : 999999;
+  return Math.max(0, Math.min(ltvCap, regCap, dsrCap));
+}
+
+function setHouses(h) {
+  curHouses = h;
+  document.querySelectorAll(".house-btn").forEach(function(el) {
+    el.classList.toggle("active", parseInt(el.getAttribute("data-h"), 10) === h);
+  });
+  showLimit = 25;
+  renderAll();
+}
+
+function setIncome(inc) {
+  curIncome = inc;
+  document.querySelectorAll(".inc-btn").forEach(function(el) {
+    el.classList.toggle("active", parseInt(el.getAttribute("data-inc"), 10) === inc);
+  });
+  showLimit = 25;
+  renderAll();
+}
+
 function calcRealBurden(d, mode) {
-  var extra = d[11] + d[12];
   var isToheo = d[26] === 1;
+  var acqTax = calcDynamicAcqTax(Number(d[6]), Number(d[25] || 84), curHouses, isToheo);
+  var extra = acqTax + Number(d[12] || 0);
   if (mode === "GAP") {
-    if (isToheo) return -1;
+    if (isToheo || curHouses >= 3) return -1;
     return d[9] > 0 ? (d[9] + extra) : 0;
   }
-  var loan = getMaxLoanMan(d[6], isToheo);
-  return (d[6] - loan) + extra;
+  var loan = calcDynamicLoan(Number(d[6]), isToheo, curHouses, curIncome);
+  return (Number(d[6]) - loan) + extra;
 }
 
 function addExtraCash(addMan) {
@@ -988,16 +1041,22 @@ function downloadCardImage() {
     ctx.stroke();
 
     var modeNow = (typeof curMode !== "undefined") ? curMode : "LIVE";
+    var hNow = (typeof curHouses !== "undefined") ? curHouses : 1;
+    var incNow = (typeof curIncome !== "undefined") ? curIncome : 10000;
     var isToheo = Number(d[26]) === 1;
+    var dynTax = calcDynamicAcqTax(Number(d[6]), Number(d[25] || 84), hNow, isToheo);
+    var dynBroker = Number(d[12] || 0);
+    var maxLoan = calcDynamicLoan(Number(d[6]), isToheo, hNow, incNow);
     var reqCash = 0;
     if (modeNow === "GAP") {
-      reqCash = isToheo ? -1 : (Number(d[6]) - Number(d[14]) + Number(d[11]) + Number(d[12]));
+      reqCash = (isToheo || hNow >= 3) ? -1 : (Number(d[6]) - Number(d[14]) + dynTax + dynBroker);
     } else {
-      var ltv = isToheo ? 0.5 : 0.7;
-      var maxLoan = Math.min(Math.floor(Number(d[6]) * ltv), isToheo ? 40000 : 60000);
-      reqCash = Number(d[6]) - maxLoan + Number(d[11]) + Number(d[12]);
+      reqCash = Number(d[6]) - maxLoan + dynTax + dynBroker;
     }
-    var modeLabel = modeNow === "GAP" ? "전세 승계(갭투자)" : (isToheo ? "실거주(토허제·규제 적용)" : "실거주(비규제 LTV 70%)");
+    var ltvPct = isToheo ? (hNow === 1 ? 50 : 0) : (hNow === 1 ? 70 : 60);
+    var modeLabel = modeNow === "GAP"
+      ? ("갭투자 · " + hNow + "주택")
+      : (hNow + "주택 · LTV " + ltvPct + "%" + (incNow > 0 ? (" · 연소득 " + fmtCardEok(incNow)) : ""));
 
     ctx.fillStyle = "#94A3B8";
     ctx.font = "700 26px sans-serif";
@@ -1013,11 +1072,11 @@ function downloadCardImage() {
     ctx.font = "900 52px sans-serif";
     ctx.fillText(reqCash < 0 ? "갭투자 불가" : fmtCardEok(reqCash), 510, 446);
 
-    var loanMan = modeNow === "GAP" ? Number(d[14]) : Math.min(Math.floor(Number(d[6]) * (isToheo ? 0.5 : 0.7)), isToheo ? 40000 : 60000);
+    var loanMan = modeNow === "GAP" ? Number(d[14]) : maxLoan;
     var loanDesc = modeNow === "GAP" ? ("전세보증금 -" + fmtCardEok(d[14])) : ("대출차감 -" + fmtCardEok(loanMan));
     ctx.fillStyle = "#CBD5E1";
     ctx.font = "600 24px sans-serif";
-    ctx.fillText(loanDesc + "  |  취득세·중개보수 +" + fmtCardEok(Number(d[11]) + Number(d[12])) + " 포함", 108, 535);
+    ctx.fillText(loanDesc + "  |  취득세·중개보수 +" + fmtCardEok(dynTax + dynBroker) + " 포함", 108, 535);
 
     // 배경 중앙 은은한 브랜드 워터마크
     ctx.save();
@@ -1466,6 +1525,27 @@ def build_rows_and_index(items):
             <button class="bud-btn" data-v="100000" onclick="setPresetCash(100000)">10억 이하</button>
             <button class="bud-btn" id="btnCustomCash" onclick="toggleCustomCash()">직접 입력</button>
           </div>
+        <div class="step-block" style="margin-top:12px;">
+          <div class="step-lbl"><span class="step-num">04</span>보유 주택 수 (취득세 중과 · LTV 자동반영)</div>
+          <div class="pill-grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
+            <button class="bud-btn house-btn active" data-h="1" onclick="setHouses(1)">무주택·1주택</button>
+            <button class="bud-btn house-btn" data-h="2" onclick="setHouses(2)">2주택</button>
+            <button class="bud-btn house-btn" data-h="3" onclick="setHouses(3)">3주택 (8.4%)</button>
+            <button class="bud-btn house-btn" data-h="4" onclick="setHouses(4)">4주택+ (12.4%)</button>
+          </div>
+        </div>
+
+        <div class="step-block" style="margin-top:12px;">
+          <div class="step-lbl"><span class="step-num">05</span>연소득 기준 (DSR 40% 대출한도 반영)</div>
+          <div class="pill-grid-5">
+            <button class="bud-btn inc-btn" data-inc="5000" onclick="setIncome(5000)">5천만</button>
+            <button class="bud-btn inc-btn" data-inc="7000" onclick="setIncome(7000)">7천만</button>
+            <button class="bud-btn inc-btn active" data-inc="10000" onclick="setIncome(10000)">1억</button>
+            <button class="bud-btn inc-btn" data-inc="15000" onclick="setIncome(15000)">1.5억</button>
+            <button class="bud-btn inc-btn" data-inc="0" onclick="setIncome(0)">제한없음</button>
+          </div>
+        </div>
+
           <div class="custom-cash-wrap" id="customCashWrap">
             <div class="cc-top">
               <span class="cc-human" id="customCashLabel">3억 원</span>
