@@ -237,8 +237,13 @@ def render_detail_html(item):
     dm = evaluate_decision_metrics(item)
     title = f"아파트 레이더 | {item['sgg']} {item['nm']} 실부담금·급매점수·전세가율"
     desc = f"{item['sgg']} {item['emd']} {item['nm']}({item['hh']:,}세대) 매매 {fmt_eok(rep['sale_avg'])}, 실부담금 계산 및 급매 점수 {dm['bargain_score']}점."
-    ltv_rate = 0.50 if dm["is_toheo"] else 0.70
-    ltv_amt = int(round(rep["sale_avg"] * ltv_rate))
+    if dm["is_toheo"]:
+        cap_man = 60000 if rep["sale_avg"] <= 150000 else (40000 if rep["sale_avg"] <= 250000 else 20000)
+        ltv_amt = min(int(round(rep["sale_avg"] * 0.50)), cap_man)
+        ltv_rate = 0.50
+    else:
+        ltv_rate = 0.70
+        ltv_amt = int(round(rep["sale_avg"] * 0.70))
     live_total = (rep["sale_avg"] - ltv_amt) + dm["extra_cost_man"]
     gap_total_txt = "토허제 · 갭투자 불가" if dm["is_toheo"] else (fmt_eok(item["gap_man"] + dm["extra_cost_man"]) if item["gap_man"] else "데이터 없음")
 
@@ -490,6 +495,13 @@ function quickSearch(word) {
   renderAll();
 }
 
+function getMaxLoanMan(saleMan, isToheo) {
+  if (!isToheo) return Math.round(saleMan * 0.70);
+  var ltv50 = Math.round(saleMan * 0.50);
+  var cap = saleMan <= 150000 ? 60000 : (saleMan <= 250000 ? 40000 : 20000);
+  return Math.min(ltv50, cap);
+}
+
 function calcRealBurden(d, mode) {
   var extra = d[11] + d[12];
   var isToheo = d[26] === 1;
@@ -497,10 +509,8 @@ function calcRealBurden(d, mode) {
     if (isToheo) return -1;
     return d[9] > 0 ? (d[9] + extra) : 0;
   }
-  if (isToheo) {
-    return Math.round(d[6] * 0.50) + extra;
-  }
-  return d[10] + extra;
+  var loan = getMaxLoanMan(d[6], isToheo);
+  return (d[6] - loan) + extra;
 }
 
 function addExtraCash(addMan) {
@@ -679,11 +689,12 @@ function openSheet(cid) {
     document.getElementById("shDeductLbl").innerText = isToheo ? "토지거래허가구역 (갭투자 불가)" : "전세 보증금 차감 (KB 전세)";
     document.getElementById("shDeduct").innerText = isToheo ? "실거주 2년 의무" : (d[7] > 0 ? ("-" + fmtEok(d[7])) : "데이터 없음");
   } else if (isToheo) {
-    document.getElementById("shDeductLbl").innerText = "규제지역 대출 추정 (LTV 50%)";
-    document.getElementById("shDeduct").innerText = "-" + fmtEok(Math.round(d[6] * 0.5));
+    var capTxt = d[6] <= 150000 ? "최대 6억 한도" : (d[6] <= 250000 ? "15억초과 4억 한도" : "25억초과 2억 한도");
+    document.getElementById("shDeductLbl").innerText = "규제지역 대출 한도 (LTV 50% · " + capTxt + ")";
+    document.getElementById("shDeduct").innerText = "-" + fmtEok(getMaxLoanMan(d[6], true));
   } else {
-    document.getElementById("shDeductLbl").innerText = "대출 가능액 추정 (LTV 70%)";
-    document.getElementById("shDeduct").innerText = "-" + fmtEok(Math.round(d[6] * 0.7));
+    document.getElementById("shDeductLbl").innerText = "비규제 대출 추정 (LTV 70%)";
+    document.getElementById("shDeduct").innerText = "-" + fmtEok(getMaxLoanMan(d[6], false));
   }
 
   document.getElementById("shTax").innerText = "+" + fmtEok(d[11]);
@@ -802,7 +813,13 @@ def build_rows_and_index(items):
         ])
 
     rows_data.sort(key=lambda r: (r[6], r[13], r[5]), reverse=True)
-    seed_3eok = [r for r in rows_data if ((int(round(r[6] * 0.50)) if r[26] == 1 else r[10]) + r[11] + r[12]) <= 30000][:150]
+    def _py_burden(r):
+        if r[26] == 1:
+            cap = 60000 if r[6] <= 150000 else (40000 if r[6] <= 250000 else 20000)
+            loan = min(int(round(r[6] * 0.50)), cap)
+            return (r[6] - loan) + r[11] + r[12]
+        return r[10] + r[11] + r[12]
+    seed_3eok = [r for r in rows_data if _py_burden(r) <= 30000][:150]
     seed_ids = {r[0] for r in seed_3eok}
     seed_rows = seed_3eok + [r for r in rows_data if r[0] not in seed_ids][:100]
     seed_json = json.dumps(seed_rows, ensure_ascii=False, separators=(",", ":"))

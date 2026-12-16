@@ -195,6 +195,13 @@ function quickSearch(word) {
   renderAll();
 }
 
+function getMaxLoanMan(saleMan, isToheo) {
+  if (!isToheo) return Math.round(saleMan * 0.70);
+  var ltv50 = Math.round(saleMan * 0.50);
+  var cap = saleMan <= 150000 ? 60000 : (saleMan <= 250000 ? 40000 : 20000);
+  return Math.min(ltv50, cap);
+}
+
 function calcRealBurden(d, mode) {
   var extra = d[11] + d[12];
   var isToheo = d[26] === 1;
@@ -202,10 +209,8 @@ function calcRealBurden(d, mode) {
     if (isToheo) return -1;
     return d[9] > 0 ? (d[9] + extra) : 0;
   }
-  if (isToheo) {
-    return Math.round(d[6] * 0.50) + extra;
-  }
-  return d[10] + extra;
+  var loan = getMaxLoanMan(d[6], isToheo);
+  return (d[6] - loan) + extra;
 }
 
 function addExtraCash(addMan) {
@@ -384,11 +389,12 @@ function openSheet(cid) {
     document.getElementById("shDeductLbl").innerText = isToheo ? "토지거래허가구역 (갭투자 불가)" : "전세 보증금 차감 (KB 전세)";
     document.getElementById("shDeduct").innerText = isToheo ? "실거주 2년 의무" : (d[7] > 0 ? ("-" + fmtEok(d[7])) : "데이터 없음");
   } else if (isToheo) {
-    document.getElementById("shDeductLbl").innerText = "규제지역 대출 추정 (LTV 50%)";
-    document.getElementById("shDeduct").innerText = "-" + fmtEok(Math.round(d[6] * 0.5));
+    var capTxt = d[6] <= 150000 ? "최대 6억 한도" : (d[6] <= 250000 ? "15억초과 4억 한도" : "25억초과 2억 한도");
+    document.getElementById("shDeductLbl").innerText = "규제지역 대출 한도 (LTV 50% · " + capTxt + ")";
+    document.getElementById("shDeduct").innerText = "-" + fmtEok(getMaxLoanMan(d[6], true));
   } else {
-    document.getElementById("shDeductLbl").innerText = "대출 가능액 추정 (LTV 70%)";
-    document.getElementById("shDeduct").innerText = "-" + fmtEok(Math.round(d[6] * 0.7));
+    document.getElementById("shDeductLbl").innerText = "비규제 대출 추정 (LTV 70%)";
+    document.getElementById("shDeduct").innerText = "-" + fmtEok(getMaxLoanMan(d[6], false));
   }
 
   document.getElementById("shTax").innerText = "+" + fmtEok(d[11]);
