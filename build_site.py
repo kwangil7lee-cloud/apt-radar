@@ -127,9 +127,11 @@ def load_realtrade_map():
             "diff_avg": diff_avg,
             "sig_type": sig_type,
         }
-        key = (gu, apt)
-        if key not in rt_map or ymd > rt_map[key]["deal_ymd"]:
-            rt_map[key] = rec
+        import re as _re
+        norm_apt = _re.sub(r'\(.*?\)', '', apt).replace('아파트', '').replace(' ', '').strip()
+        for k_cand in [(gu, apt), (gu, norm_apt)]:
+            if k_cand[1] and (k_cand not in rt_map or ymd > rt_map[k_cand]["deal_ymd"]):
+                rt_map[k_cand] = rec
     return rt_map
 
 REALTRADE_MAP = load_realtrade_map()
@@ -590,19 +592,7 @@ function renderAll() {
     } else if (curGoal === "SURGE") {
       ruleEl.innerText = "상한돌파 기준: 최근 실거래가 KB일반가 대비 +1.5% 이상 상향 체결되었거나 KB매매상한선 -1.8% 이내 근접한 단지";
     } else if (curGoal === "REBOUND") {
-      list = list.filter(function(d) {
-        var dropFromHigh = d[7] > 0 ? ((d[6] - d[7]) / d[7] * 100) : 0;
-        var hasDrop = dropFromHigh <= -10.0 || d[13] >= 75;
-        var hasLeaseSupport = d[8] >= 60.0 && d[8] < 78.0;
-        return hasDrop && hasLeaseSupport;
-      });
-    } else if (curGoal === "REBOUND") {
-      ruleEl.innerText = "알짜반등 기준: KB매매상한 대비 -10% 이상 눌렸으나(또는 급매 75점↑) 전세가율 60~78%로 하방이 지지되는 반등 후보";
-    } else if (curGoal === "NEWBIG") {
-      list = list.filter(function(d) {
-        var yr = d[27] ? parseInt(String(d[27]).slice(0, 4), 10) : 0;
-        return d[5] >= 1000 && yr >= 2016;
-      });
+      ruleEl.innerText = "알짜반등 기준: 급매점수 72점↑ 또는 시세낙폭 반영 단지 중 전세가율 58~78%로 하방이 지지되는 반등 후보";
     } else if (curGoal === "NEWBIG") {
       ruleEl.innerText = "신축·대단지 기준: 1,000세대 이상 대단지 + 2016년 이후 준공(10년 이내 신축·준신축) 환금성 우수 단지";
     } else if (curGoal === "SAFE") {
@@ -635,6 +625,15 @@ function renderAll() {
       if (curGoal === "BARGAIN" && d[13] < 70 && d[17] !== "DROP" && d[17] !== "KB_LOW") return false;
       if (curGoal === "SURGE" && d[17] !== "SURGE" && d[17] !== "KB_TOP") return false;
       if (curGoal === "SAFE" && (d[8] <= 0 || d[8] > 78 || d[21] === "RED")) return false;
+      if (curGoal === "REBOUND") {
+        var hasDrop = (d[13] >= 72 || d[17] === "DROP" || d[17] === "KB_LOW");
+        var hasSupport = (d[8] >= 58.0 && d[8] <= 78.0 && d[21] !== "RED");
+        if (!hasDrop || !hasSupport) return false;
+      }
+      if (curGoal === "NEWBIG") {
+        var yr = d[27] ? parseInt(String(d[27]).slice(0, 4), 10) : 0;
+        if (Number(d[5]) < 1000 || yr < 2016) return false;
+      }
       return true;
     });
   }
@@ -975,14 +974,15 @@ function downloadCardImage() {
     ctx.fillText("직노20퍼센트", 540, 825);
     ctx.restore();
 
-    // 5. 4대 핵심 지표 그리드
-    var dropHigh = Number(d[7]) > 0 ? (((Number(d[6]) - Number(d[7])) / Number(d[7])) * 100).toFixed(1) + "%" : "0.0%";
-    var rtVal = Number(d[24]) > 0 ? (fmtCardEok(d[24]) + " (" + d[23] + ")") : "최근 90일 거래없음";
+    // 5. 4대 핵심 지표 그리드 (실제 데이터 인덱스 d[7]=KB전세, d[8]=전세가율, d[13]=급매점수, d[24]=실거래가 정확 매핑)
+    var jeonseTxt = Number(d[8]) > 0 ? (fmtCardEok(d[7]) + " (" + d[8] + "%)") : "데이터 미제공";
+    var rtVal = Number(d[24]) > 0 ? (fmtCardEok(d[24]) + " (" + d[23] + ")") : "최근 거래 없음";
+    var statusTxt = d[20] ? String(d[20]).slice(0, 18) : "KB 일반가 밴드 내 안정";
     var metrics = [
-      { lbl: "급매 저평가 점수", val: d[13] + "점 / 100점", col: Number(d[13]) >= 80 ? "#38BDF8" : "#F8FAFC" },
-      { lbl: "전세가율 (하방지지)", val: Number(d[8]) > 0 ? (d[8] + "%") : "미제공", col: (Number(d[8]) >= 60 && Number(d[8]) < 78) ? "#34D399" : (Number(d[8]) >= 80 ? "#F87171" : "#F8FAFC") },
-      { lbl: "KB매매상한 대비 낙폭", val: dropHigh, col: parseFloat(dropHigh) <= -10 ? "#FBBF24" : "#F8FAFC" },
-      { lbl: "최근 국토부 실거래가", val: rtVal, col: "#E2E8F0" }
+      { lbl: "급매 저평가 점수", val: d[13] + "점 / 100점", col: Number(d[13]) >= 75 ? "#38BDF8" : "#F8FAFC" },
+      { lbl: "KB 전세가 · 전세가율", val: jeonseTxt, col: (Number(d[8]) >= 58 && Number(d[8]) <= 78) ? "#34D399" : (Number(d[8]) >= 80 ? "#F87171" : "#F8FAFC") },
+      { lbl: "최근 국토부 실거래가", val: rtVal, col: Number(d[24]) > 0 ? "#FBBF24" : "#94A3B8" },
+      { lbl: "시세·위험 진단", val: statusTxt, col: "#E2E8F0" }
     ];
 
     for (var i = 0; i < metrics.length; i++) {
