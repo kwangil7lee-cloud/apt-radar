@@ -307,6 +307,58 @@ var curGoal = "MAX";
 var showLimit = 25;
 var currentSheetCid = null;
 
+function saveFilterState() {
+  try {
+    var st = { mode: curMode, reg: curRegion, cash: curCash, goal: curGoal };
+    localStorage.setItem("jikno_filter_state", JSON.stringify(st));
+    var params = new URLSearchParams(location.search);
+    params.set("mode", curMode);
+    params.set("reg", curRegion);
+    params.set("cash", String(curCash));
+    params.set("goal", curGoal);
+    var kwVal = document.getElementById("qInput") ? document.getElementById("qInput").value.trim() : "";
+    if (kwVal) params.set("q", kwVal);
+    else params.delete("q");
+    history.replaceState(null, "", "?" + params.toString());
+  } catch (e) {}
+}
+
+function restoreFilterState() {
+  try {
+    var params = new URLSearchParams(location.search);
+    var saved = JSON.parse(localStorage.getItem("jikno_filter_state") || "{}");
+    curMode = params.get("mode") || saved.mode || "LIVE";
+    curRegion = params.get("reg") || saved.reg || "ALL";
+    curCash = parseInt(params.get("cash") || saved.cash || "30000", 10) || 30000;
+    curGoal = params.get("goal") || saved.goal || "MAX";
+
+    document.getElementById("m-LIVE").classList.toggle("active", curMode === "LIVE");
+    document.getElementById("m-GAP").classList.toggle("active", curMode === "GAP");
+    document.querySelectorAll(".reg-btn").forEach(function(el) {
+      el.classList.toggle("active", el.getAttribute("data-r") === curRegion);
+    });
+    document.querySelectorAll(".goal-btn").forEach(function(el) {
+      el.classList.toggle("active", el.getAttribute("data-g") === curGoal);
+    });
+
+    var presets = [10000, 20000, 30000, 50000, 100000];
+    if (presets.indexOf(curCash) !== -1) {
+      document.querySelectorAll(".bud-btn").forEach(function(el) {
+        el.classList.toggle("active", parseInt(el.getAttribute("data-v"), 10) === curCash);
+      });
+      document.getElementById("btnCustomCash").classList.remove("active");
+      document.getElementById("customCashWrap").style.display = "none";
+    } else {
+      document.querySelectorAll(".bud-btn").forEach(function(el) { el.classList.remove("active"); });
+      document.getElementById("btnCustomCash").classList.add("active");
+      document.getElementById("customCashWrap").style.display = "block";
+    }
+    document.getElementById("cashNum").value = curCash;
+    document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, curCash));
+    document.getElementById("customCashLabel").innerText = fmtEok(curCash);
+  } catch (e) {}
+}
+
 function rebuildMap() {
   ROW_MAP = new Map();
   for (var i = 0; i < ROWS.length; i++) {
@@ -464,6 +516,23 @@ function addExtraCash(addMan) {
 }
 
 function renderAll() {
+  saveFilterState();
+  var ruleEl = document.getElementById("ruleBanner");
+  if (ruleEl) {
+    if (curView === "SEARCH") {
+      ruleEl.innerText = "검색 기준: 지역+단지명 조합 지원 · 표기 가격은 KB시세(또는 실거래) 기준 추정치이며 실제 매물 호가와 다를 수 있습니다.";
+    } else if (curView === "FAV") {
+      ruleEl.innerText = "보관 기준: 브라우저 기기(localStorage) 저장 · 현재 선택한 매수 방식(" + (curMode === "LIVE" ? "실거주" : "갭투자") + ") 실부담금 기준 자동 재계산";
+    } else if (curGoal === "BARGAIN") {
+      ruleEl.innerText = "급매 판정 기준: 급매점수(시세낙폭 50 + 전세가율 30 + 세대수 20) 70점 이상 또는 KB상한 대비 -8.5% 이하 단지 중 최고가순";
+    } else if (curGoal === "SURGE") {
+      ruleEl.innerText = "상한돌파 기준: 최근 실거래가 KB일반가 대비 +1.5% 이상 상향 체결되었거나 KB매매상한선 -1.8% 이내 근접한 단지";
+    } else if (curGoal === "SAFE") {
+      ruleEl.innerText = "전세가율 안전 기준: 전세가율 1~78% 구간(80% 이상 역전세 위험 빨간띠 제외 · 전세 데이터 미제공 단지 제외)";
+    } else {
+      ruleEl.innerText = "최대 가능 기준: 보유 현금(" + fmtEok(curCash) + ")으로 실부담금(대출·전세·취득세·중개비·토허제 반영) 감당 가능한 최고가 상급지순";
+    }
+  }
   var favs = getFavs();
   var kw = cleanStr(document.getElementById("qInput").value);
   var list = [];
@@ -571,15 +640,18 @@ function renderAll() {
     var tag1 = d[18] ? ('<span class="r-tag ' + tag1Cls + '">' + d[18] + '</span>') : "";
     var tag2 = d[19] ? ('<span class="r-tag">' + d[19] + '</span>') : "";
 
+    var ymStr = d[27] ? (String(d[27]).slice(0, 4) + "년식") : "";
+    var specTxt = "전용 " + d[25] + "㎡" + (ymStr ? (" · " + ymStr) : "");
+    var srcNote = String(d[0]).indexOf("RT_") === 0 ? "실거래 기준 추정 · 호가 아님" : "KB시세 추정 · 실제 호가 아님";
     htmlArr.push(
       '<div class="apt-card ' + warnCls + '" data-cid="' + d[0] + '">' +
         '<div class="c-row1">' +
-          '<div class="c-loc">' + d[2] + ' ' + d[3] + ' · ' + d[5].toLocaleString() + '세대</div>' +
+          '<div class="c-loc">' + d[2] + ' ' + d[3] + ' · ' + d[5].toLocaleString() + '세대 · ' + specTxt + '</div>' +
           '<span class="score-badge ' + sbCls + '">' + sbTxt + '</span>' +
         '</div>' +
         '<div class="c-name">' + d[4] + '</div>' +
         '<div class="c-row2"><span class="c-price">' + fmtEok(d[6]) + '</span>' + okHtml + '</div>' +
-        '<div class="c-row3"><span>' + jTxt + ' · ' + rtTxt + '</span>' + tag1 + tag2 + '</div>' +
+        '<div class="c-row3"><span class="kb-est-note">' + srcNote + '</span><span>' + jTxt + ' · ' + rtTxt + '</span>' + tag1 + tag2 + '</div>' +
       '</div>'
     );
   }
@@ -679,6 +751,7 @@ document.getElementById("cardList").addEventListener("click", function(e) {
 });
 
 var initQ = new URLSearchParams(location.search).get("q");
+restoreFilterState();
 rebuildMap();
 updateFavBadge();
 if (initQ) {
@@ -725,6 +798,7 @@ def build_rows_and_index(items):
             rt["deal_amt"] if rt else 0,
             rep["area"],
             1 if dm["is_toheo"] else 0,
+            str(x.get("ym") or ""),
         ])
 
     rows_data.sort(key=lambda r: (r[6], r[13], r[5]), reverse=True)
@@ -824,6 +898,8 @@ def build_rows_and_index(items):
 
   /* 하단 결과 목록 영역 */
   .container {{ max-width: 480px; margin: 0 auto; padding: 14px 16px 84px; }}
+  .rule-banner {{ background: #FFFFFF; border: 1px solid #CBD5E1; border-left: 4px solid #2563EB; border-radius: 11px; padding: 9px 12px; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 10px; line-height: 1.4; }}
+  .kb-est-note {{ font-size: 11px; font-weight: 700; color: #64748B; background: #F8FAFC; border: 1px solid #E2E8F0; padding: 1px 6px; border-radius: 5px; }}
   .status-line {{ font-size: 13px; color: var(--muted); font-weight: 800; margin-bottom: 10px; padding-left: 2px; }}
 
   .card-list {{ display: flex; flex-direction: column; gap: 12px; }}
@@ -1004,6 +1080,7 @@ def build_rows_and_index(items):
 
 <!-- 하단 결과 단지 목록 -->
 <div class="container">
+  <div class="rule-banner" id="ruleBanner">판정 기준: 실부담금 이하 중 KB일반가 높은 순 · 토허제 반영</div>
   <div class="status-line" id="statusLine">불러오는 중...</div>
   <div class="card-list" id="cardList"></div>
   <button class="more-btn" id="moreBtn" onclick="loadMore()" style="display:none;">단지 더 보기</button>
@@ -1079,6 +1156,86 @@ window.SEED_ROWS = {seed_json};
 </html>"""
     return full_js, html
 
+def sync_daily_new_complexes(pool, cached):
+    """매일 업데이트 시 실거래·KB에서 포착된 신규 단지를 kb_pool과 캐시에 자동 편입"""
+    meta = pool.setdefault("meta", {})
+    nat_list = pool.setdefault("nat", [])
+    existing_norm = {(v["sgg"].split()[-1], _norm_name(v["nm"])) for v in cached.values()}
+    rt_candidates = ["realtrade_weekly_cache.json", r"C:\작업\realtrade_weekly_cache.json"]
+    rt_rows = []
+    for p in rt_candidates:
+        if os.path.exists(p):
+            raw_txt = open(p, encoding="utf-8-sig", errors="replace").read().strip()
+            try:
+                parsed = json.loads(raw_txt)
+                if isinstance(parsed, list):
+                    rt_rows = parsed
+                elif isinstance(parsed, dict):
+                    for v in parsed.values():
+                        if isinstance(v, list):
+                            rt_rows.extend(v)
+            except Exception:
+                for line in raw_txt.splitlines():
+                    line = line.strip()
+                    if line.startswith("{") and line.endswith("}"):
+                        try:
+                            rt_rows.append(json.loads(line))
+                        except Exception:
+                            pass
+            if rt_rows:
+                break
+
+    added = 0
+    for row in rt_rows:
+        if not isinstance(row, dict):
+            continue
+        gu = str(row.get("region_name") or "").strip().split()[-1]
+        nm = str(row.get("apt_nm") or "").strip()
+        deal_amt = int(row.get("deal_amt") or 0)
+        if not gu or not nm or deal_amt <= 0:
+            continue
+        norm_nm = _norm_name(nm)
+        if (gu, norm_nm) in existing_norm:
+            continue
+        rt_cid = f"RT_{gu}_{norm_nm}"
+        area = round(float(row.get("area") or 84.0), 1)
+        pyeong = int(row.get("pyeong") or max(1, round(area / 3.3058)))
+        t_obj = {
+            "area": area,
+            "pyeong": pyeong,
+            "sale_avg": deal_amt,
+            "sale_high": deal_amt,
+            "sale_low": deal_amt,
+            "lease_avg": 0,
+        }
+        cached[rt_cid] = {
+            "cid": rt_cid,
+            "group": "BUSAN" if gu in ("해운대구","수영구","동래구","연제구","남구","부산진구") else "SEOUL",
+            "sgg": gu,
+            "emd": str(row.get("umd_nm") or ""),
+            "nm": nm,
+            "hh": 500,
+            "ym": "신축·실거래",
+            "rc": "0",
+            "rep": t_obj,
+            "types": [t_obj],
+            "gap_man": 0,
+            "live_cash_man": int(round(deal_amt * 0.30)),
+            "j_ratio": 0.0,
+            "pp_pyeong": int(deal_amt / max(1.0, area / 3.3058)),
+        }
+        meta[rt_cid] = {"sgg": gu, "emd": str(row.get("umd_nm") or ""), "nm": nm, "hh": 500, "ym": "신축·실거래"}
+        if rt_cid not in nat_list:
+            nat_list.append(rt_cid)
+        existing_norm.add((gu, norm_nm))
+        added += 1
+    if added > 0:
+        with open("kb_pool.json", "w", encoding="utf-8") as f:
+            json.dump(pool, f, ensure_ascii=False)
+        with open(CACHE_FILE, "w", encoding="utf-8") as f:
+            json.dump(cached, f, ensure_ascii=False)
+        print(f"신규 단지 자동 편입 완료: +{added}개", flush=True)
+
 def main():
     with open("kb_pool.json", encoding="utf-8") as f:
         pool = json.load(f)
@@ -1088,6 +1245,7 @@ def main():
     if os.path.exists(CACHE_FILE):
         with open(CACHE_FILE, encoding="utf-8") as f:
             cached = json.load(f)
+    sync_daily_new_complexes(pool, cached)
 
     results = []
     for grp, id_list in [("NAT", pool.get("nat", [])), ("BUSAN", pool.get("busan", []))]:

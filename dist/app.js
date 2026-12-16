@@ -12,6 +12,58 @@ var curGoal = "MAX";
 var showLimit = 25;
 var currentSheetCid = null;
 
+function saveFilterState() {
+  try {
+    var st = { mode: curMode, reg: curRegion, cash: curCash, goal: curGoal };
+    localStorage.setItem("jikno_filter_state", JSON.stringify(st));
+    var params = new URLSearchParams(location.search);
+    params.set("mode", curMode);
+    params.set("reg", curRegion);
+    params.set("cash", String(curCash));
+    params.set("goal", curGoal);
+    var kwVal = document.getElementById("qInput") ? document.getElementById("qInput").value.trim() : "";
+    if (kwVal) params.set("q", kwVal);
+    else params.delete("q");
+    history.replaceState(null, "", "?" + params.toString());
+  } catch (e) {}
+}
+
+function restoreFilterState() {
+  try {
+    var params = new URLSearchParams(location.search);
+    var saved = JSON.parse(localStorage.getItem("jikno_filter_state") || "{}");
+    curMode = params.get("mode") || saved.mode || "LIVE";
+    curRegion = params.get("reg") || saved.reg || "ALL";
+    curCash = parseInt(params.get("cash") || saved.cash || "30000", 10) || 30000;
+    curGoal = params.get("goal") || saved.goal || "MAX";
+
+    document.getElementById("m-LIVE").classList.toggle("active", curMode === "LIVE");
+    document.getElementById("m-GAP").classList.toggle("active", curMode === "GAP");
+    document.querySelectorAll(".reg-btn").forEach(function(el) {
+      el.classList.toggle("active", el.getAttribute("data-r") === curRegion);
+    });
+    document.querySelectorAll(".goal-btn").forEach(function(el) {
+      el.classList.toggle("active", el.getAttribute("data-g") === curGoal);
+    });
+
+    var presets = [10000, 20000, 30000, 50000, 100000];
+    if (presets.indexOf(curCash) !== -1) {
+      document.querySelectorAll(".bud-btn").forEach(function(el) {
+        el.classList.toggle("active", parseInt(el.getAttribute("data-v"), 10) === curCash);
+      });
+      document.getElementById("btnCustomCash").classList.remove("active");
+      document.getElementById("customCashWrap").style.display = "none";
+    } else {
+      document.querySelectorAll(".bud-btn").forEach(function(el) { el.classList.remove("active"); });
+      document.getElementById("btnCustomCash").classList.add("active");
+      document.getElementById("customCashWrap").style.display = "block";
+    }
+    document.getElementById("cashNum").value = curCash;
+    document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, curCash));
+    document.getElementById("customCashLabel").innerText = fmtEok(curCash);
+  } catch (e) {}
+}
+
 function rebuildMap() {
   ROW_MAP = new Map();
   for (var i = 0; i < ROWS.length; i++) {
@@ -169,6 +221,23 @@ function addExtraCash(addMan) {
 }
 
 function renderAll() {
+  saveFilterState();
+  var ruleEl = document.getElementById("ruleBanner");
+  if (ruleEl) {
+    if (curView === "SEARCH") {
+      ruleEl.innerText = "검색 기준: 지역+단지명 조합 지원 · 표기 가격은 KB시세(또는 실거래) 기준 추정치이며 실제 매물 호가와 다를 수 있습니다.";
+    } else if (curView === "FAV") {
+      ruleEl.innerText = "보관 기준: 브라우저 기기(localStorage) 저장 · 현재 선택한 매수 방식(" + (curMode === "LIVE" ? "실거주" : "갭투자") + ") 실부담금 기준 자동 재계산";
+    } else if (curGoal === "BARGAIN") {
+      ruleEl.innerText = "급매 판정 기준: 급매점수(시세낙폭 50 + 전세가율 30 + 세대수 20) 70점 이상 또는 KB상한 대비 -8.5% 이하 단지 중 최고가순";
+    } else if (curGoal === "SURGE") {
+      ruleEl.innerText = "상한돌파 기준: 최근 실거래가 KB일반가 대비 +1.5% 이상 상향 체결되었거나 KB매매상한선 -1.8% 이내 근접한 단지";
+    } else if (curGoal === "SAFE") {
+      ruleEl.innerText = "전세가율 안전 기준: 전세가율 1~78% 구간(80% 이상 역전세 위험 빨간띠 제외 · 전세 데이터 미제공 단지 제외)";
+    } else {
+      ruleEl.innerText = "최대 가능 기준: 보유 현금(" + fmtEok(curCash) + ")으로 실부담금(대출·전세·취득세·중개비·토허제 반영) 감당 가능한 최고가 상급지순";
+    }
+  }
   var favs = getFavs();
   var kw = cleanStr(document.getElementById("qInput").value);
   var list = [];
@@ -276,15 +345,18 @@ function renderAll() {
     var tag1 = d[18] ? ('<span class="r-tag ' + tag1Cls + '">' + d[18] + '</span>') : "";
     var tag2 = d[19] ? ('<span class="r-tag">' + d[19] + '</span>') : "";
 
+    var ymStr = d[27] ? (String(d[27]).slice(0, 4) + "년식") : "";
+    var specTxt = "전용 " + d[25] + "㎡" + (ymStr ? (" · " + ymStr) : "");
+    var srcNote = String(d[0]).indexOf("RT_") === 0 ? "실거래 기준 추정 · 호가 아님" : "KB시세 추정 · 실제 호가 아님";
     htmlArr.push(
       '<div class="apt-card ' + warnCls + '" data-cid="' + d[0] + '">' +
         '<div class="c-row1">' +
-          '<div class="c-loc">' + d[2] + ' ' + d[3] + ' · ' + d[5].toLocaleString() + '세대</div>' +
+          '<div class="c-loc">' + d[2] + ' ' + d[3] + ' · ' + d[5].toLocaleString() + '세대 · ' + specTxt + '</div>' +
           '<span class="score-badge ' + sbCls + '">' + sbTxt + '</span>' +
         '</div>' +
         '<div class="c-name">' + d[4] + '</div>' +
         '<div class="c-row2"><span class="c-price">' + fmtEok(d[6]) + '</span>' + okHtml + '</div>' +
-        '<div class="c-row3"><span>' + jTxt + ' · ' + rtTxt + '</span>' + tag1 + tag2 + '</div>' +
+        '<div class="c-row3"><span class="kb-est-note">' + srcNote + '</span><span>' + jTxt + ' · ' + rtTxt + '</span>' + tag1 + tag2 + '</div>' +
       '</div>'
     );
   }
@@ -384,6 +456,7 @@ document.getElementById("cardList").addEventListener("click", function(e) {
 });
 
 var initQ = new URLSearchParams(location.search).get("q");
+restoreFilterState();
 rebuildMap();
 updateFavBadge();
 if (initQ) {
