@@ -33,6 +33,17 @@ def fmt_eok(man):
         return f"{eok}억"
     return f"{rem:,}만"
 
+def check_toheo(sgg, emd, rc="0"):
+    sgg = str(sgg or "").strip()
+    emd = str(emd or "").strip()
+    if sgg == "강남구" and emd in ("압구정동", "삼성동", "청담동", "대치동"):
+        return True
+    if sgg == "송파구" and emd == "잠실동":
+        return True
+    if str(rc) == "1" and sgg in ("강남구", "서초구", "송파구", "용산구", "양천구", "영등포구", "성동구"):
+        return True
+    return False
+
 def calc_acq_and_fee(sale_man):
     """1주택 기본 취득세(지방교육세 등 포함 근사) + 법정 중개수수료 상한(만 원)"""
     if sale_man <= 0:
@@ -204,7 +215,7 @@ def fetch_complex_price(args):
         "emd": emd,
         "nm": nm,
         "hh": hh,
-        "ym": ym,
+        "ym": ym, "rc": str(info.get("rc") or "0"),
         "rep": target,
         "types": types_clean,
         "gap_man": gap_man,
@@ -292,7 +303,18 @@ def evaluate_decision_metrics(item):
         warn_level = "YELLOW"
         warn_label = f"갭 확대 구간 (필요 갭 {fmt_eok(gap_man)})"
 
+    is_toheo = check_toheo(item["sgg"], item["emd"], item.get("rc", "0"))
+    if is_toheo:
+        if "토허제·실거주전용" not in tags:
+            tags = (["토허제·실거주전용"] + tags)[:2]
+        if not warn_level:
+            warn_level = "YELLOW"
+            warn_label = "토지거래허가구역 (실거주 2년 의무 · 갭투자 불가)"
+        if reason_line:
+            reason_line += " · 토허제 구역으로 실거주 매수만 가능"
+
     return {
+        "is_toheo": is_toheo,
         "sig_code": sig_code,
         "tags": tags[:2],
         "reason_line": reason_line,
@@ -416,6 +438,7 @@ def render_index_html(items):
             rt["deal_date"] if rt else "",
             rt["deal_amt"] if rt else 0,
             rep["area"],
+            1 if dm["is_toheo"] else 0,
         ])
 
     return f"""<!DOCTYPE html>
@@ -833,7 +856,9 @@ function renderList() {{
 
     const req = calcRealBurden(d, curMode);
     const canBuy = req > 0 && req <= cash;
-    const okHtml = req === 0
+    const okHtml = req === -1
+      ? `<span class="ok-pill" style="background:#FEF3C7;color:#D97706;">토허제 · 갭투자 불가</span>`
+      : req === 0
       ? `<span class="ok-pill" style="background:#F1F5F9;color:#64748B;">전세 데이터 없음</span>`
       : (canBuy
           ? `<span class="ok-pill ok-yes">실부담 ${{fmtEok(req)}} · 가능</span>`
@@ -895,7 +920,7 @@ function openSheet(cid) {{
   document.getElementById("shTax").innerText = `+${{fmtEok(d[11])}}`;
   document.getElementById("shFee").innerText = `+${{fmtEok(d[12])}}`;
   const totalBurden = calcRealBurden(d, curMode);
-  document.getElementById("shTotal").innerText = totalBurden > 0 ? fmtEok(totalBurden) : "전세 데이터 없음";
+  document.getElementById("shTotal").innerText = totalBurden === -1 ? "토허제 갭투자 불가 (실거주 탭 선택)" : (totalBurden > 0 ? fmtEok(totalBurden) : "전세 데이터 없음");
 
   document.getElementById("shScore").innerText = d[13];
   document.getElementById("shPtsDisc").innerText = `${{d[14]}}점`;
@@ -980,7 +1005,7 @@ def main():
                 continue
             if scid in cached:
                 item = cached[scid]
-                item["group"] = classify_region(info, grp)
+                item["group"] = classify_region(info, grp); item["rc"] = str(info.get("rc") or item.get("rc") or "0")
                 results.append(item)
             elif not use_cache_only:
                 tasks.append((scid, grp, info))
