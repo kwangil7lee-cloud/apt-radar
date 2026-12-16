@@ -276,7 +276,7 @@ function calcDynamicLoan(priceMan, isToheo, houses, incomeMan) {
   }
   if (ltv <= 0) return 0;
   var ltvCap = Math.floor(priceMan * ltv);
-  var regCap = isToheo ? 40000 : 60000;
+  var regCap = isToheo ? 40000 : 999999;
   var dsrCap = (incomeMan && incomeMan > 0) ? Math.floor(incomeMan * 6.0) : 999999;
   return Math.max(0, Math.min(ltvCap, regCap, dsrCap));
 }
