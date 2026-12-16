@@ -257,6 +257,7 @@ def render_detail_html(item):
 <meta name="apple-mobile-web-app-title" content="아파트 레이더">
 <meta name="theme-color" content="#070B14">
 <link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
 <title>{title}</title>
 <meta name="description" content="{desc}">
 <link rel="canonical" href="{SITE_BASE_URL}/apt/{item['cid']}.html">
@@ -310,13 +311,33 @@ var DATA_DATE = window.DATA_DATE || "";
 var isFullLoaded = false;
 
 
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(function() {});
+}
+
 var deferredPrompt = null;
 window.addEventListener("beforeinstallprompt", function(e) {
   e.preventDefault();
   deferredPrompt = e;
+  var btn = document.getElementById("btnNativeInstall");
+  if (btn) btn.innerText = "지금 바로 바탕화면에 아이콘 설치하기";
 });
 
 function openInstallGuide() {
+  var msgEl = document.getElementById("installStatusMsg");
+  if (msgEl) {
+    var ua = navigator.userAgent.toLowerCase();
+    var isInApp = ua.indexOf("kakaotalk") !== -1 || ua.indexOf("instagram") !== -1 || ua.indexOf("barcelona") !== -1 || ua.indexOf("threads") !== -1;
+    if (isInApp) {
+      msgEl.innerHTML = "⚠️ 현재 <strong>카톡/스레드 내부 브라우저</strong>입니다. 우측 상단(또는 하단) <strong>⋮ → 다른 브라우저로 열기(크롬/삼성 인터넷/Safari)</strong>를 먼저 누르셔야 바탕화면 아이콘이 생성됩니다.";
+      msgEl.style.display = "block";
+    } else if (!deferredPrompt) {
+      msgEl.innerHTML = "ℹ️ 현재 브라우저에서는 아래 <strong>1~2번 순서(메뉴 → 홈 화면에 추가)</strong>로 3초 만에 추가할 수 있습니다.";
+      msgEl.style.display = "block";
+    } else {
+      msgEl.style.display = "none";
+    }
+  }
   document.getElementById("installModal").classList.add("open");
 }
 function closeInstallGuide() {
@@ -330,7 +351,7 @@ function triggerInstallPrompt() {
       closeInstallGuide();
     });
   } else {
-    closeInstallGuide();
+    alert("카톡/스레드 안에서는 차단됩니다.\n화면 우측 상단(또는 하단) 메뉴(⋮)에서 [다른 브라우저로 열기]를 누른 뒤 [홈 화면에 추가]를 선택해 주세요.");
   }
 }
 
@@ -1161,6 +1182,7 @@ def build_rows_and_index(items):
       </div>
       <button class="sheet-close" onclick="closeInstallGuide()">✕</button>
     </div>
+    <div id="installStatusMsg" style="display:none;background:rgba(251,191,36,0.14);border:1px solid rgba(251,191,36,0.45);color:#FDE68A;font-size:13.5px;line-height:1.5;padding:12px 14px;border-radius:12px;margin-bottom:10px;"></div>
     <div class="sec-box gold-b">
       <h4>안드로이드 (삼성 인터넷 · 크롬)</h4>
       <div style="font-size:14px;color:#E2E8F0;line-height:1.6;">
@@ -1375,6 +1397,39 @@ def main():
     with open("dist/icon.svg", "w", encoding="utf-8") as f:
         f.write(icon_svg)
 
+    import base64
+    # 표준 192x192 / 512x512 단색+심볼 PNG 생성 (표준 라이브러리 zlib/struct 활용)
+    import zlib, struct
+    def _make_png(sz):
+        raw = bytearray()
+        cx = cy = sz // 2
+        r_out = int(sz * 0.34)
+        r_in = int(sz * 0.18)
+        for y in range(sz):
+            raw.append(0)
+            for x in range(sz):
+                dx, dy = x - cx, y - cy
+                d2 = dx*dx + dy*dy
+                if abs(d2 - r_out*r_out) < sz * 6:
+                    raw.extend((56, 189, 248, 255))   # 시안 링
+                elif abs(d2 - r_in*r_in) < sz * 4 or d2 < (sz*0.06)**2:
+                    raw.extend((251, 191, 36, 255))   # 골드 코어
+                else:
+                    raw.extend((11, 16, 30, 255))     # 딥 네이비 배경
+        def _chunk(tag, data):
+            return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xffffffff)
+        ihdr = struct.pack("!IIBBBBB", sz, sz, 8, 6, 0, 0, 0)
+        return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", zlib.compress(bytes(raw), 6)) + _chunk(b"IEND", b"")
+
+    with open("dist/icon-192.png", "wb") as f:
+        f.write(_make_png(192))
+    with open("dist/icon-512.png", "wb") as f:
+        f.write(_make_png(512))
+
+    sw_code = "self.addEventListener('install', function(e){ self.skipWaiting(); });\nself.addEventListener('fetch', function(e){});\n"
+    with open("dist/sw.js", "w", encoding="utf-8") as f:
+        f.write(sw_code)
+
     manifest_obj = {
         "name": "아파트 레이더 · 실부담금 역산",
         "short_name": "아파트 레이더",
@@ -1383,7 +1438,8 @@ def main():
         "background_color": "#0B101E",
         "theme_color": "#070B14",
         "icons": [
-            {"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}
+            {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+            {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
         ]
     }
     with open("dist/manifest.json", "w", encoding="utf-8") as f:

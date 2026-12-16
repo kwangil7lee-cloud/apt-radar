@@ -5,13 +5,33 @@ var DATA_DATE = window.DATA_DATE || "";
 var isFullLoaded = false;
 
 
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(function() {});
+}
+
 var deferredPrompt = null;
 window.addEventListener("beforeinstallprompt", function(e) {
   e.preventDefault();
   deferredPrompt = e;
+  var btn = document.getElementById("btnNativeInstall");
+  if (btn) btn.innerText = "지금 바로 바탕화면에 아이콘 설치하기";
 });
 
 function openInstallGuide() {
+  var msgEl = document.getElementById("installStatusMsg");
+  if (msgEl) {
+    var ua = navigator.userAgent.toLowerCase();
+    var isInApp = ua.indexOf("kakaotalk") !== -1 || ua.indexOf("instagram") !== -1 || ua.indexOf("barcelona") !== -1 || ua.indexOf("threads") !== -1;
+    if (isInApp) {
+      msgEl.innerHTML = "⚠️ 현재 <strong>카톡/스레드 내부 브라우저</strong>입니다. 우측 상단(또는 하단) <strong>⋮ → 다른 브라우저로 열기(크롬/삼성 인터넷/Safari)</strong>를 먼저 누르셔야 바탕화면 아이콘이 생성됩니다.";
+      msgEl.style.display = "block";
+    } else if (!deferredPrompt) {
+      msgEl.innerHTML = "ℹ️ 현재 브라우저에서는 아래 <strong>1~2번 순서(메뉴 → 홈 화면에 추가)</strong>로 3초 만에 추가할 수 있습니다.";
+      msgEl.style.display = "block";
+    } else {
+      msgEl.style.display = "none";
+    }
+  }
   document.getElementById("installModal").classList.add("open");
 }
 function closeInstallGuide() {
@@ -25,7 +45,7 @@ function triggerInstallPrompt() {
       closeInstallGuide();
     });
   } else {
-    closeInstallGuide();
+    alert("카톡/스레드 안에서는 차단됩니다.\n화면 우측 상단(또는 하단) 메뉴(⋮)에서 [다른 브라우저로 열기]를 누른 뒤 [홈 화면에 추가]를 선택해 주세요.");
   }
 }
 
