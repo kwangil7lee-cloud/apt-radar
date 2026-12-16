@@ -33,6 +33,34 @@ def fmt_eok(man):
         return f"{eok}억"
     return f"{rem:,}만"
 
+def calc_acq_and_fee(sale_man):
+    """1주택 기본 취득세(농특세·지방교육세 포함 근사치) + 법정 중개수수료 상한(만 원)"""
+    if sale_man <= 0:
+        return 0, 0
+    if sale_man <= 60000:
+        tax_rate = 0.011
+    elif sale_man <= 90000:
+        # 6억~9억 구간 1~3% 선형 비례 + 부가세 10%
+        base_r = ((sale_man / 10000.0) * (2.0 / 3.0) - 3.0) / 100.0
+        tax_rate = max(0.011, base_r * 1.1)
+    else:
+        tax_rate = 0.033
+
+    if sale_man < 20000:
+        fee_rate = 0.005
+    elif sale_man < 90000:
+        fee_rate = 0.004
+    elif sale_man < 120000:
+        fee_rate = 0.005
+    elif sale_man < 150000:
+        fee_rate = 0.006
+    else:
+        fee_rate = 0.007
+
+    tax_man = int(round(sale_man * tax_rate))
+    fee_man = int(round(sale_man * fee_rate))
+    return tax_man, fee_man
+
 def _norm_name(name):
     s = re.sub(r"\(.*?\)", "", str(name or ""))
     s = re.sub(r"[^가-힣a-zA-Z0-9]", "", s)
@@ -188,35 +216,105 @@ def fetch_complex_price(args):
         "pp_pyeong": pp_pyeong,
     }
 
-def compute_signal_profile(item):
+def evaluate_decision_metrics(item):
+    """
+    판단 엔진 핵심 산출:
+    1) 시그널 코드 & 상한돌파 한 줄 이유(reason_line)
+    2) 급매 점수(bargain_score: 0~100)
+    3) 위험 경고등(warn_code, warn_label)
+    4) 실부담금 계산용 취득세·중개보수(cost_man)
+    """
     rep = item["rep"]
     rt = item.get("rt")
     sale_avg = rep["sale_avg"]
     sale_high = rep.get("sale_high") or sale_avg
-    gap_high = round(((sale_avg - sale_high) / sale_high * 100.0), 1) if sale_high > 0 else 0.0
+    sale_low = rep.get("sale_low") or sale_avg
+    j_ratio = item["j_ratio"]
+    hh = item["hh"]
+    gap_man = item["gap_man"]
 
-    # 우선순위: 1) 국토부 실거래 급매/상한돌파 -> 2) KB 상한 근접/낙폭 심화
+    gap_high = round(((sale_avg - sale_high) / sale_high * 100.0), 1) if sale_high > 0 else 0.0
+    band_spread = round(((sale_high - sale_low) / sale_avg * 100.0), 1) if sale_avg > 0 else 0.0
+    tax_man, fee_man = calc_acq_and_fee(sale_avg)
+    extra_cost_man = tax_man + fee_man
+
+    # 1. 급매 점수 (100점 만점: 시세 할인/낙폭 50점 + 전세가율 안전마진 30점 + 대단지 환금성 20점)
+    if rt and rt["diff_avg"] < 0:
+        disc_pts = min(50.0, abs(rt["diff_avg"]) * 5.5 + 12.0)
+    else:
+        disc_pts = min(45.0, abs(min(0.0, gap_high)) * 3.8)
+    j_pts = min(30.0, max(0.0, (j_ratio - 40.0) * 0.75)) if j_ratio > 0 else 8.0
+    hh_pts = min(20.0, (hh / 1500.0) * 20.0)
+    bargain_score = int(round(min(99, max(12, disc_pts + j_pts + hh_pts))))
+
+    # 2. 시그널 & 상한돌파/급매 한 줄 이유 생성
+    reason_line = ""
     if rt and rt["sig_type"] == "DROP":
-        return "DROP", f"💎 급매실거래 {rt['diff_avg']:+.1f}%", rt["diff_avg"]
-    if rt and rt["sig_type"] == "SURGE":
-        return "SURGE", f"🚀 상한돌파 {rt['diff_avg']:+.1f}%", rt["diff_avg"]
-    if gap_high >= -1.8:
-        return "KB_TOP", f"🔥 상한선근접 ({gap_high:+.1f}%)", gap_high
-    if gap_high <= -8.5:
-        return "KB_LOW", f"📉 상한대비 {gap_high:+.1f}%", gap_high
-    if rt:
-        return "RT_NORM", f"📡 실거래 {rt['diff_avg']:+.1f}%", rt["diff_avg"]
-    return "NORMAL", "", gap_high
+        sig_code = "DROP"
+        sig_label = f"💎 급매실거래 {rt['diff_avg']:+.1f}%"
+        reason_line = f"💡 판단근거: KB일반가 대비 {abs(rt['diff_avg']):.1f}% 할인 실거래 체결 · 급매 점수 {bargain_score}점"
+    elif rt and rt["sig_type"] == "SURGE":
+        sig_code = "SURGE"
+        sig_label = f"🚀 상한돌파 {rt['diff_avg']:+.1f}%"
+        if j_ratio >= 65.0:
+            reason_line = f"💡 돌파원인: 전세가율 {j_ratio:.0f}% 하방 지지 속 급매 소진되며 신고가 강세 체결"
+        elif hh >= 1000:
+            reason_line = f"💡 돌파원인: {hh:,}세대 대단지 거래 회전율 상승 및 상단 매물 소화"
+        else:
+            reason_line = f"💡 돌파원인: KB 시세 상단 뚫는 실거래 출현으로 호가 상향 압력 확대"
+    elif gap_high >= -1.8:
+        sig_code = "KB_TOP"
+        sig_label = f"🔥 상한선근접 ({gap_high:+.1f}%)"
+        if j_ratio >= 68.0:
+            reason_line = f"💡 돌파원인: 전세가율 {j_ratio:.0f}% 상승 압력이 매매 상한선을 밀어 올리는 구간"
+        else:
+            reason_line = f"💡 돌파원인: 매물 잠김 속 호가 상한선 근접 · 실거래 동반 여부 체크 필요"
+    elif gap_high <= -8.5:
+        sig_code = "KB_LOW"
+        sig_label = f"📉 저평가밴드 ({gap_high:+.1f}%)"
+        reason_line = f"💡 판단근거: 상한가 대비 {abs(gap_high):.1f}% 눌린 저평가 구간 · 급매 점수 {bargain_score}점"
+    elif rt:
+        sig_code = "RT_NORM"
+        sig_label = f"📡 실거래 {rt['diff_avg']:+.1f}%"
+        reason_line = f"💡 판단근거: 최근 실거래가 KB 밴드 내 안착 · 전세가율 {j_ratio:.0f}% 수준"
+    else:
+        sig_code = "NORMAL"
+        sig_label = ""
+
+    # 3. 위험 경고등 (빨간불 판별)
+    warn_code = ""
+    warn_label = ""
+    if j_ratio >= 82.0:
+        warn_code = "J_OVERHEAT"
+        warn_label = f"🚨 전세가율 과열 ({j_ratio:.0f}%)"
+    elif (sig_code == "KB_TOP" and not rt and band_spread >= 14.0):
+        warn_code = "NO_TRADE_UP"
+        warn_label = "🚨 거래없는 호가상승 주의"
+    elif gap_man >= 100000 or (0 < j_ratio <= 42.0):
+        warn_code = "GAP_WIDE"
+        warn_label = f"🚨 갭 확대·현금잠김 ({fmt_eok(gap_man)})"
+
+    return {
+        "sig_code": sig_code,
+        "sig_label": sig_label,
+        "reason_line": reason_line,
+        "bargain_score": bargain_score,
+        "warn_code": warn_code,
+        "warn_label": warn_label,
+        "tax_man": tax_man,
+        "fee_man": fee_man,
+        "extra_cost_man": extra_cost_man,
+        "gap_high": gap_high,
+    }
 
 def render_detail_html(item, related_items):
     rep = item["rep"]
     rt = item.get("rt")
-    sig_code, sig_label, gap_val = compute_signal_profile(item)
-    title = f"[{item['sgg']} {item['emd']}] {item['nm']} 실거래·KB시세·상한돌파·기회비용 분석 ({ISO_DATE[:4]})"
+    dm = evaluate_decision_metrics(item)
+    title = f"[{item['sgg']} {item['emd']}] {item['nm']} 실부담금·급매점수·상한돌파 판단 리포트 ({ISO_DATE[:4]})"
     desc = (
-        f"{item['sgg']} {item['emd']} {item['nm']}({item['hh']:,}세대, {item['ym']} 준공) "
-        f"전용 {rep['area']}㎡({rep['pyeong']}평) 매매 KB일반가 {fmt_eok(rep['sale_avg'])}, "
-        f"전세가 {fmt_eok(rep['lease_avg'])}, 전세가율 {item['j_ratio']}%, 실투자 갭 {fmt_eok(item['gap_man'])}."
+        f"{item['sgg']} {item['emd']} {item['nm']}({item['hh']:,}세대) "
+        f"매매 {fmt_eok(rep['sale_avg'])}, 취득세·중개보수 포함 실부담금 계산 및 급매 점수 {dm['bargain_score']}점 분석."
     )
 
     rt_banner_html = ""
@@ -240,7 +338,9 @@ def render_detail_html(item, related_items):
         </div>
         """
 
-    # KB 가격 밴드 내 현재 위치 계산
+    reason_html = f'<div class="reason-box">{dm["reason_line"]}</div>' if dm["reason_line"] else ""
+    warn_html = f'<span class="warn-pill">{dm["warn_label"]}</span>' if dm["warn_label"] else '<span class="safe-pill">✅ 위험 경고등 정상</span>'
+
     low_p = rep.get("sale_low") or rep["sale_avg"]
     high_p = rep.get("sale_high") or rep["sale_avg"]
     span = max(1, high_p - low_p)
@@ -251,13 +351,15 @@ def render_detail_html(item, related_items):
     for t in item["types"]:
         g = max(0, t["sale_avg"] - t["lease_avg"]) if t["lease_avg"] > 0 else 0
         jr = round(t["lease_avg"] / t["sale_avg"] * 100, 1) if (t["lease_avg"] > 0 and t["sale_avg"] > 0) else 0
+        tx, fe = calc_acq_and_fee(t["sale_avg"])
+        real_gap = g + tx + fe if g > 0 else 0
         types_rows += f"""
         <tr>
           <td>전용 <strong>{t['area']}㎡</strong> ({t['pyeong']}평)</td>
           <td class="num"><strong>{fmt_eok(t['sale_avg'])}</strong></td>
-          <td class="num sub">{fmt_eok(t['sale_low'])} ~ {fmt_eok(t['sale_high'])}</td>
           <td class="num">{fmt_eok(t['lease_avg']) if t['lease_avg'] else '-'}</td>
-          <td class="num">{f"{jr}% ({fmt_eok(g)})" if jr else '-'}</td>
+          <td class="num">{f"{jr}%" if jr else '-'}</td>
+          <td class="num accent">{fmt_eok(real_gap) if real_gap else '-'}</td>
         </tr>
         """
 
@@ -271,7 +373,7 @@ def render_detail_html(item, related_items):
         </a>
         """
 
-    init_seed = item["gap_man"] if item["gap_man"] > 0 else item["live_cash_man"]
+    init_seed = (item["gap_man"] + dm["extra_cost_man"]) if item["gap_man"] > 0 else (item["live_cash_man"] + dm["extra_cost_man"])
 
     return f"""<!DOCTYPE html>
 <html lang="ko">
@@ -285,16 +387,23 @@ def render_detail_html(item, related_items):
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{ font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; background: #0B1120; color: #F8FAFC; line-height: 1.5; }}
   .topbar {{ background: #060A14; border-bottom: 1px solid #1E293B; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; }}
-  .topbar a {{ color: #F8FAFC; text-decoration: none; font-weight: 900; font-size: 15px; letter-spacing: -0.3px; }}
+  .topbar a {{ color: #F8FAFC; text-decoration: none; font-weight: 900; font-size: 15px; }}
   .topbar .tg-top {{ background: #0284C7; padding: 6px 13px; border-radius: 8px; font-size: 13px; }}
   .wrap {{ max-width: 840px; margin: 24px auto; padding: 0 16px 60px; }}
-  .breadcrumb {{ font-size: 13px; color: #94A3B8; margin-bottom: 12px; }}
+  .breadcrumb {{ font-size: 13px; color: #94A3B8; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }}
   .breadcrumb a {{ color: #38BDF8; text-decoration: none; }}
+  .fav-btn {{ background: #1E293B; border: 1px solid #334155; color: #FBBF24; padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 800; cursor: pointer; }}
+  .fav-btn.on {{ background: rgba(251,191,36,0.18); border-color: #FBBF24; }}
   .hero {{ background: #111827; border: 1px solid #1E293B; border-radius: 18px; padding: 24px; margin-bottom: 18px; }}
-  .badge {{ display: inline-block; background: rgba(56,189,248,0.14); color: #38BDF8; border: 1px solid rgba(56,189,248,0.3); font-weight: 800; font-size: 12px; padding: 4px 10px; border-radius: 6px; margin-bottom: 10px; }}
+  .top-badges {{ display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }}
+  .badge {{ background: rgba(56,189,248,0.14); color: #38BDF8; border: 1px solid rgba(56,189,248,0.3); font-weight: 800; font-size: 12px; padding: 4px 10px; border-radius: 6px; }}
+  .score-pill {{ background: rgba(16,185,129,0.16); color: #34D399; border: 1px solid rgba(16,185,129,0.35); font-weight: 900; font-size: 12px; padding: 4px 10px; border-radius: 6px; }}
+  .warn-pill {{ background: rgba(244,63,94,0.18); color: #FB7185; border: 1px solid rgba(244,63,94,0.4); font-weight: 800; font-size: 12px; padding: 4px 10px; border-radius: 6px; }}
+  .safe-pill {{ background: #1E293B; color: #94A3B8; font-weight: 700; font-size: 12px; padding: 4px 10px; border-radius: 6px; }}
   h1 {{ font-size: 28px; font-weight: 900; letter-spacing: -0.6px; margin-bottom: 6px; color: #FFFFFF; }}
   .meta {{ font-size: 14px; color: #94A3B8; }}
-  .rt-box {{ margin-top: 16px; border-radius: 12px; padding: 14px 16px; border: 1px solid #334155; background: #1E293B; }}
+  .reason-box {{ margin-top: 14px; background: rgba(2,132,199,0.14); border: 1px solid rgba(56,189,248,0.35); color: #E0F2FE; padding: 11px 14px; border-radius: 10px; font-size: 13px; font-weight: 700; }}
+  .rt-box {{ margin-top: 14px; border-radius: 12px; padding: 14px 16px; border: 1px solid #334155; background: #1E293B; }}
   .rt-box.rt-drop {{ background: rgba(16,185,129,0.12); border-color: #10B981; }}
   .rt-box.rt-surge {{ background: rgba(244,63,94,0.14); border-color: #F43F5E; }}
   .rt-tag {{ font-size: 12px; font-weight: 800; margin-bottom: 4px; color: #38BDF8; }}
@@ -303,26 +412,25 @@ def render_detail_html(item, related_items):
   .rt-main {{ font-size: 16px; color: #F1F5F9; }}
   .rt-main strong {{ font-size: 20px; font-weight: 900; color: #FFFFFF; }}
   .rt-main span {{ font-size: 13px; color: #94A3B8; }}
-  .band-wrap {{ margin-top: 18px; background: #0F172A; border: 1px solid #1E293B; border-radius: 12px; padding: 14px 16px; }}
+  .band-wrap {{ margin-top: 16px; background: #0F172A; border: 1px solid #1E293B; border-radius: 12px; padding: 14px 16px; }}
   .band-labels {{ display: flex; justify-content: space-between; font-size: 12px; color: #94A3B8; margin-bottom: 8px; }}
   .band-track {{ position: relative; height: 10px; background: #1E293B; border-radius: 99px; }}
   .band-fill {{ position: absolute; left: 0; top: 0; height: 100%; background: linear-gradient(90deg, #0284C7, #38BDF8); border-radius: 99px; }}
   .band-dot {{ position: absolute; top: -4px; width: 18px; height: 18px; border-radius: 50%; background: #F43F5E; border: 3px solid #FFFFFF; transform: translateX(-50%); }}
-  .kpi-grid {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 18px; }}
+  .kpi-grid {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 16px; }}
   @media (min-width: 640px) {{ .kpi-grid {{ grid-template-columns: repeat(4, 1fr); }} }}
   .kpi {{ background: #0F172A; border: 1px solid #1E293B; border-radius: 12px; padding: 14px; }}
   .kpi-lbl {{ font-size: 12px; color: #94A3B8; font-weight: 600; }}
-  .kpi-val {{ font-size: 20px; font-weight: 900; color: #FFFFFF; margin-top: 4px; font-variant-numeric: tabular-nums; }}
-  .kpi-sub {{ font-size: 12px; color: #64748B; margin-top: 2px; }}
+  .kpi-val {{ font-size: 20px; font-weight: 900; color: #FFFFFF; margin-top: 4px; }}
+  .kpi-sub {{ font-size: 11px; color: #64748B; margin-top: 3px; }}
   .accent {{ color: #FB7185; }}
   .blue {{ color: #38BDF8; }}
   .box {{ background: #111827; border: 1px solid #1E293B; border-radius: 18px; padding: 24px; margin-bottom: 18px; }}
   h2 {{ font-size: 18px; font-weight: 800; margin-bottom: 14px; color: #F8FAFC; }}
   table {{ width: 100%; border-collapse: collapse; font-size: 14px; }}
   th {{ background: #0F172A; text-align: left; padding: 10px; border-bottom: 1px solid #334155; color: #94A3B8; font-weight: 700; }}
-  th.num, td.num {{ text-align: right; font-variant-numeric: tabular-nums; }}
+  th.num, td.num {{ text-align: right; }}
   td {{ padding: 11px 10px; border-bottom: 1px solid #1E293B; color: #E2E8F0; }}
-  td.sub {{ color: #64748B; font-size: 13px; }}
   .calc-grid {{ display: grid; grid-template-columns: 1fr; gap: 12px; }}
   @media (min-width: 640px) {{ .calc-grid {{ grid-template-columns: repeat(3, 1fr); }} }}
   .field label {{ display: block; font-size: 12px; font-weight: 700; color: #94A3B8; margin-bottom: 4px; }}
@@ -353,16 +461,24 @@ def render_detail_html(item, related_items):
 </head>
 <body>
 <div class="topbar">
-  <a href="/">⚡ JIKNO20 REAL ESTATE TERMINAL</a>
-  <a href="{TELEGRAM_URL}" target="_blank" class="tg-top">📲 급매·돌파 알람</a>
+  <a href="/">⚡ JIKNO20 DECISION TERMINAL</a>
+  <a href="{TELEGRAM_URL}" target="_blank" class="tg-top">📲 매일 08:30 변화 알람</a>
 </div>
 <div class="wrap">
-  <div class="breadcrumb"><a href="/">터미널 홈</a> &gt; {item['sgg']} &gt; {item['emd']} &gt; {item['nm']}</div>
+  <div class="breadcrumb">
+    <div><a href="/">판단 터미널 홈</a> &gt; {item['sgg']} &gt; {item['emd']} &gt; {item['nm']}</div>
+    <button class="fav-btn" id="favBtn" onclick="toggleFav()">☆ 내 관심단지 저장</button>
+  </div>
 
   <div class="hero">
-    <span class="badge">{item['sgg']} {item['emd']} · {NOW_STR} 기준 {f"· {sig_label}" if sig_label else ""}</span>
+    <div class="top-badges">
+      <span class="badge">{item['sgg']} {item['emd']} · {NOW_STR}</span>
+      <span class="score-pill">급매 점수 {dm['bargain_score']}점 / 100</span>
+      {warn_html}
+    </div>
     <h1>{item['nm']}</h1>
     <div class="meta">총 {item['hh']:,}세대 · 준공 {item['ym']} · 기준 전용 {rep['area']}㎡({rep['pyeong']}평) · 평당 {item['pp_pyeong']:,}만 원</div>
+    {reason_html}
     {rt_banner_html}
 
     <div class="band-wrap">
@@ -381,36 +497,36 @@ def render_detail_html(item, related_items):
       <div class="kpi">
         <div class="kpi-lbl">KB 매매 일반가</div>
         <div class="kpi-val">{fmt_eok(rep['sale_avg'])}</div>
-        <div class="kpi-sub">상한 {fmt_eok(rep['sale_high'])}</div>
+        <div class="kpi-sub">취득세+중개비 약 {fmt_eok(dm['extra_cost_man'])}</div>
       </div>
       <div class="kpi">
-        <div class="kpi-lbl">KB 전세 일반가</div>
-        <div class="kpi-val blue">{fmt_eok(rep['lease_avg']) if rep['lease_avg'] else '-'}</div>
-        <div class="kpi-sub">실거주 최소현금 {fmt_eok(item['live_cash_man'])}</div>
+        <div class="kpi-lbl">실거주 총 실부담금</div>
+        <div class="kpi-val blue">{fmt_eok(item['live_cash_man'] + dm['extra_cost_man'])}</div>
+        <div class="kpi-sub">LTV70% 자기자본+부대비용</div>
       </div>
       <div class="kpi">
         <div class="kpi-lbl">전세가율</div>
         <div class="kpi-val accent">{item['j_ratio']}%</div>
-        <div class="kpi-sub">전세/매매 비율</div>
+        <div class="kpi-sub">전세 {fmt_eok(rep['lease_avg']) if rep['lease_avg'] else '-'}</div>
       </div>
       <div class="kpi">
-        <div class="kpi-lbl">실투자 갭(Gap)</div>
-        <div class="kpi-val">{fmt_eok(item['gap_man']) if item['gap_man'] else '-'}</div>
-        <div class="kpi-sub">매매 - 전세 차액</div>
+        <div class="kpi-lbl">갭투자 총 실부담금</div>
+        <div class="kpi-val">{fmt_eok(item['gap_man'] + dm['extra_cost_man']) if item['gap_man'] else '-'}</div>
+        <div class="kpi-sub">순수갭 {fmt_eok(item['gap_man'])} + 세금·복비</div>
       </div>
     </div>
   </div>
 
   <div class="box">
-    <h2>📐 평형별 KB시세 · 전세가율 · 갭 요약</h2>
+    <h2>📐 평형별 KB시세 · 전세가율 · 총 실부담금(세금·중개비 포함)</h2>
     <table>
       <thead>
         <tr>
           <th>면적(평형)</th>
           <th class="num">매매 일반가</th>
-          <th class="num">하한 ~ 상한</th>
           <th class="num">전세 일반가</th>
-          <th class="num">전세가율 (갭)</th>
+          <th class="num">전세가율</th>
+          <th class="num">갭+세금·복비 실부담</th>
         </tr>
       </thead>
       <tbody>{types_rows}</tbody>
@@ -418,7 +534,7 @@ def render_detail_html(item, related_items):
   </div>
 
   <div class="box">
-    <h2>🧮 {item['nm']} 실시간 갭투자 · 주담대 계산기</h2>
+    <h2>🧮 {item['nm']} 부대비용 포함 실부담금 · 대출 계산기</h2>
     <div class="calc-grid">
       <div class="field">
         <label>희망 매수가 (만 원)</label>
@@ -429,20 +545,20 @@ def render_detail_html(item, related_items):
         <input type="number" id="inLease" value="{rep['lease_avg']}" oninput="calcAll()">
       </div>
       <div class="field">
-        <label>대출 연금리 (% · 이자 계산용)</label>
-        <input type="number" id="inRate" value="4.2" step="0.1" oninput="calcAll()">
+        <label>취득세+중개수수료 합계 (만 원)</label>
+        <input type="number" id="inCost" value="{dm['extra_cost_man']}" oninput="calcAll()">
       </div>
     </div>
     <div class="calc-res">
-      <div><span>필요 실투자금 (현금)</span><strong id="outCash">-</strong></div>
-      <div><span>계산 전세가율/LTV</span><strong id="outRatio">-</strong></div>
-      <div><span>보증금만큼 대출 시 월이자</span><strong id="outInt">-</strong></div>
+      <div><span>최종 총 실부담 현금</span><strong id="outCash">-</strong></div>
+      <div><span>레버리지(전세/LTV) 비율</span><strong id="outRatio">-</strong></div>
+      <div><span>연 4.2% 대출 시 월이자</span><strong id="outInt">-</strong></div>
     </div>
   </div>
 
   <div class="box">
     <h2>⚖️ 종합투자자 기회비용 비교: 이 아파트 vs S&amp;P500·배당 ETF (5년)</h2>
-    <p style="font-size:13px;color:#94A3B8;margin-bottom:12px;">위 계산기의 <strong>필요 실투자금(자기자본)</strong>을 부동산 레버리지로 넣었을 때와, 동일 원금을 절세계좌(ISA·연금저축) ETF에 5년간 복리 투자했을 때의 세후 순자산을 비교합니다.</p>
+    <p style="font-size:13px;color:#94A3B8;margin-bottom:12px;">취득세·중개수수료까지 합산한 <strong>최종 총 실부담 현금</strong>을 부동산에 투입했을 때와, 동일 원금을 절세계좌 ETF(연 7.5%)에 5년 복리 투자했을 때의 세후 순자산을 비교합니다.</p>
     <div class="calc-grid">
       <div class="field">
         <label>예상 아파트 연 상승률 (%)</label>
@@ -459,12 +575,12 @@ def render_detail_html(item, related_items):
     </div>
     <div class="vs-grid">
       <div class="vs-card" id="cardApt">
-        <div class="vs-title">🏢 {item['nm']} 레버리지 보유 시 순자산</div>
+        <div class="vs-title">🏢 {item['nm']} 보유 시 순자산 (부대비용 차감 후)</div>
         <div class="vs-val" id="outAptNet">-</div>
         <div class="vs-sub" id="outAptSub">-</div>
       </div>
       <div class="vs-card" id="cardEtf">
-        <div class="vs-title">📈 동일 현금 ETF 복리 투자 시 순자산</div>
+        <div class="vs-title">📈 동일 실부담 현금 ETF 복리 투자 시 순자산</div>
         <div class="vs-val" id="outEtfNet">-</div>
         <div class="vs-sub" id="outEtfSub">-</div>
       </div>
@@ -472,9 +588,9 @@ def render_detail_html(item, related_items):
   </div>
 
   <div class="cta-banner">
-    <h3>📡 {item['nm']} 급매·상한돌파 매일 아침 07:30 무료 수신</h3>
-    <p>국토부 실거래가 &amp; KB시세 상한 돌파 단지를 매일 아침 텔레그램으로 자동 브리핑해 드립니다.</p>
-    <a href="{TELEGRAM_URL}" target="_blank" class="cta-btn">👉 직노20퍼센트 텔레그램 무료 구독하기</a>
+    <h3>📡 매일 아침 08:30 관심 단지 가격·거래·전세가율 변화 브리핑</h3>
+    <p>저장한 관심 단지 및 핵심구의 가격·실거래·전세가율 변화만 매일 아침 08:30 텔레그램으로 짧게 받아보세요.</p>
+    <a href="{TELEGRAM_URL}" target="_blank" class="cta-btn">👉 직노20퍼센트 08:30 변화 알람 구독하기</a>
   </div>
 
   <div class="box">
@@ -484,6 +600,27 @@ def render_detail_html(item, related_items):
 </div>
 
 <script>
+const CID = "{item['cid']}";
+function updateFavBtn() {{
+  const favs = JSON.parse(localStorage.getItem("jikno_favs") || "[]");
+  const btn = document.getElementById("favBtn");
+  if (favs.includes(CID)) {{
+    btn.classList.add("on");
+    btn.innerText = "★ 관심단지 저장됨";
+  }} else {{
+    btn.classList.remove("on");
+    btn.innerText = "☆ 내 관심단지 저장";
+  }}
+}}
+function toggleFav() {{
+  let favs = JSON.parse(localStorage.getItem("jikno_favs") || "[]");
+  if (favs.includes(CID)) favs = favs.filter(x => x !== CID);
+  else favs.push(CID);
+  localStorage.setItem("jikno_favs", JSON.stringify(favs));
+  updateFavBtn();
+}}
+updateFavBtn();
+
 function fmtEok(m) {{
   m = Math.max(0, Math.round(m));
   if (m === 0) return "0원";
@@ -496,29 +633,30 @@ function fmtEok(m) {{
 function calcAll() {{
   const s = parseFloat(document.getElementById("inSale").value) || 0;
   const l = parseFloat(document.getElementById("inLease").value) || 0;
-  const r = parseFloat(document.getElementById("inRate").value) || 0;
-  const cash = Math.max(0, s - l);
+  const c = parseFloat(document.getElementById("inCost").value) || 0;
+  const pureCash = Math.max(0, s - l);
+  const totalCash = pureCash + c;
   const ratio = s > 0 ? ((l / s) * 100).toFixed(1) : "0.0";
-  const monthlyInt = Math.round((l * (r / 100)) / 12);
-  document.getElementById("outCash").innerText = fmtEok(cash);
+  const monthlyInt = Math.round((l * 0.042) / 12);
+  document.getElementById("outCash").innerText = fmtEok(totalCash);
   document.getElementById("outRatio").innerText = ratio + "%";
   document.getElementById("outInt").innerText = "월 " + monthlyInt.toLocaleString() + "만";
 
   const aptGr = (parseFloat(document.getElementById("inAptGr").value) || 0) / 100;
   const etfGr = (parseFloat(document.getElementById("inEtfGr").value) || 0) / 100;
   const yrs = Math.max(1, parseInt(document.getElementById("inYears").value) || 5);
-  const baseSeed = cash > 0 ? cash : {init_seed};
+  const baseSeed = totalCash > 0 ? totalCash : {init_seed};
 
   const futureApt = s * Math.pow(1 + aptGr, yrs);
-  const aptGain = futureApt - s;
+  const aptGain = futureApt - s - c;
   const aptNet = baseSeed + aptGain;
   const etfNet = baseSeed * Math.pow(1 + etfGr, yrs);
   const etfGain = etfNet - baseSeed;
 
   document.getElementById("outAptNet").innerText = fmtEok(aptNet);
-  document.getElementById("outAptSub").innerText = yrs + "년 후 예상 시세 " + fmtEok(futureApt) + " (시세차익 +" + fmtEok(aptGain) + ")";
+  document.getElementById("outAptSub").innerText = yrs + "년 후 예상 시세 " + fmtEok(futureApt) + " (부대비용 차감 순수익 " + (aptGain >= 0 ? "+" : "") + fmtEok(aptGain) + ")";
   document.getElementById("outEtfNet").innerText = fmtEok(etfNet);
-  document.getElementById("outEtfSub").innerText = "원금 " + fmtEok(baseSeed) + " → 복리수익 +" + fmtEok(etfGain);
+  document.getElementById("outEtfSub").innerText = "실부담원금 " + fmtEok(baseSeed) + " → 복리수익 +" + fmtEok(etfGain);
 
   document.getElementById("cardApt").classList.toggle("win", aptNet >= etfNet);
   document.getElementById("cardEtf").classList.toggle("win", etfNet > aptNet);
@@ -538,20 +676,24 @@ def render_index_html(items):
 
     cnt_surge = 0
     cnt_drop = 0
-    cnt_high_j = sum(1 for x in items if x["j_ratio"] >= 75.0)
+    cnt_warn = 0
     cnt_rt = sum(1 for x in items if x.get("rt"))
 
     # 경량 튜플 포맷:
     # [0:cid, 1:grp, 2:sgg, 3:emd, 4:nm, 5:hh, 6:sale_man, 7:j_ratio, 8:gap_man, 9:live_man,
-    #  10:sig_code, 11:sig_label, 12:gap_pct, 13:band_pct, 14:rt_txt]
+    #  10:sig_code, 11:sig_label, 12:bargain_score, 13:band_pct, 14:rt_txt,
+    #  15:extra_cost_man, 16:reason_line, 17:warn_code, 18:warn_label]
     search_rows = []
     for x in items_sorted:
         rt = x.get("rt")
-        sig_code, sig_label, gap_pct = compute_signal_profile(x)
-        if sig_code in ("SURGE", "KB_TOP"):
+        dm = evaluate_decision_metrics(x)
+        sc = dm["sig_code"]
+        if sc in ("SURGE", "KB_TOP"):
             cnt_surge += 1
-        if sig_code in ("DROP", "KB_LOW"):
+        if sc in ("DROP", "KB_LOW"):
             cnt_drop += 1
+        if dm["warn_code"]:
+            cnt_warn += 1
 
         rep = x["rep"]
         low_p = rep.get("sale_low") or rep["sale_avg"]
@@ -571,11 +713,15 @@ def render_index_html(items):
             x["j_ratio"],
             x["gap_man"],
             x["live_cash_man"],
-            sig_code,
-            sig_label,
-            gap_pct,
+            sc,
+            dm["sig_label"],
+            dm["bargain_score"],
             band_pct,
             f"{fmt_eok(rt['deal_amt'])} ({rt['diff_avg']:+.1f}%)" if rt else "",
+            dm["extra_cost_man"],
+            dm["reason_line"],
+            dm["warn_code"],
+            dm["warn_label"],
         ])
 
     return f"""<!DOCTYPE html>
@@ -583,8 +729,8 @@ def render_index_html(items):
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>직노20퍼센트 전국 {len(items):,}개 아파트 시그널·상한돌파·급매·예산 역산 터미널 ({ISO_DATE[:4]})</title>
-<meta name="description" content="상한 돌파, 진짜 급매, 고전세가율, 가용 현금 역산까지 전국 {len(items):,}개 아파트 시그널을 1초 만에 필터링하세요.">
+<title>직노20퍼센트 전국 {len(items):,}개 아파트 매수 판단 앱 · 실부담금·급매점수·위험경고등 ({ISO_DATE[:4]})</title>
+<meta name="description" content="대출·취득세·중개수수료까지 뺀 진짜 실부담금 역산, 급매 점수 100점 정렬, 상한돌파 원인 분석, 위험 경고등까지 한 번에 결정하세요.">
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{ font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; background: #0B1120; color: #F8FAFC; line-height: 1.5; }}
@@ -592,12 +738,12 @@ def render_index_html(items):
   .brand {{ font-size: 15px; font-weight: 900; letter-spacing: -0.3px; color: #FFFFFF; display: flex; align-items: center; gap: 8px; }}
   .brand span {{ background: #0284C7; font-size: 11px; padding: 2px 7px; border-radius: 5px; }}
   .tg-btn {{ background: #1E293B; border: 1px solid #334155; color: #38BDF8; text-decoration: none; font-size: 12px; font-weight: 800; padding: 6px 12px; border-radius: 8px; }}
-  .hero {{ background: radial-gradient(circle at top center, #172554 0%, #0B1120 72%); padding: 28px 16px 22px; border-bottom: 1px solid #1E293B; }}
-  .hero-in {{ max-width: 1020px; margin: 0 auto; }}
-  .hero-top {{ display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }}
+  .hero {{ background: radial-gradient(circle at top center, #172554 0%, #0B1120 72%); padding: 26px 16px 22px; border-bottom: 1px solid #1E293B; }}
+  .hero-in {{ max-width: 1040px; margin: 0 auto; }}
+  .hero-top {{ margin-bottom: 16px; }}
   .hero h1 {{ font-size: 24px; font-weight: 900; letter-spacing: -0.5px; color: #FFFFFF; }}
   .hero p {{ font-size: 13px; color: #94A3B8; margin-top: 4px; }}
-  .kpi-strip {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 18px; }}
+  .kpi-strip {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 16px; }}
   @media (min-width: 640px) {{ .kpi-strip {{ grid-template-columns: repeat(4, 1fr); }} }}
   .k-card {{ background: rgba(15, 23, 42, 0.85); border: 1px solid #1E293B; border-radius: 12px; padding: 12px 14px; cursor: pointer; transition: 0.15s; }}
   .k-card:hover {{ border-color: #38BDF8; }}
@@ -609,53 +755,61 @@ def render_index_html(items):
   .c-amber {{ color: #FBBF24; }}
 
   .cmd-box {{ background: #111827; border: 1px solid #334155; border-radius: 14px; padding: 14px; display: grid; grid-template-columns: 1fr; gap: 10px; }}
-  @media (min-width: 768px) {{ .cmd-box {{ grid-template-columns: 1fr 1fr 1fr 1.6fr; }} }}
+  @media (min-width: 768px) {{ .cmd-box {{ grid-template-columns: 1.15fr 1fr 1fr 1.55fr; }} }}
   .c-field label {{ display: block; font-size: 11px; font-weight: 700; color: #94A3B8; margin-bottom: 4px; }}
   .c-field select, .c-field input {{ width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #0B1120; color: #FFFFFF; font-size: 13px; font-weight: 800; }}
   .c-field input::placeholder {{ color: #64748B; font-weight: 500; }}
 
-  .wrap {{ max-width: 1020px; margin: 20px auto; padding: 0 16px 64px; }}
+  .wrap {{ max-width: 1040px; margin: 20px auto; padding: 0 16px 64px; }}
   .filter-row {{ display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }}
   .tabs {{ display: flex; gap: 6px; flex-wrap: wrap; }}
   .tab {{ background: #111827; border: 1px solid #1E293B; color: #CBD5E1; padding: 7px 12px; border-radius: 8px; font-size: 12px; font-weight: 800; cursor: pointer; }}
   .tab.active {{ background: #0284C7; color: #FFFFFF; border-color: #0284C7; }}
+  .tab.fav-tab {{ color: #FBBF24; border-color: rgba(251,191,36,0.4); }}
+  .tab.fav-tab.active {{ background: #D97706; color: #FFFFFF; border-color: #D97706; }}
 
   .sig-chips {{ display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }}
   .chip {{ background: #0F172A; border: 1px solid #334155; color: #94A3B8; padding: 6px 11px; border-radius: 99px; font-size: 12px; font-weight: 800; cursor: pointer; }}
   .chip.active {{ background: #F8FAFC; color: #0B1120; border-color: #F8FAFC; }}
   .chip.c-s.active {{ background: #E11D48; color: #FFFFFF; border-color: #E11D48; }}
   .chip.c-d.active {{ background: #059669; color: #FFFFFF; border-color: #059669; }}
+  .chip.c-w.active {{ background: #B91C1C; color: #FFFFFF; border-color: #EF4444; }}
 
   .status-bar {{ display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #94A3B8; margin-bottom: 12px; flex-wrap: wrap; gap: 8px; }}
-  .sort-sel {{ background: #111827; border: 1px solid #334155; color: #F8FAFC; padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; }}
 
   .grid {{ display: grid; grid-template-columns: 1fr; gap: 12px; }}
   @media (min-width: 680px) {{ .grid {{ grid-template-columns: repeat(2, 1fr); }} }}
 
-  .apt-card {{ display: block; background: #111827; border: 1px solid #1E293B; border-left: 4px solid #334155; border-radius: 12px; padding: 15px 16px; text-decoration: none; color: inherit; transition: 0.15s; }}
+  .apt-card {{ position: relative; display: block; background: #111827; border: 1px solid #1E293B; border-left: 4px solid #334155; border-radius: 12px; padding: 15px 16px; text-decoration: none; color: inherit; transition: 0.15s; }}
   .apt-card:hover {{ border-color: #38BDF8; transform: translateY(-1px); }}
   .apt-card.edge-surge {{ border-left-color: #F43F5E; }}
   .apt-card.edge-drop {{ border-left-color: #10B981; }}
-  .apt-card.edge-rt {{ border-left-color: #38BDF8; }}
+  .apt-card.edge-warn {{ border-left-color: #EF4444; }}
 
-  .ac-head {{ display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px; }}
+  .ac-head {{ display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }}
   .ac-loc {{ font-size: 12px; color: #94A3B8; font-weight: 600; }}
-  .sig-tag {{ font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 5px; background: #1E293B; color: #CBD5E1; }}
+  .pill-row {{ display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }}
+  .b-score {{ font-size: 11px; font-weight: 900; padding: 2px 7px; border-radius: 5px; background: rgba(16,185,129,0.16); color: #34D399; }}
+  .sig-tag {{ font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 5px; background: #1E293B; color: #CBD5E1; }}
   .sig-tag.t-surge {{ background: rgba(244,63,94,0.18); color: #FB7185; }}
   .sig-tag.t-drop {{ background: rgba(16,185,129,0.18); color: #34D399; }}
-  .sig-tag.t-rt {{ background: rgba(56,189,248,0.18); color: #38BDF8; }}
+  .warn-tag {{ font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 5px; background: rgba(239,68,68,0.22); color: #FCA5A5; border: 1px solid rgba(239,68,68,0.45); }}
+  .star-btn {{ background: none; border: none; color: #64748B; font-size: 16px; cursor: pointer; padding: 0 2px; line-height: 1; }}
+  .star-btn.on {{ color: #FBBF24; }}
 
-  .ac-mid {{ display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }}
+  .ac-mid {{ display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }}
   .ac-nm {{ font-size: 17px; font-weight: 900; color: #FFFFFF; letter-spacing: -0.3px; }}
   .ac-prc {{ font-size: 18px; font-weight: 900; color: #38BDF8; font-variant-numeric: tabular-nums; white-space: nowrap; }}
 
-  .mini-bar {{ height: 4px; background: #1E293B; border-radius: 99px; overflow: hidden; margin-bottom: 9px; }}
+  .reason-line {{ font-size: 12px; color: #BAE6FD; background: rgba(2,132,199,0.12); padding: 5px 9px; border-radius: 6px; margin-bottom: 8px; font-weight: 600; }}
+
+  .mini-bar {{ height: 4px; background: #1E293B; border-radius: 99px; overflow: hidden; margin-bottom: 8px; }}
   .mini-fill {{ height: 100%; background: linear-gradient(90deg, #0284C7, #38BDF8); }}
   .edge-surge .mini-fill {{ background: linear-gradient(90deg, #F43F5E, #FB7185); }}
   .edge-drop .mini-fill {{ background: linear-gradient(90deg, #059669, #34D399); }}
 
   .ac-foot {{ display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #94A3B8; flex-wrap: wrap; gap: 6px; }}
-  .ac-foot strong {{ color: #E2E8F0; }}
+  .ac-foot strong {{ color: #F8FAFC; }}
   .rt-inline {{ font-size: 11px; font-weight: 800; color: #34D399; }}
 
   .more-btn {{ width: 100%; margin-top: 16px; padding: 13px; background: #1E293B; border: 1px solid #334155; color: #F8FAFC; font-size: 13px; font-weight: 800; border-radius: 10px; cursor: pointer; }}
@@ -667,48 +821,47 @@ def render_index_html(items):
 </head>
 <body>
 <div class="topbar">
-  <div class="brand">⚡ JIKNO20 REAL ESTATE TERMINAL <span>PRO</span></div>
-  <a href="{TELEGRAM_URL}" target="_blank" class="tg-btn">📲 매일 07:30 급매·신고가 수신</a>
+  <div class="brand">⚡ JIKNO20 DECISION TERMINAL <span>판단 앱</span></div>
+  <a href="{TELEGRAM_URL}" target="_blank" class="tg-btn">📲 매일 08:30 관심단지 변화 알람</a>
 </div>
 
 <div class="hero">
   <div class="hero-in">
     <div class="hero-top">
-      <div>
-        <h1>전국 {len(items):,}개 아파트 시그널 · 예산 역산 터미널</h1>
-        <p>{NOW_STR} 업데이트 · 상한 돌파·급매 포착·전세가율·가용 현금 1초 스크리닝</p>
-      </div>
+      <h1>전국 {len(items):,}개 아파트 매수 판단 · 총 실부담금 역산 터미널</h1>
+      <p>{NOW_STR} 기준 · 대출·취득세·중개보수까지 뺀 진짜 실부담금 + 급매 점수 + 위험 경고등</p>
     </div>
 
     <div class="kpi-strip">
-      <div class="k-card" onclick="quickSig('ALL')">
-        <div class="k-lbl">전체 추적 대단지</div>
-        <div class="k-val c-cyan">{len(items):,}개</div>
+      <div class="k-card" onclick="quickSort('BARGAIN')">
+        <div class="k-lbl">💎 급매·저평가 포착</div>
+        <div class="k-val c-emerald">{cnt_drop:,}개 (점수순)</div>
       </div>
       <div class="k-card" onclick="quickSig('SURGE_ALL')">
         <div class="k-lbl">🚀 상한선 돌파·근접</div>
-        <div class="k-val c-rose">{cnt_surge:,}개</div>
+        <div class="k-val c-rose">{cnt_surge:,}개 (원인분석)</div>
       </div>
-      <div class="k-card" onclick="quickSig('DROP_ALL')">
-        <div class="k-lbl">💎 급매·상한대비 낙폭</div>
-        <div class="k-val c-emerald">{cnt_drop:,}개</div>
+      <div class="k-card" onclick="quickSig('WARN')">
+        <div class="k-lbl">🚨 위험 경고등 (빨간불)</div>
+        <div class="k-val c-amber">{cnt_warn:,}개 주의</div>
       </div>
-      <div class="k-card" onclick="quickSig('HIGH_J')">
-        <div class="k-lbl">🔥 고전세가율 (75%↑)</div>
-        <div class="k-val c-amber">{cnt_high_j:,}개</div>
+      <div class="k-card" onclick="quickFav()">
+        <div class="k-lbl">⭐ 내 관심단지 보관함</div>
+        <div class="k-val c-cyan" id="favCountKpi">0개 저장됨</div>
       </div>
     </div>
 
     <div class="cmd-box">
       <div class="c-field">
-        <label>① 매수 전략</label>
+        <label>① 매수 전략 (세금·중개비 자동 합산)</label>
         <select id="modeSel" onchange="resetAndRender()">
-          <option value="GAP">전세 낀 갭투자 기준</option>
-          <option value="LIVE">실거주 (LTV 70%) 기준</option>
+          <option value="GAP">전세 낀 갭투자 총 실부담금</option>
+          <option value="LIVE70">실거주 (LTV 70%) 총 실부담금</option>
+          <option value="LIVE80">생애최초 (LTV 80%) 총 실부담금</option>
         </select>
       </div>
       <div class="c-field">
-        <label>② 가용 현금 한도</label>
+        <label>② 내 총 실부담 현금 한도</label>
         <select id="cashSel" onchange="resetAndRender()">
           <option value="0">전체 예산 보기</option>
           <option value="10000">1억 원 이하</option>
@@ -719,13 +872,13 @@ def render_index_html(items):
         </select>
       </div>
       <div class="c-field">
-        <label>③ 정렬 기준</label>
+        <label>③ 판단 정렬 기준</label>
         <select id="sortSel" onchange="resetAndRender()">
-          <option value="SIG">시그널 우선 (돌파·급매순)</option>
-          <option value="HH">세대수 큰 순</option>
+          <option value="BARGAIN">급매 점수 높은 순 (지금 볼 단지)</option>
+          <option value="SIG">상한돌파·실거래 시그널 우선</option>
+          <option value="REAL_ASC">총 실부담금 적은 순</option>
           <option value="JRATIO">전세가율 높은 순</option>
-          <option value="GAP_ASC">실투자 갭 적은 순</option>
-          <option value="PRC_DESC">매매가 높은 순</option>
+          <option value="HH">세대수 큰 순</option>
         </select>
       </div>
       <div class="c-field">
@@ -744,20 +897,22 @@ def render_index_html(items):
       <button class="tab" onclick="setGrp('METRO', this)">경기·인천 ({cnt_metro:,})</button>
       <button class="tab" onclick="setGrp('BUSAN', this)">부산 ({cnt_busan:,})</button>
       <button class="tab" onclick="setGrp('LOCAL', this)">광역시·지방 ({cnt_local:,})</button>
+      <button class="tab fav-tab" id="tab-FAV" onclick="setGrp('FAV', this)">⭐ 내 관심단지</button>
     </div>
   </div>
 
   <div class="sig-chips">
-    <button class="chip active" id="chip-ALL" onclick="setSig('ALL')">전체 시그널</button>
+    <button class="chip active" id="chip-ALL" onclick="setSig('ALL')">전체 보기</button>
+    <button class="chip c-d" id="chip-DROP_ALL" onclick="setSig('DROP_ALL')">💎 급매·저평가 ({cnt_drop:,})</button>
     <button class="chip c-s" id="chip-SURGE_ALL" onclick="setSig('SURGE_ALL')">🚀 상한 돌파·근접 ({cnt_surge:,})</button>
-    <button class="chip c-d" id="chip-DROP_ALL" onclick="setSig('DROP_ALL')">💎 급매·낙폭 ({cnt_drop:,})</button>
-    <button class="chip" id="chip-RT" onclick="setSig('RT')">📡 최근 실거래 매칭 ({cnt_rt})</button>
-    <button class="chip" id="chip-HIGH_J" onclick="setSig('HIGH_J')">🔥 전세가율 75%↑ ({cnt_high_j:,})</button>
+    <button class="chip c-w" id="chip-WARN" onclick="setSig('WARN')">🚨 위험 경고등 ({cnt_warn:,})</button>
+    <button class="chip" id="chip-RT" onclick="setSig('RT')">📡 최근 실거래 ({cnt_rt})</button>
+    <button class="chip" id="chip-SAFE_ONLY" onclick="setSig('SAFE_ONLY')">✅ 경고등 없는 안전단지</button>
   </div>
 
   <div class="status-bar">
     <span id="resStat">로딩 중...</span>
-    <span>* 하단 게이지 바는 KB 하한~상한 밴드 내 현재 시세/실거래 위치</span>
+    <span>* 실부담금 = 자기자본(매매-전세/대출) + 취득세 + 중개수수료 합산액</span>
   </div>
 
   <div id="listGrid" class="grid"></div>
@@ -765,10 +920,10 @@ def render_index_html(items):
 
   <div class="cta">
     <div>
-      <strong style="font-size:16px;">📲 매일 아침 07:30 국토부 실거래 &amp; 급매·상한돌파 레이더</strong>
-      <div style="font-size:13px;color:#E0F2FE;margin-top:3px;">전국 핵심구와 부산 전역의 특이 체결 단지를 매일 아침 무료로 받아보세요.</div>
+      <strong style="font-size:16px;">📲 매일 아침 08:30 관심 단지 가격·거래·전세가율 변화 브리핑</strong>
+      <div style="font-size:13px;color:#E0F2FE;margin-top:3px;">변동이 포착된 날 아침 08:30, 가격·실거래·전세가율 핵심 변화만 텔레그램으로 짧게 받아보세요.</div>
     </div>
-    <a href="{TELEGRAM_URL}" target="_blank">텔레그램 무료 입장</a>
+    <a href="{TELEGRAM_URL}" target="_blank">08:30 변화 알람 무료 구독</a>
   </div>
 </div>
 
@@ -779,6 +934,25 @@ let curSig = "ALL";
 let limitCnt = 40;
 let filteredCache = [];
 
+function getFavs() {{
+  return JSON.parse(localStorage.getItem("jikno_favs") || "[]");
+}}
+function updateFavKpi() {{
+  const cnt = getFavs().length;
+  document.getElementById("favCountKpi").innerText = cnt + "개 저장됨";
+  document.getElementById("tab-FAV").innerText = `⭐ 내 관심단지 (${{cnt}})`;
+}}
+function toggleCardFav(e, cid) {{
+  e.preventDefault();
+  e.stopPropagation();
+  let favs = getFavs();
+  if (favs.includes(cid)) favs = favs.filter(x => x !== cid);
+  else favs.push(cid);
+  localStorage.setItem("jikno_favs", JSON.stringify(favs));
+  updateFavKpi();
+  renderCards();
+}}
+
 function fmtEok(m) {{
   m = Math.max(0, Math.round(m));
   if (m === 0) return "-";
@@ -787,6 +961,18 @@ function fmtEok(m) {{
   if (e > 0 && r > 0) return e + "억 " + r.toLocaleString() + "만";
   if (e > 0) return e + "억";
   return r.toLocaleString() + "만";
+}}
+
+function getRealBurden(d, mode) {{
+  const sale = d[6];
+  const cost = d[15];
+  if (mode === "GAP") {{
+    return d[8] > 0 ? (d[8] + cost) : 0;
+  }}
+  if (mode === "LIVE80") {{
+    return Math.round(sale * 0.20) + cost;
+  }}
+  return Math.round(sale * 0.30) + cost;
 }}
 
 function setGrp(g, btn) {{
@@ -808,6 +994,15 @@ function quickSig(s) {{
   setSig(s);
   document.getElementById("listGrid").scrollIntoView({{ behavior: "smooth", block: "start" }});
 }}
+function quickSort(s) {{
+  document.getElementById("sortSel").value = s;
+  setSig("ALL");
+  document.getElementById("listGrid").scrollIntoView({{ behavior: "smooth", block: "start" }});
+}}
+function quickFav() {{
+  setGrp("FAV", document.getElementById("tab-FAV"));
+  document.getElementById("listGrid").scrollIntoView({{ behavior: "smooth", block: "start" }});
+}}
 
 function resetAndRender() {{
   limitCnt = 40;
@@ -815,16 +1010,22 @@ function resetAndRender() {{
   const mode = document.getElementById("modeSel").value;
   const maxCash = parseInt(document.getElementById("cashSel").value) || 0;
   const sortBy = document.getElementById("sortSel").value;
+  const favs = getFavs();
 
   filteredCache = ROWS.filter(d => {{
-    if (curGrp !== "ALL" && d[1] !== curGrp) return false;
+    if (curGrp === "FAV") {{
+      if (!favs.includes(d[0])) return false;
+    }} else if (curGrp !== "ALL" && d[1] !== curGrp) {{
+      return false;
+    }}
     if (curSig === "SURGE_ALL" && d[10] !== "SURGE" && d[10] !== "KB_TOP") return false;
     if (curSig === "DROP_ALL" && d[10] !== "DROP" && d[10] !== "KB_LOW") return false;
+    if (curSig === "WARN" && !d[17]) return false;
+    if (curSig === "SAFE_ONLY" && d[17]) return false;
     if (curSig === "RT" && !d[14]) return false;
-    if (curSig === "HIGH_J" && d[7] < 75.0) return false;
 
     if (maxCash > 0) {{
-      const req = mode === "GAP" ? d[8] : d[9];
+      const req = getRealBurden(d, mode);
       if (req <= 0 || req > maxCash) return false;
     }}
     if (!kw) return true;
@@ -833,19 +1034,22 @@ function resetAndRender() {{
 
   const sigWeight = {{ "DROP": 5, "SURGE": 5, "KB_TOP": 3, "KB_LOW": 3, "RT_NORM": 2, "NORMAL": 0 }};
   filteredCache.sort((a, b) => {{
+    if (sortBy === "BARGAIN") {{
+      if (b[12] !== a[12]) return b[12] - a[12];
+      return b[5] - a[5];
+    }}
     if (sortBy === "SIG") {{
       const wa = sigWeight[a[10]] || 0;
       const wb = sigWeight[b[10]] || 0;
       if (wb !== wa) return wb - wa;
-      return b[5] - a[5];
+      return b[12] - a[12];
+    }}
+    if (sortBy === "REAL_ASC") {{
+      const ra = getRealBurden(a, mode) || 9999999;
+      const rb = getRealBurden(b, mode) || 9999999;
+      return ra - rb;
     }}
     if (sortBy === "JRATIO") return b[7] - a[7];
-    if (sortBy === "GAP_ASC") {{
-      const ga = a[8] > 0 ? a[8] : 9999999;
-      const gb = b[8] > 0 ? b[8] : 9999999;
-      return ga - gb;
-    }}
-    if (sortBy === "PRC_DESC") return b[6] - a[6];
     return b[5] - a[5];
   }});
 
@@ -858,6 +1062,8 @@ function loadMore() {{
 }}
 
 function renderCards() {{
+  const mode = document.getElementById("modeSel").value;
+  const favs = getFavs();
   document.getElementById("resStat").innerText =
     `조건 일치 단지: 총 ${{filteredCache.length.toLocaleString()}}개 (현재 ${{Math.min(limitCnt, filteredCache.length).toLocaleString()}}개 표시)`;
 
@@ -865,23 +1071,34 @@ function renderCards() {{
     const sc = d[10];
     const isSurge = (sc === "SURGE" || sc === "KB_TOP");
     const isDrop = (sc === "DROP" || sc === "KB_LOW");
-    const edgeCls = isSurge ? "edge-surge" : (isDrop ? "edge-drop" : (d[14] ? "edge-rt" : ""));
-    const tagCls = isSurge ? "t-surge" : (isDrop ? "t-drop" : (d[14] ? "t-rt" : ""));
+    const hasWarn = Boolean(d[17]);
+    const edgeCls = hasWarn ? "edge-warn" : (isSurge ? "edge-surge" : (isDrop ? "edge-drop" : ""));
+    const tagCls = isSurge ? "t-surge" : (isDrop ? "t-drop" : "");
     const badge = d[11] ? `<span class="sig-tag ${{tagCls}}">${{d[11]}}</span>` : "";
+    const warnBadge = hasWarn ? `<span class="warn-tag">${{d[18]}}</span>` : "";
+    const isFav = favs.includes(d[0]);
+    const burden = getRealBurden(d, mode);
+    const modeLbl = mode === "GAP" ? "갭+세금·복비 실부담" : (mode === "LIVE80" ? "LTV80%+부대비" : "LTV70%+부대비");
 
     return `
       <a href="/apt/${{d[0]}}.html" class="apt-card ${{edgeCls}}">
         <div class="ac-head">
           <span class="ac-loc">${{d[2]}} ${{d[3]}} · ${{d[5].toLocaleString()}}세대</span>
-          ${{badge}}
+          <div class="pill-row">
+            <span class="b-score">급매 ${{d[12]}}점</span>
+            ${{badge}}
+            ${{warnBadge}}
+            <button class="star-btn ${{isFav ? "on" : ""}}" onclick="toggleCardFav(event, '${{d[0]}}')" title="관심단지 저장">${{isFav ? "★" : "☆"}}</button>
+          </div>
         </div>
         <div class="ac-mid">
           <span class="ac-nm">${{d[4]}}</span>
           <span class="ac-prc">${{fmtEok(d[6])}}</span>
         </div>
+        ${{d[16] ? `<div class="reason-line">${{d[16]}}</div>` : ""}}
         <div class="mini-bar"><div class="mini-fill" style="width:${{d[13]}}%;"></div></div>
         <div class="ac-foot">
-          <span>전세가율 <strong>${{d[7]}}%</strong> · 갭 <strong>${{fmtEok(d[8])}}</strong> · 실거주 <strong>${{fmtEok(d[9])}}</strong></span>
+          <span>${{modeLbl}} <strong>${{fmtEok(burden)}}</strong> · 전세가율 <strong>${{d[7]}}%</strong></span>
           ${{d[14] ? `<span class="rt-inline">📡 실거래 ${{d[14]}}</span>` : ""}}
         </div>
       </a>
@@ -892,6 +1109,7 @@ function renderCards() {{
     filteredCache.length > limitCnt ? "block" : "none";
 }}
 
+updateFavKpi();
 resetAndRender();
 </script>
 </body>
@@ -988,7 +1206,7 @@ def main():
     with open("dist/naver88d08aa267b4ce5fe3521adc264171ae.html", "w", encoding="utf-8") as f:
         f.write("naver-site-verification: naver88d08aa267b4ce5fe3521adc264171ae.html\n")
 
-    print(f"🎉 리디자인 빌드 완료! dist/ 내 총 {len(results) + 1}개 HTML 페이지 생성됨.", flush=True)
+    print(f"🎉 판단 앱 빌드 완료! dist/ 내 총 {len(results) + 1}개 HTML 페이지 생성됨.", flush=True)
 
 if __name__ == "__main__":
     main()
