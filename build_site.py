@@ -303,7 +303,7 @@ var curView = "FILTER";
 var curMode = "LIVE";
 var curRegion = "ALL";
 var curCash = 30000;
-var curGoal = "BARGAIN";
+var curGoal = "MAX";
 var showLimit = 25;
 var currentSheetCid = null;
 
@@ -483,6 +483,7 @@ function renderAll() {
       if (curRegion !== "ALL" && d[1] !== curRegion) return false;
       var req = calcRealBurden(d, curMode);
       if (req <= 0 || req > curCash) return false;
+      if (curGoal === "BARGAIN" && d[13] < 70 && d[17] !== "DROP" && d[17] !== "KB_LOW") return false;
       if (curGoal === "SURGE" && d[17] !== "SURGE" && d[17] !== "KB_TOP") return false;
       if (curGoal === "SAFE" && (d[8] <= 0 || d[8] > 78 || d[21] === "RED")) return false;
       return true;
@@ -490,11 +491,7 @@ function renderAll() {
   }
 
   list.sort(function(a, b) {
-    if (curView === "FILTER" && curGoal === "SURGE") {
-      var sa = (a[17] === "SURGE" ? 2 : 1);
-      var sb = (b[17] === "SURGE" ? 2 : 1);
-      return sb - sa || b[13] - a[13];
-    }
+    if (b[6] !== a[6]) return b[6] - a[6];
     return b[13] - a[13] || b[5] - a[5];
   });
 
@@ -505,7 +502,8 @@ function renderAll() {
     statText = kw ? ("검색 결과 " + list.length.toLocaleString() + "개 단지") : "인기 대단지 TOP 30 · 단지명·구·동을 입력하세요";
   } else {
     var modeTxt = (curMode === "LIVE") ? "실거주" : "전세 낀 갭";
-    statText = modeTxt + " · " + fmtEok(curCash) + " 이하 맞춤 단지 " + list.length.toLocaleString() + "개" + (isFullLoaded ? "" : " (로딩중)");
+    var maxPrcTxt = list.length > 0 ? (" · 최대 " + fmtEok(list[0][6]) + " 가능") : "";
+    statText = modeTxt + " " + fmtEok(curCash) + " 이하" + maxPrcTxt + " (" + list.length.toLocaleString() + "개)" + (isFullLoaded ? "" : " · 로딩중");
   }
   document.getElementById("statusLine").innerText = statText;
 
@@ -727,8 +725,10 @@ def build_rows_and_index(items):
             1 if dm["is_toheo"] else 0,
         ])
 
-    rows_data.sort(key=lambda r: (r[13], r[5]), reverse=True)
-    seed_rows = rows_data[:250]
+    rows_data.sort(key=lambda r: (r[6], r[13], r[5]), reverse=True)
+    seed_3eok = [r for r in rows_data if ((int(round(r[6] * 0.50)) if r[26] == 1 else r[10]) + r[11] + r[12]) <= 30000][:150]
+    seed_ids = {r[0] for r in seed_3eok}
+    seed_rows = seed_3eok + [r for r in rows_data if r[0] not in seed_ids][:100]
     seed_json = json.dumps(seed_rows, ensure_ascii=False, separators=(",", ":"))
     full_js = "window.FULL_ROWS=" + json.dumps(rows_data, ensure_ascii=False, separators=(",", ":")) + ";if(window.onFullRowsLoaded)window.onFullRowsLoaded();"
 
@@ -963,9 +963,10 @@ def build_rows_and_index(items):
         </div>
 
         <div class="step-block">
-          <div class="step-lbl"><span class="step-num">04</span>우선 볼 기준</div>
-          <div class="pill-grid-3">
-            <button class="goal-btn active" data-g="BARGAIN" onclick="setGoal('BARGAIN')">급매 점수순</button>
+          <div class="step-lbl"><span class="step-num">04</span>우선 볼 기준 (매매가 높은 상급지순)</div>
+          <div class="seg-2">
+            <button class="goal-btn active" data-g="MAX" onclick="setGoal('MAX')">최대 가능 (고가순)</button>
+            <button class="goal-btn" data-g="BARGAIN" onclick="setGoal('BARGAIN')">급매 중 최고가</button>
             <button class="goal-btn" data-g="SURGE" onclick="setGoal('SURGE')">상한돌파</button>
             <button class="goal-btn" data-g="SAFE" onclick="setGoal('SAFE')">전세가율 안전</button>
           </div>

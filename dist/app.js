@@ -8,7 +8,7 @@ var curView = "FILTER";
 var curMode = "LIVE";
 var curRegion = "ALL";
 var curCash = 30000;
-var curGoal = "BARGAIN";
+var curGoal = "MAX";
 var showLimit = 25;
 var currentSheetCid = null;
 
@@ -188,6 +188,7 @@ function renderAll() {
       if (curRegion !== "ALL" && d[1] !== curRegion) return false;
       var req = calcRealBurden(d, curMode);
       if (req <= 0 || req > curCash) return false;
+      if (curGoal === "BARGAIN" && d[13] < 70 && d[17] !== "DROP" && d[17] !== "KB_LOW") return false;
       if (curGoal === "SURGE" && d[17] !== "SURGE" && d[17] !== "KB_TOP") return false;
       if (curGoal === "SAFE" && (d[8] <= 0 || d[8] > 78 || d[21] === "RED")) return false;
       return true;
@@ -195,11 +196,7 @@ function renderAll() {
   }
 
   list.sort(function(a, b) {
-    if (curView === "FILTER" && curGoal === "SURGE") {
-      var sa = (a[17] === "SURGE" ? 2 : 1);
-      var sb = (b[17] === "SURGE" ? 2 : 1);
-      return sb - sa || b[13] - a[13];
-    }
+    if (b[6] !== a[6]) return b[6] - a[6];
     return b[13] - a[13] || b[5] - a[5];
   });
 
@@ -210,7 +207,8 @@ function renderAll() {
     statText = kw ? ("검색 결과 " + list.length.toLocaleString() + "개 단지") : "인기 대단지 TOP 30 · 단지명·구·동을 입력하세요";
   } else {
     var modeTxt = (curMode === "LIVE") ? "실거주" : "전세 낀 갭";
-    statText = modeTxt + " · " + fmtEok(curCash) + " 이하 맞춤 단지 " + list.length.toLocaleString() + "개" + (isFullLoaded ? "" : " (로딩중)");
+    var maxPrcTxt = list.length > 0 ? (" · 최대 " + fmtEok(list[0][6]) + " 가능") : "";
+    statText = modeTxt + " " + fmtEok(curCash) + " 이하" + maxPrcTxt + " (" + list.length.toLocaleString() + "개)" + (isFullLoaded ? "" : " · 로딩중");
   }
   document.getElementById("statusLine").innerText = statText;
 
