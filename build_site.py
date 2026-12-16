@@ -1,7 +1,7 @@
 ﻿import os
 import re
 import json
-import shutil
+
 from datetime import datetime, timezone, timedelta
 
 KST = timezone(timedelta(hours=9))
@@ -1681,7 +1681,7 @@ def main():
     with open("dist/manifest.json", "w", encoding="utf-8") as f:
         json.dump(manifest_obj, f, ensure_ascii=False, indent=2)
 
-    import shutil
+
     for _lp in ["brand_logo.png", r"C:\작업\brand_logo.png"]:
         if os.path.exists(_lp):
             shutil.copy2(_lp, "dist/brand_logo.png")
