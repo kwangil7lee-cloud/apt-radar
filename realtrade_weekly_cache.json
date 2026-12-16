@@ -11,7 +11,7 @@
     "floor": "7층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26170_초량동_초량베스티움센트럴베이_59.98_20261215_45000_15",
@@ -25,7 +25,7 @@
     "floor": "15층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_11680_압구정동_한양4_208.65_20261215_840000_13",
@@ -39,7 +39,7 @@
     "floor": "13층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "SILV_26290_우암동_해링턴 마레_84.50_20261215_79204_30",
@@ -53,7 +53,7 @@
     "floor": "30층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "APT_26440_신호동_부산신호사랑으로부영2차_147.10_20261215_39300_12",
@@ -67,7 +67,7 @@
     "floor": "12층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_범천동_서면DS·협성엘리시안아파트_59.81_20261215_33000_7",
@@ -81,7 +81,7 @@
     "floor": "7층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26440_명지동_부산명지중흥S-클래스프라디움_60.00_20261215_32200_25",
@@ -95,7 +95,7 @@
     "floor": "25층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_개금동_성원쌍떼뷰_84.58_20261215_28500_10",
@@ -109,7 +109,7 @@
     "floor": "10층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26710_정관읍 용수리_정관동일스위트1차_59.82_20261215_23000_16",
@@ -123,7 +123,7 @@
     "floor": "16층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26290_대연동_청구_59.99_20261215_19000_8",
@@ -137,7 +137,7 @@
     "floor": "8층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26440_지사동_협성·DS엘리시안_68.13_20261215_17500_19",
@@ -151,7 +151,7 @@
     "floor": "19층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26380_장림동_동원타워_84.86_20261215_10500_3",
@@ -165,7 +165,7 @@
     "floor": "3층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_11710_문정동_문정래미안_150.58_20261214_174000_12",
@@ -179,7 +179,7 @@
     "floor": "12층",
     "sale_avg": 225000,
     "diff_avg": -22.7,
-    "sig_type": "RECENT"
+    "sig_type": "DROP"
   },
   {
     "trade_key": "APT_26500_망미동_더샵파크리치_84.98_20261214_64000_11",
@@ -193,7 +193,7 @@
     "floor": "11층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26260_사직동_사직쌍용예가_84.97_20261214_48000_24",
@@ -207,7 +207,7 @@
     "floor": "24층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_41135_서현동_시범한양_59.13_20261214_178000_9",
@@ -221,7 +221,7 @@
     "floor": "9층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26290_대연동_대연자이_84.98_20261214_91000_21",
@@ -235,7 +235,7 @@
     "floor": "21층",
     "sale_avg": 83667,
     "diff_avg": 8.8,
-    "sig_type": "RECENT"
+    "sig_type": "SURGE"
   },
   {
     "trade_key": "SILV_26290_대연동_대연 디아이엘_59.77_20261214_81353_24",
@@ -249,7 +249,7 @@
     "floor": "24층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "SILV_26290_대연동_한화포레나 부산대연_59.90_20261214_72000_3",
@@ -263,7 +263,7 @@
     "floor": "3층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "APT_26230_연지동_래미안어반파크1단지_84.85_20261214_69300_9",
@@ -277,7 +277,7 @@
     "floor": "9층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26290_대연동_대연롯데캐슬레전드2단지_84.98_20261214_68000_19",
@@ -291,7 +291,7 @@
     "floor": "19층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_구포동_리버파크반도유보라_74.90_20261214_48000_17",
@@ -305,7 +305,7 @@
     "floor": "17층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26440_명지동_명지1차 금강펜테리움 센트럴파크_84.26_20261214_43200_21",
@@ -319,7 +319,7 @@
     "floor": "21층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26260_낙민동_한신1_84.90_20261214_40000_5",
@@ -333,7 +333,7 @@
     "floor": "5층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26350_좌동_대우_59.95_20261214_39000_17",
@@ -347,7 +347,7 @@
     "floor": "17층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_부암동_서면동일파크스위트3차_67.88_20261214_38500_9",
@@ -361,7 +361,7 @@
     "floor": "9층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_화명동_화명플리체비스타동원_59.90_20261214_38000_7",
@@ -375,7 +375,7 @@
     "floor": "7층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26170_범일동_오션브릿지_59.95_20261214_37000_31",
@@ -389,7 +389,7 @@
     "floor": "31층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_화명동_동원로얄듀크_84.99_20261214_34900_24",
@@ -403,7 +403,7 @@
     "floor": "24층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26350_좌동_롯데4_59.60_20261214_32700_4",
@@ -417,7 +417,7 @@
     "floor": "4층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_양정동_현대1차_59.95_20261214_32000_23",
@@ -431,7 +431,7 @@
     "floor": "23층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26410_부곡동_에스케이아파트_59.81_20261214_31500_6",
@@ -445,7 +445,7 @@
     "floor": "6층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_금곡동_대우이안_84.94_20261214_29300_13",
@@ -459,7 +459,7 @@
     "floor": "13층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26710_정관읍 모전리_이지더원3차_74.17_20261214_26000_17",
@@ -473,7 +473,7 @@
     "floor": "17층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26290_용당동_현대아이파크_59.94_20261214_22500_12",
@@ -487,7 +487,7 @@
     "floor": "12층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26440_지사동_지사금강펜테리움_59.99_20261214_11400_9",
@@ -501,7 +501,7 @@
     "floor": "9층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_개금동_성도_84.50_20261214_9500_1",
@@ -515,7 +515,7 @@
     "floor": "1층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_화명동_대림쌍용강변타운_131.07_20261213_67000_19",
@@ -529,7 +529,7 @@
     "floor": "19층",
     "sale_avg": 72500,
     "diff_avg": -7.6,
-    "sig_type": "RECENT"
+    "sig_type": "DROP"
   },
   {
     "trade_key": "APT_26320_화명동_대림쌍용강변타운_84.97_20261213_55500_5",
@@ -543,7 +543,7 @@
     "floor": "5층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "SILV_26440_강동동_중흥S-클래스에코델타시티_84.97_20261213_52771_11",
@@ -557,7 +557,7 @@
     "floor": "11층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "APT_26470_연산동_연산경동메르빌_80.87_20261213_51000_20",
@@ -571,7 +571,7 @@
     "floor": "20층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26410_구서동_구서동롯데캐슬골드2단지(1049)_110.72_20261213_50500_6",
@@ -585,7 +585,7 @@
     "floor": "6층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26440_명지동_명지대방노블랜드오션뷰1차_84.91_20261213_49000_14",
@@ -599,7 +599,7 @@
     "floor": "14층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26470_연산동_연산동일동미라주더스타_77.35_20261213_46000_6",
@@ -613,7 +613,7 @@
     "floor": "6층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "SILV_26530_엄궁동_더샵 리오몬트_59.99_20261213_40458_3",
@@ -627,7 +627,7 @@
     "floor": "3층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "APT_26470_연산동_시청스마트더블유_84.67_20261213_40000_18",
@@ -641,7 +641,7 @@
     "floor": "18층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_화명동_화명2차현대_99.92_20261213_39000_1",
@@ -655,7 +655,7 @@
     "floor": "1층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_부암동_서면동일파크스위트1차_85.00_20261213_37700_6",
@@ -669,7 +669,7 @@
     "floor": "6층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_화명동_대림타운_139.90_20261213_37000_14",
@@ -683,7 +683,7 @@
     "floor": "14층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26440_명지동_명지더웨스턴_74.62_20261213_35400_4",
@@ -697,7 +697,7 @@
     "floor": "4층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26140_서대신동3가_대신롯데캐슬_59.88_20261213_34700_11",
@@ -711,7 +711,7 @@
     "floor": "11층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26350_반여동_센텀롯데캐슬2차_84.97_20261213_31500_13",
@@ -725,7 +725,7 @@
     "floor": "13층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26380_다대동_다대동롯데캐슬몰운대_117.59_20261213_27500_1",
@@ -739,7 +739,7 @@
     "floor": "1층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26710_정관읍 모전리_이지더원3차_65.65_20261213_24000_3",
@@ -753,7 +753,7 @@
     "floor": "3층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26470_연산동_한일유앤아이_71.83_20261213_23800_3",
@@ -767,7 +767,7 @@
     "floor": "3층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_화명동_벽산강변타운_84.89_20261213_22300_10",
@@ -781,7 +781,7 @@
     "floor": "10층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26290_용당동_현대아이파크_59.94_20261213_18500_4",
@@ -795,7 +795,7 @@
     "floor": "4층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26380_장림동_신세대지큐빌_59.08_20261213_11800_25",
@@ -809,7 +809,7 @@
     "floor": "25층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_화명동_그린숲속아파트_59.82_20261213_11500_9",
@@ -823,7 +823,7 @@
     "floor": "9층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_11650_양재동_우성_73.15_20261212_177000_1",
@@ -837,7 +837,7 @@
     "floor": "1층",
     "sale_avg": 197500,
     "diff_avg": -10.4,
-    "sig_type": "RECENT"
+    "sig_type": "DROP"
   },
   {
     "trade_key": "APT_26470_연산동_센텀리버SKVIEW_64.01_20261212_44000_13",
@@ -851,7 +851,7 @@
     "floor": "13층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26350_우동_대우월드마크센텀_161.12_20261212_243000_18",
@@ -865,7 +865,7 @@
     "floor": "18층",
     "sale_avg": 259000,
     "diff_avg": -6.2,
-    "sig_type": "RECENT"
+    "sig_type": "DROP"
   },
   {
     "trade_key": "APT_26470_거제동_레이카운티(2단지)_75.90_20261212_104000_33",
@@ -879,7 +879,7 @@
     "floor": "33층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26140_서대신동1가_대신푸르지오1차_102.79_20261212_77500_12",
@@ -893,7 +893,7 @@
     "floor": "12층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "SILV_26440_강동동_부산에코델타시티 디에트르 더 퍼스트(28BL)_110.99_20261212_73973_4",
@@ -907,7 +907,7 @@
     "floor": "4층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "APT_26290_대연동_대연SKVIEWHills_60.00_20261212_71300_8",
@@ -921,7 +921,7 @@
     "floor": "8층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_가야동_반도보라빌_130.59_20261212_61000_20",
@@ -935,7 +935,7 @@
     "floor": "20층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26290_문현동_대연양우내안애퍼스트_59.80_20261212_59900_24",
@@ -949,7 +949,7 @@
     "floor": "24층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_덕천동_포레나부산덕천2차_74.96_20261212_57500_11",
@@ -963,7 +963,7 @@
     "floor": "11층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26350_우동_센텀삼환Nauville_59.86_20261212_57000_15",
@@ -977,7 +977,7 @@
     "floor": "15층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26410_구서동_구서동롯데캐슬골드1단지(1051)_84.98_20261212_55500_25",
@@ -991,7 +991,7 @@
     "floor": "25층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26260_낙민동_동원로얄듀크_121.79_20261212_53500_17",
@@ -1005,7 +1005,7 @@
     "floor": "17층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "SILV_26440_강동동_중흥S-클래스에코델타시티_84.97_20261212_50414_8",
@@ -1019,7 +1019,7 @@
     "floor": "8층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "APT_26470_연산동_힐스테이트연산_59.98_20261212_50300_21",
@@ -1033,7 +1033,7 @@
     "floor": "21층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_화명동_화명플리체비스타동원_84.72_20261212_49400_24",
@@ -1047,7 +1047,7 @@
     "floor": "24층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26440_명지동_명지대방노블랜드오션뷰1차_84.91_20261212_49000_18",
@@ -1061,7 +1061,7 @@
     "floor": "18층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26470_연산동_시청역삼정그린코아포레스트_85.00_20261212_48900_11",
@@ -1075,7 +1075,7 @@
     "floor": "11층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26470_연산동_시청역삼정그린코아포레스트_85.00_20261212_48000_10",
@@ -1089,7 +1089,7 @@
     "floor": "10층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26140_서대신동2가_대신푸르지오2차_59.92_20261212_48000_11",
@@ -1103,7 +1103,7 @@
     "floor": "11층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26140_서대신동2가_대신푸르지오2차_59.92_20261212_47200_9",
@@ -1117,7 +1117,7 @@
     "floor": "9층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_가야동_반도보라빌_84.86_20261212_44800_15",
@@ -1131,7 +1131,7 @@
     "floor": "15층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26140_서대신동3가_대신롯데캐슬_84.79_20261212_44000_14",
@@ -1145,7 +1145,7 @@
     "floor": "14층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_만덕동_이편한세상금정산_84.94_20261212_42600_6",
@@ -1159,7 +1159,7 @@
     "floor": "6층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26380_괴정동_자유_121.78_20261212_42500_9",
@@ -1173,7 +1173,7 @@
     "floor": "9층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_연지동_연지에코팰리스_70.14_20261212_41200_9",
@@ -1187,7 +1187,7 @@
     "floor": "9층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_가야동_가야동원로얄듀크_77.30_20261212_40000_16",
@@ -1201,7 +1201,7 @@
     "floor": "16층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26380_다대동_다대푸르지오_105.20_20261212_39900_8",
@@ -1215,7 +1215,7 @@
     "floor": "8층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_금곡동_화명한일유앤아이_83.50_20261212_37600_13",
@@ -1229,7 +1229,7 @@
     "floor": "13층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26380_장림동_두산위브더제니스센트럴사하_59.93_20261212_36700_8",
@@ -1243,7 +1243,7 @@
     "floor": "8층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26440_명지동_명지두산위브포세이돈_84.98_20261212_34750_13",
@@ -1257,7 +1257,7 @@
     "floor": "13층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26260_온천동_이안동래센트럴시티_63.31_20261212_34000_26",
@@ -1271,7 +1271,7 @@
     "floor": "26층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_덕천동_부영벽산파라빌_84.72_20261212_33000_17",
@@ -1285,7 +1285,7 @@
     "floor": "17층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26350_반여동_해운대센텀트루엘1단지_59.97_20261212_32000_9",
@@ -1299,7 +1299,7 @@
     "floor": "9층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_만덕동_쌍용스윗닷홈_84.99_20261212_32000_10",
@@ -1313,7 +1313,7 @@
     "floor": "10층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26350_좌동_상록_59.85_20261212_31500_11",
@@ -1327,7 +1327,7 @@
     "floor": "11층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26350_반여동_우방신세계타운_77.67_20261212_30400_23",
@@ -1341,7 +1341,7 @@
     "floor": "23층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26710_정관읍 용수리_정관동일스위트1차_84.87_20261212_29900_12",
@@ -1355,7 +1355,7 @@
     "floor": "12층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26350_반여동_센텀대림_84.98_20261212_29800_1",
@@ -1369,7 +1369,7 @@
     "floor": "1층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_금곡동_화명한일유앤아이_59.79_20261212_28000_8",
@@ -1383,7 +1383,7 @@
     "floor": "8층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_화명동_대림타운_59.80_20261212_24500_12",
@@ -1397,7 +1397,7 @@
     "floor": "12층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26710_정관읍 모전리_동일스위트3차_65.99_20261212_23600_12",
@@ -1411,7 +1411,7 @@
     "floor": "12층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_부전동_네오스포_84.64_20261212_21500_5",
@@ -1425,7 +1425,7 @@
     "floor": "5층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26290_대연동_대연극동StarClass_59.73_20261212_19800_7",
@@ -1439,7 +1439,7 @@
     "floor": "7층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26470_거제동_대우그린_73.15_20261212_18100_3",
@@ -1453,7 +1453,7 @@
     "floor": "3층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26530_덕포동_덕포청구_59.80_20261212_16500_18",
@@ -1467,7 +1467,7 @@
     "floor": "18층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26410_부곡동_뉴그린1_59.76_20261212_16000_10",
@@ -1481,7 +1481,7 @@
     "floor": "10층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26290_대연동_신원_59.99_20261212_14500_7",
@@ -1495,7 +1495,7 @@
     "floor": "7층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26380_괴정동_우신타워아파트_84.79_20261212_14500_1",
@@ -1509,7 +1509,7 @@
     "floor": "1층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26530_모라동_화인_73.44_20261212_14300_11",
@@ -1523,7 +1523,7 @@
     "floor": "11층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26440_지사동_협성·DS엘리시안_59.93_20261212_13500_14",
@@ -1537,7 +1537,7 @@
     "floor": "14층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_화명동_그린숲속아파트_59.82_20261212_13000_6",
@@ -1551,7 +1551,7 @@
     "floor": "6층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_화명동_도시화명그린(313)_59.82_20261212_13000_1",
@@ -1565,7 +1565,7 @@
     "floor": "1층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26440_지사동_협성·DS엘리시안_59.96_20261212_12500_23",
@@ -1579,7 +1579,7 @@
     "floor": "23층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_금곡동_협진태양·조성아파트_67.97_20261212_12000_6",
@@ -1593,7 +1593,7 @@
     "floor": "6층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26470_거제동_거제2차현대홈타운_59.68_20261211_59300_3",
@@ -1607,7 +1607,7 @@
     "floor": "3층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_11200_옥수동_극동_84.74_20261211_185000_14",
@@ -1621,7 +1621,7 @@
     "floor": "14층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_11440_신수동_힐스테이트마포더퍼스트_84.98_20261211_162000_4",
@@ -1635,7 +1635,7 @@
     "floor": "4층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_11710_거여동_송파레이크힐_74.90_20261211_152000_1",
@@ -1649,7 +1649,7 @@
     "floor": "1층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_11200_마장동_왕십리삼성아파트_59.76_20261211_147000_12",
@@ -1663,7 +1663,7 @@
     "floor": "12층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_41135_구미동_무지개(12단지)(주공)_59.98_20261211_118500_9",
@@ -1677,7 +1677,7 @@
     "floor": "9층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "SILV_26290_대연동_대연 디아이엘_84.98_20261211_102824_23",
@@ -1691,7 +1691,7 @@
     "floor": "23층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "APT_26260_명륜동_명륜아이파크1단지_85.00_20261211_83000_8",
@@ -1705,7 +1705,7 @@
     "floor": "8층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_범전동_삼한골든뷰센트럴파크_84.97_20261211_80000_37",
@@ -1717,9 +1717,9 @@
     "area": 84.9704,
     "pyeong": 26,
     "floor": "37층",
-    "sale_avg": 0,
-    "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sale_avg": 85000,
+    "diff_avg": -5.9,
+    "sig_type": "DROP"
   },
   {
     "trade_key": "APT_26350_재송동_센텀리슈빌2단지_84.99_20261211_73500_14",
@@ -1733,7 +1733,7 @@
     "floor": "14층",
     "sale_avg": 72500,
     "diff_avg": 1.4,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26440_강동동_에코델타스마트시티수자인_102.02_20261211_69000_19",
@@ -1747,7 +1747,7 @@
     "floor": "19층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26260_명륜동_힐스테이트명륜트라디움_84.97_20261211_67900_3",
@@ -1759,9 +1759,9 @@
     "area": 84.9665,
     "pyeong": 26,
     "floor": "3층",
-    "sale_avg": 0,
-    "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sale_avg": 100500,
+    "diff_avg": -32.4,
+    "sig_type": "DROP"
   },
   {
     "trade_key": "APT_26350_반여동_센텀KCC스위첸_84.91_20261211_63500_4",
@@ -1775,7 +1775,7 @@
     "floor": "4층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26290_문현동_대연양우내안애퍼스트_84.97_20261211_63500_12",
@@ -1789,7 +1789,7 @@
     "floor": "12층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_연지동_래미안어반파크1단지_84.86_20261211_62600_1",
@@ -1803,7 +1803,7 @@
     "floor": "1층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26350_반여동_메가센텀한화꿈에그린_84.98_20261211_52700_14",
@@ -1817,7 +1817,7 @@
     "floor": "14층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "SILV_26440_강동동_부산 에코델타시티 16블록 중흥S-클래스_84.97_20261211_52311_11",
@@ -1831,7 +1831,7 @@
     "floor": "11층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "APT_26500_민락동_센텀비치푸르지오_73.09_20261211_51800_14",
@@ -1845,7 +1845,7 @@
     "floor": "14층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26380_괴정동_사하역비스타동원_74.98_20261211_51700_13",
@@ -1859,7 +1859,7 @@
     "floor": "13층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26710_일광읍 삼성리_일광자이푸르지오2단지_84.97_20261211_50000_6",
@@ -1873,7 +1873,7 @@
     "floor": "6층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_개금동_엘지신개금(2-1)_134.92_20261211_48750_7",
@@ -1887,7 +1887,7 @@
     "floor": "7층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26260_안락동_강변뜨란채_84.92_20261211_48000_22",
@@ -1901,7 +1901,7 @@
     "floor": "22층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_구포동_구포동원로얄듀크비스타_84.99_20261211_48000_45",
@@ -1915,7 +1915,7 @@
     "floor": "45층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_연지동_연지자이2차_84.92_20261211_47500_20",
@@ -1929,7 +1929,7 @@
     "floor": "20층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26260_사직동_사직2차쌍용예가_85.00_20261211_46300_1",
@@ -1943,7 +1943,7 @@
     "floor": "1층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26260_사직동_사직2차쌍용예가_85.00_20261211_46000_3",
@@ -1957,7 +1957,7 @@
     "floor": "3층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_연지동_연지자이2차_84.92_20261211_45500_12",
@@ -1971,7 +1971,7 @@
     "floor": "12층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26710_일광읍 삼성리_일광한신더휴센트럴포레1단지_84.94_20261211_45100_16",
@@ -1985,7 +1985,7 @@
     "floor": "16층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26500_광안동_경동리인_73.11_20261211_45000_11",
@@ -1999,7 +1999,7 @@
     "floor": "11층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26410_장전동_금정산2차쌍용예가_75.98_20261211_44800_2",
@@ -2013,7 +2013,7 @@
     "floor": "2층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26710_일광읍 삼성리_일광한신더휴센트럴포레2단지_84.94_20261211_44700_14",
@@ -2027,7 +2027,7 @@
     "floor": "14층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26290_문현동_삼성_84.85_20261211_42500_7",
@@ -2041,7 +2041,7 @@
     "floor": "7층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_부암동_롯데캐슬라센트_59.02_20261211_40750_13",
@@ -2055,7 +2055,7 @@
     "floor": "13층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_양정동_현대2차_84.99_20261211_39500_12",
@@ -2069,7 +2069,7 @@
     "floor": "12층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26350_우동_해운대한솔솔파크_84.79_20261211_37500_26",
@@ -2083,7 +2083,7 @@
     "floor": "26층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26440_명지동_명지더웨스턴_74.62_20261211_35000_13",
@@ -2097,7 +2097,7 @@
     "floor": "13층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26380_장림동_두산위브더제니스센트럴사하_59.93_20261211_33155_1",
@@ -2111,7 +2111,7 @@
     "floor": "1층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_개금동_엘지신개금(2-1)_84.99_20261211_33000_16",
@@ -2125,7 +2125,7 @@
     "floor": "16층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26440_명지동_부산명지중흥S-클래스프라디움_59.99_20261211_33000_11",
@@ -2139,7 +2139,7 @@
     "floor": "11층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26440_명지동_극동스타클래스_101.96_20261211_32700_2",
@@ -2153,7 +2153,7 @@
     "floor": "2층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26530_엄궁동_엄궁2차한신_118.51_20261211_30500_22",
@@ -2167,7 +2167,7 @@
     "floor": "22층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26440_명지동_명지협성휴포레_59.99_20261211_28500_7",
@@ -2181,7 +2181,7 @@
     "floor": "7층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26290_대연동_현대(1203-47)_59.40_20261211_26500_20",
@@ -2195,7 +2195,7 @@
     "floor": "20층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_덕천동_아남프라자_97.65_20261211_26000_4",
@@ -2209,7 +2209,7 @@
     "floor": "4층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26470_연산동_한일유앤아이_71.83_20261211_25400_11",
@@ -2223,7 +2223,7 @@
     "floor": "11층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26710_기장읍 청강리_현대_59.95_20261211_22000_14",
@@ -2237,7 +2237,7 @@
     "floor": "14층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26710_정관읍 모전리_정관동일스위트2차_59.93_20261211_21000_17",
@@ -2251,7 +2251,7 @@
     "floor": "17층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26380_다대동_삼환_59.76_20261211_20400_17",
@@ -2265,7 +2265,7 @@
     "floor": "17층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26260_사직동_한신_84.94_20261211_20000_4",
@@ -2279,7 +2279,7 @@
     "floor": "4층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_금곡동_유림(1차)_84.42_20261211_18800_10",
@@ -2293,7 +2293,7 @@
     "floor": "10층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26410_부곡동_유나베네스타운_80.64_20261211_18500_4",
@@ -2307,7 +2307,7 @@
     "floor": "4층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_덕천동_아남프라자_59.22_20261211_18000_8",
@@ -2321,7 +2321,7 @@
     "floor": "8층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_부암동_당감뜨란채_59.98_20261211_16000_15",
@@ -2335,7 +2335,7 @@
     "floor": "15층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26140_암남동_신익별장_84.72_20261211_16000_2",
@@ -2349,7 +2349,7 @@
     "floor": "2층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_만덕동_벽산라인훼미리_59.91_20261211_15600_16",
@@ -2363,7 +2363,7 @@
     "floor": "16층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_범천동_동조리젠시_78.86_20261211_15000_6",
@@ -2377,7 +2377,7 @@
     "floor": "6층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_금곡동_협진태양·조성아파트_67.97_20261211_13800_3",
@@ -2391,7 +2391,7 @@
     "floor": "3층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26710_기장읍 교리_부전타워_59.38_20261211_10000_10",
@@ -2405,7 +2405,7 @@
     "floor": "10층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "SILV_26230_전포동_서면 써밋 더뉴_147.77_20261210_199512_15",
@@ -2419,7 +2419,7 @@
     "floor": "15층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "SILV_26170_범일동_블랑 써밋 74_117.55_20261210_165455_50",
@@ -2433,7 +2433,7 @@
     "floor": "50층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "APT_26290_대연동_대연롯데캐슬레전드1단지_100.95_20261210_83500_5",
@@ -2447,7 +2447,7 @@
     "floor": "5층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26500_남천동_코오롱하늘채골든비치_84.97_20261210_82000_20",
@@ -2461,7 +2461,7 @@
     "floor": "20층",
     "sale_avg": 93500,
     "diff_avg": -12.3,
-    "sig_type": "RECENT"
+    "sig_type": "DROP"
   },
   {
     "trade_key": "SILV_26290_우암동_해링턴 마레_84.50_20261210_81166_8",
@@ -2475,7 +2475,7 @@
     "floor": "8층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "SILV_26290_우암동_해링턴 마레_84.97_20261210_75200_17",
@@ -2489,7 +2489,7 @@
     "floor": "17층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "APT_26500_광안동_광안에일린의뜰_74.93_20261210_69500_6",
@@ -2503,7 +2503,7 @@
     "floor": "6층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26410_구서동_구서동롯데캐슬골드2단지(1049)_133.57_20261210_66000_16",
@@ -2517,7 +2517,7 @@
     "floor": "16층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26290_대연동_대연자이_59.89_20261210_65500_7",
@@ -2531,7 +2531,7 @@
     "floor": "7층",
     "sale_avg": 64667,
     "diff_avg": 1.3,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26140_서대신동2가_대신푸르지오2차_98.65_20261210_65500_7",
@@ -2545,7 +2545,7 @@
     "floor": "7층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26290_대연동_동원로얄듀크_128.05_20261210_64000_7",
@@ -2559,7 +2559,7 @@
     "floor": "7층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26470_연산동_힐스테이트연산_84.97_20261210_63000_23",
@@ -2573,7 +2573,7 @@
     "floor": "23층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26350_재송동_센텀동부센트레빌_84.99_20261210_57500_20",
@@ -2587,7 +2587,7 @@
     "floor": "20층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26410_구서동_구서동롯데캐슬골드1단지(1051)_84.98_20261210_56900_19",
@@ -2601,7 +2601,7 @@
     "floor": "19층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "SILV_26290_우암동_해링턴 마레_59.93_20261210_55268_15",
@@ -2615,7 +2615,7 @@
     "floor": "15층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "SILV_26290_우암동_해링턴 마레_59.93_20261210_54700_18",
@@ -2629,7 +2629,7 @@
     "floor": "18층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "APT_26440_명지동_명지대방노블랜드오션뷰1차_84.93_20261210_53000_18",
@@ -2643,7 +2643,7 @@
     "floor": "18층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26260_낙민동_온천천경동리인타워_69.08_20261210_50000_14",
@@ -2657,7 +2657,7 @@
     "floor": "14층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_화명동_대림쌍용강변타운_84.97_20261210_50000_1",
@@ -2671,7 +2671,7 @@
     "floor": "1층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_개금동_개금롯데캐슬_84.95_20261210_49000_20",
@@ -2685,7 +2685,7 @@
     "floor": "20층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26470_연산동_브라운스톤연제2단지_74.96_20261210_48500_5",
@@ -2699,7 +2699,7 @@
     "floor": "5층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26290_용호동_데시앙해링턴플레이스파크시티_73.86_20261210_48500_15",
@@ -2713,7 +2713,7 @@
     "floor": "15층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26350_우동_센텀현대_84.92_20261210_46700_12",
@@ -2727,7 +2727,7 @@
     "floor": "12층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26500_민락동_민락동센텀메르빌_68.22_20261210_46000_16",
@@ -2741,7 +2741,7 @@
     "floor": "16층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26410_부곡동_대우_84.95_20261210_44000_7",
@@ -2755,7 +2755,7 @@
     "floor": "7층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_만덕동_더 래디언트 금정산_84.95_20261210_43800_22",
@@ -2769,7 +2769,7 @@
     "floor": "22층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26290_용호동_오륙도에스케이뷰_98.41_20261210_42000_24",
@@ -2783,7 +2783,7 @@
     "floor": "24층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26380_괴정동_괴정한신더휴_75.00_20261210_40000_4",
@@ -2797,7 +2797,7 @@
     "floor": "4층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_화명동_동원로얄듀크_84.99_20261210_39500_17",
@@ -2811,7 +2811,7 @@
     "floor": "17층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26440_명지동_명지두산위브포세이돈_84.98_20261210_35000_14",
@@ -2825,7 +2825,7 @@
     "floor": "14층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26380_구평동_e편한세상사하_84.99_20261210_31000_9",
@@ -2839,7 +2839,7 @@
     "floor": "9층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_만덕동_금정산센트럴포레_59.92_20261210_28500_2",
@@ -2853,7 +2853,7 @@
     "floor": "2층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_구포동_구포현대_84.91_20261210_28400_15",
@@ -2867,7 +2867,7 @@
     "floor": "15층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_개금동_개금아이파크_84.99_20261210_27000_9",
@@ -2881,7 +2881,7 @@
     "floor": "9층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26380_괴정동_괴정신동아파밀리에_72.78_20261210_25500_17",
@@ -2895,7 +2895,7 @@
     "floor": "17층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26380_괴정동_괴정신동아파밀리에_72.78_20261210_23800_16",
@@ -2909,7 +2909,7 @@
     "floor": "16층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26710_정관읍 용수리_정관동일스위트1차_59.82_20261210_22800_7",
@@ -2923,7 +2923,7 @@
     "floor": "7층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26470_연산동_전원금강빌_84.91_20261210_21000_7",
@@ -2937,7 +2937,7 @@
     "floor": "7층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26710_정관읍 방곡리_부산정관지구이지더원5차아파트_70.74_20261210_20000_1",
@@ -2951,7 +2951,7 @@
     "floor": "1층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_화명동_화명유림_59.92_20261210_18700_5",
@@ -2965,7 +2965,7 @@
     "floor": "5층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26350_반송동_삼한2_84.90_20261210_18000_11",
@@ -2979,7 +2979,7 @@
     "floor": "11층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26710_정관읍 방곡리_서희스타힐스_59.95_20261210_17300_8",
@@ -2993,7 +2993,7 @@
     "floor": "8층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26470_거제동_연제그린타워_59.71_20261210_17100_4",
@@ -3007,7 +3007,7 @@
     "floor": "4층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26140_서대신동3가_남성한빛가든_59.34_20261210_15000_6",
@@ -3021,7 +3021,7 @@
     "floor": "6층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26260_명장동_무지개_63.00_20261210_13300_3",
@@ -3035,7 +3035,7 @@
     "floor": "3층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26440_지사동_협성·DS엘리시안_59.96_20261210_12900_6",
@@ -3049,7 +3049,7 @@
     "floor": "6층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26290_용당동_현대아이파크_77.48_20261210_12300_23",
@@ -3063,7 +3063,7 @@
     "floor": "23층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26290_용호동_도시타워_62.78_20261210_10300_8",
@@ -3077,7 +3077,7 @@
     "floor": "8층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26500_광안동_드파인광안_115.46_20261209_160000_7",
@@ -3091,7 +3091,7 @@
     "floor": "7층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "SILV_26290_우암동_해링턴 마레_84.50_20261209_84259_21",
@@ -3105,7 +3105,7 @@
     "floor": "21층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "APT_26290_대연동_대연롯데캐슬레전드1단지_84.98_20261209_76300_22",
@@ -3119,7 +3119,7 @@
     "floor": "22층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "SILV_26290_우암동_해링턴 마레_84.97_20261209_76000_24",
@@ -3133,7 +3133,7 @@
     "floor": "24층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "SILV_26290_우암동_해링턴 마레_73.46_20261209_71363_30",
@@ -3147,7 +3147,7 @@
     "floor": "30층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "APT_26410_구서동_구서동롯데캐슬골드2단지(1049)_133.57_20261209_67000_14",
@@ -3161,7 +3161,7 @@
     "floor": "14층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "SILV_26530_엄궁동_엄궁역 트라비스 하늘채_84.98_20261209_66733_35",
@@ -3175,7 +3175,7 @@
     "floor": "35층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "SILV_26170_범일동_e편한세상 범일 국제금융시티_68.91_20261209_66716_6",
@@ -3189,7 +3189,7 @@
     "floor": "6층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "SILV_26440_강동동_중흥S-클래스에코델타시티_101.92_20261209_61884_12",
@@ -3203,7 +3203,7 @@
     "floor": "12층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "APT_26230_개금동_이진젠시티개금_74.13_20261209_58900_20",
@@ -3217,7 +3217,7 @@
     "floor": "20층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_부암동_롯데캐슬라센트_84.80_20261209_57500_16",
@@ -3231,7 +3231,7 @@
     "floor": "16층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_화명동_코오롱하늘채2차_84.94_20261209_57000_12",
@@ -3245,7 +3245,7 @@
     "floor": "12층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_화명동_대림쌍용강변타운_84.97_20261209_56000_7",
@@ -3259,7 +3259,7 @@
     "floor": "7층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26350_좌동_대림3_84.97_20261209_55000_23",
@@ -3273,7 +3273,7 @@
     "floor": "23층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "SILV_26380_감천동_사하 경남아너스빌 시그니처_84.85_20261209_54800_10",
@@ -3287,7 +3287,7 @@
     "floor": "10층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "APT_26440_명지동_더샵명지퍼스트월드3단지_85.00_20261209_53000_2",
@@ -3301,7 +3301,7 @@
     "floor": "2층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "SILV_26710_장안읍 좌천리_부산장안지구 디에트르 디 오션(B3BL)_84.99_20261209_52140_3",
@@ -3315,7 +3315,7 @@
     "floor": "3층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "SILV_26440_강동동_중흥S-클래스에코델타시티_84.97_20261209_52001_13",
@@ -3329,7 +3329,7 @@
     "floor": "13층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "PRESALE"
   },
   {
     "trade_key": "APT_26410_부곡동_장전서희스타힐스_84.66_20261209_52000_26",
@@ -3343,7 +3343,7 @@
     "floor": "26층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26350_좌동_두산1차아파트_84.90_20261209_50000_20",
@@ -3357,7 +3357,7 @@
     "floor": "20층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_부암동_서면동일파크스위트3차_84.98_20261209_48000_26",
@@ -3371,7 +3371,7 @@
     "floor": "26층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26410_장전동_장전삼정그린코아더베스트_75.71_20261209_43500_2",
@@ -3385,7 +3385,7 @@
     "floor": "2층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26710_일광읍 삼성리_일광자이푸르지오2단지_63.90_20261209_41000_14",
@@ -3399,7 +3399,7 @@
     "floor": "14층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_화명동_수정강변타운_84.34_20261209_38000_5",
@@ -3413,7 +3413,7 @@
     "floor": "5층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26260_수안동_반도보라_84.90_20261209_37634_1",
@@ -3427,7 +3427,7 @@
     "floor": "1층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26140_서대신동3가_대신롯데캐슬_59.88_20261209_36200_13",
@@ -3441,7 +3441,7 @@
     "floor": "13층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26170_범일동_두산위브포세이돈2_84.99_20261209_35500_7",
@@ -3455,7 +3455,7 @@
     "floor": "7층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26710_기장읍 내리_동부산동원로얄듀크_84.91_20261209_35000_9",
@@ -3469,7 +3469,7 @@
     "floor": "9층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26380_신평동_사하코오롱하늘채_84.89_20261209_33600_22",
@@ -3483,7 +3483,7 @@
     "floor": "22층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_화명동_화명2차현대_59.94_20261209_32500_9",
@@ -3497,7 +3497,7 @@
     "floor": "9층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_만덕동_백양디이스트(1단지)_84.99_20261209_32400_29",
@@ -3511,7 +3511,7 @@
     "floor": "29층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26260_명장동_동래동일스위트_67.89_20261209_30500_4",
@@ -3525,7 +3525,7 @@
     "floor": "4층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26260_수안동_반도보라_67.05_20261209_30140_2",
@@ -3539,7 +3539,7 @@
     "floor": "2층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26350_좌동_상록_59.85_20261209_30000_15",
@@ -3553,7 +3553,7 @@
     "floor": "15층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26230_당감동_태화현대1_84.94_20261209_30000_3",
@@ -3567,7 +3567,7 @@
     "floor": "3층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26260_수안동_반도보라_65.70_20261209_29963_2",
@@ -3581,7 +3581,7 @@
     "floor": "2층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26440_명지동_퀸덤1차아인슈타인타운_84.85_20261209_29500_7",
@@ -3595,7 +3595,7 @@
     "floor": "7층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_금곡동_화명뜨란채_59.77_20261209_26000_20",
@@ -3609,7 +3609,7 @@
     "floor": "20층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26530_괘법동_사상강변동원_59.95_20261209_25000_11",
@@ -3623,7 +3623,7 @@
     "floor": "11층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26380_신평동_신평협성엠파이어_80.20_20261209_23700_2",
@@ -3637,7 +3637,7 @@
     "floor": "2층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26350_재송동_센텀삼익아파트_70.58_20261209_21000_2",
@@ -3651,7 +3651,7 @@
     "floor": "2층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26320_만덕동_상록한신휴플러스_84.99_20261209_19800_10",
@@ -3665,7 +3665,7 @@
     "floor": "10층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26530_주례동_현대무지개타운_114.62_20261209_19500_8",
@@ -3679,7 +3679,7 @@
     "floor": "8층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26410_부곡동_동현맨션_80.23_20261209_17500_3",
@@ -3693,7 +3693,7 @@
     "floor": "3층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26290_용호동_대광타워맨션_59.34_20261209_12300_17",
@@ -3707,7 +3707,7 @@
     "floor": "17층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26440_지사동_지사금강펜테리움_59.99_20261209_11000_7",
@@ -3721,7 +3721,7 @@
     "floor": "7층",
     "sale_avg": 0,
     "diff_avg": 0.0,
-    "sig_type": "RECENT"
+    "sig_type": "NORMAL"
   },
   {
     "trade_key": "APT_26500_광안동_광안자이_73.67_20261208_88000_14",
