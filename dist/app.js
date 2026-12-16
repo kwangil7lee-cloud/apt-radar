@@ -180,7 +180,9 @@ function renderAll() {
       list = ROWS.slice(0, 30);
     } else {
       list = ROWS.filter(function(d) {
-        return cleanStr(d[4] + d[2] + d[3]).indexOf(kw) !== -1;
+        var guShort = d[2].replace("구", "").replace("시", "");
+        var hay = cleanStr(d[4] + " " + d[2] + d[3] + d[4] + " " + guShort + d[4] + " " + d[3] + d[4]);
+        return hay.indexOf(kw) !== -1;
       });
     }
   } else {
