@@ -8,7 +8,7 @@ NOW_STR = datetime.now(KST).strftime("%Y.%m.%d")
 
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
-SITE_URL = "https://jikno20-apt.pages.dev"
+SITE_URL = "https://apt-radar-5gh.pages.dev"
 
 SNAP_FILE = "prev_radar_snapshot.json"
 DATA_JS_FILE = "dist/data.js"

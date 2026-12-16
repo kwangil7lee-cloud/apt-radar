@@ -8,7 +8,7 @@ KST = timezone(timedelta(hours=9))
 NOW_STR = datetime.now(KST).strftime("%Y.%m.%d")
 ISO_DATE = datetime.now(KST).strftime("%Y-%m-%d")
 
-SITE_BASE_URL = "https://jikno20-apt.pages.dev"
+SITE_BASE_URL = "https://apt-radar-5gh.pages.dev"
 TELEGRAM_URL = "https://t.me/jikno20_radar"
 CACHE_FILE = "kb_prices_cache.json"
 
