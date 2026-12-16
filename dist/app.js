@@ -239,7 +239,7 @@ function renderAll() {
       }
       container.innerHTML =
         '<div class="empty-card">' +
-        '<h3>선택한 조건에 맞는 단지가 0개입니다</h3>' +
+        '<h3>' + (curMode === 'GAP' && curRegion === 'SEOUL' ? '서울 전역은 토지거래허가구역으로 갭투자가 불가합니다' : '선택한 조건에 맞는 단지가 0개입니다') + '</h3>' +
         '<p>' + (opened > 0 ? ('보유 현금을 <strong>' + fmtEok(stepAdd) + '</strong> 더하면 <strong>' + opened.toLocaleString() + '개 단지</strong>가 열립니다.') : '지역이나 기준 조건을 넓혀서 확인해 보세요.') + '</p>' +
         (opened > 0 ? ('<button class="suggest-btn" onclick="addExtraCash(' + stepAdd + ')">+' + fmtEok(stepAdd) + ' 높여서 ' + opened.toLocaleString() + '개 보기</button>') : '') +
         '</div>';

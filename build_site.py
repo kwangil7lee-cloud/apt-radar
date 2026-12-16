@@ -24,14 +24,15 @@ def fmt_eok(man):
         return f"{eok}억"
     return f"{rem:,}만"
 
-def check_toheo(sgg, emd, rc="0"):
+def check_toheo(sgg, emd, rc="0", grp=""):
     sgg = str(sgg or "").strip()
-    emd = str(emd or "").strip()
-    if sgg == "강남구" and emd in ("압구정동", "삼성동", "청담동", "대치동"):
+    if grp == "SEOUL":
         return True
-    if sgg == "송파구" and emd == "잠실동":
-        return True
-    if str(rc) == "1" and sgg in ("강남구", "서초구", "송파구", "용산구", "양천구", "영등포구", "성동구"):
+    gyeonggi_toheo = (
+        "분당구", "과천시", "광명시", "영통구", "동안구",
+        "기흥구", "수지구", "동탄구", "구리시", "하남시", "수정구", "중원구"
+    )
+    if any(k in sgg for k in gyeonggi_toheo):
         return True
     return False
 
@@ -141,7 +142,7 @@ def evaluate_decision_metrics(item):
     j_ratio = item["j_ratio"]
     hh = item["hh"]
     gap_man = item["gap_man"]
-    is_toheo = check_toheo(item["sgg"], item["emd"], item.get("rc", "0"))
+    is_toheo = check_toheo(item["sgg"], item["emd"], item.get("rc", "0"), item.get("group", ""))
 
     gap_high = round(((sale_avg - sale_high) / sale_high * 100.0), 1) if sale_high > 0 else 0.0
     band_spread = round(((sale_high - sale_low) / sale_avg * 100.0), 1) if sale_avg > 0 else 0.0
@@ -195,7 +196,7 @@ def evaluate_decision_metrics(item):
 
     warn_level = ""
     warn_label = ""
-    if j_ratio >= 82.0:
+    if j_ratio >= 80.0:
         warn_level = "RED"
         warn_label = f"전세가율 과열 ({j_ratio:.0f}% · 역전세 위험)"
     elif sig_code == "KB_TOP" and not rt and band_spread >= 14.0:
@@ -533,7 +534,7 @@ function renderAll() {
       }
       container.innerHTML =
         '<div class="empty-card">' +
-        '<h3>선택한 조건에 맞는 단지가 0개입니다</h3>' +
+        '<h3>' + (curMode === 'GAP' && curRegion === 'SEOUL' ? '서울 전역은 토지거래허가구역으로 갭투자가 불가합니다' : '선택한 조건에 맞는 단지가 0개입니다') + '</h3>' +
         '<p>' + (opened > 0 ? ('보유 현금을 <strong>' + fmtEok(stepAdd) + '</strong> 더하면 <strong>' + opened.toLocaleString() + '개 단지</strong>가 열립니다.') : '지역이나 기준 조건을 넓혀서 확인해 보세요.') + '</p>' +
         (opened > 0 ? ('<button class="suggest-btn" onclick="addExtraCash(' + stepAdd + ')">+' + fmtEok(stepAdd) + ' 높여서 ' + opened.toLocaleString() + '개 보기</button>') : '') +
         '</div>';
