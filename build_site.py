@@ -336,6 +336,16 @@ def render_detail_html(item):
   .row.hl strong {{ color: #FBBF24; font-size: 16px; }}
   .row:last-child {{ border-bottom: none; }}
   .btn-main {{ display: block; width: 100%; text-align: center; background: #FBBF24; color: #0B101E; font-weight: 900; font-size: 16px; padding: 15px; border-radius: 14px; text-decoration: none; margin-top: 14px; }}
+
+.sub-filter-bar{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap;}
+.sub-sel{background:#0F172A;color:#F8FAFC;border:1px solid #334155;border-radius:10px;padding:7px 10px;font-size:13px;font-weight:600;outline:none;cursor:pointer;}
+.sub-sel:focus{border-color:#38BDF8;}
+.adv-toggle-btn{background:#1E293B;color:#38BDF8;border:1px solid rgba(56,189,248,0.4);border-radius:10px;padding:7px 12px;font-size:13px;font-weight:700;cursor:pointer;}
+.adv-panel{display:none;grid-template-columns:repeat(2,1fr);gap:8px;background:#0F172A;border:1px solid #334155;border-radius:12px;padding:12px;margin-top:8px;}
+.adv-panel.open{display:grid;}
+.adv-item{display:flex;flex-direction:column;gap:4px;}
+.adv-item label{font-size:11px;color:#94A3B8;font-weight:700;}
+
 </style>
 </head>
 <body>
@@ -474,6 +484,92 @@ function restoreFilterState() {
   } catch (e) {}
 }
 
+
+var curSgg = "ALL";
+var curAreaF = "ALL";
+var curAgeF = "ALL";
+var curHhF = 0;
+var curPriceF = "ALL";
+var curSortF = "DEFAULT";
+
+function matchRegion(d, reg) {
+  if (reg === "ALL") return true;
+  if (reg === "SEOUL" || reg === "GYEONGGI" || reg === "BUSAN") return d[1] === reg;
+  var g = String(d[2] || "");
+  if (reg === "DAEGU") return g.indexOf("대구") !== -1;
+  if (reg === "DAEJEON") return g.indexOf("대전") !== -1;
+  if (reg === "GWANGJU") return g.indexOf("광주") !== -1;
+  if (reg === "ULSAN") return g.indexOf("울산") !== -1;
+  if (reg === "ETC") {
+    return d[1] === "ETC" && g.indexOf("대구") === -1 && g.indexOf("대전") === -1 && g.indexOf("광주") === -1 && g.indexOf("울산") === -1;
+  }
+  return d[1] === reg;
+}
+
+function updateSggOptions() {
+  var sel = document.getElementById("sggSelect");
+  if (!sel || typeof ROWS === "undefined") return;
+  var set = {};
+  for (var i = 0; i < ROWS.length; i++) {
+    if (matchRegion(ROWS[i], curRegion) && ROWS[i][2]) {
+      set[ROWS[i][2]] = true;
+    }
+  }
+  var keys = Object.keys(set).sort();
+  var html = '<option value="ALL">시·군·구 전체 (' + keys.length + ')</option>';
+  for (var j = 0; j < keys.length; j++) {
+    html += '<option value="' + keys[j] + '"' + (curSgg === keys[j] ? ' selected' : '') + '>' + keys[j] + '</option>';
+  }
+  sel.innerHTML = html;
+}
+
+function toggleAdvPanel() {
+  var p = document.getElementById("advPanel");
+  if (p) p.classList.toggle("open");
+}
+
+function onSubFilterChange() {
+  curSgg = (document.getElementById("sggSelect") || {}).value || "ALL";
+  curAreaF = (document.getElementById("areaSelect") || {}).value || "ALL";
+  curAgeF = (document.getElementById("ageSelect") || {}).value || "ALL";
+  curHhF = parseInt((document.getElementById("hhSelect") || {}).value || "0", 10) || 0;
+  curPriceF = (document.getElementById("priceSelect") || {}).value || "ALL";
+  curSortF = (document.getElementById("sortSelect") || {}).value || "DEFAULT";
+
+  var activeCnt = 0;
+  if (curAreaF !== "ALL") activeCnt++;
+  if (curAgeF !== "ALL") activeCnt++;
+  if (curHhF > 0) activeCnt++;
+  if (curPriceF !== "ALL") activeCnt++;
+  var btn = document.getElementById("advToggleBtn");
+  if (btn) btn.innerText = activeCnt > 0 ? ("세부 필터 (" + activeCnt + ") ▾") : "세부 필터 ▾";
+
+  showLimit = 25;
+  renderAll();
+}
+
+function passAdvFilters(d) {
+  if (curSgg !== "ALL" && d[2] !== curSgg) return false;
+  var area = Number(d[25] || 0);
+  if (curAreaF === "S" && !(area > 0 && area <= 59.99)) return false;
+  if (curAreaF === "M" && !(area > 59.99 && area <= 84.99)) return false;
+  if (curAreaF === "L" && !(area > 84.99)) return false;
+  var ym = String(d[27] || "");
+  var yr = ym.length >= 4 ? parseInt(ym.slice(0, 4), 10) : 0;
+  var age = yr > 1900 ? (2026 - yr) : 999;
+  if (curAgeF === "5" && age > 5) return false;
+  if (curAgeF === "10" && age > 10) return false;
+  if (curAgeF === "15" && age > 15) return false;
+  if (curAgeF === "20P" && (age === 999 || age < 20)) return false;
+  if (curHhF > 0 && Number(d[5] || 0) < curHhF) return false;
+  var pr = Number(d[6] || 0);
+  if (curPriceF === "U5" && pr > 50000) return false;
+  if (curPriceF === "5T9" && (pr <= 50000 || pr > 90000)) return false;
+  if (curPriceF === "9T15" && (pr <= 90000 || pr > 150000)) return false;
+  if (curPriceF === "O15" && pr <= 150000) return false;
+  return true;
+}
+
 function rebuildMap() {
   ROW_MAP = new Map();
   for (var i = 0; i < ROWS.length; i++) {
@@ -545,6 +641,8 @@ function setMode(m) {
 
 function setRegion(r) {
   curRegion = r;
+  curSgg = "ALL";
+  updateSggOptions();
   document.querySelectorAll(".reg-btn").forEach(function(el) {
     el.classList.toggle("active", el.getAttribute("data-r") === r);
   });
@@ -728,7 +826,8 @@ function renderAll() {
     }
   } else {
     list = ROWS.filter(function(d) {
-      if (curRegion !== "ALL" && d[1] !== curRegion) return false;
+      if (!matchRegion(d, curRegion)) return false;
+      if (!passAdvFilters(d)) return false;
       var req = calcRealBurden(d, curMode);
       if (req <= 0 || req > curCash) return false;
       if (curGoal === "BARGAIN" && d[13] < 70 && d[17] !== "DROP" && d[17] !== "KB_LOW") return false;
@@ -777,7 +876,8 @@ function renderAll() {
       for (var sIdx = 0; sIdx < steps.length; sIdx++) {
         var step = steps[sIdx];
         var cnt = ROWS.filter(function(d) {
-          if (curRegion !== "ALL" && d[1] !== curRegion) return false;
+          if (!matchRegion(d, curRegion)) return false;
+      if (!passAdvFilters(d)) return false;
           var r2 = calcRealBurden(d, curMode);
           if (!(r2 > 0 && r2 <= (curCash + step))) return false;
           if (curGoal === "DEAL" && d[13] < 60) return false;
@@ -805,6 +905,19 @@ function renderAll() {
   }
 
   var htmlArr = [];
+  
+  if (curSortF !== "DEFAULT" && curView !== "SEARCH") {
+    list.sort(function(a, b) {
+      if (curSortF === "SCORE") return (b[13] || 0) - (a[13] || 0);
+      if (curSortF === "PRICE_DESC") return (b[6] || 0) - (a[6] || 0);
+      if (curSortF === "PRICE_ASC") return (a[6] || 0) - (b[6] || 0);
+      if (curSortF === "BURDEN_ASC") return calcRealBurden(a, curMode) - calcRealBurden(b, curMode);
+      if (curSortF === "J_ASC") return (a[8] > 0 ? a[8] : 999) - (b[8] > 0 ? b[8] : 999);
+      if (curSortF === "YEAR_DESC") return Number(b[27] || 0) - Number(a[27] || 0);
+      return 0;
+    });
+  }
+
   var sliceList = list.slice(0, showLimit);
   for (var idx = 0; idx < sliceList.length; idx++) {
     var d = sliceList[idx];
@@ -1277,6 +1390,7 @@ document.getElementById("cardList").addEventListener("click", function(e) {
 var initQ = new URLSearchParams(location.search).get("q");
 restoreFilterState();
 rebuildMap();
+updateSggOptions();
 updateFavBadge();
 if (initQ) {
   document.getElementById("qInput").value = initQ;
