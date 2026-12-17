@@ -209,6 +209,7 @@ window.onFullRowsLoaded = function() {
     ROWS = window.FULL_ROWS;
     rebuildMap();
     isFullLoaded = true;
+        updateSggOptions();
     renderAll();
   }
 };
