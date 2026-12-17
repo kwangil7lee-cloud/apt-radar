@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://apt-radar-5gh.pages.dev/sitemap.xml

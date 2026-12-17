@@ -1,0 +1,22 @@
+{
+  "name": "아파트 레이더 · 실부담금 역산",
+  "short_name": "아파트 레이더",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B101E",
+  "theme_color": "#070B14",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
