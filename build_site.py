@@ -643,6 +643,8 @@ function setRegion(r) {
   curRegion = r;
   curSgg = "ALL";
   updateSggOptions();
+  curSgg = "ALL";
+  updateSggOptions();
   document.querySelectorAll(".reg-btn").forEach(function(el) {
     el.classList.toggle("active", el.getAttribute("data-r") === r);
   });
@@ -1653,12 +1655,73 @@ def build_rows_and_index(items):
 
         <div class="step-block">
           <div class="step-lbl"><span class="step-num">02</span>지역 선택</div>
-          <div class="pill-grid-5">
+          <div class="pill-grid-5" style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;">
             <button class="reg-btn active" data-r="ALL" onclick="setRegion('ALL')">전국</button>
             <button class="reg-btn" data-r="SEOUL" onclick="setRegion('SEOUL')">서울</button>
             <button class="reg-btn" data-r="METRO" onclick="setRegion('METRO')">경기·인천</button>
             <button class="reg-btn" data-r="BUSAN" onclick="setRegion('BUSAN')">부산</button>
-            <button class="reg-btn" data-r="LOCAL" onclick="setRegion('LOCAL')">지방</button>
+            <button class="reg-btn" data-r="DAEGU" onclick="setRegion('DAEGU')">대구</button>
+          </div>
+          <div class="pill-grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px;">
+            <button class="reg-btn" data-r="DAEJEON" onclick="setRegion('DAEJEON')">대전</button>
+            <button class="reg-btn" data-r="GWANGJU" onclick="setRegion('GWANGJU')">광주</button>
+            <button class="reg-btn" data-r="ULSAN" onclick="setRegion('ULSAN')">울산</button>
+            <button class="reg-btn" data-r="LOCAL" onclick="setRegion('LOCAL')">기타 지방</button>
+          </div>
+          <div class="sub-filter-bar">
+            <select id="sggSelect" class="sub-sel" onchange="onSubFilterChange()">
+              <option value="ALL">시·군·구 전체</option>
+            </select>
+            <button type="button" class="adv-toggle-btn" id="advToggleBtn" onclick="toggleAdvPanel()">세부 필터 ▾</button>
+            <select id="sortSelect" class="sub-sel" onchange="onSubFilterChange()" style="margin-left:auto;">
+              <option value="DEFAULT">기본 정렬</option>
+              <option value="SCORE">급매 점수순</option>
+              <option value="PRICE_DESC">매매가 높은순</option>
+              <option value="PRICE_ASC">매매가 낮은순</option>
+              <option value="BURDEN_ASC">실부담금 낮은순</option>
+              <option value="J_ASC">전세가율 낮은순</option>
+              <option value="YEAR_DESC">최신 연식순</option>
+            </select>
+          </div>
+          <div class="adv-panel" id="advPanel">
+            <div class="adv-item">
+              <label>전용면적</label>
+              <select id="areaSelect" class="sub-sel" onchange="onSubFilterChange()">
+                <option value="ALL">전체</option>
+                <option value="S">~59㎡ (소형)</option>
+                <option value="M">59~84㎡ (국평)</option>
+                <option value="L">84㎡ 초과 (대형)</option>
+              </select>
+            </div>
+            <div class="adv-item">
+              <label>연식</label>
+              <select id="ageSelect" class="sub-sel" onchange="onSubFilterChange()">
+                <option value="ALL">전체</option>
+                <option value="5">5년 이내</option>
+                <option value="10">10년 이내</option>
+                <option value="15">15년 이내</option>
+                <option value="20P">20년 이상</option>
+              </select>
+            </div>
+            <div class="adv-item">
+              <label>세대수</label>
+              <select id="hhSelect" class="sub-sel" onchange="onSubFilterChange()">
+                <option value="0">전체</option>
+                <option value="300">300세대 이상</option>
+                <option value="500">500세대 이상</option>
+                <option value="1000">1,000세대 이상</option>
+              </select>
+            </div>
+            <div class="adv-item">
+              <label>매매가대</label>
+              <select id="priceSelect" class="sub-sel" onchange="onSubFilterChange()">
+                <option value="ALL">전체</option>
+                <option value="U5">5억 이하</option>
+                <option value="5T9">5~9억</option>
+                <option value="9T15">9~15억</option>
+                <option value="O15">15억 초과</option>
+              </select>
+            </div>
           </div>
         </div>
 
