@@ -876,14 +876,22 @@ function renderAll() {
         var step = steps[sIdx];
         var cnt = ROWS.filter(function(d) {
           if (!matchRegion(d, curRegion)) return false;
-      if (!passAdvFilters(d)) return false;
+          if (!passAdvFilters(d)) return false;
+          if (curMode === "GAP" && d[8] <= 0) return false;
           var r2 = calcRealBurden(d, curMode);
-          if (!(r2 > 0 && r2 <= (curCash + step))) return false;
-          if (curGoal === "DEAL" && d[13] < 60) return false;
-          if (curGoal === "TOP" && d[17] !== "SURGE" && d[17] !== "KB_TOP") return false;
-          if (curGoal === "SAFE" && (d[8] <= 0 || d[8] > 75)) return false;
-          if (curGoal === "REBOUND" && !(d[17] === "DROP" || d[15] >= 15)) return false;
-          if (curGoal === "NEW" && !(d[5] >= 500 && Number(d[27] || 0) >= 201501)) return false;
+          if (r2 <= 0 || r2 > (curCash + step)) return false;
+          if (curGoal === "BARGAIN" && d[13] < 70 && d[17] !== "DROP" && d[17] !== "KB_LOW") return false;
+          if (curGoal === "SURGE" && d[17] !== "SURGE" && d[17] !== "KB_TOP") return false;
+          if (curGoal === "SAFE" && (d[8] <= 0 || d[8] > 78 || d[21] === "RED")) return false;
+          if (curGoal === "REBOUND") {
+            var hasDrop = (d[13] >= 72 || d[17] === "DROP" || d[17] === "KB_LOW");
+            var hasSupport = (d[8] >= 58.0 && d[8] <= 78.0 && d[21] !== "RED");
+            if (!hasDrop || !hasSupport) return false;
+          }
+          if (curGoal === "NEWBIG") {
+            var yr = d[27] ? parseInt(String(d[27]).slice(0, 4), 10) : 0;
+            if (Number(d[5]) < 1000 || yr < 2016) return false;
+          }
           return true;
         }).length;
         if (cnt > 0) {
