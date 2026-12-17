@@ -2039,7 +2039,7 @@ def sync_daily_new_complexes(pool, cached):
             "sgg": gu,
             "emd": str(row.get("umd_nm") or ""),
             "nm": nm,
-            "hh": 500,
+            "hh": 0,
             "ym": "신축·실거래",
             "rc": "0",
             "rep": t_obj,
@@ -2049,7 +2049,7 @@ def sync_daily_new_complexes(pool, cached):
             "j_ratio": 0.0,
             "pp_pyeong": int(deal_amt / max(1.0, area / 3.3058)),
         }
-        meta[rt_cid] = {"sgg": gu, "emd": str(row.get("umd_nm") or ""), "nm": nm, "hh": 500, "ym": "신축·실거래"}
+        meta[rt_cid] = {"sgg": gu, "emd": str(row.get("umd_nm") or ""), "nm": nm, "hh": 0, "ym": "신축·실거래"}
         if rt_cid not in nat_list:
             nat_list.append(rt_cid)
         existing_norm.add((gu, norm_nm))
