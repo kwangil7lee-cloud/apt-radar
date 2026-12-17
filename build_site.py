@@ -1396,29 +1396,7 @@ if (initQ) {
 }
 '''
 
-def _dedup_items(items):
-    seen = {}
-    out = []
-    for x in items:
-        sgg = str(x.get("sgg", "") or x.get("gu", "")).strip()
-        dong = str(x.get("dong", "")).strip()
-        name = re.sub(r"\s+", "", str(x.get("name", "")))
-        name_key = "".join(sorted(name))
-        key = (sgg, dong, name_key)
-        has_j = 1 if (x.get("jeonse_ratio") or 0) > 0 else 0
-        if key in seen:
-            prev_idx, prev_has_j = seen[key]
-            # 전세 데이터 있는 쪽(보통 KB시세)을 우선 유지
-            if has_j > prev_has_j:
-                out[prev_idx] = x
-                seen[key] = (prev_idx, has_j)
-            continue
-        seen[key] = (len(out), has_j)
-        out.append(x)
-    return out
-
 def build_rows_and_index(items):
-    items = _dedup_items(items)
     rows_data = []
     for x in items:
         rt = x.get("rt")
