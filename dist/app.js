@@ -624,7 +624,7 @@ function openSheet(cid) {
   if (!d) return;
   currentSheetCid = cid;
 
-  document.getElementById("shLoc").innerText = d[2] + " " + d[3] + " · " + d[5].toLocaleString() + "세대";
+  document.getElementById("shLoc").innerText = d[2] + " " + d[3] + " · " + (d[5] > 0 ? d[5].toLocaleString() + "세대" : "확인필요");
   document.getElementById("shName").innerText = d[4];
   document.getElementById("shArea").innerText = d[25];
   document.getElementById("shSale").innerText = fmtEok(d[6]);

@@ -252,7 +252,7 @@ def evaluate_decision_metrics(item):
             elif 58 <= j_ratio <= 78:
                 tags.append(f"전세가율 {j_ratio:.0f}% 탄탄")
         if hh >= 1000:
-            tags.append(f"{hh:,}세대")
+            tags.append(f"{hh:,}세대" if hh > 0 else "세대수 확인필요")
 
     warn_level = ""
     warn_label = ""
@@ -296,7 +296,7 @@ def render_detail_html(item):
     rt = item.get("rt")
     dm = evaluate_decision_metrics(item)
     title = f"아파트 레이더 | {item['sgg']} {item['nm']} 실부담금·급매점수·전세가율"
-    desc = f"{item['sgg']} {item['emd']} {item['nm']}({item['hh']:,}세대) 매매 {fmt_eok(rep['sale_avg'])}, 실부담금 계산 및 급매 점수 {dm['bargain_score']}점."
+    desc = f"{item['sgg']} {item['emd']} {item['nm']}({f"{item['hh']:,}세대" if item['hh'] > 0 else '확인필요'}) 매매 {fmt_eok(rep['sale_avg'])}, 실부담금 계산 및 급매 점수 {dm['bargain_score']}점."
     if dm["is_toheo"]:
         cap_man = 60000 if rep["sale_avg"] <= 150000 else (40000 if rep["sale_avg"] <= 250000 else 20000)
         ltv_amt = min(int(round(rep["sale_avg"] * 0.50)), cap_man)
@@ -353,7 +353,7 @@ def render_detail_html(item):
   <div class="card gold-b">
     <div class="eyebrow">PREMIUM INSIGHT · 직노20퍼센트 RESEARCH</div>
     <h1>{item['nm']}</h1>
-    <div class="sub">{item['sgg']} {item['emd']} · {item['hh']:,}세대 · {NOW_STR} KB시세</div>
+    <div class="sub">{item['sgg']} {item['emd']} · {f"{item['hh']:,}세대" if item['hh'] > 0 else '확인필요'} · {NOW_STR} KB시세</div>
     <div class="prc">매매 {fmt_eok(rep['sale_avg'])} <span style="font-size:15px;color:#FBBF24;">(급매 {dm['bargain_score']}점)</span></div>
   </div>
   <div class="card">
@@ -993,7 +993,7 @@ function openSheet(cid) {
   if (!d) return;
   currentSheetCid = cid;
 
-  document.getElementById("shLoc").innerText = d[2] + " " + d[3] + " · " + d[5].toLocaleString() + "세대";
+  document.getElementById("shLoc").innerText = d[2] + " " + d[3] + " · " + (d[5] > 0 ? d[5].toLocaleString() + "세대" : "확인필요");
   document.getElementById("shName").innerText = d[4];
   document.getElementById("shArea").innerText = d[25];
   document.getElementById("shSale").innerText = fmtEok(d[6]);
