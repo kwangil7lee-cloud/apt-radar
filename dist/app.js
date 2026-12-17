@@ -457,6 +457,7 @@ function renderAll() {
     list = ROWS.filter(function(d) {
       if (!matchRegion(d, curRegion)) return false;
       if (!passAdvFilters(d)) return false;
+      if (curMode === "GAP" && d[8] <= 0) return false;
       var req = calcRealBurden(d, curMode);
       if (req <= 0 || req > curCash) return false;
       if (curGoal === "BARGAIN" && d[13] < 70 && d[17] !== "DROP" && d[17] !== "KB_LOW") return false;
