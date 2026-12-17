@@ -716,7 +716,7 @@ function renderAll() {
     list = ROWS.filter(function(d) { return favs.indexOf(d[0]) !== -1; });
   } else if (curView === "SEARCH") {
     var rawQ = (document.getElementById("qInput").value || "").trim();
-    var tokens = rawQ ? rawQ.split(/\s+/).map(cleanStr).filter(Boolean) : [];
+    var tokens = rawQ ? rawQ.split(" ").map(cleanStr).filter(Boolean) : [];
     if (tokens.length === 0) {
       list = ROWS.slice(0, 30);
     } else {
@@ -1592,7 +1592,7 @@ def build_rows_and_index(items):
         </div>
 
         <div class="step-block">
-          <div class="step-lbl"><span class="step-num">04</span>우선 볼 기준 (매매가 높은 상급지순)</div>
+          <div class="step-lbl"><span class="step-num">06</span>우선 볼 기준 (매매가 높은 상급지순)</div>
           <div class="seg-2">
             <button class="goal-btn active" data-g="MAX" onclick="setGoal('MAX')">최대 가능 (고가순)</button>
             <button class="goal-btn" data-g="REBOUND" onclick="setGoal('REBOUND')">알짜반등 (낙폭+전세)</button>

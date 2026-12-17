@@ -353,7 +353,7 @@ function renderAll() {
     list = ROWS.filter(function(d) { return favs.indexOf(d[0]) !== -1; });
   } else if (curView === "SEARCH") {
     var rawQ = (document.getElementById("qInput").value || "").trim();
-    var tokens = rawQ ? rawQ.split(/\s+/).map(cleanStr).filter(Boolean) : [];
+    var tokens = rawQ ? rawQ.split(" ").map(cleanStr).filter(Boolean) : [];
     if (tokens.length === 0) {
       list = ROWS.slice(0, 30);
     } else {
