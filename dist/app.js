@@ -448,10 +448,21 @@ function renderAll() {
     if (tokens.length === 0) {
       list = ROWS.slice(0, 30);
     } else {
+      function isSubseq(q, str) {
+        var i = 0, j = 0;
+        while (i < q.length && j < str.length) {
+          if (q[i] === str[j]) i++;
+          j++;
+        }
+        return i === q.length;
+      }
       list = ROWS.filter(function(d) {
         var guShort = d[2].replace("구", "").replace("시", "");
         var hay = cleanStr(d[2] + " " + guShort + " " + d[3] + " " + d[4]);
-        return tokens.every(function(tk) { return hay.indexOf(tk) !== -1; });
+        return tokens.every(function(tk) {
+          if (hay.indexOf(tk) !== -1) return true;
+          return tk.length >= 2 && isSubseq(tk, hay);
+        });
       });
     }
   } else {
