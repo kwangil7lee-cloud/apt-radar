@@ -1618,14 +1618,14 @@ def build_rows_and_index(items):
   .sheet-save-btn {{ width: 100%; height: 50px; border: none; border-radius: 14px; background: var(--gold); color: #0B101E; font-size: 16px; font-weight: 900; cursor: pointer; margin-top: 6px; }}
   .sheet-save-btn.saved {{ background: #10B981; color: #FFFFFF; }}
 
-.sub-filter-bar{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap;}
-.sub-sel{background:#0F172A;color:#F8FAFC;border:1px solid #334155;border-radius:10px;padding:8px 10px;font-size:13px;font-weight:600;outline:none;cursor:pointer;color-scheme:dark;}
-.sub-sel:focus{border-color:#38BDF8;}
-.adv-toggle-btn{background:#1E293B;color:#38BDF8;border:1px solid rgba(56,189,248,0.4);border-radius:10px;padding:8px 12px;font-size:13px;font-weight:700;cursor:pointer;}
-.adv-panel{display:none;grid-template-columns:repeat(2,1fr);gap:8px;background:#0F172A;border:1px solid #334155;border-radius:12px;padding:12px;margin-top:8px;}
-.adv-panel.open{display:grid;}
-.adv-item{display:flex;flex-direction:column;gap:4px;}
-.adv-item label{font-size:11px;color:#94A3B8;font-weight:700;}
+.sub-filter-bar{{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap;}}
+.sub-sel{{background:#0F172A;color:#F8FAFC;border:1px solid #334155;border-radius:10px;padding:8px 10px;font-size:13px;font-weight:600;outline:none;cursor:pointer;color-scheme:dark;}}
+.sub-sel:focus{{border-color:#38BDF8;}}
+.adv-toggle-btn{{background:#1E293B;color:#38BDF8;border:1px solid rgba(56,189,248,0.4);border-radius:10px;padding:8px 12px;font-size:13px;font-weight:700;cursor:pointer;}}
+.adv-panel{{display:none;grid-template-columns:repeat(2,1fr);gap:8px;background:#0F172A;border:1px solid #334155;border-radius:12px;padding:12px;margin-top:8px;}}
+.adv-panel.open{{display:grid;}}
+.adv-item{{display:flex;flex-direction:column;gap:4px;}}
+.adv-item label{{font-size:11px;color:#94A3B8;font-weight:700;}}
 
 </style>
 </head>
@@ -1738,6 +1738,17 @@ def build_rows_and_index(items):
             <button class="bud-btn" data-v="100000" onclick="setPresetCash(100000)">10억 이하</button>
             <button class="bud-btn" id="btnCustomCash" onclick="toggleCustomCash()">직접 입력</button>
           </div>
+          <div class="custom-cash-wrap" id="customCashWrap">
+            <div class="cc-top">
+              <span class="cc-human" id="customCashLabel">3억 원</span>
+              <div class="cc-input">
+                <input type="number" id="cashNum" value="30000" min="0" max="300000" step="1000" oninput="onCustomCashInput()">
+                <span style="font-size:12px;color:#94A3B8;font-weight:700;">만 원</span>
+              </div>
+            </div>
+            <input type="range" id="cashRange" min="5000" max="150000" step="1000" value="30000" oninput="onCustomRangeInput()">
+          </div>
+        </div>
         <div class="step-block" style="margin-top:12px;">
           <div class="step-lbl"><span class="step-num">04</span>보유 주택 수 (취득세 중과 · LTV 자동반영)</div>
           <div class="pill-grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
@@ -1759,16 +1770,7 @@ def build_rows_and_index(items):
           </div>
         </div>
 
-          <div class="custom-cash-wrap" id="customCashWrap">
-            <div class="cc-top">
-              <span class="cc-human" id="customCashLabel">3억 원</span>
-              <div class="cc-input">
-                <input type="number" id="cashNum" value="30000" min="0" max="300000" step="1000" oninput="onCustomCashInput()">
-                <span style="font-size:12px;color:#94A3B8;font-weight:700;">만 원</span>
-              </div>
-            </div>
-            <input type="range" id="cashRange" min="5000" max="150000" step="1000" value="30000" oninput="onCustomRangeInput()">
-          </div>
+          
         </div>
 
         <div class="step-block">
