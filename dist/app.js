@@ -352,13 +352,15 @@ function renderAll() {
   if (curView === "FAV") {
     list = ROWS.filter(function(d) { return favs.indexOf(d[0]) !== -1; });
   } else if (curView === "SEARCH") {
-    if (!kw) {
+    var rawQ = (document.getElementById("qInput").value || "").trim();
+    var tokens = rawQ ? rawQ.split(/\s+/).map(cleanStr).filter(Boolean) : [];
+    if (tokens.length === 0) {
       list = ROWS.slice(0, 30);
     } else {
       list = ROWS.filter(function(d) {
         var guShort = d[2].replace("구", "").replace("시", "");
-        var hay = cleanStr(d[4] + " " + d[2] + d[3] + d[4] + " " + guShort + d[4] + " " + d[3] + d[4]);
-        return hay.indexOf(kw) !== -1;
+        var hay = cleanStr(d[2] + " " + guShort + " " + d[3] + " " + d[4]);
+        return tokens.every(function(tk) { return hay.indexOf(tk) !== -1; });
       });
     }
   } else {
@@ -414,7 +416,13 @@ function renderAll() {
         var cnt = ROWS.filter(function(d) {
           if (curRegion !== "ALL" && d[1] !== curRegion) return false;
           var r2 = calcRealBurden(d, curMode);
-          return r2 > 0 && r2 <= (curCash + step);
+          if (!(r2 > 0 && r2 <= (curCash + step))) return false;
+          if (curGoal === "DEAL" && d[13] < 60) return false;
+          if (curGoal === "TOP" && d[17] !== "SURGE" && d[17] !== "KB_TOP") return false;
+          if (curGoal === "SAFE" && (d[8] <= 0 || d[8] > 75)) return false;
+          if (curGoal === "REBOUND" && !(d[17] === "DROP" || d[15] >= 15)) return false;
+          if (curGoal === "NEW" && !(d[5] >= 500 && Number(d[27] || 0) >= 201501)) return false;
+          return true;
         }).length;
         if (cnt > 0) {
           stepAdd = step;
@@ -528,7 +536,13 @@ function openSheet(cid) {
 
   document.getElementById("shScore").innerText = d[13];
   document.getElementById("shPtsDisc").innerText = d[14] + "점";
-  document.getElementById("shPtsJ").innerText = d[8] > 0 ? (d[15] + "점") : "0점 (데이터 없음)";
+  if (d[8] <= 0) {
+    document.getElementById("shPtsJ").innerText = "0점 (데이터 없음)";
+  } else if (d[8] >= 80) {
+    document.getElementById("shPtsJ").innerText = Math.min(d[15], 10) + "점 (전세가율 80%+ 주의)";
+  } else {
+    document.getElementById("shPtsJ").innerText = d[15] + "점";
+  }
   document.getElementById("shPtsHh").innerText = d[16] + "점";
   document.getElementById("shReason").innerText = d[20] || "KB 일반가 밴드 내 안정 흐름";
 
