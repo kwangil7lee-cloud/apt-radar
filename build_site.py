@@ -247,7 +247,10 @@ def evaluate_decision_metrics(item):
         if j_ratio == 0:
             tags.append("전세 데이터 없음")
         elif j_ratio >= 70.0:
-            tags.append(f"전세가율 {j_ratio:.0f}% 탄탄")
+            if j_ratio >= 80:
+                tags.append(f"전세가율 {j_ratio:.0f}% 역전세·깡통 주의")
+            elif 58 <= j_ratio <= 78:
+                tags.append(f"전세가율 {j_ratio:.0f}% 탄탄")
         if hh >= 1000:
             tags.append(f"{hh:,}세대")
 
