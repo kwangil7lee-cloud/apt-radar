@@ -716,8 +716,14 @@ function downloadCardImage() {
     ctx.fillText(fmtCardEok(d[6]), 108, 446);
 
     ctx.fillStyle = "#38BDF8";
-    ctx.font = "700 26px sans-serif";
-    ctx.fillText("필요 실부담 현금 [" + modeLabel + "]", 510, 380);
+    var reqLbl = "필요 실부담 현금 [" + modeLabel + "]";
+    var reqFs = 25;
+    ctx.font = "700 " + reqFs + "px sans-serif";
+    while (reqFs > 19 && ctx.measureText(reqLbl).width > 475) {
+      reqFs -= 1;
+      ctx.font = "700 " + reqFs + "px sans-serif";
+    }
+    ctx.fillText(reqLbl, 510, 380, 475);
     ctx.fillStyle = reqCash < 0 ? "#F87171" : "#FBBF24";
     ctx.font = "900 52px sans-serif";
     ctx.fillText(reqCash < 0 ? "갭투자 불가" : fmtCardEok(reqCash), 510, 446);
