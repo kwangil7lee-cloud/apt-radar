@@ -296,7 +296,7 @@ def render_detail_html(item):
     rt = item.get("rt")
     dm = evaluate_decision_metrics(item)
     title = f"아파트 레이더 | {item['sgg']} {item['nm']} 실부담금·급매점수·전세가율"
-    hh_txt = f"{item['hh']:,}세대" if item['hh'] > 0 else "확인필요"
+    hh_txt = f"{item['hh']:,}세대" if item['hh'] > 0 else "세대수 미확인"
     desc = f"{item['sgg']} {item['emd']} {item['nm']}({hh_txt}) 매매 {fmt_eok(rep['sale_avg'])}, 실부담금 계산 및 급매 점수 {dm['bargain_score']}점."
     if dm["is_toheo"]:
         cap_man = 60000 if rep["sale_avg"] <= 150000 else (40000 if rep["sale_avg"] <= 250000 else 20000)
@@ -354,7 +354,7 @@ def render_detail_html(item):
   <div class="card gold-b">
     <div class="eyebrow">PREMIUM INSIGHT · 직노20퍼센트 RESEARCH</div>
     <h1>{item['nm']}</h1>
-    <div class="sub">{item['sgg']} {item['emd']} · {f"{item['hh']:,}세대" if item['hh'] > 0 else '확인필요'} · {NOW_STR} KB시세</div>
+    <div class="sub">{item['sgg']} {item['emd']} · {f"{item['hh']:,}세대" if item['hh'] > 0 else '세대수 미확인'} · {NOW_STR} KB시세</div>
     <div class="prc">매매 {fmt_eok(rep['sale_avg'])} <span style="font-size:15px;color:#FBBF24;">(급매 {dm['bargain_score']}점)</span></div>
   </div>
   <div class="card">
@@ -429,16 +429,20 @@ var curNetMonthly = 0;
 var curGoal = "MAX";
 var showLimit = 25;
 var currentSheetCid = null;
+var curHh300 = true;
+var curFilterCollapsed = false;
 
 function saveFilterState() {
   try {
-    var st = { mode: curMode, reg: curRegion, cash: curCash, goal: curGoal, inc: curIncome, net: curNetMonthly };
+    var st = { mode: curMode, reg: curRegion, cash: curCash, goal: curGoal, inc: curIncome, net: curNetMonthly, houses: curHouses, hh300: curHh300 ? 1 : 0 };
     localStorage.setItem("jikno_filter_state", JSON.stringify(st));
     var params = new URLSearchParams(location.search);
     params.set("mode", curMode);
     params.set("reg", curRegion);
     params.set("cash", String(curCash));
     params.set("goal", curGoal);
+    params.set("houses", String(curHouses));
+    params.set("hh300", curHh300 ? "1" : "0");
     if (curIncome > 0) params.set("inc", String(curIncome));
     if (curNetMonthly > 0) params.set("net", String(curNetMonthly));
     else params.delete("net");
@@ -461,6 +465,12 @@ function restoreFilterState() {
     if (!isNaN(pInc) && pInc >= 0) curIncome = pInc;
     var pNet = parseInt(params.get("net") || saved.net || "0", 10);
     if (!isNaN(pNet) && pNet >= 0) curNetMonthly = pNet;
+    var pHouses = parseInt(params.get("houses") || saved.houses || "1", 10) || 1;
+    if (pHouses < 1 || pHouses > 4) pHouses = 1;
+    curHouses = pHouses;
+    var pHh300 = params.get("hh300");
+    if (pHh300 === null) pHh300 = saved.hh300;
+    curHh300 = (pHh300 === null || pHh300 === undefined || pHh300 === "") ? true : (String(pHh300) !== "0" && String(pHh300) !== "false");
 
     document.getElementById("m-LIVE").classList.toggle("active", curMode === "LIVE");
     document.getElementById("m-GAP").classList.toggle("active", curMode === "GAP");
@@ -470,6 +480,10 @@ function restoreFilterState() {
     document.querySelectorAll(".goal-btn").forEach(function(el) {
       el.classList.toggle("active", el.getAttribute("data-g") === curGoal);
     });
+    document.querySelectorAll(".house-btn").forEach(function(el) {
+      el.classList.toggle("active", parseInt(el.getAttribute("data-h"), 10) === curHouses);
+    });
+    syncHh300Btn();
 
     var presets = [10000, 20000, 30000, 50000, 100000];
     if (presets.indexOf(curCash) !== -1) {
@@ -533,6 +547,98 @@ function toggleAdvPanel() {
   if (p) p.classList.toggle("open");
 }
 
+function syncHh300Btn() {
+  var btn = document.getElementById("hh300Toggle");
+  if (!btn) return;
+  btn.classList.toggle("active", curHh300);
+  btn.innerText = (curHh300 ? "✓ " : "") + "300세대+ 환금성 추천";
+}
+
+function toggleHh300() {
+  curHh300 = !curHh300;
+  syncHh300Btn();
+  showLimit = 25;
+  renderAll();
+}
+
+function filterRegionLabel(r) {
+  var m = { ALL: "전국", SEOUL: "서울", METRO: "경기·인천", BUSAN: "부산", DAEGU: "대구", DAEJEON: "대전", GWANGJU: "광주", ULSAN: "울산", LOCAL: "기타 지방", GYEONGGI: "경기" };
+  return m[r] || r;
+}
+function filterGoalLabel(g) {
+  var m = { MAX: "최대 가능", REBOUND: "알짜반등", BARGAIN: "급매", SURGE: "상한돌파", SAFE: "전세가율 안전", NEWBIG: "신축·대단지" };
+  return m[g] || g;
+}
+function filterHouseLabel(h) {
+  if (h === 2) return "2주택";
+  if (h === 3) return "3주택";
+  if (h >= 4) return "4주택+";
+  return "무주택·1주택";
+}
+function filterCashLabel(v) {
+  v = Math.round(Number(v) || 0);
+  if (v >= 10000) return (Math.round((v / 10000) * 10) / 10) + "억 이하";
+  return v.toLocaleString() + "만 이하";
+}
+function filterIncomeLabel(inc) {
+  inc = Number(inc) || 0;
+  if (inc <= 0) return "소득 기준 없음";
+  if (inc >= 10000) return "연 " + (Math.round((inc / 10000) * 10) / 10) + "억";
+  return "연 " + (Math.round((inc / 1000) * 10) / 10) + "천만";
+}
+function filterSortLabel(s) {
+  var m = { SCORE: "급매 점수순", PRICE_DESC: "가격 높은순", PRICE_ASC: "가격 낮은순", BURDEN_ASC: "실부담금 낮은순", J_ASC: "전세가율 낮은순", YEAR_DESC: "최신 연식순" };
+  return m[s] || "";
+}
+function buildFilterSummary() {
+  var parts = [];
+  parts.push(curMode === "LIVE" ? "실거주" : "전세 낀 갭");
+  var regTxt = filterRegionLabel(curRegion);
+  if (curSgg && curSgg !== "ALL") regTxt += " " + curSgg;
+  parts.push(regTxt);
+  parts.push(filterCashLabel(curCash));
+  parts.push(filterHouseLabel(curHouses));
+  parts.push(filterIncomeLabel(curIncome));
+  if (curGoal !== "MAX") parts.push(filterGoalLabel(curGoal));
+  parts.push(curHh300 ? "300세대+" : "300세대 미만 포함");
+  var advCnt = 0;
+  if (curAreaF !== "ALL") advCnt++;
+  if (curAgeF !== "ALL") advCnt++;
+  if (curHhF > 0) advCnt++;
+  if (curPriceF !== "ALL") advCnt++;
+  if (advCnt > 0) parts.push("세부 필터 " + advCnt + "개");
+  if (curSortF !== "DEFAULT") parts.push(filterSortLabel(curSortF));
+  return parts.join(" · ");
+}
+function updateFilterSummary() {
+  var el = document.getElementById("filterSummaryText");
+  if (el) el.innerText = buildFilterSummary();
+  var bar = document.getElementById("filterSummaryBar");
+  if (bar) bar.classList.toggle("show", curFilterCollapsed);
+  var wrap = document.getElementById("filterPanelWrap");
+  if (wrap) wrap.classList.toggle("collapsed", curFilterCollapsed);
+}
+function setFilterCollapsed(collapsed) {
+  curFilterCollapsed = !!collapsed;
+  updateFilterSummary();
+}
+function collapseFilterPanel() {
+  setFilterCollapsed(true);
+  var listEl = document.getElementById("listSection");
+  if (listEl) {
+    try { listEl.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    catch (e) { try { listEl.scrollIntoView(true); } catch (e2) {} }
+  }
+}
+function expandFilterPanel() {
+  setFilterCollapsed(false);
+  var vf = document.getElementById("viewFilter");
+  if (vf) {
+    try { vf.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    catch (e) { try { vf.scrollIntoView(true); } catch (e2) {} }
+  }
+}
+
 function onSubFilterChange() {
   curSgg = (document.getElementById("sggSelect") || {}).value || "ALL";
   curAreaF = (document.getElementById("areaSelect") || {}).value || "ALL";
@@ -567,6 +673,7 @@ function passAdvFilters(d) {
   if (curAgeF === "15" && age > 15) return false;
   if (curAgeF === "20P" && (age === 999 || age < 20)) return false;
   if (curHhF > 0 && Number(d[5] || 0) < curHhF) return false;
+  if (curHh300 && Number(d[5] || 0) < 300) return false;
   var pr = Number(d[6] || 0);
   if (curPriceF === "U5" && pr > 50000) return false;
   if (curPriceF === "5T9" && (pr <= 50000 || pr > 90000)) return false;
@@ -604,6 +711,18 @@ function fmtEok(m) {
   if (e > 0 && r > 0) return e + "억 " + r.toLocaleString() + "만";
   if (e > 0) return e + "억 원";
   return r.toLocaleString() + "만 원";
+}
+
+function fmtBuiltYear(ym) {
+  var s = String(ym || "");
+  if (/^\d{4}/.test(s)) return s.slice(0, 4) + "년식";
+  if (s.indexOf("신축") !== -1) return "신축·실거래";
+  return "";
+}
+
+function fmtHhCount(hh) {
+  hh = Number(hh || 0);
+  return hh > 0 ? hh.toLocaleString() + "세대" : "세대수 미확인";
 }
 
 function getFavs() {
@@ -794,6 +913,7 @@ function addExtraCash(addMan) {
 
 function renderAll() {
   saveFilterState();
+  updateFilterSummary();
   var ruleEl = document.getElementById("ruleBanner");
   if (ruleEl) {
     if (curView === "SEARCH") {
@@ -882,6 +1002,10 @@ function renderAll() {
     statText = modeTxt + " " + fmtEok(curCash) + " 이하" + maxPrcTxt + " (" + list.length.toLocaleString() + "개)" + (isFullLoaded ? "" : " · 로딩중");
   }
   document.getElementById("statusLine").innerText = statText;
+  var applyBtnEl = document.getElementById("filterApplyBtn");
+  if (applyBtnEl) {
+    applyBtnEl.innerText = (curView === "FILTER" ? ("✓ 조건 적용하고 단지 목록 보기 (" + list.length.toLocaleString() + "개)") : "✓ 조건 적용하고 단지 목록 보기");
+  }
 
   var container = document.getElementById("cardList");
   if (list.length === 0) {
@@ -973,17 +1097,30 @@ function renderAll() {
     var tag1 = d[18] ? ('<span class="r-tag ' + tag1Cls + '">' + d[18] + '</span>') : "";
     var tag2 = d[19] ? ('<span class="r-tag">' + d[19] + '</span>') : "";
 
-    var ymStr = d[27] ? (String(d[27]).slice(0, 4) + "년식") : "";
+    var ymStr = fmtBuiltYear(d[27]);
     var specTxt = "전용 " + d[25] + "㎡" + (ymStr ? (" · " + ymStr) : "");
     var srcNote = String(d[0]).indexOf("RT_") === 0 ? "실거래 기준 추정 · 호가 아님" : "KB시세 추정 · 실제 호가 아님";
+    var payBadge = "";
+    if (curMode === "LIVE") {
+      var psi = calcStressInfo(d);
+      if (psi) {
+        if (!psi.hasLoan) {
+          payBadge = '<span class="pay-badge pay-none">현금 매수 · 월 원리금 없음</span>';
+        } else if (!psi.hasNet) {
+          payBadge = '<span class="pay-badge pay-none">월 ' + psi.m4.toLocaleString() + '만 (소득 미입력)</span>';
+        } else {
+          payBadge = '<span class="pay-badge ' + psi.cls + '" title="' + psi.fullTxt + '">월 ' + psi.m4.toLocaleString() + '만 (' + psi.pct + '% · ' + psi.shortTxt + ')</span>';
+        }
+      }
+    }
     htmlArr.push(
       '<div class="apt-card ' + warnCls + '" data-cid="' + d[0] + '">' +
         '<div class="c-row1">' +
-          '<div class="c-loc">' + d[2] + ' ' + d[3] + ' · ' + (d[5] > 0 ? d[5].toLocaleString() + '세대' : '확인필요') + ' · ' + specTxt + '</div>' +
+          '<div class="c-loc">' + d[2] + ' ' + d[3] + (d[5] > 0 ? (' · ' + d[5].toLocaleString() + '세대') : '') + ' · ' + specTxt + '</div>' +
           '<span class="score-badge ' + sbCls + '">' + sbTxt + '</span>' +
         '</div>' +
         '<div class="c-name">' + d[4] + '</div>' +
-        '<div class="c-row2"><span class="c-price">' + fmtEok(d[6]) + '</span>' + okHtml + '</div>' +
+        '<div class="c-row2"><span class="c-price">' + fmtEok(d[6]) + '</span>' + okHtml + payBadge + '</div>' +
         '<div class="c-row3"><span class="kb-est-note">' + srcNote + '</span><span>' + jTxt + ' · ' + rtTxt + '</span>' + tag1 + tag2 + '</div>' +
       '</div>'
     );
@@ -1022,6 +1159,28 @@ function judgeStress(pctBase, pctPlus2) {
   return { txt: "무리한 수준 · 금리 상승 시 위험", col: "#FB7185" };
 }
 
+function calcStressInfo(d) {
+  if (curMode !== "LIVE") return null;
+  var isToheo = d[26] === 1;
+  var ltvPct = isToheo ? (curHouses === 1 ? 50 : 0) : (curHouses === 1 ? 70 : 60);
+  if (ltvPct <= 0) return { hasLoan: false, hasNet: false, m4: 0, pct: 0, cls: "pay-none", shortTxt: "대출 제한", fullTxt: "규제지역 다주택 대출 제한 (LTV 0%)" };
+  var loan = calcDynamicLoan(Number(d[6]), isToheo, curHouses, curIncome);
+  var netMan = curNetMonthly > 0 ? curNetMonthly : estimateNetMonthlyMan(curIncome);
+  if (!loan || loan <= 0) return { hasLoan: false, hasNet: netMan > 0, m4: 0, pct: 0, cls: "pay-none", shortTxt: "대출 없음", fullTxt: "대출 없음 · 현금 매수" };
+  var m4 = Math.round(calcPMTMan(loan, 4.0, 30));
+  var m6 = Math.round(calcPMTMan(loan, 6.0, 30));
+  if (!netMan || netMan <= 0) return { hasLoan: true, hasNet: false, m4: m4, pct: 0, cls: "pay-none", shortTxt: "소득 미입력", fullTxt: "월 " + m4.toLocaleString() + "만 원 (연소득 미입력)" };
+  var p4 = Math.round((m4 / netMan) * 100);
+  var p6 = Math.round((m6 / netMan) * 100);
+  var jd = judgeStress(p4, p6);
+  var cls = "pay-warn", shortTxt = "주의";
+  if (p4 <= 25 && p6 <= 32) { cls = "pay-safe"; shortTxt = "안정"; }
+  else if (p4 <= 35 && p6 <= 42) { cls = "pay-warn"; shortTxt = "주의"; }
+  else if (p4 <= 42) { cls = "pay-press"; shortTxt = "압박"; }
+  else { cls = "pay-risk"; shortTxt = "위험"; }
+  return { hasLoan: true, hasNet: true, m4: m4, pct: p4, cls: cls, shortTxt: shortTxt, fullTxt: jd.txt };
+}
+
 function selectSheetType(cid, idx) {
   var d = ROW_MAP.get(cid);
   if (!d || !Array.isArray(d[28]) || !d[28][idx]) return;
@@ -1053,13 +1212,18 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
         if (curIdx === -1) curIdx = 0;
       }
       var chipHtml = "";
+      var seenTypeLabels = {};
       for (var ci = 0; ci < tlist.length; ci++) {
         var tp = tlist[ci];
+        if (!tp) continue;
+        var typeLabel = tp[0] + "㎡ (" + tp[1] + "평)";
+        if (seenTypeLabels[typeLabel]) continue;
+        seenTypeLabels[typeLabel] = true;
         var isAct = ci === curIdx;
         var st = isAct
           ? "background:#FBBF24;color:#0F172A;border:1px solid #FBBF24;"
           : "background:#1E293B;color:#CBD5E1;border:1px solid #334155;";
-        chipHtml += '<button type="button" onclick="selectSheetType(\'' + cid + '\',' + ci + ')" style="padding:4px 9px;border-radius:999px;font-size:12px;font-weight:800;cursor:pointer;' + st + '">' + tp[0] + '㎡ (' + tp[1] + '평)</button>';
+        chipHtml += '<button type="button" onclick="selectSheetType(\'' + cid + '\',' + ci + ')" style="padding:4px 9px;border-radius:999px;font-size:12px;font-weight:800;cursor:pointer;' + st + '">' + typeLabel + '</button>';
       }
       typesWrap.innerHTML = chipHtml;
       typesWrap.style.display = "flex";
@@ -1069,10 +1233,19 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
     }
   }
 
-  document.getElementById("shLoc").innerText = d[2] + " " + d[3] + " · " + (d[5] > 0 ? d[5].toLocaleString() + "세대" : "확인필요");
+  document.getElementById("shLoc").innerText = d[2] + " " + d[3] + " · " + fmtHhCount(d[5]);
   document.getElementById("shName").innerText = d[4];
   document.getElementById("shArea").innerText = d[25];
   document.getElementById("shSale").innerText = fmtEok(d[6]);
+
+  var linkQuery = [d[2], d[3], d[4]].filter(Boolean).join(" ");
+  var encLinkQuery = encodeURIComponent(linkQuery);
+  var naverLink = document.getElementById("shLinkNaver");
+  if (naverLink) naverLink.href = "https://m.land.naver.com/search/result/" + encLinkQuery;
+  var hogangLink = document.getElementById("shLinkHogang");
+  if (hogangLink) hogangLink.href = "https://hogangnono.com/search?q=" + encLinkQuery;
+  var kakaoLink = document.getElementById("shLinkKakao");
+  if (kakaoLink) kakaoLink.href = "https://map.kakao.com/?q=" + encLinkQuery;
 
   var isToheo = d[26] === 1;
   var dynLoan = calcDynamicLoan(Number(d[6]), isToheo, curHouses, curIncome);
@@ -1114,7 +1287,7 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   } else {
     document.getElementById("shPtsJ").innerText = d[15] + "점";
   }
-  document.getElementById("shPtsHh").innerText = d[5] > 0 ? (d[16] + "점") : "확인필요 (미산정)";
+  document.getElementById("shPtsHh").innerText = d[5] > 0 ? (d[16] + "점") : "세대수 미확인 (미산정)";
   document.getElementById("shReason").innerText = d[20] || "KB 일반가 밴드 내 안정 흐름";
 
   document.getElementById("shJeonse").innerText = d[8] > 0 ? (fmtEok(d[7]) + " (" + d[8] + "%)") : "데이터 없음";
@@ -1285,10 +1458,11 @@ function downloadCardImage() {
     var titleTxt = rawName.length > 15 ? rawName.slice(0, 15) + "…" : rawName;
     ctx.fillText(titleTxt, 68, 224);
 
-    var ymTxt = d[27] ? (" · " + String(d[27]).slice(0, 4) + "년식") : "";
+    var ymTxt = fmtBuiltYear(d[27]);
+    ymTxt = ymTxt ? (" · " + ymTxt) : "";
     ctx.fillStyle = "#CBD5E1";
     ctx.font = "700 29px sans-serif";
-    ctx.fillText(d[2] + " " + d[3] + " · " + (Number(d[5] || 0) > 0 ? Number(d[5]).toLocaleString() + "세대" : "확인필요") + " · 전용 " + d[25] + "㎡" + ymTxt, 68, 276);
+    ctx.fillText(d[2] + " " + d[3] + (Number(d[5] || 0) > 0 ? (" · " + Number(d[5]).toLocaleString() + "세대") : "") + " · 전용 " + d[25] + "㎡" + ymTxt, 68, 276);
 
     // 4. 핵심 매매가 & 실부담금 박스 (화면 바텀시트 계산 결과 직접 반영)
     roundRectPath(ctx, 64, 318, 952, 265, 28);
@@ -1517,6 +1691,8 @@ document.getElementById("cardList").addEventListener("click", function(e) {
 });
 
 var initQ = new URLSearchParams(location.search).get("q");
+var initParams = new URLSearchParams(location.search);
+var hasFilterQuery = ["mode", "reg", "cash", "goal", "inc", "net", "houses", "hh300"].some(function(k) { return initParams.has(k); });
 restoreFilterState();
 rebuildMap();
 updateSggOptions();
@@ -1525,9 +1701,28 @@ if (initQ) {
   document.getElementById("qInput").value = initQ;
   setView("SEARCH");
 } else {
+  curFilterCollapsed = hasFilterQuery;
+  updateFilterSummary();
   renderAll();
 }
 '''
+
+def _dedup_types(types):
+    """같은 면적(㎡)·평형 라벨의 중복 타입 칩을 제거(첫 항목 유지)"""
+    seen = set()
+    out = []
+    for t in (types or []):
+        if not isinstance(t, dict):
+            continue
+        try:
+            key = (round(float(t.get("area") or 0), 1), int(t.get("pyeong") or 0))
+        except Exception:
+            key = (str(t.get("area")), str(t.get("pyeong")))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append([t["area"], t["pyeong"], t["sale_avg"], t["lease_avg"]])
+    return out
 
 def _dedup_items(items):
     seen = {}
@@ -1592,7 +1787,7 @@ def build_rows_and_index(items):
             rep["area"],
             1 if dm["is_toheo"] else 0,
             str(x.get("ym") or ""),
-            [[t["area"], t["pyeong"], t["sale_avg"], t["lease_avg"]] for t in (x.get("types") or [])][:12],
+            _dedup_types(x.get("types"))[:12],
         ])
 
     rows_data.sort(key=lambda r: (r[6], r[13], r[5]), reverse=True)
@@ -1788,6 +1983,31 @@ def build_rows_and_index(items):
 .adv-item{{display:flex;flex-direction:column;gap:4px;}}
 .adv-item label{{font-size:11px;color:#94A3B8;font-weight:700;}}
 
+  /* 300세대+ 환금성 토글 · 필터 요약 바(접기) · 카드 월 원리금 배지 · 외부 매물 링크 */
+  .hh300-row{{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap;}}
+  .hh300-toggle{{height:33px;border:1px solid rgba(255,255,255,0.12);border-radius:9px;background:rgba(255,255,255,0.04);color:#CBD5E1;font-size:12.5px;font-weight:800;cursor:pointer;padding:0 11px;display:inline-flex;align-items:center;gap:4px;}}
+  .hh300-toggle.active{{border-color:#34D399;background:rgba(52,211,153,0.16);color:#34D399;}}
+  .hh300-hint{{font-size:11px;color:#94A3B8;font-weight:600;}}
+  .filter-summary-bar{{display:none;background:rgba(15,23,42,0.88);border:1px solid rgba(56,189,248,0.32);border-radius:14px;padding:10px 11px 10px 13px;margin-bottom:10px;align-items:center;gap:8px;}}
+  .filter-summary-bar.show{{display:flex;}}
+  .fs-text{{flex:1;min-width:0;font-size:12.5px;font-weight:800;color:#E2E8F0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-0.2px;}}
+  .fs-edit-btn{{flex:0 0 auto;border:1px solid rgba(251,191,36,0.5);background:rgba(251,191,36,0.14);color:#FBBF24;font-size:12px;font-weight:900;padding:6px 10px;border-radius:9px;cursor:pointer;white-space:nowrap;}}
+  .filter-panel-wrap{{max-height:2600px;opacity:1;transition:max-height .35s ease,opacity .22s ease;overflow:hidden;}}
+  .filter-panel-wrap.collapsed{{max-height:0;opacity:0;pointer-events:none;}}
+  .filter-apply-row{{display:flex;margin-top:13px;}}
+  .filter-apply-btn{{width:100%;height:42px;border:1px solid rgba(56,189,248,0.4);border-radius:12px;background:rgba(56,189,248,0.12);color:#38BDF8;font-size:13.5px;font-weight:900;cursor:pointer;}}
+  .pay-badge{{font-size:12px;font-weight:800;padding:3px 8px;border-radius:6px;border:1px solid transparent;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.35;}}
+  .pay-safe{{background:#ECFDF5;color:#047857;border-color:#A7F3D0;}}
+  .pay-warn{{background:#FFFBEB;color:#B45309;border-color:#FDE68A;}}
+  .pay-press{{background:#FFF7ED;color:#C2410C;border-color:#FED7AA;}}
+  .pay-risk{{background:#FFF1F2;color:#BE123C;border-color:#FECDD3;}}
+  .pay-none{{background:#F2F4F6;color:#4E5968;border-color:#E5E8EB;}}
+  .ext-links{{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}}
+  .ext-link{{display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;font-size:12.5px;font-weight:800;padding:11px 4px;border-radius:11px;border:1px solid rgba(255,255,255,0.14);background:rgba(15,23,42,0.85);color:#E2E8F0;}}
+  .ext-link.naver{{border-color:rgba(3,199,90,0.55);color:#34D399;}}
+  .ext-link.hogang{{border-color:rgba(56,189,248,0.5);color:#38BDF8;}}
+  .ext-link.kakao{{border-color:rgba(251,191,36,0.5);color:#FBBF24;}}
+
 </style>
 </head>
 <body>
@@ -1808,7 +2028,12 @@ def build_rows_and_index(items):
       <h1>내 월급으로 <span>버틸 수 있는</span> 집은?</h1>
       <div class="sub-line">전국 {len(items):,}개 단지 · 대출·세금·토허제 반영 · 매일 08:30 업데이트</div>
 
-      <div class="step-card">
+      <div class="filter-summary-bar" id="filterSummaryBar">
+        <div class="fs-text" id="filterSummaryText">-</div>
+        <button type="button" class="fs-edit-btn" id="filterEditBtn" onclick="expandFilterPanel()">조건 변경</button>
+      </div>
+      <div class="filter-panel-wrap" id="filterPanelWrap">
+      <div class="step-card" id="filterPanel">
         <div class="step-block">
           <div class="step-lbl"><span class="step-num">01</span>매수 방식</div>
           <div class="seg-2">
@@ -1831,6 +2056,10 @@ def build_rows_and_index(items):
             <button class="reg-btn" data-r="GWANGJU" onclick="setRegion('GWANGJU')">광주</button>
             <button class="reg-btn" data-r="ULSAN" onclick="setRegion('ULSAN')">울산</button>
             <button class="reg-btn" data-r="LOCAL" onclick="setRegion('LOCAL')">기타 지방</button>
+          </div>
+          <div class="hh300-row">
+            <button type="button" class="hh300-toggle active" id="hh300Toggle" onclick="toggleHh300()">✓ 300세대+ 환금성 추천</button>
+            <span class="hh300-hint">기본 ON · 누르면 해제</span>
           </div>
           <div class="sub-filter-bar">
             <select id="sggSelect" class="sub-sel" onchange="onSubFilterChange()">
@@ -1931,9 +2160,6 @@ def build_rows_and_index(items):
           </div>
         </div>
 
-          
-        </div>
-
         <div class="step-block">
           <div class="step-lbl"><span class="step-num">06</span>우선 볼 기준 (매매가 높은 상급지순)</div>
           <div class="seg-2">
@@ -1945,6 +2171,10 @@ def build_rows_and_index(items):
             <button class="goal-btn" data-g="NEWBIG" onclick="setGoal('NEWBIG')">신축·대단지 (환금성)</button>
           </div>
         </div>
+        <div class="filter-apply-row">
+          <button type="button" class="filter-apply-btn" id="filterApplyBtn" onclick="collapseFilterPanel()">✓ 조건 적용하고 단지 목록 보기</button>
+        </div>
+      </div>
       </div>
     </div>
 
@@ -1975,7 +2205,7 @@ def build_rows_and_index(items):
 </div>
 
 <!-- 하단 결과 단지 목록 -->
-<div class="container">
+<div class="container" id="listSection">
   <div class="rule-banner" id="ruleBanner">판정 기준: 실부담금 이하 중 KB일반가 높은 순 · 토허제 반영</div>
   <div class="status-line" id="statusLine">불러오는 중...</div>
   <div class="card-list" id="cardList"></div>
@@ -2083,6 +2313,16 @@ def build_rows_and_index(items):
       <div class="kv"><span>금리 +2%p (6.0%)</span><strong id="shStP2">-</strong></div>
       <div style="font-size:14px;font-weight:800;margin-top:8px;" id="shStVerdict">-</div>
       <div style="font-size:11px;color:#94A3B8;margin-top:4px;">원리금균등상환 표준 PMT 공식 · 실수령액은 jikno20-tax(?net=) 연동 가능</div>
+    </div>
+
+    <div class="sec-box" id="shLinksBox">
+      <h4>06. 실매물 · 지도 바로가기</h4>
+      <div class="ext-links">
+        <a class="ext-link naver" id="shLinkNaver" href="#" target="_blank" rel="noopener noreferrer">네이버 부동산 ↗</a>
+        <a class="ext-link hogang" id="shLinkHogang" href="#" target="_blank" rel="noopener noreferrer">호갱노노 ↗</a>
+        <a class="ext-link kakao" id="shLinkKakao" href="#" target="_blank" rel="noopener noreferrer">카카오맵 ↗</a>
+      </div>
+      <div style="font-size:11px;color:#94A3B8;margin-top:7px;">단지명과 지역명으로 검색 결과를 엽니다 · 실제 매물 호가는 해당 서비스에서 확인</div>
     </div>
 
     <div style="display:grid;grid-template-columns:1fr 1.25fr;gap:8px;margin-top:8px;">
