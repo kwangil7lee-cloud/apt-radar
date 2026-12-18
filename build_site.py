@@ -425,19 +425,23 @@ var curRegion = "ALL";
 var curCash = 30000;
 var curHouses = 1;
 var curIncome = 10000;
+var curNetMonthly = 0;
 var curGoal = "MAX";
 var showLimit = 25;
 var currentSheetCid = null;
 
 function saveFilterState() {
   try {
-    var st = { mode: curMode, reg: curRegion, cash: curCash, goal: curGoal };
+    var st = { mode: curMode, reg: curRegion, cash: curCash, goal: curGoal, inc: curIncome, net: curNetMonthly };
     localStorage.setItem("jikno_filter_state", JSON.stringify(st));
     var params = new URLSearchParams(location.search);
     params.set("mode", curMode);
     params.set("reg", curRegion);
     params.set("cash", String(curCash));
     params.set("goal", curGoal);
+    if (curIncome > 0) params.set("inc", String(curIncome));
+    if (curNetMonthly > 0) params.set("net", String(curNetMonthly));
+    else params.delete("net");
     var kwVal = document.getElementById("qInput") ? document.getElementById("qInput").value.trim() : "";
     if (kwVal) params.set("q", kwVal);
     else params.delete("q");
@@ -453,6 +457,10 @@ function restoreFilterState() {
     curRegion = params.get("reg") || saved.reg || "ALL";
     curCash = parseInt(params.get("cash") || saved.cash || "30000", 10) || 30000;
     curGoal = params.get("goal") || saved.goal || "MAX";
+    var pInc = parseInt(params.get("inc") || saved.inc || "10000", 10);
+    if (!isNaN(pInc) && pInc >= 0) curIncome = pInc;
+    var pNet = parseInt(params.get("net") || saved.net || "0", 10);
+    if (!isNaN(pNet) && pNet >= 0) curNetMonthly = pNet;
 
     document.getElementById("m-LIVE").classList.toggle("active", curMode === "LIVE");
     document.getElementById("m-GAP").classList.toggle("active", curMode === "GAP");
@@ -971,7 +979,7 @@ function renderAll() {
     htmlArr.push(
       '<div class="apt-card ' + warnCls + '" data-cid="' + d[0] + '">' +
         '<div class="c-row1">' +
-          '<div class="c-loc">' + d[2] + ' ' + d[3] + ' · ' + d[5].toLocaleString() + '세대 · ' + specTxt + '</div>' +
+          '<div class="c-loc">' + d[2] + ' ' + d[3] + ' · ' + (d[5] > 0 ? d[5].toLocaleString() + '세대' : '확인필요') + ' · ' + specTxt + '</div>' +
           '<span class="score-badge ' + sbCls + '">' + sbTxt + '</span>' +
         '</div>' +
         '<div class="c-name">' + d[4] + '</div>' +
@@ -987,6 +995,31 @@ function renderAll() {
 function loadMore() {
   showLimit += 25;
   renderAll();
+}
+
+
+function calcPMTMan(loanMan, annualRatePct, years) {
+  if (!loanMan || loanMan <= 0) return 0;
+  var r = (annualRatePct / 100) / 12;
+  var n = (years || 30) * 12;
+  if (r <= 0) return loanMan / n;
+  var pow = Math.pow(1 + r, n);
+  return loanMan * (r * pow) / (pow - 1);
+}
+
+function estimateNetMonthlyMan(annualIncMan) {
+  if (!annualIncMan || annualIncMan <= 0) return 0;
+  var a = annualIncMan;
+  var rate = a <= 4000 ? 0.88 : (a <= 6000 ? 0.84 : (a <= 8000 ? 0.81 : (a <= 10000 ? 0.78 : (a <= 15000 ? 0.73 : 0.68))));
+  return Math.round((a * rate) / 12);
+}
+
+function judgeStress(pctBase, pctPlus2) {
+  if (pctBase <= 0) return { txt: "대출 없음 · 현금흐름 안전", col: "#34D399" };
+  if (pctBase <= 25 && pctPlus2 <= 32) return { txt: "월급 대비 여유 · 버틸 수 있는 집", col: "#34D399" };
+  if (pctBase <= 35 && pctPlus2 <= 42) return { txt: "살 수는 있지만 금리에 약한 집", col: "#FBBF24" };
+  if (pctBase <= 42) return { txt: "생활비 압박 구간 · 보수적 접근 권장", col: "#FB923C" };
+  return { txt: "무리한 수준 · 금리 상승 시 위험", col: "#FB7185" };
 }
 
 function openSheet(cid) {
@@ -1039,11 +1072,34 @@ function openSheet(cid) {
   } else {
     document.getElementById("shPtsJ").innerText = d[15] + "점";
   }
-  document.getElementById("shPtsHh").innerText = d[16] + "점";
+  document.getElementById("shPtsHh").innerText = d[5] > 0 ? (d[16] + "점") : "확인필요 (미산정)";
   document.getElementById("shReason").innerText = d[20] || "KB 일반가 밴드 내 안정 흐름";
 
   document.getElementById("shJeonse").innerText = d[8] > 0 ? (fmtEok(d[7]) + " (" + d[8] + "%)") : "데이터 없음";
   document.getElementById("shRt").innerText = d[24] > 0 ? (fmtEok(d[24]) + " (" + d[23] + ")") : "데이터 없음";
+
+  // 05. 월급·금리 스트레스 계산 (표준 PMT, 30년 만기, 기준 4.0% / +1%p / +2%p)
+  var netMan = curNetMonthly > 0 ? curNetMonthly : estimateNetMonthlyMan(curIncome);
+  var netSrcLbl = curNetMonthly > 0 ? "입력·연동 실수령액" : "연봉 기반 추정치";
+  var loanForStress = (curMode === "LIVE" && ltvPct > 0) ? dynLoan : 0;
+  var m4 = Math.round(calcPMTMan(loanForStress, 4.0, 30));
+  var m5 = Math.round(calcPMTMan(loanForStress, 5.0, 30));
+  var m6 = Math.round(calcPMTMan(loanForStress, 6.0, 30));
+  var p4 = netMan > 0 ? Math.round((m4 / netMan) * 100) : 0;
+  var p5 = netMan > 0 ? Math.round((m5 / netMan) * 100) : 0;
+  var p6 = netMan > 0 ? Math.round((m6 / netMan) * 100) : 0;
+  var jd = judgeStress(p4, p6);
+
+  var stNetEl = document.getElementById("shStNet");
+  if (stNetEl) {
+    stNetEl.innerText = netMan > 0 ? ("월 " + netMan.toLocaleString() + "만 원 (" + netSrcLbl + ")") : "연소득 미입력";
+    document.getElementById("shStBase").innerText = loanForStress > 0 ? ("월 " + m4.toLocaleString() + "만 원 (실수령액의 " + p4 + "%)") : "대출 없음 (갭투자/제한)";
+    document.getElementById("shStP1").innerText = loanForStress > 0 ? ("월 " + m5.toLocaleString() + "만 원 (" + p5 + "% · +" + (m5 - m4).toLocaleString() + "만)") : "-";
+    document.getElementById("shStP2").innerText = loanForStress > 0 ? ("월 " + m6.toLocaleString() + "만 원 (" + p6 + "% · +" + (m6 - m4).toLocaleString() + "만)") : "-";
+    var stVerdict = document.getElementById("shStVerdict");
+    stVerdict.innerText = loanForStress > 0 ? jd.txt : "전세·현금 중심 거래 (월 원리금 없음)";
+    stVerdict.style.color = loanForStress > 0 ? jd.col : "#94A3B8";
+  }
 
   var warnBox = document.getElementById("shWarnBox");
   var warnTxt = document.getElementById("shWarnTxt");
@@ -1962,6 +2018,16 @@ def build_rows_and_index(items):
     <div class="sec-box" id="shWarnBox">
       <h4>04. 위험 점검</h4>
       <div style="font-size:14px;font-weight:700;" id="shWarnTxt">-</div>
+    </div>
+
+    <div class="sec-box gold-b" id="shStressBox">
+      <h4>05. 월급·금리 스트레스 (버틸 수 있는 집?)</h4>
+      <div class="kv"><span>적용 월 실수령액</span><strong id="shStNet">-</strong></div>
+      <div class="kv"><span>기준 금리 4.0% (30년)</span><strong id="shStBase">-</strong></div>
+      <div class="kv"><span>금리 +1%p (5.0%)</span><strong id="shStP1">-</strong></div>
+      <div class="kv"><span>금리 +2%p (6.0%)</span><strong id="shStP2">-</strong></div>
+      <div style="font-size:14px;font-weight:800;margin-top:8px;" id="shStVerdict">-</div>
+      <div style="font-size:11px;color:#94A3B8;margin-top:4px;">원리금균등상환 표준 PMT 공식 · 실수령액은 jikno20-tax(?net=) 연동 가능</div>
     </div>
 
     <div style="display:grid;grid-template-columns:1fr 1.25fr;gap:8px;margin-top:8px;">
