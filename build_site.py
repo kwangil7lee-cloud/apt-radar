@@ -2206,7 +2206,7 @@ def main():
             item["rc"] = str(info.get("rc") or item.get("rc") or "0")
             results.append(item)
 
-    seo_items = sorted(results, key=lambda x: x.get("hh", 0), reverse=True)[:18000]
+    seo_items = sorted(results, key=lambda x: x.get("hh", 0), reverse=True)[:15000]
     for item in seo_items:
         gu_short = item["sgg"].split()[-1]
         item["rt"] = REALTRADE_MAP.get((gu_short, _norm_name(item["nm"])))
