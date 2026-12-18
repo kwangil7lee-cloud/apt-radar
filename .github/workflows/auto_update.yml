@@ -24,7 +24,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install requests
+        run: pip install requests psycopg2-binary
 
       - name: Sync latest realtrade cache from threads-briefing
         env:
@@ -37,6 +37,8 @@ jobs:
           fi
 
       - name: Build static site
+        env:
+          PG_DSN: ${{ secrets.PG_DSN }}
         run: |
           if [ "${{ github.event.inputs.mode }}" == "weekly" ]; then
             python build_site.py --refresh
