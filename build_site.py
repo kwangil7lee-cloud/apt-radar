@@ -1022,10 +1022,52 @@ function judgeStress(pctBase, pctPlus2) {
   return { txt: "무리한 수준 · 금리 상승 시 위험", col: "#FB7185" };
 }
 
-function openSheet(cid) {
+function selectSheetType(cid, idx) {
   var d = ROW_MAP.get(cid);
+  if (!d || !Array.isArray(d[28]) || !d[28][idx]) return;
+  var t = d[28][idx];
+  var area = t[0], sale = t[2], lease = t[3];
+  var clone = d.slice();
+  clone[6] = sale;
+  clone[7] = lease;
+  clone[9] = lease > 0 ? Math.max(0, sale - lease) : 0;
+  clone[25] = area;
+  openSheet(cid, clone, idx);
+}
+
+function openSheet(cid, overrideRow, activeTypeIdx) {
+  var base = ROW_MAP.get(cid);
+  var d = overrideRow || base;
   if (!d) return;
   currentSheetCid = cid;
+
+  var typesWrap = document.getElementById("shTypes");
+  if (typesWrap) {
+    var tlist = (base && Array.isArray(base[28])) ? base[28] : [];
+    if (tlist.length > 1) {
+      var curIdx = (typeof activeTypeIdx === "number") ? activeTypeIdx : -1;
+      if (curIdx === -1) {
+        for (var ti = 0; ti < tlist.length; ti++) {
+          if (Math.abs(Number(tlist[ti][0]) - Number(base[25])) < 0.2) { curIdx = ti; break; }
+        }
+        if (curIdx === -1) curIdx = 0;
+      }
+      var chipHtml = "";
+      for (var ci = 0; ci < tlist.length; ci++) {
+        var tp = tlist[ci];
+        var isAct = ci === curIdx;
+        var st = isAct
+          ? "background:#FBBF24;color:#0F172A;border:1px solid #FBBF24;"
+          : "background:#1E293B;color:#CBD5E1;border:1px solid #334155;";
+        chipHtml += '<button type="button" onclick="selectSheetType('' + cid + '',' + ci + ')" style="padding:4px 9px;border-radius:999px;font-size:12px;font-weight:800;cursor:pointer;' + st + '">' + tp[0] + '㎡ (' + tp[1] + '평)</button>';
+      }
+      typesWrap.innerHTML = chipHtml;
+      typesWrap.style.display = "flex";
+    } else {
+      typesWrap.innerHTML = "";
+      typesWrap.style.display = "none";
+    }
+  }
 
   document.getElementById("shLoc").innerText = d[2] + " " + d[3] + " · " + (d[5] > 0 ? d[5].toLocaleString() + "세대" : "확인필요");
   document.getElementById("shName").innerText = d[4];
@@ -1532,7 +1574,7 @@ def build_rows_and_index(items):
             rep["lease_avg"],
             x["j_ratio"],
             x["gap_man"],
-            x["live_cash_man"],
+            x.get("live_cash_man", int(round(x["rep"]["sale_avg"] * 0.30))),
             dm["tax_man"],
             dm["fee_man"],
             dm["bargain_score"],
@@ -1998,6 +2040,7 @@ def build_rows_and_index(items):
     <div class="sheet-head">
       <div>
         <div style="font-size:12px;color:#FBBF24;font-weight:800;margin-bottom:2px;" id="shLoc">-</div>
+        <div id="shTypes" style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 6px;"></div>
         <h2 style="font-size:21px;font-weight:900;color:#FFFFFF;" id="shName">-</h2>
       </div>
       <button class="sheet-close" onclick="closeSheet()">✕</button>
@@ -2162,7 +2205,8 @@ def main():
             item["rc"] = str(info.get("rc") or item.get("rc") or "0")
             results.append(item)
 
-    for item in results:
+    seo_items = sorted(results, key=lambda x: x.get("hh", 0), reverse=True)[:18000]
+    for item in seo_items:
         gu_short = item["sgg"].split()[-1]
         item["rt"] = REALTRADE_MAP.get((gu_short, _norm_name(item["nm"])))
 

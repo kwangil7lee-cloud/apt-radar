@@ -652,10 +652,52 @@ function judgeStress(pctBase, pctPlus2) {
   return { txt: "무리한 수준 · 금리 상승 시 위험", col: "#FB7185" };
 }
 
-function openSheet(cid) {
+function selectSheetType(cid, idx) {
   var d = ROW_MAP.get(cid);
+  if (!d || !Array.isArray(d[28]) || !d[28][idx]) return;
+  var t = d[28][idx];
+  var area = t[0], sale = t[2], lease = t[3];
+  var clone = d.slice();
+  clone[6] = sale;
+  clone[7] = lease;
+  clone[9] = lease > 0 ? Math.max(0, sale - lease) : 0;
+  clone[25] = area;
+  openSheet(cid, clone, idx);
+}
+
+function openSheet(cid, overrideRow, activeTypeIdx) {
+  var base = ROW_MAP.get(cid);
+  var d = overrideRow || base;
   if (!d) return;
   currentSheetCid = cid;
+
+  var typesWrap = document.getElementById("shTypes");
+  if (typesWrap) {
+    var tlist = (base && Array.isArray(base[28])) ? base[28] : [];
+    if (tlist.length > 1) {
+      var curIdx = (typeof activeTypeIdx === "number") ? activeTypeIdx : -1;
+      if (curIdx === -1) {
+        for (var ti = 0; ti < tlist.length; ti++) {
+          if (Math.abs(Number(tlist[ti][0]) - Number(base[25])) < 0.2) { curIdx = ti; break; }
+        }
+        if (curIdx === -1) curIdx = 0;
+      }
+      var chipHtml = "";
+      for (var ci = 0; ci < tlist.length; ci++) {
+        var tp = tlist[ci];
+        var isAct = ci === curIdx;
+        var st = isAct
+          ? "background:#FBBF24;color:#0F172A;border:1px solid #FBBF24;"
+          : "background:#1E293B;color:#CBD5E1;border:1px solid #334155;";
+        chipHtml += '<button type="button" onclick="selectSheetType('' + cid + '',' + ci + ')" style="padding:4px 9px;border-radius:999px;font-size:12px;font-weight:800;cursor:pointer;' + st + '">' + tp[0] + '㎡ (' + tp[1] + '평)</button>';
+      }
+      typesWrap.innerHTML = chipHtml;
+      typesWrap.style.display = "flex";
+    } else {
+      typesWrap.innerHTML = "";
+      typesWrap.style.display = "none";
+    }
+  }
 
   document.getElementById("shLoc").innerText = d[2] + " " + d[3] + " · " + (d[5] > 0 ? d[5].toLocaleString() + "세대" : "확인필요");
   document.getElementById("shName").innerText = d[4];
