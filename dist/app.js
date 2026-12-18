@@ -59,6 +59,7 @@ var curNetMonthly = 0;
 var curGoal = "MAX";
 var showLimit = 25;
 var currentSheetCid = null;
+var currentSheetRow = null;
 var curHh300 = true;
 var curFilterCollapsed = false;
 
@@ -821,6 +822,10 @@ function selectSheetType(cid, idx) {
   clone[7] = lease;
   clone[9] = lease > 0 ? Math.max(0, sale - lease) : 0;
   clone[25] = area;
+  if (t.length >= 6) {
+    clone[23] = t[4] || "";
+    clone[24] = Number(t[5]) > 0 ? Number(t[5]) : 0;
+  }
   openSheet(cid, clone, idx);
 }
 
@@ -829,6 +834,7 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   var d = overrideRow || base;
   if (!d) return;
   currentSheetCid = cid;
+  currentSheetRow = d;
 
   var typesWrap = document.getElementById("shTypes");
   if (typesWrap) {
@@ -964,6 +970,7 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
 
 function closeSheet() {
   document.getElementById("sheetBackdrop").classList.remove("open");
+  currentSheetRow = null;
 }
 
 function roundRectPath(ctx, x, y, w, h, r) {
@@ -1005,6 +1012,7 @@ function drawJiknoEmblem(ctx, x, y, size) {
 }
 
 function findCurrentAptRow() {
+  if (typeof currentSheetRow !== "undefined" && currentSheetRow) return currentSheetRow;
   if (typeof currentSheetCid === "undefined" || !currentSheetCid) return null;
   if (typeof ROWS !== "undefined" && Array.isArray(ROWS)) {
     for (var i = 0; i < ROWS.length; i++) {
