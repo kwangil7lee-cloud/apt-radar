@@ -2177,6 +2177,9 @@ def main():
             f.write(html)
         sitemap_urls.append(f"{SITE_BASE_URL}/apt/{item['cid']}.html")
 
+    from save_to_pg import save_results_to_postgres
+    save_results_to_postgres(results, ISO_DATE)
+
     full_js, index_html = build_rows_and_index(results)
     with open("dist/app.js", "w", encoding="utf-8") as f:
         f.write(APP_JS_CODE)
