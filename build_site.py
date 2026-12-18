@@ -142,6 +142,8 @@ def classify_region(info, default_grp):
     return "LOCAL"
 
 
+REALTRADE_AREA_TOL = 0.5  # ㎡ — KB 면적(소수 1자리)과 국토부 전용면적(소수 2~4자리) 오차 허용 범위
+
 def load_realtrade_map():
     candidates = ["realtrade_weekly_cache.json", r"C:\작업\realtrade_weekly_cache.json"]
     raw_list = []
@@ -157,7 +159,10 @@ def load_realtrade_map():
                 pass
 
     rt_map = {}
+    rt_area_map = {}
     for row in raw_list:
+        if not isinstance(row, dict):
+            continue
         gu = str(row.get("region_name") or "").strip().split()[-1]
         apt = _norm_name(row.get("apt_nm"))
         deal_amt = int(row.get("deal_amt") or 0)
@@ -172,23 +177,67 @@ def load_realtrade_map():
         elif diff_avg >= 1.5:
             sig_type = "SURGE"
 
+        try:
+            area_exact = float(row.get("area") or 84.0)
+        except Exception:
+            area_exact = 84.0
+
         rec = {
             "deal_amt": deal_amt,
             "deal_ymd": ymd,
             "deal_date": ymd_fmt,
-            "area": round(float(row.get("area") or 84.0), 1),
+            "area": round(area_exact, 1),
+            "area_exact": area_exact,
             "pyeong": int(row.get("pyeong") or 25),
             "diff_avg": diff_avg,
             "sig_type": sig_type,
         }
         import re as _re
         norm_apt = _re.sub(r'\(.*?\)', '', apt).replace('아파트', '').replace(' ', '').strip()
+        keys = []
         for k_cand in [(gu, apt), (gu, norm_apt)]:
-            if k_cand[1] and (k_cand not in rt_map or ymd > rt_map[k_cand]["deal_ymd"]):
+            if k_cand[1] and k_cand not in keys:
+                keys.append(k_cand)
+        for k_cand in keys:
+            if k_cand not in rt_map or ymd > rt_map[k_cand]["deal_ymd"]:
                 rt_map[k_cand] = rec
-    return rt_map
+            rt_area_map.setdefault(k_cand, []).append(rec)
+    return rt_map, rt_area_map
 
-REALTRADE_MAP = load_realtrade_map()
+REALTRADE_MAP, REALTRADE_AREA_MAP = load_realtrade_map()
+
+def _assign_realtrade_to_types(types, rt_rows):
+    """단지의 실거래를 전용면적이 가장 가까운 타입(±REALTRADE_AREA_TOL㎡)에 배정한다.
+    한 건의 실거래가 여러 칩에 중복 표시되지 않도록 가장 가까운 타입 1개에만 넣고,
+    같은 타입에 해당하는 실거래가 여러 건이면 가장 최근 거래를 사용한다."""
+    assigned = {}
+    if not rt_rows or not types:
+        return assigned
+    areas = []
+    for t in types:
+        try:
+            areas.append(float(t.get("area") or 0))
+        except Exception:
+            areas.append(0.0)
+    for r in rt_rows:
+        try:
+            r_area = float(r.get("area_exact"))
+        except Exception:
+            r_area = float(r.get("area") or 0)
+        dists = [(abs(r_area - a), i) for i, a in enumerate(areas) if a > 0]
+        if not dists:
+            continue
+        dmin = min(d for d, _ in dists)
+        if dmin > REALTRADE_AREA_TOL:
+            continue
+        cand_key = (str(r.get("deal_ymd") or ""), int(r.get("deal_amt") or 0))
+        for d, i in dists:
+            if d <= dmin + 0.01:
+                cur = assigned.get(i)
+                cur_key = (str(cur.get("deal_ymd") or ""), int(cur.get("deal_amt") or 0)) if cur else None
+                if cur is None or cand_key > cur_key:
+                    assigned[i] = r
+    return assigned
 
 def evaluate_decision_metrics(item):
     rep = item["rep"]
@@ -429,6 +478,7 @@ var curNetMonthly = 0;
 var curGoal = "MAX";
 var showLimit = 25;
 var currentSheetCid = null;
+var currentSheetRow = null;
 var curHh300 = true;
 var curFilterCollapsed = false;
 
@@ -1191,6 +1241,10 @@ function selectSheetType(cid, idx) {
   clone[7] = lease;
   clone[9] = lease > 0 ? Math.max(0, sale - lease) : 0;
   clone[25] = area;
+  if (t.length >= 6) {
+    clone[23] = t[4] || "";
+    clone[24] = Number(t[5]) > 0 ? Number(t[5]) : 0;
+  }
   openSheet(cid, clone, idx);
 }
 
@@ -1199,6 +1253,7 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   var d = overrideRow || base;
   if (!d) return;
   currentSheetCid = cid;
+  currentSheetRow = d;
 
   var typesWrap = document.getElementById("shTypes");
   if (typesWrap) {
@@ -1334,6 +1389,7 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
 
 function closeSheet() {
   document.getElementById("sheetBackdrop").classList.remove("open");
+  currentSheetRow = null;
 }
 
 function roundRectPath(ctx, x, y, w, h, r) {
@@ -1375,6 +1431,7 @@ function drawJiknoEmblem(ctx, x, y, size) {
 }
 
 function findCurrentAptRow() {
+  if (typeof currentSheetRow !== "undefined" && currentSheetRow) return currentSheetRow;
   if (typeof currentSheetCid === "undefined" || !currentSheetCid) return null;
   if (typeof ROWS !== "undefined" && Array.isArray(ROWS)) {
     for (var i = 0; i < ROWS.length; i++) {
@@ -1707,10 +1764,12 @@ if (initQ) {
 }
 '''
 
-def _dedup_types(types):
-    """같은 면적(㎡)·평형 라벨의 중복 타입 칩을 제거(첫 항목 유지)"""
+def _dedup_types(types, rt_rows=None):
+    """같은 면적(㎡)·평형 라벨의 중복 타입 칩을 제거(첫 항목 유지).
+    각 타입 튜플: [area, pyeong, sale_avg, lease_avg, rt_date, rt_price]
+    rt_date/rt_price 는 해당 전용면적의 최근 국토부 실거래(없으면 "" / 0)."""
     seen = set()
-    out = []
+    unique = []
     for t in (types or []):
         if not isinstance(t, dict):
             continue
@@ -1721,7 +1780,16 @@ def _dedup_types(types):
         if key in seen:
             continue
         seen.add(key)
-        out.append([t["area"], t["pyeong"], t["sale_avg"], t["lease_avg"]])
+        unique.append(t)
+    assigned = _assign_realtrade_to_types(unique, rt_rows)
+    out = []
+    for i, t in enumerate(unique):
+        rt = assigned.get(i)
+        out.append([
+            t["area"], t["pyeong"], t["sale_avg"], t["lease_avg"],
+            rt["deal_date"] if rt else "",
+            rt["deal_amt"] if rt else 0,
+        ])
     return out
 
 def _dedup_items(items):
@@ -1748,6 +1816,17 @@ def _dedup_items(items):
         out.append(x)
     print(f"🧹 중복 제거: {len(items)}개 -> {len(out)}개 ({len(items)-len(out)}개 중복 병합)")
     return out
+
+def rt_rows_by_complex(x):
+    """단지 좌표(sgg 끝 구 + 정규화 단지명)로 해당 단지의 전체 실거래 목록을 반환.
+    REALTRADE_MAP 매칭이 있는 단지(rt 보유)에만 타입별 실거래를 붙여 d[23]/d[24]와 일관성을 유지한다."""
+    if not x.get("rt"):
+        return None
+    sgg = str(x.get("sgg") or "").strip()
+    if not sgg:
+        return None
+    gu_short = sgg.split()[-1]
+    return REALTRADE_AREA_MAP.get((gu_short, _norm_name(x.get("nm"))))
 
 def build_rows_and_index(items):
     items = _dedup_items(items)
@@ -1787,7 +1866,7 @@ def build_rows_and_index(items):
             rep["area"],
             1 if dm["is_toheo"] else 0,
             str(x.get("ym") or ""),
-            _dedup_types(x.get("types"))[:12],
+            _dedup_types(x.get("types"), rt_rows_by_complex(x))[:12],
         ])
 
     rows_data.sort(key=lambda r: (r[6], r[13], r[5]), reverse=True)
