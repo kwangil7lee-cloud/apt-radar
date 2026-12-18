@@ -1592,6 +1592,7 @@ def build_rows_and_index(items):
             rep["area"],
             1 if dm["is_toheo"] else 0,
             str(x.get("ym") or ""),
+            [[t["area"], t["pyeong"], t["sale_avg"], t["lease_avg"]] for t in (x.get("types") or [])][:12],
         ])
 
     rows_data.sort(key=lambda r: (r[6], r[13], r[5]), reverse=True)
