@@ -30,10 +30,45 @@ jobs:
         env:
           GH_PAT: ${{ secrets.THREADS_REPO_TOKEN }}
         run: |
-          if [ -n "$GH_PAT" ]; then
-            curl -sL -H "Authorization: Bearer $GH_PAT" "https://raw.githubusercontent.com/kwangil7lee-cloud/threads-briefing/main/realtrade_weekly_cache.json" -o realtrade_weekly_cache.json || true
+          set -uo pipefail
+          CACHE_URL="https://raw.githubusercontent.com/kwangil7lee-cloud/threads-briefing/main/realtrade_weekly_cache.json"
+          CACHE_FILE="realtrade_weekly_cache.json"
+          TMP_FILE="realtrade_weekly_cache.json.download"
+          VALIDATOR=".github/scripts/validate_realtrade_cache.py"
+          rm -f "$TMP_FILE"
+
+          if [ -n "${GH_PAT:-}" ]; then
+            echo "threads-briefing 실거래 캐시를 THREADS_REPO_TOKEN으로 내려받습니다."
+            HTTP_CODE=$(curl -sSL --retry 3 --retry-delay 3 --connect-timeout 15 --max-time 120 \
+              -o "$TMP_FILE" -w '%{http_code}' \
+              -H "Authorization: Bearer $GH_PAT" "$CACHE_URL" || true)
           else
-            curl -sL "https://raw.githubusercontent.com/kwangil7lee-cloud/threads-briefing/main/realtrade_weekly_cache.json" -o realtrade_weekly_cache.json || true
+            echo "::warning::THREADS_REPO_TOKEN 시크릿이 비어 있습니다. 비공개 저장소 threads-briefing의 원본은 인증 없이 받을 수 없습니다."
+            HTTP_CODE=$(curl -sSL --retry 3 --retry-delay 3 --connect-timeout 15 --max-time 120 \
+              -o "$TMP_FILE" -w '%{http_code}' "$CACHE_URL" || true)
+          fi
+
+          TMP_BYTES=0
+          if [ -f "$TMP_FILE" ]; then TMP_BYTES=$(wc -c < "$TMP_FILE"); fi
+          echo "HTTP ${HTTP_CODE:-000} / ${TMP_BYTES} bytes"
+
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "::warning::realtrade_weekly_cache.json 동기화 실패(HTTP ${HTTP_CODE:-000}). 기존 파일을 유지합니다."
+            rm -f "$TMP_FILE"
+          elif ! python3 "$VALIDATOR" "$TMP_FILE"; then
+            echo "::warning::내려받은 realtrade_weekly_cache.json 이 유효한 실거래 JSON 목록이 아닙니다. 기존 파일을 유지합니다."
+            head -c 200 "$TMP_FILE" | cat -v; echo
+            rm -f "$TMP_FILE"
+          else
+            mv -f "$TMP_FILE" "$CACHE_FILE"
+            echo "✅ realtrade_weekly_cache.json 갱신 완료 (${TMP_BYTES} bytes)"
+          fi
+
+          if python3 "$VALIDATOR" "$CACHE_FILE"; then
+            echo "realtrade_weekly_cache.json 검증 통과."
+          else
+            echo "::error::realtrade_weekly_cache.json 이 유효하지 않고 유효한 원본도 받지 못했습니다. THREADS_REPO_TOKEN 시크릿과 threads-briefing 저장소 상태를 확인하세요."
+            exit 1
           fi
 
       - name: Build static site
