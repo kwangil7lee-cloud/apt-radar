@@ -1218,7 +1218,7 @@ function downloadCardImage() {
 
     ctx.fillStyle = "#FBBF24";
     ctx.font = "800 22px sans-serif";
-    ctx.fillText("APT RADAR · 실부담금 & 알짜반등 리서치 카드", 162, 116);
+    ctx.fillText("APT RADAR · 살 수 있고, 버틸 수 있는 집 판정", 162, 116);
 
     var todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, ".");
     ctx.save();
@@ -1246,7 +1246,7 @@ function downloadCardImage() {
     var ymTxt = d[27] ? (" · " + String(d[27]).slice(0, 4) + "년식") : "";
     ctx.fillStyle = "#CBD5E1";
     ctx.font = "700 29px sans-serif";
-    ctx.fillText(d[2] + " " + d[3] + " · " + Number(d[5] || 0).toLocaleString() + "세대 · 전용 " + d[25] + "㎡" + ymTxt, 68, 276);
+    ctx.fillText(d[2] + " " + d[3] + " · " + (Number(d[5] || 0) > 0 ? Number(d[5]).toLocaleString() + "세대" : "확인필요") + " · 전용 " + d[25] + "㎡" + ymTxt, 68, 276);
 
     // 4. 핵심 매매가 & 실부담금 박스 (화면 바텀시트 계산 결과 직접 반영)
     roundRectPath(ctx, 64, 318, 952, 265, 28);
@@ -1392,7 +1392,18 @@ function downloadCardImage() {
 
     ctx.fillStyle = "#E0F2FE";
     ctx.font = "700 27px sans-serif";
-    ctx.fillText("💡 " + verdict, 96, 1118);
+    var cNet = (typeof curNetMonthly !== "undefined" && curNetMonthly > 0) ? curNetMonthly : estimateNetMonthlyMan((typeof curIncome !== "undefined") ? curIncome : 10000);
+    var cLoan = (curMode === "LIVE" && typeof dynLoan !== "undefined" && dynLoan > 0) ? dynLoan : 0;
+    var cardVerdict = verdict;
+    if (cLoan > 0 && cNet > 0) {
+      var cm4 = Math.round(calcPMTMan(cLoan, 4.0, 30));
+      var cm6 = Math.round(calcPMTMan(cLoan, 6.0, 30));
+      var cp4 = Math.round((cm4 / cNet) * 100);
+      var cp6 = Math.round((cm6 / cNet) * 100);
+      var cjd = judgeStress(cp4, cp6);
+      cardVerdict = cjd.txt + " (4% 월" + cm4.toLocaleString() + "만/" + cp4 + "% · +2%p 월" + cm6.toLocaleString() + "만/" + cp6 + "%)";
+    }
+    ctx.fillText("💡 " + cardVerdict, 96, 1118, 888);
 
     // 7. 하단 직노20퍼센트 공식 브랜드 푸터
     ctx.fillStyle = "#0B1120";
@@ -1559,7 +1570,7 @@ def build_rows_and_index(items):
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>아파트 레이더 | 내 예산으로 가능한 단지·급매 점수·전세가율</title>
+<title>아파트 레이더 | 살 수 있고, 버틸 수 있는 집 · 월급·금리 스트레스 판정</title>
 <meta name="description" content="내 예산으로 어디까지 가능할까? 매수 방식, 지역, 보유 현금, 급매 기준 4단계만 선택하면 실부담금 기준 가능한 단지를 바로 보여줍니다.">
 <style>
   :root {{
@@ -1751,7 +1762,7 @@ def build_rows_and_index(items):
     <!-- [탭 1] 4단계 원터치 맞춤 찾기 -->
     <div id="viewFilter">
       <div class="hero-eyebrow">ACTION PLAN · 직노20퍼센트 RESEARCH</div>
-      <h1>내 예산으로 <span>어디까지</span> 가능할까?</h1>
+      <h1>내 월급으로 <span>버틸 수 있는</span> 집은?</h1>
       <div class="sub-line">전국 {len(items):,}개 단지 · 대출·세금·토허제 반영 · 매일 08:30 업데이트</div>
 
       <div class="step-card">

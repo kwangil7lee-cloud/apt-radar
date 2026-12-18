@@ -848,7 +848,7 @@ function downloadCardImage() {
 
     ctx.fillStyle = "#FBBF24";
     ctx.font = "800 22px sans-serif";
-    ctx.fillText("APT RADAR · 실부담금 & 알짜반등 리서치 카드", 162, 116);
+    ctx.fillText("APT RADAR · 살 수 있고, 버틸 수 있는 집 판정", 162, 116);
 
     var todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, ".");
     ctx.save();
@@ -876,7 +876,7 @@ function downloadCardImage() {
     var ymTxt = d[27] ? (" · " + String(d[27]).slice(0, 4) + "년식") : "";
     ctx.fillStyle = "#CBD5E1";
     ctx.font = "700 29px sans-serif";
-    ctx.fillText(d[2] + " " + d[3] + " · " + Number(d[5] || 0).toLocaleString() + "세대 · 전용 " + d[25] + "㎡" + ymTxt, 68, 276);
+    ctx.fillText(d[2] + " " + d[3] + " · " + (Number(d[5] || 0) > 0 ? Number(d[5]).toLocaleString() + "세대" : "확인필요") + " · 전용 " + d[25] + "㎡" + ymTxt, 68, 276);
 
     // 4. 핵심 매매가 & 실부담금 박스 (화면 바텀시트 계산 결과 직접 반영)
     roundRectPath(ctx, 64, 318, 952, 265, 28);
@@ -1022,7 +1022,18 @@ function downloadCardImage() {
 
     ctx.fillStyle = "#E0F2FE";
     ctx.font = "700 27px sans-serif";
-    ctx.fillText("💡 " + verdict, 96, 1118);
+    var cNet = (typeof curNetMonthly !== "undefined" && curNetMonthly > 0) ? curNetMonthly : estimateNetMonthlyMan((typeof curIncome !== "undefined") ? curIncome : 10000);
+    var cLoan = (curMode === "LIVE" && typeof dynLoan !== "undefined" && dynLoan > 0) ? dynLoan : 0;
+    var cardVerdict = verdict;
+    if (cLoan > 0 && cNet > 0) {
+      var cm4 = Math.round(calcPMTMan(cLoan, 4.0, 30));
+      var cm6 = Math.round(calcPMTMan(cLoan, 6.0, 30));
+      var cp4 = Math.round((cm4 / cNet) * 100);
+      var cp6 = Math.round((cm6 / cNet) * 100);
+      var cjd = judgeStress(cp4, cp6);
+      cardVerdict = cjd.txt + " (4% 월" + cm4.toLocaleString() + "만/" + cp4 + "% · +2%p 월" + cm6.toLocaleString() + "만/" + cp6 + "%)";
+    }
+    ctx.fillText("💡 " + cardVerdict, 96, 1118, 888);
 
     // 7. 하단 직노20퍼센트 공식 브랜드 푸터
     ctx.fillStyle = "#0B1120";
