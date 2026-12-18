@@ -2,16 +2,42 @@
 import os
 import re
 import json
+import html as _html
+import zlib as _zlib
+import struct as _struct
+from urllib.parse import quote as _url_quote
+from xml.sax.saxutils import escape as _xml_escape
 
 from datetime import datetime, timezone, timedelta
 
 KST = timezone(timedelta(hours=9))
 NOW_STR = datetime.now(KST).strftime("%Y.%m.%d")
 ISO_DATE = datetime.now(KST).strftime("%Y-%m-%d")
+YEAR_STR = datetime.now(KST).strftime("%Y")
 
 SITE_BASE_URL = "https://apt-radar-5gh.pages.dev"
+SITE_NAME = "직노20퍼센트 아파트 레이더"
+SITE_TITLE = "아파트 레이더 | 살 수 있고, 버틸 수 있는 집 · 월급·금리 스트레스 판정"
+SITE_DESC = "내 예산으로 어디까지 가능할까? 매수 방식, 지역, 보유 현금, 급매 기준 4단계만 선택하면 실부담금 기준 가능한 단지를 바로 보여줍니다."
+OG_IMAGE_PATH = "/og-cover.png"
+OG_IMAGE_URL = SITE_BASE_URL + OG_IMAGE_PATH
+OG_IMAGE_W = 1200
+OG_IMAGE_H = 630
+OG_IMAGE_ALT = "아파트 레이더 · 실부담금 역산 · 직노20퍼센트 리서치"
 TELEGRAM_URL = "https://t.me/jikno20_radar"
 CACHE_FILE = "kb_prices_cache.json"
+
+
+def _esc_html(s):
+    return _html.escape(str(s if s is not None else ""), quote=True)
+
+
+def _esc_xml(s):
+    return _xml_escape(str(s if s is not None else ""), {'"': "&quot;", "'": "&apos;"})
+
+
+def _apt_page_url(cid):
+    return f"{SITE_BASE_URL}/apt/{_url_quote(str(cid), safe='')}.html"
 
 def fmt_eok(man):
     man = int(round(man))
@@ -339,14 +365,254 @@ def evaluate_decision_metrics(item):
         "extra_cost_man": extra_cost_man,
     }
 
-def render_detail_html(item):
+def _make_og_cover_png(w=OG_IMAGE_W, h=OG_IMAGE_H):
+    """1200x630 OG 공유 카드(og-cover.png)를 표준 라이브러리(zlib/struct)만으로 생성.
+    외부 라이브러리(Pillow 등) 없이 CI에서도 동일한 결과를 재현한다."""
+    font = {
+        "A": (".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
+        "B": ("####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."),
+        "C": (".####", "#....", "#....", "#....", "#....", "#....", ".####"),
+        "D": ("####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."),
+        "E": ("#####", "#....", "#....", "####.", "#....", "#....", "#####"),
+        "F": ("#####", "#....", "#....", "####.", "#....", "#....", "#...."),
+        "G": (".####", "#....", "#....", "#.###", "#...#", "#...#", ".###."),
+        "H": ("#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
+        "I": ("#####", "..#..", "..#..", "..#..", "..#..", "..#..", "#####"),
+        "J": ("..###", "...#.", "...#.", "...#.", "...#.", "#..#.", ".##.."),
+        "K": ("#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"),
+        "L": ("#....", "#....", "#....", "#....", "#....", "#....", "#####"),
+        "M": ("#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"),
+        "N": ("#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"),
+        "O": (".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
+        "P": ("####.", "#...#", "#...#", "####.", "#....", "#....", "#...."),
+        "Q": (".###.", "#...#", "#...#", "#...#", "#.#.#", "#..#.", ".##.#"),
+        "R": ("####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"),
+        "S": (".####", "#....", "#....", ".###.", "....#", "....#", "####."),
+        "T": ("#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."),
+        "U": ("#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
+        "V": ("#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.."),
+        "W": ("#...#", "#...#", "#...#", "#.#.#", "#.#.#", "#.#.#", ".#.#."),
+        "X": ("#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#"),
+        "Y": ("#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."),
+        "Z": ("#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"),
+        "0": (".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."),
+        "1": ("..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."),
+        "2": (".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"),
+        "3": ("####.", "....#", "....#", ".###.", "....#", "....#", "####."),
+        "4": ("...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."),
+        "5": ("#####", "#....", "####.", "....#", "....#", "#...#", ".###."),
+        "6": (".###.", "#....", "#....", "####.", "#...#", "#...#", ".###."),
+        "7": ("#####", "....#", "...#.", "..#..", "..#..", "..#..", "..#.."),
+        "8": (".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."),
+        "9": (".###.", "#...#", "#...#", ".####", "....#", "....#", ".###."),
+        ".": (".....", ".....", ".....", ".....", ".....", ".##..", ".##.."),
+        "-": (".....", ".....", ".....", "#####", ".....", ".....", "....."),
+        "/": ("....#", "....#", "...#.", "..#..", ".#...", "#....", "#...."),
+        ":": (".....", ".##..", ".##..", ".....", ".##..", ".##..", "....."),
+        "+": (".....", "..#..", "..#..", "#####", "..#..", "..#..", "....."),
+        "·": (".....", ".....", "..#..", "..#..", "..#..", ".....", "....."),
+        " ": (".....", ".....", ".....", ".....", ".....", ".....", "....."),
+    }
+    px = bytearray(w * h * 3)
+
+    def blend(x, y, r, g, b, a=1.0):
+        if 0 <= x < w and 0 <= y < h:
+            i = (y * w + x) * 3
+            if a >= 1.0:
+                px[i] = r
+                px[i + 1] = g
+                px[i + 2] = b
+            else:
+                ia = 1.0 - a
+                px[i] = int(px[i] * ia + r * a + 0.5)
+                px[i + 1] = int(px[i + 1] * ia + g * a + 0.5)
+                px[i + 2] = int(px[i + 2] * ia + b * a + 0.5)
+
+    def fill_rect(x0, y0, x1, y1, r, g, b, a=1.0):
+        x0 = max(0, int(x0)); y0 = max(0, int(y0)); x1 = min(w, int(x1)); y1 = min(h, int(y1))
+        for yy in range(y0, y1):
+            for xx in range(x0, x1):
+                blend(xx, yy, r, g, b, a)
+
+    def disc(cx, cy, rad, r, g, b, a=1.0):
+        rr = rad * rad
+        for yy in range(max(0, int(cy - rad)), min(h, int(cy + rad) + 1)):
+            for xx in range(max(0, int(cx - rad)), min(w, int(cx + rad) + 1)):
+                if (xx - cx) ** 2 + (yy - cy) ** 2 <= rr:
+                    blend(xx, yy, r, g, b, a)
+
+    def ring(cx, cy, rad, thick, r, g, b, a=1.0):
+        r_out = rad + thick * 0.5
+        r_in = rad - thick * 0.5
+        lo = max(0, int(cx - r_out) - 1); hi = min(w, int(cx + r_out) + 2)
+        ly = max(0, int(cy - r_out) - 1); hy = min(h, int(cy + r_out) + 2)
+        for yy in range(ly, hy):
+            for xx in range(lo, hi):
+                d2 = (xx - cx) ** 2 + (yy - cy) ** 2
+                if r_in * r_in <= d2 <= r_out * r_out:
+                    blend(xx, yy, r, g, b, a)
+
+    def line(x0, y0, x1, y1, thick, r, g, b, a=1.0):
+        import math
+        dist = max(1, int(math.hypot(x1 - x0, y1 - y0) * 1.5))
+        rad = thick * 0.5
+        for i in range(dist + 1):
+            t = i / dist
+            cx = x0 + (x1 - x0) * t
+            cy = y0 + (y1 - y0) * t
+            lo_x = max(0, int(cx - rad) - 1); hi_x = min(w, int(cx + rad) + 2)
+            lo_y = max(0, int(cy - rad) - 1); hi_y = min(h, int(cy + rad) + 2)
+            for yy in range(lo_y, hi_y):
+                for xx in range(lo_x, hi_x):
+                    if (xx - cx) ** 2 + (yy - cy) ** 2 <= rad * rad:
+                        blend(xx, yy, r, g, b, a)
+
+    def glow(cx, cy, rad, r, g, b, strength):
+        for yy in range(max(0, int(cy - rad)), min(h, int(cy + rad) + 1)):
+            dy = yy - cy
+            for xx in range(max(0, int(cx - rad)), min(w, int(cx + rad) + 1)):
+                dx = xx - cx
+                d = (dx * dx + dy * dy) ** 0.5
+                if d < rad:
+                    f = 1.0 - d / rad
+                    blend(xx, yy, r, g, b, f * f * strength)
+
+    def draw_text(x, y, text, scale, r, g, b, a=1.0, tracking=1):
+        cx = x
+        for ch in text.upper():
+            glyph = font.get(ch) or font[" "]
+            for row_i, row in enumerate(glyph):
+                for col_i, c in enumerate(row):
+                    if c == "#":
+                        fill_rect(cx + col_i * scale, y + row_i * scale,
+                                  cx + (col_i + 1) * scale, y + (row_i + 1) * scale, r, g, b, a)
+            cx += (5 + tracking) * scale
+
+    # 1) 세로 그라데이션 배경 (딥 네이비)
+    for yy in range(h):
+        t = yy / float(h - 1)
+        rr = int(7 + (16 - 7) * t)
+        gg = int(11 + (26 - 11) * t)
+        bb = int(20 + (52 - 20) * t)
+        px[yy * w * 3:(yy + 1) * w * 3] = bytes((rr, gg, bb)) * w
+
+    # 2) 은은한 글로우 (좌하 시안 · 우상 퍼플)
+    glow(150, 520, 420, 56, 189, 248, 0.20)
+    glow(1060, 80, 420, 168, 85, 247, 0.20)
+
+    # 3) 미세 그리드
+    for gx in range(0, w, 42):
+        for yy in range(h):
+            blend(gx, yy, 148, 163, 184, 0.045)
+    for gy in range(0, h, 42):
+        for xx in range(w):
+            blend(xx, gy, 148, 163, 184, 0.045)
+
+    # 4) 레이더 엠블럼 (좌측)
+    cx, cy = 286, 315
+    ring(cx, cy, 250, 3, 56, 189, 248, 0.20)
+    ring(cx, cy, 190, 3, 56, 189, 248, 0.25)
+    ring(cx, cy, 130, 4, 56, 189, 248, 0.32)
+    ring(cx, cy, 70, 5, 56, 189, 248, 0.40)
+    line(cx - 300, cy, cx + 300, cy, 2, 56, 189, 248, 0.16)
+    line(cx, cy - 300, cx, cy + 300, 2, 56, 189, 248, 0.16)
+    import math as _math
+    ang = _math.radians(-36)
+    line(cx, cy, cx + 246 * _math.cos(ang), cy + 246 * _math.sin(ang), 8, 56, 189, 248, 0.92)
+    ang2 = _math.radians(-20)
+    line(cx, cy, cx + 246 * _math.cos(ang2), cy + 246 * _math.sin(ang2), 3, 56, 189, 248, 0.35)
+    ring(cx, cy, 40, 8, 251, 191, 36, 1.0)
+    disc(cx, cy, 16, 251, 191, 36, 1.0)
+    disc(cx + 170 * _math.cos(_math.radians(24)), cy + 170 * _math.sin(_math.radians(24)), 7, 251, 191, 36, 1.0)
+    disc(cx + 214 * _math.cos(_math.radians(150)), cy + 214 * _math.sin(_math.radians(150)), 6, 56, 189, 248, 1.0)
+    disc(cx + 118 * _math.cos(_math.radians(-78)), cy + 118 * _math.sin(_math.radians(-78)), 5, 248, 250, 252, 0.95)
+
+    # 5) 타이포그래피 (우측 패널)
+    tx = 566
+    draw_text(tx, 158, "JIKNO20 RESEARCH", 4, 251, 191, 36, 0.95)
+    draw_text(tx, 212, "APT", 11, 248, 250, 252, 1.0)
+    draw_text(tx + 4 * 66, 212, "RADAR", 11, 251, 191, 36, 1.0)
+    fill_rect(tx, 306, 1140, 311, 56, 189, 248, 0.9)
+    fill_rect(tx, 306, tx + 96, 311, 251, 191, 36, 1.0)
+    draw_text(tx, 336, "REAL CASH · LOAN · TAX", 4, 226, 232, 240, 0.95)
+    draw_text(tx, 384, "KB PRICE + REAL TRADE", 4, 148, 163, 184, 0.95)
+    draw_text(tx, 432, f"{YEAR_STR} · EVERY 08:30 KST", 4, 56, 189, 248, 0.95)
+
+    # 6) 푸터 주소
+    draw_text(60, 566, "APT-RADAR-5GH.PAGES.DEV", 3, 148, 163, 184, 0.85)
+
+    raw = bytearray()
+    stride = w * 3
+    for yy in range(h):
+        raw.append(0)
+        raw.extend(px[yy * stride:(yy + 1) * stride])
+
+    def _chunk(tag, data):
+        return _struct.pack("!I", len(data)) + tag + data + _struct.pack("!I", _zlib.crc32(tag + data) & 0xffffffff)
+
+    ihdr = _struct.pack("!IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", _zlib.compress(bytes(raw), 6)) + _chunk(b"IEND", b"")
+
+
+def write_sitemap_files(out_dir, entries, iso_date):
+    """sitemap.xml을 URL 인코딩·XML 이스케이프해 생성한다.
+    URL이 50,000개(또는 45MB)를 넘으면 sitemap-index.xml + sitemap-1.xml…로 분할하고
+    robots.txt 호환을 위해 sitemap.xml에도 인덱스를 같은 내용으로 기록한다."""
+    max_urls = 50000
+    max_bytes = 45 * 1024 * 1024
+    header = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    footer = "</urlset>\n"
+    head_b = len(header.encode("utf-8")) + len(footer.encode("utf-8"))
+    chunks = []
+    cur = []
+    cur_bytes = head_b
+    for loc, prio, freq in entries:
+        line = (f"  <url><loc>{_esc_xml(loc)}</loc><lastmod>{iso_date}</lastmod>"
+                f"<changefreq>{_esc_xml(freq)}</changefreq><priority>{prio:.1f}</priority></url>\n")
+        lb = len(line.encode("utf-8"))
+        if cur and (len(cur) >= max_urls or cur_bytes + lb > max_bytes):
+            chunks.append(cur)
+            cur = []
+            cur_bytes = head_b
+        cur.append(line)
+        cur_bytes += lb
+    if cur:
+        chunks.append(cur)
+    if not chunks:
+        chunks = [[]]
+    if len(chunks) == 1:
+        with open(os.path.join(out_dir, "sitemap.xml"), "w", encoding="utf-8") as f:
+            f.write(header + "".join(chunks[0]) + footer)
+        return 1
+    idx_lines = ['<?xml version="1.0" encoding="UTF-8"?>\n',
+                 '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n']
+    for i, ch in enumerate(chunks, 1):
+        name = f"sitemap-{i}.xml"
+        with open(os.path.join(out_dir, name), "w", encoding="utf-8") as f:
+            f.write(header + "".join(ch) + footer)
+        idx_lines.append(f"  <sitemap><loc>{_esc_xml(SITE_BASE_URL + '/' + name)}</loc>"
+                         f"<lastmod>{iso_date}</lastmod></sitemap>\n")
+    idx_lines.append("</sitemapindex>\n")
+    idx_xml = "".join(idx_lines)
+    with open(os.path.join(out_dir, "sitemap-index.xml"), "w", encoding="utf-8") as f:
+        f.write(idx_xml)
+    with open(os.path.join(out_dir, "sitemap.xml"), "w", encoding="utf-8") as f:
+        f.write(idx_xml)
+    return len(chunks)
+
+
+def render_detail_html(item, title_extra=""):
     """개별 단지 상세 페이지도 딥 네이비 + 골드·시안 프리미엄 리서치 카드 테마 적용"""
     rep = item["rep"]
     rt = item.get("rt")
     dm = evaluate_decision_metrics(item)
-    title = f"아파트 레이더 | {item['sgg']} {item['nm']} 실부담금·급매점수·전세가율"
+    hm_nm = _esc_html(item['nm'])
+    hm_sgg = _esc_html(item['sgg'])
+    hm_emd = _esc_html(item['emd'])
+    extra_txt = f" {title_extra}" if title_extra else ""
+    raw_title = f"{item['nm']} ({item['sgg']} {item['emd']}){extra_txt} 현금 얼마면 살까? {YEAR_STR} 실거래·대출 계산 | 아파트 레이더"
+    title = _esc_html(raw_title)
     hh_txt = f"{item['hh']:,}세대" if item['hh'] > 0 else "세대수 미확인"
-    desc = f"{item['sgg']} {item['emd']} {item['nm']}({hh_txt}) 매매 {fmt_eok(rep['sale_avg'])}, 실부담금 계산 및 급매 점수 {dm['bargain_score']}점."
     if dm["is_toheo"]:
         cap_man = 60000 if rep["sale_avg"] <= 150000 else (40000 if rep["sale_avg"] <= 250000 else 20000)
         ltv_amt = min(int(round(rep["sale_avg"] * 0.50)), cap_man)
@@ -356,6 +622,15 @@ def render_detail_html(item):
         ltv_amt = int(round(rep["sale_avg"] * 0.70))
     live_total = (rep["sale_avg"] - ltv_amt) + dm["extra_cost_man"]
     gap_total_txt = "토허제 · 갭투자 불가" if dm["is_toheo"] else (fmt_eok(item["gap_man"] + dm["extra_cost_man"]) if item["gap_man"] else "데이터 없음")
+    j_ratio_txt = (f"{item['j_ratio']}%" if item['j_ratio'] > 0 else "데이터 없음")
+    raw_desc = (f"{item['sgg']} {item['emd']} {item['nm']} 매매 {fmt_eok(rep['sale_avg'])} · "
+                f"전세가율 {j_ratio_txt} · 급매 점수 {dm['bargain_score']}점 · 실거주 총 실부담 {fmt_eok(live_total)}. "
+                f"{YEAR_STR} 실거래·대출·취득세까지 반영한 내 현금 계산을 바로 확인하세요.")
+    desc = _esc_html(raw_desc)
+    canon_url = _apt_page_url(item['cid'])
+    og_title = _esc_html(raw_title)
+    og_desc = desc
+    og_img = _esc_html(OG_IMAGE_URL)
 
     return f"""<!DOCTYPE html>
 <html lang="ko">
@@ -370,7 +645,22 @@ def render_detail_html(item):
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>{title}</title>
 <meta name="description" content="{desc}">
-<link rel="canonical" href="{SITE_BASE_URL}/apt/{item['cid']}.html">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="{_esc_html(canon_url)}">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="{_esc_html(SITE_NAME)}">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:title" content="{og_title}">
+<meta property="og:description" content="{og_desc}">
+<meta property="og:url" content="{_esc_html(canon_url)}">
+<meta property="og:image" content="{og_img}">
+<meta property="og:image:width" content="{OG_IMAGE_W}">
+<meta property="og:image:height" content="{OG_IMAGE_H}">
+<meta property="og:image:alt" content="{_esc_html(OG_IMAGE_ALT)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{og_title}">
+<meta name="twitter:description" content="{og_desc}">
+<meta name="twitter:image" content="{og_img}">
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{ font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; background: #0B101E; color: #F8FAFC; font-size: 16px; line-height: 1.5; background-image: linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px); background-size: 28px 28px; }}
@@ -402,8 +692,8 @@ def render_detail_html(item):
 <div class="wrap">
   <div class="card gold-b">
     <div class="eyebrow">PREMIUM INSIGHT · 직노20퍼센트 RESEARCH</div>
-    <h1>{item['nm']}</h1>
-    <div class="sub">{item['sgg']} {item['emd']} · {f"{item['hh']:,}세대" if item['hh'] > 0 else '세대수 미확인'} · {NOW_STR} KB시세</div>
+    <h1>{hm_nm}</h1>
+    <div class="sub">{hm_sgg} {hm_emd} · {f"{item['hh']:,}세대" if item['hh'] > 0 else '세대수 미확인'} · {NOW_STR} KB시세</div>
     <div class="prc">매매 {fmt_eok(rep['sale_avg'])} <span style="font-size:15px;color:#FBBF24;">(급매 {dm['bargain_score']}점)</span></div>
   </div>
   <div class="card">
@@ -412,7 +702,7 @@ def render_detail_html(item):
     <div class="row"><span>전세가율 (KB 전세 {fmt_eok(rep['lease_avg'])})</span><strong>{f"{item['j_ratio']}%" if item['j_ratio'] > 0 else "데이터 없음"}</strong></div>
     <div class="row"><span>최근 실거래</span><strong>{f"{fmt_eok(rt['deal_amt'])} ({rt['deal_date']})" if rt else "데이터 없음"}</strong></div>
   </div>
-  <a href="/?q={item['nm']}" class="btn-main">내 예산으로 다른 단지와 비교하기</a>
+  <a href="/?q={_esc_html(_url_quote(str(item['nm']), safe=''))}" class="btn-main">내 예산으로 다른 단지와 비교하기</a>
 </div>
 </body>
 </html>"""
@@ -553,6 +843,110 @@ function restoreFilterState() {
     document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, curCash));
     document.getElementById("customCashLabel").innerText = fmtEok(curCash);
   } catch (e) {}
+}
+
+/* ── 공유용 조건 딥링크 · 클립보드 복사 · Web Share · 토스트 ── */
+var appToastTimer = null;
+function showAppToast(msg) {
+  var el = document.getElementById("appToast");
+  if (!el) return;
+  el.textContent = msg || "";
+  el.classList.add("show");
+  if (appToastTimer) clearTimeout(appToastTimer);
+  appToastTimer = setTimeout(function() { el.classList.remove("show"); }, 3400);
+}
+
+function buildConditionLink(opts) {
+  var base = "";
+  try {
+    if (location && location.origin && location.origin !== "null") {
+      base = location.origin + (location.pathname || "/");
+    }
+  } catch (e) {}
+  if (!base) base = "https://apt-radar-5gh.pages.dev/";
+  var params = new URLSearchParams();
+  params.set("mode", curMode);
+  params.set("reg", curRegion);
+  params.set("cash", String(curCash));
+  params.set("goal", curGoal);
+  params.set("inc", String(curIncome));
+  params.set("houses", String(curHouses));
+  params.set("hh300", curHh300 ? "1" : "0");
+  if (curNetMonthly > 0) params.set("net", String(curNetMonthly));
+  if (opts && opts.q) params.set("q", String(opts.q));
+  return base + "?" + params.toString();
+}
+
+function copyTextFallback(text) {
+  try {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-1000px";
+    ta.style.left = "-1000px";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    if (ta.setSelectionRange) ta.setSelectionRange(0, ta.value.length);
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+    document.body.removeChild(ta);
+    return !!ok;
+  } catch (e) {
+    return false;
+  }
+}
+
+function copyTextToClipboard(text) {
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      var p = navigator.clipboard.writeText(text);
+      if (p && typeof p.then === "function") {
+        return p.then(function() { return true; }).catch(function() { return copyTextFallback(text); });
+      }
+      return Promise.resolve(true);
+    }
+  } catch (e) {}
+  try {
+    return Promise.resolve(copyTextFallback(text));
+  } catch (e2) {
+    return { then: function(fn) { fn(copyTextFallback(text)); return this; } };
+  }
+}
+
+function shareOrCopyLink(url, shareTitle) {
+  var title = shareTitle || "아파트 레이더";
+  // 모바일 등 Web Share API 지원 기기에서는 네이티브 공유 시트(카톡·스레드)도 함께 연다
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      var sp = navigator.share({ title: title, text: title, url: url });
+      if (sp && typeof sp.catch === "function") sp.catch(function() {});
+    }
+  } catch (e) {}
+  var handle = function(ok) {
+    if (ok) showAppToast("링크가 복사됐어요! 카톡이나 스레드에 붙여넣어 보세요");
+    else showAppToast("링크를 복사하지 못했어요. 주소창의 주소를 복사해 주세요");
+  };
+  try {
+    var pr = copyTextToClipboard(url);
+    if (pr && typeof pr.then === "function") pr.then(handle);
+    else handle(true);
+  } catch (e2) {
+    handle(copyTextFallback(url));
+  }
+  return url;
+}
+
+function copyConditionLink() {
+  return shareOrCopyLink(buildConditionLink(), "아파트 레이더 · " + buildFilterSummary());
+}
+
+function shareSheetLink() {
+  var nm = (currentSheetRow && currentSheetRow[4]) ? String(currentSheetRow[4]) : "";
+  var url = buildConditionLink(nm ? { q: nm } : null);
+  return shareOrCopyLink(url, nm ? ("아파트 레이더 · " + nm + " 시세·실부담금") : "아파트 레이더");
 }
 
 
@@ -2285,8 +2679,30 @@ def build_rows_and_index(items):
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>아파트 레이더 | 살 수 있고, 버틸 수 있는 집 · 월급·금리 스트레스 판정</title>
-<meta name="description" content="내 예산으로 어디까지 가능할까? 매수 방식, 지역, 보유 현금, 급매 기준 4단계만 선택하면 실부담금 기준 가능한 단지를 바로 보여줍니다.">
+<title>{_esc_html(SITE_TITLE)}</title>
+<meta name="description" content="{_esc_html(SITE_DESC)}">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="{SITE_BASE_URL}/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{_esc_html(SITE_NAME)}">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:title" content="{_esc_html(SITE_TITLE)}">
+<meta property="og:description" content="{_esc_html(SITE_DESC)}">
+<meta property="og:url" content="{SITE_BASE_URL}/">
+<meta property="og:image" content="{_esc_html(OG_IMAGE_URL)}">
+<meta property="og:image:width" content="{OG_IMAGE_W}">
+<meta property="og:image:height" content="{OG_IMAGE_H}">
+<meta property="og:image:alt" content="{_esc_html(OG_IMAGE_ALT)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{_esc_html(SITE_TITLE)}">
+<meta name="twitter:description" content="{_esc_html(SITE_DESC)}">
+<meta name="twitter:image" content="{_esc_html(OG_IMAGE_URL)}">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="아파트 레이더">
+<meta name="theme-color" content="#070B14">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
   :root {{
     --green: #059669;
@@ -2528,6 +2944,13 @@ def build_rows_and_index(items):
   .vs-summary{{font-size:12.5px;color:#CBD5E1;font-weight:700;margin-top:10px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.3);border-radius:12px;padding:9px 12px;}}
   .vs-detail-row{{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;}}
 
+  /* 공유 딥링크 버튼 + 토스트 */
+  .filter-apply-row{{gap:8px;}}
+  .filter-share-btn{{flex:0 0 auto;width:auto;height:42px;padding:0 14px;border:1px solid rgba(251,191,36,0.45);border-radius:12px;background:rgba(251,191,36,0.14);color:#FBBF24;font-size:13px;font-weight:900;cursor:pointer;white-space:nowrap;}}
+  .fs-share-btn{{flex:0 0 auto;border:1px solid rgba(56,189,248,0.5);background:rgba(56,189,248,0.14);color:#38BDF8;font-size:12px;font-weight:900;padding:6px 9px;border-radius:9px;cursor:pointer;white-space:nowrap;}}
+  .app-toast{{position:fixed;left:50%;bottom:74px;transform:translate(-50%,16px);max-width:min(420px,calc(100vw - 28px));background:#0B101E;color:#F8FAFC;border:1px solid rgba(251,191,36,0.6);border-radius:14px;padding:12px 16px;font-size:13.5px;font-weight:800;line-height:1.45;box-shadow:0 10px 30px rgba(0,0,0,0.5);z-index:95;opacity:0;pointer-events:none;transition:opacity .22s ease,transform .22s ease;text-align:center;word-break:keep-all;}}
+  .app-toast.show{{opacity:1;transform:translate(-50%,0);}}
+
 </style>
 </head>
 <body>
@@ -2550,6 +2973,7 @@ def build_rows_and_index(items):
 
       <div class="filter-summary-bar" id="filterSummaryBar">
         <div class="fs-text" id="filterSummaryText">-</div>
+        <button type="button" class="fs-share-btn" id="filterSummaryShareBtn" onclick="copyConditionLink()" title="현재 조건을 담은 공유 링크 복사">🔗 복사</button>
         <button type="button" class="fs-edit-btn" id="filterEditBtn" onclick="expandFilterPanel()">조건 변경</button>
       </div>
       <div class="filter-panel-wrap" id="filterPanelWrap">
@@ -2693,6 +3117,7 @@ def build_rows_and_index(items):
         </div>
         <div class="filter-apply-row">
           <button type="button" class="filter-apply-btn" id="filterApplyBtn" onclick="collapseFilterPanel()">✓ 조건 적용하고 단지 목록 보기</button>
+          <button type="button" class="filter-share-btn" id="filterShareBtn" onclick="copyConditionLink()">🔗 내 조건 링크 복사</button>
         </div>
       </div>
       </div>
@@ -2871,6 +3296,7 @@ def build_rows_and_index(items):
       <button class="sheet-save-btn" style="margin-top:0;background:linear-gradient(135deg,#FBBF24,#38BDF8);color:#070B14;" onclick="downloadCardImage()">리서치 카드 저장</button>
     </div>
     <button class="sheet-save-btn" id="shCompareBtn" style="margin-top:8px;background:#1E293B;color:#38BDF8;border:1px solid rgba(56,189,248,0.45);" onclick="toggleSheetCompare()">⚖️ 이 단지 비교 담기</button>
+    <button class="sheet-save-btn" id="shShareLinkBtn" style="margin-top:8px;background:#1E293B;color:#F8FAFC;border:1px solid rgba(255,255,255,0.22);" onclick="shareSheetLink()">🔗 이 단지·내 조건 공유하기</button>
     <div style="text-align:center;font-size:11.5px;color:#94A3B8;margin-top:8px;">가족·배우자 공유 및 블로그·스레드 첨부용 직노20퍼센트 리서치 카드가 저장됩니다</div>
   </div>
 </div>
@@ -2890,6 +3316,9 @@ def build_rows_and_index(items):
     <div style="text-align:center;font-size:11px;color:#94A3B8;margin-top:8px;">✓ 표시는 해당 항목에서 더 유리한 단지입니다 · 취득세·중개보수·대출한도는 추정치</div>
   </div>
 </div>
+
+<!-- 공유 링크 복사 토스트 -->
+<div class="app-toast" id="appToast" role="status" aria-live="polite"></div>
 
 <script>
 window.DATA_DATE = "{NOW_STR}";
@@ -3013,12 +3442,26 @@ def main():
         shutil.rmtree("dist")
     os.makedirs("dist/apt", exist_ok=True)
 
-    sitemap_urls = [f"{SITE_BASE_URL}/"]
+    sitemap_entries = [(SITE_BASE_URL + "/", 1.0, "daily")]
+    # 같은 지역·동에 동명 단지가 있으면 전용면적(필요 시 cid)을 title에 붙여 모든 상세 페이지 title을 고유하게 만든다
+    _name_cnt = {}
     for item in results:
-        html = render_detail_html(item)
+        _k = (item['nm'], item['sgg'], item['emd'])
+        _name_cnt[_k] = _name_cnt.get(_k, 0) + 1
+    _used_title_extras = set()
+    for item in results:
+        _k = (item['nm'], item['sgg'], item['emd'])
+        _extra = ""
+        if _name_cnt.get(_k, 0) > 1:
+            _area = (item.get("rep") or {}).get("area", 0)
+            _extra = f"전용 {_area}㎡"
+            if (_k, _extra) in _used_title_extras:
+                _extra = f"전용 {_area}㎡ {item['cid']}"
+            _used_title_extras.add((_k, _extra))
+        html = render_detail_html(item, _extra)
         with open(f"dist/apt/{item['cid']}.html", "w", encoding="utf-8") as f:
             f.write(html)
-        sitemap_urls.append(f"{SITE_BASE_URL}/apt/{item['cid']}.html")
+        sitemap_entries.append((_apt_page_url(item['cid']), 0.7, "weekly"))
 
     from save_to_pg import save_results_to_postgres
     save_results_to_postgres(results, ISO_DATE)
@@ -3031,12 +3474,8 @@ def main():
     with open("dist/index.html", "w", encoding="utf-8") as f:
         f.write(index_html)
 
-    sitemap_xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-    for u in sitemap_urls:
-        sitemap_xml += f"  <url><loc>{u}</loc><lastmod>{ISO_DATE}</lastmod><changefreq>weekly</changefreq></url>\n"
-    sitemap_xml += "</urlset>\n"
-    with open("dist/sitemap.xml", "w", encoding="utf-8") as f:
-        f.write(sitemap_xml)
+    sitemap_chunks = write_sitemap_files("dist", sitemap_entries, ISO_DATE)
+    print(f"🗺️ sitemap.xml 생성 완료: {len(sitemap_entries):,}개 URL · {sitemap_chunks}개 파일", flush=True)
 
     icon_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0B101E"/><circle cx="256" cy="256" r="160" fill="none" stroke="#38BDF8" stroke-width="24" opacity="0.35"/><circle cx="256" cy="256" r="96" fill="none" stroke="#FBBF24" stroke-width="24"/><circle cx="256" cy="256" r="28" fill="#FBBF24"/><path d="M256 256 L370 142" stroke="#38BDF8" stroke-width="26" stroke-linecap="round"/></svg>'
     with open("dist/icon.svg", "w", encoding="utf-8") as f:
@@ -3071,6 +3510,10 @@ def main():
     with open("dist/icon-512.png", "wb") as f:
         f.write(_make_png(512))
 
+    # 1200x630 OG 공유 미리보기 커버 (카톡·스레드 링크 미리보기)
+    with open("dist/og-cover.png", "wb") as f:
+        f.write(_make_og_cover_png())
+
     sw_code = "self.addEventListener('install', function(e){ self.skipWaiting(); });\nself.addEventListener('fetch', function(e){});\n"
     with open("dist/sw.js", "w", encoding="utf-8") as f:
         f.write(sw_code)
@@ -3096,7 +3539,7 @@ def main():
             shutil.copy2(_lp, "dist/brand_logo.png")
             break
     with open("dist/robots.txt", "w", encoding="utf-8") as f:
-        f.write(f"User-agent: *\nAllow: /\nSitemap: {SITE_BASE_URL}/sitemap.xml\n")
+        f.write(f"User-agent: *\nAllow: /\n\nSitemap: {SITE_BASE_URL}/sitemap.xml\n")
 
     with open("dist/google894f2b1e5c838284.html", "w", encoding="utf-8") as f:
         f.write("google-site-verification: google894f2b1e5c838284.html\n")

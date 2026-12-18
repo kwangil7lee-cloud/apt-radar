@@ -136,6 +136,110 @@ function restoreFilterState() {
   } catch (e) {}
 }
 
+/* ── 공유용 조건 딥링크 · 클립보드 복사 · Web Share · 토스트 ── */
+var appToastTimer = null;
+function showAppToast(msg) {
+  var el = document.getElementById("appToast");
+  if (!el) return;
+  el.textContent = msg || "";
+  el.classList.add("show");
+  if (appToastTimer) clearTimeout(appToastTimer);
+  appToastTimer = setTimeout(function() { el.classList.remove("show"); }, 3400);
+}
+
+function buildConditionLink(opts) {
+  var base = "";
+  try {
+    if (location && location.origin && location.origin !== "null") {
+      base = location.origin + (location.pathname || "/");
+    }
+  } catch (e) {}
+  if (!base) base = "https://apt-radar-5gh.pages.dev/";
+  var params = new URLSearchParams();
+  params.set("mode", curMode);
+  params.set("reg", curRegion);
+  params.set("cash", String(curCash));
+  params.set("goal", curGoal);
+  params.set("inc", String(curIncome));
+  params.set("houses", String(curHouses));
+  params.set("hh300", curHh300 ? "1" : "0");
+  if (curNetMonthly > 0) params.set("net", String(curNetMonthly));
+  if (opts && opts.q) params.set("q", String(opts.q));
+  return base + "?" + params.toString();
+}
+
+function copyTextFallback(text) {
+  try {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-1000px";
+    ta.style.left = "-1000px";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    if (ta.setSelectionRange) ta.setSelectionRange(0, ta.value.length);
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+    document.body.removeChild(ta);
+    return !!ok;
+  } catch (e) {
+    return false;
+  }
+}
+
+function copyTextToClipboard(text) {
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      var p = navigator.clipboard.writeText(text);
+      if (p && typeof p.then === "function") {
+        return p.then(function() { return true; }).catch(function() { return copyTextFallback(text); });
+      }
+      return Promise.resolve(true);
+    }
+  } catch (e) {}
+  try {
+    return Promise.resolve(copyTextFallback(text));
+  } catch (e2) {
+    return { then: function(fn) { fn(copyTextFallback(text)); return this; } };
+  }
+}
+
+function shareOrCopyLink(url, shareTitle) {
+  var title = shareTitle || "아파트 레이더";
+  // 모바일 등 Web Share API 지원 기기에서는 네이티브 공유 시트(카톡·스레드)도 함께 연다
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      var sp = navigator.share({ title: title, text: title, url: url });
+      if (sp && typeof sp.catch === "function") sp.catch(function() {});
+    }
+  } catch (e) {}
+  var handle = function(ok) {
+    if (ok) showAppToast("링크가 복사됐어요! 카톡이나 스레드에 붙여넣어 보세요");
+    else showAppToast("링크를 복사하지 못했어요. 주소창의 주소를 복사해 주세요");
+  };
+  try {
+    var pr = copyTextToClipboard(url);
+    if (pr && typeof pr.then === "function") pr.then(handle);
+    else handle(true);
+  } catch (e2) {
+    handle(copyTextFallback(url));
+  }
+  return url;
+}
+
+function copyConditionLink() {
+  return shareOrCopyLink(buildConditionLink(), "아파트 레이더 · " + buildFilterSummary());
+}
+
+function shareSheetLink() {
+  var nm = (currentSheetRow && currentSheetRow[4]) ? String(currentSheetRow[4]) : "";
+  var url = buildConditionLink(nm ? { q: nm } : null);
+  return shareOrCopyLink(url, nm ? ("아파트 레이더 · " + nm + " 시세·실부담금") : "아파트 레이더");
+}
+
 
 var curSgg = "ALL";
 var curAreaF = "ALL";

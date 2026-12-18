@@ -5,6 +5,28 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>아파트 레이더 | 살 수 있고, 버틸 수 있는 집 · 월급·금리 스트레스 판정</title>
 <meta name="description" content="내 예산으로 어디까지 가능할까? 매수 방식, 지역, 보유 현금, 급매 기준 4단계만 선택하면 실부담금 기준 가능한 단지를 바로 보여줍니다.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://apt-radar-5gh.pages.dev/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="직노20퍼센트 아파트 레이더">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:title" content="아파트 레이더 | 살 수 있고, 버틸 수 있는 집 · 월급·금리 스트레스 판정">
+<meta property="og:description" content="내 예산으로 어디까지 가능할까? 매수 방식, 지역, 보유 현금, 급매 기준 4단계만 선택하면 실부담금 기준 가능한 단지를 바로 보여줍니다.">
+<meta property="og:url" content="https://apt-radar-5gh.pages.dev/">
+<meta property="og:image" content="https://apt-radar-5gh.pages.dev/og-cover.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="아파트 레이더 · 실부담금 역산 · 직노20퍼센트 리서치">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="아파트 레이더 | 살 수 있고, 버틸 수 있는 집 · 월급·금리 스트레스 판정">
+<meta name="twitter:description" content="내 예산으로 어디까지 가능할까? 매수 방식, 지역, 보유 현금, 급매 기준 4단계만 선택하면 실부담금 기준 가능한 단지를 바로 보여줍니다.">
+<meta name="twitter:image" content="https://apt-radar-5gh.pages.dev/og-cover.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="아파트 레이더">
+<meta name="theme-color" content="#070B14">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
   :root {
     --green: #059669;
@@ -246,6 +268,13 @@
   .vs-summary{font-size:12.5px;color:#CBD5E1;font-weight:700;margin-top:10px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.3);border-radius:12px;padding:9px 12px;}
   .vs-detail-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;}
 
+  /* 공유 딥링크 버튼 + 토스트 */
+  .filter-apply-row{gap:8px;}
+  .filter-share-btn{flex:0 0 auto;width:auto;height:42px;padding:0 14px;border:1px solid rgba(251,191,36,0.45);border-radius:12px;background:rgba(251,191,36,0.14);color:#FBBF24;font-size:13px;font-weight:900;cursor:pointer;white-space:nowrap;}
+  .fs-share-btn{flex:0 0 auto;border:1px solid rgba(56,189,248,0.5);background:rgba(56,189,248,0.14);color:#38BDF8;font-size:12px;font-weight:900;padding:6px 9px;border-radius:9px;cursor:pointer;white-space:nowrap;}
+  .app-toast{position:fixed;left:50%;bottom:74px;transform:translate(-50%,16px);max-width:min(420px,calc(100vw - 28px));background:#0B101E;color:#F8FAFC;border:1px solid rgba(251,191,36,0.6);border-radius:14px;padding:12px 16px;font-size:13.5px;font-weight:800;line-height:1.45;box-shadow:0 10px 30px rgba(0,0,0,0.5);z-index:95;opacity:0;pointer-events:none;transition:opacity .22s ease,transform .22s ease;text-align:center;word-break:keep-all;}
+  .app-toast.show{opacity:1;transform:translate(-50%,0);}
+
 </style>
 </head>
 <body>
@@ -268,6 +297,7 @@
 
       <div class="filter-summary-bar" id="filterSummaryBar">
         <div class="fs-text" id="filterSummaryText">-</div>
+        <button type="button" class="fs-share-btn" id="filterSummaryShareBtn" onclick="copyConditionLink()" title="현재 조건을 담은 공유 링크 복사">🔗 복사</button>
         <button type="button" class="fs-edit-btn" id="filterEditBtn" onclick="expandFilterPanel()">조건 변경</button>
       </div>
       <div class="filter-panel-wrap" id="filterPanelWrap">
@@ -411,6 +441,7 @@
         </div>
         <div class="filter-apply-row">
           <button type="button" class="filter-apply-btn" id="filterApplyBtn" onclick="collapseFilterPanel()">✓ 조건 적용하고 단지 목록 보기</button>
+          <button type="button" class="filter-share-btn" id="filterShareBtn" onclick="copyConditionLink()">🔗 내 조건 링크 복사</button>
         </div>
       </div>
       </div>
@@ -589,6 +620,7 @@
       <button class="sheet-save-btn" style="margin-top:0;background:linear-gradient(135deg,#FBBF24,#38BDF8);color:#070B14;" onclick="downloadCardImage()">리서치 카드 저장</button>
     </div>
     <button class="sheet-save-btn" id="shCompareBtn" style="margin-top:8px;background:#1E293B;color:#38BDF8;border:1px solid rgba(56,189,248,0.45);" onclick="toggleSheetCompare()">⚖️ 이 단지 비교 담기</button>
+    <button class="sheet-save-btn" id="shShareLinkBtn" style="margin-top:8px;background:#1E293B;color:#F8FAFC;border:1px solid rgba(255,255,255,0.22);" onclick="shareSheetLink()">🔗 이 단지·내 조건 공유하기</button>
     <div style="text-align:center;font-size:11.5px;color:#94A3B8;margin-top:8px;">가족·배우자 공유 및 블로그·스레드 첨부용 직노20퍼센트 리서치 카드가 저장됩니다</div>
   </div>
 </div>
@@ -608,6 +640,9 @@
     <div style="text-align:center;font-size:11px;color:#94A3B8;margin-top:8px;">✓ 표시는 해당 항목에서 더 유리한 단지입니다 · 취득세·중개보수·대출한도는 추정치</div>
   </div>
 </div>
+
+<!-- 공유 링크 복사 토스트 -->
+<div class="app-toast" id="appToast" role="status" aria-live="polite"></div>
 
 <script>
 window.DATA_DATE = "2026.12.19";
