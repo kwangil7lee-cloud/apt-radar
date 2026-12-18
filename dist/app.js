@@ -689,7 +689,7 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
         var st = isAct
           ? "background:#FBBF24;color:#0F172A;border:1px solid #FBBF24;"
           : "background:#1E293B;color:#CBD5E1;border:1px solid #334155;";
-        chipHtml += '<button type="button" onclick="selectSheetType('' + cid + '',' + ci + ')" style="padding:4px 9px;border-radius:999px;font-size:12px;font-weight:800;cursor:pointer;' + st + '">' + tp[0] + '㎡ (' + tp[1] + '평)</button>';
+        chipHtml += '<button type="button" onclick="selectSheetType(\'' + cid + '\',' + ci + ')" style="padding:4px 9px;border-radius:999px;font-size:12px;font-weight:800;cursor:pointer;' + st + '">' + tp[0] + '㎡ (' + tp[1] + '평)</button>';
       }
       typesWrap.innerHTML = chipHtml;
       typesWrap.style.display = "flex";
