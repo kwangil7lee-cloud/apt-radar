@@ -2,16 +2,42 @@
 import os
 import re
 import json
+import html as _html
+import zlib as _zlib
+import struct as _struct
+from urllib.parse import quote as _url_quote
+from xml.sax.saxutils import escape as _xml_escape
 
 from datetime import datetime, timezone, timedelta
 
 KST = timezone(timedelta(hours=9))
 NOW_STR = datetime.now(KST).strftime("%Y.%m.%d")
 ISO_DATE = datetime.now(KST).strftime("%Y-%m-%d")
+YEAR_STR = datetime.now(KST).strftime("%Y")
 
 SITE_BASE_URL = "https://apt-radar-5gh.pages.dev"
+SITE_NAME = "직노20퍼센트 아파트 레이더"
+SITE_TITLE = "아파트 레이더 | 살 수 있고, 버틸 수 있는 집 · 월급·금리 스트레스 판정"
+SITE_DESC = "내 예산으로 어디까지 가능할까? 매수 방식, 지역, 보유 현금, 급매 기준 4단계만 선택하면 실부담금 기준 가능한 단지를 바로 보여줍니다."
+OG_IMAGE_PATH = "/og-cover.png"
+OG_IMAGE_URL = SITE_BASE_URL + OG_IMAGE_PATH
+OG_IMAGE_W = 1200
+OG_IMAGE_H = 630
+OG_IMAGE_ALT = "아파트 레이더 · 실부담금 역산 · 직노20퍼센트 리서치"
 TELEGRAM_URL = "https://t.me/jikno20_radar"
 CACHE_FILE = "kb_prices_cache.json"
+
+
+def _esc_html(s):
+    return _html.escape(str(s if s is not None else ""), quote=True)
+
+
+def _esc_xml(s):
+    return _xml_escape(str(s if s is not None else ""), {'"': "&quot;", "'": "&apos;"})
+
+
+def _apt_page_url(cid):
+    return f"{SITE_BASE_URL}/apt/{_url_quote(str(cid), safe='')}.html"
 
 def fmt_eok(man):
     man = int(round(man))
@@ -339,14 +365,254 @@ def evaluate_decision_metrics(item):
         "extra_cost_man": extra_cost_man,
     }
 
-def render_detail_html(item):
+def _make_og_cover_png(w=OG_IMAGE_W, h=OG_IMAGE_H):
+    """1200x630 OG 공유 카드(og-cover.png)를 표준 라이브러리(zlib/struct)만으로 생성.
+    외부 라이브러리(Pillow 등) 없이 CI에서도 동일한 결과를 재현한다."""
+    font = {
+        "A": (".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
+        "B": ("####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."),
+        "C": (".####", "#....", "#....", "#....", "#....", "#....", ".####"),
+        "D": ("####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."),
+        "E": ("#####", "#....", "#....", "####.", "#....", "#....", "#####"),
+        "F": ("#####", "#....", "#....", "####.", "#....", "#....", "#...."),
+        "G": (".####", "#....", "#....", "#.###", "#...#", "#...#", ".###."),
+        "H": ("#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
+        "I": ("#####", "..#..", "..#..", "..#..", "..#..", "..#..", "#####"),
+        "J": ("..###", "...#.", "...#.", "...#.", "...#.", "#..#.", ".##.."),
+        "K": ("#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"),
+        "L": ("#....", "#....", "#....", "#....", "#....", "#....", "#####"),
+        "M": ("#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"),
+        "N": ("#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"),
+        "O": (".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
+        "P": ("####.", "#...#", "#...#", "####.", "#....", "#....", "#...."),
+        "Q": (".###.", "#...#", "#...#", "#...#", "#.#.#", "#..#.", ".##.#"),
+        "R": ("####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"),
+        "S": (".####", "#....", "#....", ".###.", "....#", "....#", "####."),
+        "T": ("#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."),
+        "U": ("#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
+        "V": ("#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.."),
+        "W": ("#...#", "#...#", "#...#", "#.#.#", "#.#.#", "#.#.#", ".#.#."),
+        "X": ("#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#"),
+        "Y": ("#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."),
+        "Z": ("#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"),
+        "0": (".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."),
+        "1": ("..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."),
+        "2": (".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"),
+        "3": ("####.", "....#", "....#", ".###.", "....#", "....#", "####."),
+        "4": ("...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."),
+        "5": ("#####", "#....", "####.", "....#", "....#", "#...#", ".###."),
+        "6": (".###.", "#....", "#....", "####.", "#...#", "#...#", ".###."),
+        "7": ("#####", "....#", "...#.", "..#..", "..#..", "..#..", "..#.."),
+        "8": (".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."),
+        "9": (".###.", "#...#", "#...#", ".####", "....#", "....#", ".###."),
+        ".": (".....", ".....", ".....", ".....", ".....", ".##..", ".##.."),
+        "-": (".....", ".....", ".....", "#####", ".....", ".....", "....."),
+        "/": ("....#", "....#", "...#.", "..#..", ".#...", "#....", "#...."),
+        ":": (".....", ".##..", ".##..", ".....", ".##..", ".##..", "....."),
+        "+": (".....", "..#..", "..#..", "#####", "..#..", "..#..", "....."),
+        "·": (".....", ".....", "..#..", "..#..", "..#..", ".....", "....."),
+        " ": (".....", ".....", ".....", ".....", ".....", ".....", "....."),
+    }
+    px = bytearray(w * h * 3)
+
+    def blend(x, y, r, g, b, a=1.0):
+        if 0 <= x < w and 0 <= y < h:
+            i = (y * w + x) * 3
+            if a >= 1.0:
+                px[i] = r
+                px[i + 1] = g
+                px[i + 2] = b
+            else:
+                ia = 1.0 - a
+                px[i] = int(px[i] * ia + r * a + 0.5)
+                px[i + 1] = int(px[i + 1] * ia + g * a + 0.5)
+                px[i + 2] = int(px[i + 2] * ia + b * a + 0.5)
+
+    def fill_rect(x0, y0, x1, y1, r, g, b, a=1.0):
+        x0 = max(0, int(x0)); y0 = max(0, int(y0)); x1 = min(w, int(x1)); y1 = min(h, int(y1))
+        for yy in range(y0, y1):
+            for xx in range(x0, x1):
+                blend(xx, yy, r, g, b, a)
+
+    def disc(cx, cy, rad, r, g, b, a=1.0):
+        rr = rad * rad
+        for yy in range(max(0, int(cy - rad)), min(h, int(cy + rad) + 1)):
+            for xx in range(max(0, int(cx - rad)), min(w, int(cx + rad) + 1)):
+                if (xx - cx) ** 2 + (yy - cy) ** 2 <= rr:
+                    blend(xx, yy, r, g, b, a)
+
+    def ring(cx, cy, rad, thick, r, g, b, a=1.0):
+        r_out = rad + thick * 0.5
+        r_in = rad - thick * 0.5
+        lo = max(0, int(cx - r_out) - 1); hi = min(w, int(cx + r_out) + 2)
+        ly = max(0, int(cy - r_out) - 1); hy = min(h, int(cy + r_out) + 2)
+        for yy in range(ly, hy):
+            for xx in range(lo, hi):
+                d2 = (xx - cx) ** 2 + (yy - cy) ** 2
+                if r_in * r_in <= d2 <= r_out * r_out:
+                    blend(xx, yy, r, g, b, a)
+
+    def line(x0, y0, x1, y1, thick, r, g, b, a=1.0):
+        import math
+        dist = max(1, int(math.hypot(x1 - x0, y1 - y0) * 1.5))
+        rad = thick * 0.5
+        for i in range(dist + 1):
+            t = i / dist
+            cx = x0 + (x1 - x0) * t
+            cy = y0 + (y1 - y0) * t
+            lo_x = max(0, int(cx - rad) - 1); hi_x = min(w, int(cx + rad) + 2)
+            lo_y = max(0, int(cy - rad) - 1); hi_y = min(h, int(cy + rad) + 2)
+            for yy in range(lo_y, hi_y):
+                for xx in range(lo_x, hi_x):
+                    if (xx - cx) ** 2 + (yy - cy) ** 2 <= rad * rad:
+                        blend(xx, yy, r, g, b, a)
+
+    def glow(cx, cy, rad, r, g, b, strength):
+        for yy in range(max(0, int(cy - rad)), min(h, int(cy + rad) + 1)):
+            dy = yy - cy
+            for xx in range(max(0, int(cx - rad)), min(w, int(cx + rad) + 1)):
+                dx = xx - cx
+                d = (dx * dx + dy * dy) ** 0.5
+                if d < rad:
+                    f = 1.0 - d / rad
+                    blend(xx, yy, r, g, b, f * f * strength)
+
+    def draw_text(x, y, text, scale, r, g, b, a=1.0, tracking=1):
+        cx = x
+        for ch in text.upper():
+            glyph = font.get(ch) or font[" "]
+            for row_i, row in enumerate(glyph):
+                for col_i, c in enumerate(row):
+                    if c == "#":
+                        fill_rect(cx + col_i * scale, y + row_i * scale,
+                                  cx + (col_i + 1) * scale, y + (row_i + 1) * scale, r, g, b, a)
+            cx += (5 + tracking) * scale
+
+    # 1) 세로 그라데이션 배경 (딥 네이비)
+    for yy in range(h):
+        t = yy / float(h - 1)
+        rr = int(7 + (16 - 7) * t)
+        gg = int(11 + (26 - 11) * t)
+        bb = int(20 + (52 - 20) * t)
+        px[yy * w * 3:(yy + 1) * w * 3] = bytes((rr, gg, bb)) * w
+
+    # 2) 은은한 글로우 (좌하 시안 · 우상 퍼플)
+    glow(150, 520, 420, 56, 189, 248, 0.20)
+    glow(1060, 80, 420, 168, 85, 247, 0.20)
+
+    # 3) 미세 그리드
+    for gx in range(0, w, 42):
+        for yy in range(h):
+            blend(gx, yy, 148, 163, 184, 0.045)
+    for gy in range(0, h, 42):
+        for xx in range(w):
+            blend(xx, gy, 148, 163, 184, 0.045)
+
+    # 4) 레이더 엠블럼 (좌측)
+    cx, cy = 286, 315
+    ring(cx, cy, 250, 3, 56, 189, 248, 0.20)
+    ring(cx, cy, 190, 3, 56, 189, 248, 0.25)
+    ring(cx, cy, 130, 4, 56, 189, 248, 0.32)
+    ring(cx, cy, 70, 5, 56, 189, 248, 0.40)
+    line(cx - 300, cy, cx + 300, cy, 2, 56, 189, 248, 0.16)
+    line(cx, cy - 300, cx, cy + 300, 2, 56, 189, 248, 0.16)
+    import math as _math
+    ang = _math.radians(-36)
+    line(cx, cy, cx + 246 * _math.cos(ang), cy + 246 * _math.sin(ang), 8, 56, 189, 248, 0.92)
+    ang2 = _math.radians(-20)
+    line(cx, cy, cx + 246 * _math.cos(ang2), cy + 246 * _math.sin(ang2), 3, 56, 189, 248, 0.35)
+    ring(cx, cy, 40, 8, 251, 191, 36, 1.0)
+    disc(cx, cy, 16, 251, 191, 36, 1.0)
+    disc(cx + 170 * _math.cos(_math.radians(24)), cy + 170 * _math.sin(_math.radians(24)), 7, 251, 191, 36, 1.0)
+    disc(cx + 214 * _math.cos(_math.radians(150)), cy + 214 * _math.sin(_math.radians(150)), 6, 56, 189, 248, 1.0)
+    disc(cx + 118 * _math.cos(_math.radians(-78)), cy + 118 * _math.sin(_math.radians(-78)), 5, 248, 250, 252, 0.95)
+
+    # 5) 타이포그래피 (우측 패널)
+    tx = 566
+    draw_text(tx, 158, "JIKNO20 RESEARCH", 4, 251, 191, 36, 0.95)
+    draw_text(tx, 212, "APT", 11, 248, 250, 252, 1.0)
+    draw_text(tx + 4 * 66, 212, "RADAR", 11, 251, 191, 36, 1.0)
+    fill_rect(tx, 306, 1140, 311, 56, 189, 248, 0.9)
+    fill_rect(tx, 306, tx + 96, 311, 251, 191, 36, 1.0)
+    draw_text(tx, 336, "REAL CASH · LOAN · TAX", 4, 226, 232, 240, 0.95)
+    draw_text(tx, 384, "KB PRICE + REAL TRADE", 4, 148, 163, 184, 0.95)
+    draw_text(tx, 432, f"{YEAR_STR} · EVERY 08:30 KST", 4, 56, 189, 248, 0.95)
+
+    # 6) 푸터 주소
+    draw_text(60, 566, "APT-RADAR-5GH.PAGES.DEV", 3, 148, 163, 184, 0.85)
+
+    raw = bytearray()
+    stride = w * 3
+    for yy in range(h):
+        raw.append(0)
+        raw.extend(px[yy * stride:(yy + 1) * stride])
+
+    def _chunk(tag, data):
+        return _struct.pack("!I", len(data)) + tag + data + _struct.pack("!I", _zlib.crc32(tag + data) & 0xffffffff)
+
+    ihdr = _struct.pack("!IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", _zlib.compress(bytes(raw), 6)) + _chunk(b"IEND", b"")
+
+
+def write_sitemap_files(out_dir, entries, iso_date):
+    """sitemap.xml을 URL 인코딩·XML 이스케이프해 생성한다.
+    URL이 50,000개(또는 45MB)를 넘으면 sitemap-index.xml + sitemap-1.xml…로 분할하고
+    robots.txt 호환을 위해 sitemap.xml에도 인덱스를 같은 내용으로 기록한다."""
+    max_urls = 50000
+    max_bytes = 45 * 1024 * 1024
+    header = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    footer = "</urlset>\n"
+    head_b = len(header.encode("utf-8")) + len(footer.encode("utf-8"))
+    chunks = []
+    cur = []
+    cur_bytes = head_b
+    for loc, prio, freq in entries:
+        line = (f"  <url><loc>{_esc_xml(loc)}</loc><lastmod>{iso_date}</lastmod>"
+                f"<changefreq>{_esc_xml(freq)}</changefreq><priority>{prio:.1f}</priority></url>\n")
+        lb = len(line.encode("utf-8"))
+        if cur and (len(cur) >= max_urls or cur_bytes + lb > max_bytes):
+            chunks.append(cur)
+            cur = []
+            cur_bytes = head_b
+        cur.append(line)
+        cur_bytes += lb
+    if cur:
+        chunks.append(cur)
+    if not chunks:
+        chunks = [[]]
+    if len(chunks) == 1:
+        with open(os.path.join(out_dir, "sitemap.xml"), "w", encoding="utf-8") as f:
+            f.write(header + "".join(chunks[0]) + footer)
+        return 1
+    idx_lines = ['<?xml version="1.0" encoding="UTF-8"?>\n',
+                 '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n']
+    for i, ch in enumerate(chunks, 1):
+        name = f"sitemap-{i}.xml"
+        with open(os.path.join(out_dir, name), "w", encoding="utf-8") as f:
+            f.write(header + "".join(ch) + footer)
+        idx_lines.append(f"  <sitemap><loc>{_esc_xml(SITE_BASE_URL + '/' + name)}</loc>"
+                         f"<lastmod>{iso_date}</lastmod></sitemap>\n")
+    idx_lines.append("</sitemapindex>\n")
+    idx_xml = "".join(idx_lines)
+    with open(os.path.join(out_dir, "sitemap-index.xml"), "w", encoding="utf-8") as f:
+        f.write(idx_xml)
+    with open(os.path.join(out_dir, "sitemap.xml"), "w", encoding="utf-8") as f:
+        f.write(idx_xml)
+    return len(chunks)
+
+
+def render_detail_html(item, title_extra=""):
     """개별 단지 상세 페이지도 딥 네이비 + 골드·시안 프리미엄 리서치 카드 테마 적용"""
     rep = item["rep"]
     rt = item.get("rt")
     dm = evaluate_decision_metrics(item)
-    title = f"아파트 레이더 | {item['sgg']} {item['nm']} 실부담금·급매점수·전세가율"
+    hm_nm = _esc_html(item['nm'])
+    hm_sgg = _esc_html(item['sgg'])
+    hm_emd = _esc_html(item['emd'])
+    extra_txt = f" {title_extra}" if title_extra else ""
+    raw_title = f"{item['nm']} ({item['sgg']} {item['emd']}){extra_txt} 현금 얼마면 살까? {YEAR_STR} 실거래·대출 계산 | 아파트 레이더"
+    title = _esc_html(raw_title)
     hh_txt = f"{item['hh']:,}세대" if item['hh'] > 0 else "세대수 미확인"
-    desc = f"{item['sgg']} {item['emd']} {item['nm']}({hh_txt}) 매매 {fmt_eok(rep['sale_avg'])}, 실부담금 계산 및 급매 점수 {dm['bargain_score']}점."
     if dm["is_toheo"]:
         cap_man = 60000 if rep["sale_avg"] <= 150000 else (40000 if rep["sale_avg"] <= 250000 else 20000)
         ltv_amt = min(int(round(rep["sale_avg"] * 0.50)), cap_man)
@@ -356,6 +622,15 @@ def render_detail_html(item):
         ltv_amt = int(round(rep["sale_avg"] * 0.70))
     live_total = (rep["sale_avg"] - ltv_amt) + dm["extra_cost_man"]
     gap_total_txt = "토허제 · 갭투자 불가" if dm["is_toheo"] else (fmt_eok(item["gap_man"] + dm["extra_cost_man"]) if item["gap_man"] else "데이터 없음")
+    j_ratio_txt = (f"{item['j_ratio']}%" if item['j_ratio'] > 0 else "데이터 없음")
+    raw_desc = (f"{item['sgg']} {item['emd']} {item['nm']} 매매 {fmt_eok(rep['sale_avg'])} · "
+                f"전세가율 {j_ratio_txt} · 급매 점수 {dm['bargain_score']}점 · 실거주 총 실부담 {fmt_eok(live_total)}. "
+                f"{YEAR_STR} 실거래·대출·취득세까지 반영한 내 현금 계산을 바로 확인하세요.")
+    desc = _esc_html(raw_desc)
+    canon_url = _apt_page_url(item['cid'])
+    og_title = _esc_html(raw_title)
+    og_desc = desc
+    og_img = _esc_html(OG_IMAGE_URL)
 
     return f"""<!DOCTYPE html>
 <html lang="ko">
@@ -370,7 +645,22 @@ def render_detail_html(item):
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>{title}</title>
 <meta name="description" content="{desc}">
-<link rel="canonical" href="{SITE_BASE_URL}/apt/{item['cid']}.html">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="{_esc_html(canon_url)}">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="{_esc_html(SITE_NAME)}">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:title" content="{og_title}">
+<meta property="og:description" content="{og_desc}">
+<meta property="og:url" content="{_esc_html(canon_url)}">
+<meta property="og:image" content="{og_img}">
+<meta property="og:image:width" content="{OG_IMAGE_W}">
+<meta property="og:image:height" content="{OG_IMAGE_H}">
+<meta property="og:image:alt" content="{_esc_html(OG_IMAGE_ALT)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{og_title}">
+<meta name="twitter:description" content="{og_desc}">
+<meta name="twitter:image" content="{og_img}">
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{ font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; background: #0B101E; color: #F8FAFC; font-size: 16px; line-height: 1.5; background-image: linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px); background-size: 28px 28px; }}
@@ -402,8 +692,8 @@ def render_detail_html(item):
 <div class="wrap">
   <div class="card gold-b">
     <div class="eyebrow">PREMIUM INSIGHT · 직노20퍼센트 RESEARCH</div>
-    <h1>{item['nm']}</h1>
-    <div class="sub">{item['sgg']} {item['emd']} · {f"{item['hh']:,}세대" if item['hh'] > 0 else '세대수 미확인'} · {NOW_STR} KB시세</div>
+    <h1>{hm_nm}</h1>
+    <div class="sub">{hm_sgg} {hm_emd} · {f"{item['hh']:,}세대" if item['hh'] > 0 else '세대수 미확인'} · {NOW_STR} KB시세</div>
     <div class="prc">매매 {fmt_eok(rep['sale_avg'])} <span style="font-size:15px;color:#FBBF24;">(급매 {dm['bargain_score']}점)</span></div>
   </div>
   <div class="card">
@@ -412,7 +702,7 @@ def render_detail_html(item):
     <div class="row"><span>전세가율 (KB 전세 {fmt_eok(rep['lease_avg'])})</span><strong>{f"{item['j_ratio']}%" if item['j_ratio'] > 0 else "데이터 없음"}</strong></div>
     <div class="row"><span>최근 실거래</span><strong>{f"{fmt_eok(rt['deal_amt'])} ({rt['deal_date']})" if rt else "데이터 없음"}</strong></div>
   </div>
-  <a href="/?q={item['nm']}" class="btn-main">내 예산으로 다른 단지와 비교하기</a>
+  <a href="/?q={_esc_html(_url_quote(str(item['nm']), safe=''))}" class="btn-main">내 예산으로 다른 단지와 비교하기</a>
 </div>
 </body>
 </html>"""
@@ -479,8 +769,10 @@ var curGoal = "MAX";
 var showLimit = 25;
 var currentSheetCid = null;
 var currentSheetRow = null;
+var currentSheetTypeIdx = -1;
 var curHh300 = true;
 var curFilterCollapsed = false;
+var compareList = [];
 
 function saveFilterState() {
   try {
@@ -551,6 +843,110 @@ function restoreFilterState() {
     document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, curCash));
     document.getElementById("customCashLabel").innerText = fmtEok(curCash);
   } catch (e) {}
+}
+
+/* ── 공유용 조건 딥링크 · 클립보드 복사 · Web Share · 토스트 ── */
+var appToastTimer = null;
+function showAppToast(msg) {
+  var el = document.getElementById("appToast");
+  if (!el) return;
+  el.textContent = msg || "";
+  el.classList.add("show");
+  if (appToastTimer) clearTimeout(appToastTimer);
+  appToastTimer = setTimeout(function() { el.classList.remove("show"); }, 3400);
+}
+
+function buildConditionLink(opts) {
+  var base = "";
+  try {
+    if (location && location.origin && location.origin !== "null") {
+      base = location.origin + (location.pathname || "/");
+    }
+  } catch (e) {}
+  if (!base) base = "https://apt-radar-5gh.pages.dev/";
+  var params = new URLSearchParams();
+  params.set("mode", curMode);
+  params.set("reg", curRegion);
+  params.set("cash", String(curCash));
+  params.set("goal", curGoal);
+  params.set("inc", String(curIncome));
+  params.set("houses", String(curHouses));
+  params.set("hh300", curHh300 ? "1" : "0");
+  if (curNetMonthly > 0) params.set("net", String(curNetMonthly));
+  if (opts && opts.q) params.set("q", String(opts.q));
+  return base + "?" + params.toString();
+}
+
+function copyTextFallback(text) {
+  try {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-1000px";
+    ta.style.left = "-1000px";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    if (ta.setSelectionRange) ta.setSelectionRange(0, ta.value.length);
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+    document.body.removeChild(ta);
+    return !!ok;
+  } catch (e) {
+    return false;
+  }
+}
+
+function copyTextToClipboard(text) {
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      var p = navigator.clipboard.writeText(text);
+      if (p && typeof p.then === "function") {
+        return p.then(function() { return true; }).catch(function() { return copyTextFallback(text); });
+      }
+      return Promise.resolve(true);
+    }
+  } catch (e) {}
+  try {
+    return Promise.resolve(copyTextFallback(text));
+  } catch (e2) {
+    return { then: function(fn) { fn(copyTextFallback(text)); return this; } };
+  }
+}
+
+function shareOrCopyLink(url, shareTitle) {
+  var title = shareTitle || "아파트 레이더";
+  // 모바일 등 Web Share API 지원 기기에서는 네이티브 공유 시트(카톡·스레드)도 함께 연다
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      var sp = navigator.share({ title: title, text: title, url: url });
+      if (sp && typeof sp.catch === "function") sp.catch(function() {});
+    }
+  } catch (e) {}
+  var handle = function(ok) {
+    if (ok) showAppToast("링크가 복사됐어요! 카톡이나 스레드에 붙여넣어 보세요");
+    else showAppToast("링크를 복사하지 못했어요. 주소창의 주소를 복사해 주세요");
+  };
+  try {
+    var pr = copyTextToClipboard(url);
+    if (pr && typeof pr.then === "function") pr.then(handle);
+    else handle(true);
+  } catch (e2) {
+    handle(copyTextFallback(url));
+  }
+  return url;
+}
+
+function copyConditionLink() {
+  return shareOrCopyLink(buildConditionLink(), "아파트 레이더 · " + buildFilterSummary());
+}
+
+function shareSheetLink() {
+  var nm = (currentSheetRow && currentSheetRow[4]) ? String(currentSheetRow[4]) : "";
+  var url = buildConditionLink(nm ? { q: nm } : null);
+  return shareOrCopyLink(url, nm ? ("아파트 레이더 · " + nm + " 시세·실부담금") : "아파트 레이더");
 }
 
 
@@ -887,22 +1283,66 @@ function getMaxLoanMan(saleMan, isToheo) {
   return Math.min(ltv50, cap);
 }
 
-function calcDynamicAcqTax(priceMan, areaM2, houses, isToheo) {
-  var over85 = Number(areaM2 || 84) > 85;
-  var rate = 0.011;
-  if (houses >= 4) {
-    rate = over85 ? 0.134 : 0.124;
-  } else if (houses === 3 || (houses === 2 && isToheo)) {
-    rate = over85 ? 0.090 : 0.084;
+// 취득세 + 지방교육세 + 농어촌특별세 추정 (가격 구간·보유 주택 수·전용면적 85㎡ 초과 여부 반영)
+function calcAcqTaxDetail(priceMan, areaM2, houses, isToheo) {
+  var price = Number(priceMan) || 0;
+  var area = Number(areaM2 || 84);
+  var h = Number(houses || 1);
+  var over85 = area > 85;
+  var acqRate = 0.01, eduRate = 0.001, nongRate = 0.0;
+  var tag = "1주택 · 6억 이하 1.0%";
+  var note = "";
+  if (h >= 4) {
+    acqRate = 0.12; eduRate = 0.004; nongRate = over85 ? 0.006 : 0.0;
+    tag = "4주택+ 중과 " + ((acqRate + eduRate + nongRate) * 100).toFixed(1) + "%";
+    note = "취득세 12.0% + 지방교육세 0.4%" + (over85 ? " + 농어촌특별세 0.6%(전용 85㎡ 초과)" : " · 농특세 없음(전용 85㎡ 이하)");
+  } else if (h === 3 || (h === 2 && isToheo)) {
+    acqRate = 0.08; eduRate = 0.004; nongRate = over85 ? 0.006 : 0.0;
+    tag = h + "주택 " + (h === 2 ? "규제지역 " : "") + "중과 " + ((acqRate + eduRate + nongRate) * 100).toFixed(1) + "%";
+    note = "취득세 8.0% + 지방교육세 0.4%" + (over85 ? " + 농어촌특별세 0.6%(전용 85㎡ 초과)" : " · 농특세 없음(전용 85㎡ 이하)");
   } else {
-    if (priceMan <= 60000) rate = 0.01;
-    else if (priceMan <= 90000) rate = ((priceMan / 10000) * 2 / 3 - 3) / 100;
-    else rate = 0.03;
-    var edu = rate * 0.1;
-    var nong = over85 ? 0.002 : 0.0;
-    rate = rate + edu + nong;
+    var baseRate;
+    if (price <= 60000) { baseRate = 0.01; tag = "6억 이하 1.0%"; }
+    else if (price <= 90000) {
+      baseRate = ((price / 10000) * 2 / 3 - 3) / 100;
+      tag = "6~9억 누진 " + ((baseRate + baseRate * 0.1 + (over85 ? 0.002 : 0)) * 100).toFixed(2) + "%";
+    } else { baseRate = 0.03; tag = "9억 초과 3.0%"; }
+    acqRate = baseRate;
+    eduRate = baseRate * 0.1;
+    nongRate = over85 ? 0.002 : 0.0;
+    tag = (h === 2 ? "2주택 비규제 일반세율 · " : "1주택 · ") + tag;
+    note = "취득세 " + (acqRate * 100).toFixed(2) + "% + 지방교육세 " + (eduRate * 100).toFixed(2) + "%(취득세의 10%)" + (over85 ? " + 농어촌특별세 0.2%(전용 85㎡ 초과)" : " · 농어촌특별세 없음(전용 85㎡ 이하)");
+    if (h === 2) note += " · 2주택 조정지역(규제지역)은 8.4%/9.0% 중과";
   }
-  return Math.round(priceMan * rate);
+  var acq = Math.round(price * acqRate);
+  var edu = Math.round(price * eduRate);
+  var nong = Math.round(price * nongRate);
+  return {
+    acq: acq, edu: edu, nong: nong, total: acq + edu + nong,
+    rate: acqRate + eduRate + nongRate,
+    acqRate: acqRate, eduRate: eduRate, nongRate: nongRate,
+    over85: over85, tag: tag, note: note
+  };
+}
+
+function calcDynamicAcqTax(priceMan, areaM2, houses, isToheo) {
+  return calcAcqTaxDetail(priceMan, areaM2, houses, isToheo).total;
+}
+
+// 중개보수 상한요율 추정 + 부가세 10%
+function calcBrokerageFeeDetail(priceMan) {
+  var price = Number(priceMan) || 0;
+  var rate = 0.005, band = "2억 미만 0.5%";
+  if (price >= 150000) { rate = 0.007; band = "15억 이상 0.7%"; }
+  else if (price >= 120000) { rate = 0.006; band = "12억~15억 0.6%"; }
+  else if (price >= 90000) { rate = 0.005; band = "9억~12억 0.5%"; }
+  else if (price >= 20000) { rate = 0.004; band = "2억~9억 0.4%"; }
+  var fee = Math.round(price * rate);
+  var vat = Math.round(fee * 0.10);
+  return {
+    fee: fee, vat: vat, total: fee + vat, rate: rate, band: band,
+    note: "상한요율 " + band + " + 부가세 10%"
+  };
 }
 
 function calcDynamicLoan(priceMan, isToheo, houses, incomeMan) {
@@ -937,16 +1377,39 @@ function setIncome(inc) {
   renderAll();
 }
 
-function calcRealBurden(d, mode) {
+// 진짜 필요 현금 = 자기자본(매매가 - 대출한도, 갭투자는 갭) + 취득세·부대비용(취득세+교육세+농특세 + 중개보수+VAT) 추정
+function calcRealCashInfo(d, mode) {
   var isToheo = d[26] === 1;
-  var acqTax = calcDynamicAcqTax(Number(d[6]), Number(d[25] || 84), curHouses, isToheo);
-  var extra = acqTax + Number(d[12] || 0);
-  if (mode === "GAP") {
-    if (isToheo || curHouses >= 3) return -1;
-    return d[9] > 0 ? (d[9] + extra) : 0;
+  var sale = Number(d[6]) || 0;
+  var area = Number(d[25] || 84);
+  var tax = calcAcqTaxDetail(sale, area, curHouses, isToheo);
+  var fee = calcBrokerageFeeDetail(sale);
+  var extra = tax.total + fee.total;
+  var m = mode || curMode;
+  var info = {
+    mode: m, sale: sale, area: area, isToheo: isToheo,
+    tax: tax, fee: fee, extra: extra,
+    equity: 0, loan: 0, gap: Number(d[9] || 0),
+    blocked: false, nodata: false, realCash: 0
+  };
+  if (m === "GAP") {
+    if (isToheo || curHouses >= 3) { info.blocked = true; return info; }
+    if (info.gap <= 0) { info.nodata = true; return info; }
+    info.equity = info.gap;
+    info.realCash = info.gap + extra;
+  } else {
+    info.loan = calcDynamicLoan(sale, isToheo, curHouses, curIncome);
+    info.equity = sale - info.loan;
+    info.realCash = info.equity + extra;
   }
-  var loan = calcDynamicLoan(Number(d[6]), isToheo, curHouses, curIncome);
-  return (Number(d[6]) - loan) + extra;
+  return info;
+}
+
+function calcRealBurden(d, mode) {
+  var info = calcRealCashInfo(d, mode);
+  if (info.blocked) return -1;
+  if (info.nodata) return 0;
+  return info.realCash;
 }
 
 function addExtraCash(addMan) {
@@ -964,6 +1427,7 @@ function addExtraCash(addMan) {
 function renderAll() {
   saveFilterState();
   updateFilterSummary();
+  updateCompareBar();
   var ruleEl = document.getElementById("ruleBanner");
   if (ruleEl) {
     if (curView === "SEARCH") {
@@ -1163,11 +1627,15 @@ function renderAll() {
         }
       }
     }
+    var cmpOn = isInCompare(d[0]);
     htmlArr.push(
-      '<div class="apt-card ' + warnCls + '" data-cid="' + d[0] + '">' +
+      '<div class="apt-card ' + warnCls + (cmpOn ? ' in-cmp' : '') + '" data-cid="' + d[0] + '">' +
         '<div class="c-row1">' +
           '<div class="c-loc">' + d[2] + ' ' + d[3] + (d[5] > 0 ? (' · ' + d[5].toLocaleString() + '세대') : '') + ' · ' + specTxt + '</div>' +
-          '<span class="score-badge ' + sbCls + '">' + sbTxt + '</span>' +
+          '<div class="c-r1-right">' +
+            '<span class="score-badge ' + sbCls + '">' + sbTxt + '</span>' +
+            '<button type="button" class="cmp-btn' + (cmpOn ? ' on' : '') + '" data-cmp-cid="' + d[0] + '">' + (cmpOn ? '✓ 비교중' : '⚖️ 비교') + '</button>' +
+          '</div>' +
         '</div>' +
         '<div class="c-name">' + d[4] + '</div>' +
         '<div class="c-row2"><span class="c-price">' + fmtEok(d[6]) + '</span>' + okHtml + payBadge + '</div>' +
@@ -1177,6 +1645,7 @@ function renderAll() {
   }
   container.innerHTML = htmlArr.join("");
   document.getElementById("moreBtn").style.display = list.length > showLimit ? "block" : "none";
+  updateCompareBar();
 }
 
 function loadMore() {
@@ -1231,19 +1700,32 @@ function calcStressInfo(d) {
   return { hasLoan: true, hasNet: true, m4: m4, pct: p4, cls: cls, shortTxt: shortTxt, fullTxt: jd.txt };
 }
 
-function selectSheetType(cid, idx) {
-  var d = ROW_MAP.get(cid);
-  if (!d || !Array.isArray(d[28]) || !d[28][idx]) return;
+function applyTypeToRow(d, idx) {
+  if (!d) return null;
+  if (idx === -1 || typeof idx !== "number" || !Array.isArray(d[28]) || !d[28][idx]) return d;
   var t = d[28][idx];
-  var area = t[0], sale = t[2], lease = t[3];
   var clone = d.slice();
-  clone[6] = sale;
-  clone[7] = lease;
-  clone[9] = lease > 0 ? Math.max(0, sale - lease) : 0;
-  clone[25] = area;
+  clone[6] = t[2];
+  clone[7] = t[3];
+  clone[9] = t[3] > 0 ? Math.max(0, t[2] - t[3]) : 0;
+  clone[25] = t[0];
   if (t.length >= 6) {
     clone[23] = t[4] || "";
     clone[24] = Number(t[5]) > 0 ? Number(t[5]) : 0;
+  }
+  return clone;
+}
+
+function selectSheetType(cid, idx) {
+  var d = ROW_MAP.get(cid);
+  if (!d || !Array.isArray(d[28]) || !d[28][idx]) return;
+  var clone = applyTypeToRow(d, idx);
+  // 이미 비교함에 담긴 단지라면 선택한 평형 타입을 비교에도 반영
+  var ce = getCompareEntry(cid);
+  if (ce) {
+    ce.idx = idx;
+    saveCompareList();
+    updateCompareBar();
   }
   openSheet(cid, clone, idx);
 }
@@ -1255,6 +1737,7 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   currentSheetCid = cid;
   currentSheetRow = d;
 
+  currentSheetTypeIdx = -1;
   var typesWrap = document.getElementById("shTypes");
   if (typesWrap) {
     var tlist = (base && Array.isArray(base[28])) ? base[28] : [];
@@ -1266,6 +1749,7 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
         }
         if (curIdx === -1) curIdx = 0;
       }
+      currentSheetTypeIdx = curIdx;
       var chipHtml = "";
       var seenTypeLabels = {};
       for (var ci = 0; ci < tlist.length; ci++) {
@@ -1304,7 +1788,8 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
 
   var isToheo = d[26] === 1;
   var dynLoan = calcDynamicLoan(Number(d[6]), isToheo, curHouses, curIncome);
-  var dynTax = calcDynamicAcqTax(Number(d[6]), Number(d[25] || 84), curHouses, isToheo);
+  var rcInfo = calcRealCashInfo(d, curMode);
+  var dynTax = rcInfo.tax.total;
   var ltvPct = isToheo ? (curHouses === 1 ? 50 : 0) : (curHouses === 1 ? 70 : 60);
   var dsrNote = curIncome > 0 ? (" · DSR " + fmtEok(curIncome)) : "";
 
@@ -1321,17 +1806,37 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
     document.getElementById("shDeduct").innerText = "-" + fmtEok(dynLoan);
   }
 
-  var over85 = Number(d[25] || 84) > 85;
-  var taxDesc = "1주택 기본";
-  if (curHouses >= 4) taxDesc = "4주택+ 중과 " + (over85 ? "13.4%" : "12.4%");
-  else if (curHouses === 3 || (curHouses === 2 && isToheo)) taxDesc = curHouses + "주택 중과 " + (over85 ? "9.0%" : "8.4%");
-  else if (curHouses === 2) taxDesc = "비규제 2주택 일반";
   var taxLblEl = document.getElementById("shTaxLbl");
-  if (taxLblEl) taxLblEl.innerText = "취득세 추정 (" + taxDesc + ")";
+  if (taxLblEl) taxLblEl.innerText = "취득세 추정 (" + rcInfo.tax.tag + ")";
   document.getElementById("shTax").innerText = "+" + fmtEok(dynTax);
-  document.getElementById("shFee").innerText = "+" + fmtEok(d[12]);
+  document.getElementById("shFee").innerText = "+" + fmtEok(rcInfo.fee.total);
   var totalBurden = calcRealBurden(d, curMode);
   document.getElementById("shTotal").innerText = totalBurden === -1 ? "토허제 갭투자 불가 (실거주 선택)" : (totalBurden > 0 ? fmtEok(totalBurden) : "전세 데이터 없음");
+
+  // '진짜 필요 현금' = 자기자본(매매가 - 대출한도 / 갭) + 취득세·복비(추정) 상세 분해
+  var rcMain = document.getElementById("shRealCash");
+  if (rcMain) {
+    if (rcInfo.blocked) {
+      rcMain.innerText = "갭투자 불가";
+      document.getElementById("shRealBreak").innerText = isToheo ? "토지거래허가구역 · 실거주 2년 의무로 전세 승계 갭투자 불가" : "3주택 이상 갭투자 제한";
+    } else if (rcInfo.nodata) {
+      rcMain.innerText = "전세 데이터 없음";
+      document.getElementById("shRealBreak").innerText = "전세 시세가 없어 갭 기준 자기자본을 계산할 수 없습니다";
+    } else {
+      rcMain.innerText = fmtEok(rcInfo.realCash);
+      document.getElementById("shRealBreak").innerText = "자기자본 " + fmtEok(rcInfo.equity) + " + 취득세/복비 약 " + fmtEok(rcInfo.extra);
+    }
+    var eqLblEl = document.getElementById("shRealEquityLbl");
+    if (eqLblEl) eqLblEl.innerText = curMode === "GAP" ? "자기자본 (갭 = 매매가 - 전세보증금)" : "자기자본 (매매가 - 대출한도)";
+    var eqEl = document.getElementById("shRealEquity");
+    if (eqEl) eqEl.innerText = (rcInfo.blocked || rcInfo.nodata) ? "-" : fmtEok(rcInfo.equity);
+    var rtEl = document.getElementById("shRealTax");
+    if (rtEl) rtEl.innerText = "+" + fmtEok(rcInfo.tax.total) + " (" + (rcInfo.tax.rate * 100).toFixed(2) + "%)";
+    var rfEl = document.getElementById("shRealFee");
+    if (rfEl) rfEl.innerText = "+" + fmtEok(rcInfo.fee.total) + " (" + rcInfo.fee.band + " + VAT)";
+    var noteEl = document.getElementById("shRealNote");
+    if (noteEl) noteEl.innerText = "추정치 · " + rcInfo.tax.note + " / 중개보수: " + rcInfo.fee.note + " / 실제 세액·요율은 조건과 협의에 따라 달라질 수 있습니다";
+  }
 
   document.getElementById("shScore").innerText = d[13];
   document.getElementById("shPtsDisc").innerText = d[14] + "점";
@@ -1384,6 +1889,7 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   }
 
   syncSheetFavBtn();
+  syncSheetCompareBtn();
   document.getElementById("sheetBackdrop").classList.add("open");
 }
 
@@ -1533,8 +2039,8 @@ function downloadCardImage() {
     var hNow = (typeof curHouses !== "undefined") ? curHouses : 1;
     var incNow = (typeof curIncome !== "undefined") ? curIncome : 10000;
     var isToheo = Number(d[26]) === 1;
-    var dynTax = calcDynamicAcqTax(Number(d[6]), Number(d[25] || 84), hNow, isToheo);
-    var dynBroker = Number(d[12] || 0);
+    var dynTax = calcAcqTaxDetail(Number(d[6]), Number(d[25] || 84), hNow, isToheo).total;
+    var dynBroker = calcBrokerageFeeDetail(Number(d[6])).total;
     var maxLoan = calcDynamicLoan(Number(d[6]), isToheo, hNow, incNow);
     var reqCash = 0;
     if (modeNow === "GAP") {
@@ -1739,7 +2245,291 @@ function toggleSheetFav() {
   if (curView === "FAV") renderAll();
 }
 
+// ===== 2개 단지 VS 비교 모드 =====
+function getCompareEntry(cid) {
+  for (var i = 0; i < compareList.length; i++) {
+    if (String(compareList[i].cid) === String(cid)) return compareList[i];
+  }
+  return null;
+}
+function isInCompare(cid) { return !!getCompareEntry(cid); }
+function saveCompareList() {
+  try { localStorage.setItem("jikno_compare", JSON.stringify(compareList)); } catch (e) {}
+}
+function loadCompareList() {
+  try {
+    var raw = JSON.parse(localStorage.getItem("jikno_compare") || "[]");
+    if (!Array.isArray(raw)) return [];
+    var out = [];
+    for (var i = 0; i < raw.length && out.length < 2; i++) {
+      var it = raw[i];
+      if (typeof it === "string") out.push({ cid: it, idx: -1 });
+      else if (it && it.cid) out.push({ cid: String(it.cid), idx: (typeof it.idx === "number" ? it.idx : -1) });
+    }
+    return out;
+  } catch (e) { return []; }
+}
+function toggleCompare(cid, idx) {
+  if (!cid) return;
+  var cur = getCompareEntry(cid);
+  if (cur) {
+    compareList = compareList.filter(function(x) { return String(x.cid) !== String(cid); });
+  } else {
+    if (compareList.length >= 2) {
+      alert("최대 2개 단지까지 비교할 수 있습니다.\n비교 바에서 하나를 빼고 다시 담아주세요.");
+      return;
+    }
+    compareList.push({ cid: String(cid), idx: (typeof idx === "number" ? idx : -1) });
+  }
+  saveCompareList();
+  updateCompareBar();
+  syncCardCompareBtns();
+  if (currentSheetCid === cid) syncSheetCompareBtn();
+  var cb = document.getElementById("compareBackdrop");
+  if (cb && cb.classList.contains("open")) renderCompare();
+}
+function removeCompareAt(i) {
+  if (i < 0 || i >= compareList.length) return;
+  compareList.splice(i, 1);
+  saveCompareList();
+  updateCompareBar();
+  syncCardCompareBtns();
+  syncSheetCompareBtn();
+  var cb = document.getElementById("compareBackdrop");
+  if (cb && cb.classList.contains("open")) renderCompare();
+}
+function clearCompare() {
+  compareList = [];
+  saveCompareList();
+  updateCompareBar();
+  syncCardCompareBtns();
+  syncSheetCompareBtn();
+  var cb = document.getElementById("compareBackdrop");
+  if (cb) cb.classList.remove("open");
+}
+function updateCompareBar() {
+  var bar = document.getElementById("compareBar");
+  if (!bar) return;
+  if (!compareList.length) {
+    bar.classList.remove("show");
+    if (document.body) document.body.classList.remove("has-compare");
+    return;
+  }
+  bar.classList.add("show");
+  if (document.body) document.body.classList.add("has-compare");
+  var names = [];
+  for (var i = 0; i < compareList.length; i++) {
+    var e = compareList[i];
+    var base = ROW_MAP.get(e.cid);
+    var row = base ? applyTypeToRow(base, e.idx) : null;
+    names.push((i === 0 ? "A " : "B ") + (row ? row[4] : e.cid));
+  }
+  var titleEl = document.getElementById("cmpBarTitle");
+  var namesEl = document.getElementById("cmpBarNames");
+  var goEl = document.getElementById("cmpBarGo");
+  if (titleEl) titleEl.innerText = compareList.length >= 2 ? "⚖️ VS 비교 준비 완료 (2/2)" : "⚖️ 비교함 1/2 · 하나 더 담아주세요";
+  if (namesEl) namesEl.innerText = names.join("  vs  ");
+  if (goEl) {
+    if (compareList.length >= 2) {
+      goEl.disabled = false;
+      goEl.classList.add("ready");
+      goEl.innerText = "⚖️ 2개 비교하기";
+    } else {
+      goEl.disabled = true;
+      goEl.classList.remove("ready");
+      goEl.innerText = "1개 더 담기";
+    }
+  }
+}
+function syncCardCompareBtns() {
+  var btns = document.querySelectorAll(".cmp-btn");
+  for (var i = 0; i < btns.length; i++) {
+    var cid = btns[i].getAttribute("data-cmp-cid");
+    var on = isInCompare(cid);
+    btns[i].classList.toggle("on", on);
+    btns[i].innerText = on ? "✓ 비교중" : "⚖️ 비교";
+  }
+  var cards = document.querySelectorAll(".apt-card");
+  for (var j = 0; j < cards.length; j++) {
+    cards[j].classList.toggle("in-cmp", isInCompare(cards[j].getAttribute("data-cid")));
+  }
+}
+function syncSheetCompareBtn() {
+  var btn = document.getElementById("shCompareBtn");
+  if (!btn) return;
+  var on = currentSheetCid ? isInCompare(currentSheetCid) : false;
+  if (on) {
+    btn.innerText = "✓ 비교함에 담김 (누르면 빼기)";
+    btn.style.background = "#10B981";
+    btn.style.color = "#FFFFFF";
+    btn.style.borderColor = "#10B981";
+  } else {
+    btn.innerText = "⚖️ 이 단지 비교 담기";
+    btn.style.background = "#1E293B";
+    btn.style.color = "#38BDF8";
+    btn.style.borderColor = "rgba(56,189,248,0.45)";
+  }
+}
+function toggleSheetCompare() {
+  if (!currentSheetCid) return;
+  if (isInCompare(currentSheetCid)) {
+    toggleCompare(currentSheetCid);
+    return;
+  }
+  if (compareList.length >= 2) {
+    alert("최대 2개 단지까지 비교할 수 있습니다.\n비교 바에서 하나를 빼고 다시 담아주세요.");
+    return;
+  }
+  var idx = (typeof currentSheetTypeIdx === "number" && currentSheetTypeIdx >= 0) ? currentSheetTypeIdx : -1;
+  toggleCompare(currentSheetCid, idx);
+}
+function openCompare() {
+  if (compareList.length < 2) {
+    alert("비교할 단지를 2개 담아주세요.");
+    return;
+  }
+  renderCompare();
+  var cb = document.getElementById("compareBackdrop");
+  if (cb) cb.classList.add("open");
+}
+function closeCompare() {
+  var cb = document.getElementById("compareBackdrop");
+  if (cb) cb.classList.remove("open");
+}
+function openCompareDetail(i) {
+  var e = compareList[i];
+  if (!e) return;
+  closeCompare();
+  var d = ROW_MAP.get(e.cid);
+  if (!d) return;
+  if (typeof e.idx === "number" && e.idx >= 0 && Array.isArray(d[28]) && d[28][e.idx]) selectSheetType(e.cid, e.idx);
+  else openSheet(e.cid);
+}
+function escHtml(s) {
+  return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function getCompareRows() {
+  var rows = [];
+  for (var i = 0; i < compareList.length; i++) {
+    var e = compareList[i];
+    var base = ROW_MAP.get(e.cid);
+    if (!base) continue;
+    rows.push(applyTypeToRow(base, e.idx));
+  }
+  return rows;
+}
+function compareMetrics(d) {
+  var isToheo = d[26] === 1;
+  var sale = Number(d[6]) || 0;
+  var area = Number(d[25] || 84);
+  var rc = calcRealCashInfo(d, curMode);
+  var loan = calcDynamicLoan(sale, isToheo, curHouses, curIncome);
+  var netMan = curNetMonthly > 0 ? curNetMonthly : estimateNetMonthlyMan(curIncome);
+  var m4 = loan > 0 ? Math.round(calcPMTMan(loan, 4.0, 30)) : 0;
+  var m6 = loan > 0 ? Math.round(calcPMTMan(loan, 6.0, 30)) : 0;
+  var dsr = (netMan > 0 && m4 > 0) ? Math.round(m4 / netMan * 100) : 0;
+  var dsr6 = (netMan > 0 && m6 > 0) ? Math.round(m6 / netMan * 100) : 0;
+  var ltvPct = isToheo ? (curHouses === 1 ? 50 : 0) : (curHouses === 1 ? 70 : 60);
+  return {
+    d: d, isToheo: isToheo, sale: sale, area: area, rc: rc, loan: loan, ltvPct: ltvPct,
+    netMan: netMan, m4: m4, m6: m6, dsr: dsr, dsr6: dsr6,
+    lease: Number(d[7] || 0), j: Number(d[8] || 0), gap: Number(d[9] || 0),
+    score: Number(d[13] || 0), hh: Number(d[5] || 0), rtAmt: Number(d[24] || 0), rtDate: d[23] || ""
+  };
+}
+function renderCompare() {
+  var body = document.getElementById("compareBody");
+  if (!body) return;
+  var rows = getCompareRows();
+  if (rows.length < 2) {
+    body.innerHTML = '<div class="empty-card"><h3>비교할 단지 2개가 필요합니다</h3><p>단지 카드의 ⚖️ 비교 버튼으로 2개를 담아주세요.</p></div>';
+    return;
+  }
+  var a = compareMetrics(rows[0]);
+  var b = compareMetrics(rows[1]);
+  var winA = 0, winB = 0;
+  function vsRow(lbl, aMain, aSub, bMain, bSub, cmpA, cmpB, dir) {
+    var aWin = false, bWin = false;
+    if (dir && cmpA != null && cmpB != null && cmpA !== cmpB) {
+      if (dir === "lower") { aWin = cmpA < cmpB; bWin = cmpB < cmpA; }
+      else if (dir === "higher") { aWin = cmpA > cmpB; bWin = cmpB > cmpA; }
+    }
+    if (aWin) winA++;
+    if (bWin) winB++;
+    return '<div class="vs-row">' +
+      '<div class="vs-lbl">' + lbl + '</div>' +
+      '<div class="vs-val' + (aWin ? ' vs-win' : '') + '"><b>' + aMain + (aWin ? '<span class="vs-win-mark">✓</span>' : '') + '</b>' + (aSub ? '<small>' + aSub + '</small>' : '') + '</div>' +
+      '<div class="vs-val' + (bWin ? ' vs-win' : '') + '"><b>' + bMain + (bWin ? '<span class="vs-win-mark">✓</span>' : '') + '</b>' + (bSub ? '<small>' + bSub + '</small>' : '') + '</div>' +
+      '</div>';
+  }
+  function rcMainText(m) { return m.rc.blocked ? "갭투자 불가" : (m.rc.nodata ? "전세 데이터 없음" : fmtEok(m.rc.realCash)); }
+  function rcSubText(m) {
+    if (m.rc.blocked) return (m.isToheo ? "토허제 · 실거주 전용" : "3주택+ 갭투자 제한");
+    if (m.rc.nodata) return "전세 시세 데이터 없음";
+    return "자기자본 " + fmtEok(m.rc.equity) + " + 세금·복비 " + fmtEok(m.rc.extra);
+  }
+  function rcCmp(m) { return (m.rc.blocked || m.rc.nodata) ? null : m.rc.realCash; }
+  function loanSub(m) {
+    var reg = m.isToheo ? "토허제" : "비규제";
+    var inc = curIncome > 0 ? (" · 연소득 " + fmtEok(curIncome)) : " · 소득 제한 없음";
+    return reg + " · " + curHouses + "주택 LTV " + m.ltvPct + "%" + inc;
+  }
+  function monthSub(m) {
+    var pre = curMode === "GAP" ? "실거주 전환 기준 · " : "";
+    if (m.m4 <= 0) return pre + "대출 없음 · 현금 중심";
+    return pre + "4% 30년 · +2%p 월 " + m.m6.toLocaleString() + "만";
+  }
+  function dsrSub(m) {
+    if (m.netMan <= 0) return "연소득 미입력";
+    if (m.dsr <= 0) return "월 실수령 " + m.netMan.toLocaleString() + "만 · 대출 없음";
+    return "월 실수령 " + m.netMan.toLocaleString() + "만 · +2%p " + m.dsr6 + "%";
+  }
+  function leaseSub(m) {
+    if (m.lease <= 0) return "전세 데이터 없음";
+    return "전세가율 " + m.j + "% · 갭 " + fmtEok(m.gap);
+  }
+  var tableHtml = '<div class="vs-table">' +
+    '<div class="vs-row vs-row-head"><div class="vs-lbl">항목</div><div class="vs-val">A</div><div class="vs-val">B</div></div>' +
+    vsRow("대표 매매가", fmtEok(a.sale), "전용 " + a.area + "㎡", fmtEok(b.sale), "전용 " + b.area + "㎡", null, null, null) +
+    vsRow("최근 실거래가", a.rtAmt > 0 ? fmtEok(a.rtAmt) : "거래 없음", a.rtDate || "최근 실거래 없음", b.rtAmt > 0 ? fmtEok(b.rtAmt) : "거래 없음", b.rtDate || "최근 실거래 없음", null, null, null) +
+    vsRow("예상 대출한도", a.loan > 0 ? fmtEok(a.loan) : "대출 제한", loanSub(a), b.loan > 0 ? fmtEok(b.loan) : "대출 제한", loanSub(b), null, null, null) +
+    vsRow("진짜 필요 현금", rcMainText(a), rcSubText(a), rcMainText(b), rcSubText(b), rcCmp(a), rcCmp(b), "lower") +
+    vsRow("취득세·복비(추정)", "+" + fmtEok(a.rc.extra), "취득세 " + fmtEok(a.rc.tax.total) + " · 복비 " + fmtEok(a.rc.fee.total), "+" + fmtEok(b.rc.extra), "취득세 " + fmtEok(b.rc.tax.total) + " · 복비 " + fmtEok(b.rc.fee.total), a.rc.extra, b.rc.extra, "lower") +
+    vsRow("예상 월 원리금", a.m4 > 0 ? ("월 " + a.m4.toLocaleString() + "만") : "대출 없음", monthSub(a), b.m4 > 0 ? ("월 " + b.m4.toLocaleString() + "만") : "대출 없음", monthSub(b), a.loan > 0 ? a.m4 : null, b.loan > 0 ? b.m4 : null, "lower") +
+    vsRow("소득 대비 부담률(DSR)", a.dsr > 0 ? (a.dsr + "%") : "-", dsrSub(a), b.dsr > 0 ? (b.dsr + "%") : "-", dsrSub(b), a.dsr > 0 ? a.dsr : null, b.dsr > 0 ? b.dsr : null, "lower") +
+    vsRow("전세가·갭", a.lease > 0 ? fmtEok(a.lease) : "데이터 없음", leaseSub(a), b.lease > 0 ? fmtEok(b.lease) : "데이터 없음", leaseSub(b), a.gap > 0 ? a.gap : null, b.gap > 0 ? b.gap : null, "lower") +
+    vsRow("급매 점수", a.score + "점", a.score >= 80 ? "급매" : (a.score >= 60 ? "관심" : "보통"), b.score + "점", b.score >= 80 ? "급매" : (b.score >= 60 ? "관심" : "보통"), a.score, b.score, "higher") +
+    '</div>';
+  var verdict = "";
+  if (rcCmp(a) != null && rcCmp(b) != null) {
+    if (a.rc.realCash === b.rc.realCash) verdict = "진짜 필요 현금은 동일";
+    else verdict = (a.rc.realCash < b.rc.realCash ? "A" : "B") + "가 진짜 필요 현금 " + fmtEok(Math.abs(a.rc.realCash - b.rc.realCash)) + " 가벼움";
+  }
+  var headHtml = '<div class="vs-top">' +
+    '<div class="vs-card vs-a"><span class="vs-tag">A</span><div class="vs-name">' + escHtml(a.d[4]) + '</div><div class="vs-sub">' + escHtml(a.d[2] + " " + a.d[3]) + '</div><div class="vs-sub">' + fmtHhCount(a.hh) + (fmtBuiltYear(a.d[27]) ? " · " + fmtBuiltYear(a.d[27]) : "") + '</div></div>' +
+    '<div class="vs-mid">VS</div>' +
+    '<div class="vs-card vs-b"><span class="vs-tag">B</span><div class="vs-name">' + escHtml(b.d[4]) + '</div><div class="vs-sub">' + escHtml(b.d[2] + " " + b.d[3]) + '</div><div class="vs-sub">' + fmtHhCount(b.hh) + (fmtBuiltYear(b.d[27]) ? " · " + fmtBuiltYear(b.d[27]) : "") + '</div></div>' +
+    '</div>';
+  var sumHtml = '<div class="vs-summary">' +
+    '<div>항목 우세: <strong style="color:#38BDF8;">A ' + winA + '개</strong> · <strong style="color:#FBBF24;">B ' + winB + '개</strong></div>' +
+    (verdict ? '<div style="margin-top:4px;">' + verdict + '</div>' : '') +
+    '<div style="margin-top:4px;font-size:11px;color:#94A3B8;font-weight:600;">현재 조건(' + curHouses + '주택 · ' + (curMode === "LIVE" ? "실거주" : "갭투자") + (curIncome > 0 ? " · 연소득 " + fmtEok(curIncome) : "") + ') 기준 추정치이며 실제 세액·대출·요율과 다를 수 있습니다.</div>' +
+    '</div>';
+  var btnHtml = '<div class="vs-detail-row">' +
+    '<button type="button" class="sheet-save-btn" style="margin-top:0;background:#1E293B;color:#38BDF8;border:1px solid rgba(56,189,248,0.5);font-size:13.5px;height:44px;" onclick="openCompareDetail(0)">A 상세 보기</button>' +
+    '<button type="button" class="sheet-save-btn" style="margin-top:0;background:#1E293B;color:#FBBF24;border:1px solid rgba(251,191,36,0.5);font-size:13.5px;height:44px;" onclick="openCompareDetail(1)">B 상세 보기</button>' +
+    '</div>';
+  body.innerHTML = headHtml + tableHtml + sumHtml + btnHtml;
+}
+
 document.getElementById("cardList").addEventListener("click", function(e) {
+  var cmpBtn = e.target.closest(".cmp-btn");
+  if (cmpBtn) {
+    e.stopPropagation();
+    var ccid = cmpBtn.getAttribute("data-cmp-cid");
+    if (ccid) toggleCompare(ccid, -1);
+    return;
+  }
   var card = e.target.closest(".apt-card");
   if (card) {
     var cid = card.getAttribute("data-cid");
@@ -1751,9 +2541,11 @@ var initQ = new URLSearchParams(location.search).get("q");
 var initParams = new URLSearchParams(location.search);
 var hasFilterQuery = ["mode", "reg", "cash", "goal", "inc", "net", "houses", "hh300"].some(function(k) { return initParams.has(k); });
 restoreFilterState();
+compareList = loadCompareList();
 rebuildMap();
 updateSggOptions();
 updateFavBadge();
+updateCompareBar();
 if (initQ) {
   document.getElementById("qInput").value = initQ;
   setView("SEARCH");
@@ -1887,8 +2679,30 @@ def build_rows_and_index(items):
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>아파트 레이더 | 살 수 있고, 버틸 수 있는 집 · 월급·금리 스트레스 판정</title>
-<meta name="description" content="내 예산으로 어디까지 가능할까? 매수 방식, 지역, 보유 현금, 급매 기준 4단계만 선택하면 실부담금 기준 가능한 단지를 바로 보여줍니다.">
+<title>{_esc_html(SITE_TITLE)}</title>
+<meta name="description" content="{_esc_html(SITE_DESC)}">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="{SITE_BASE_URL}/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{_esc_html(SITE_NAME)}">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:title" content="{_esc_html(SITE_TITLE)}">
+<meta property="og:description" content="{_esc_html(SITE_DESC)}">
+<meta property="og:url" content="{SITE_BASE_URL}/">
+<meta property="og:image" content="{_esc_html(OG_IMAGE_URL)}">
+<meta property="og:image:width" content="{OG_IMAGE_W}">
+<meta property="og:image:height" content="{OG_IMAGE_H}">
+<meta property="og:image:alt" content="{_esc_html(OG_IMAGE_ALT)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{_esc_html(SITE_TITLE)}">
+<meta name="twitter:description" content="{_esc_html(SITE_DESC)}">
+<meta name="twitter:image" content="{_esc_html(OG_IMAGE_URL)}">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="아파트 레이더">
+<meta name="theme-color" content="#070B14">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
   :root {{
     --green: #059669;
@@ -2087,6 +2901,56 @@ def build_rows_and_index(items):
   .ext-link.hogang{{border-color:rgba(56,189,248,0.5);color:#38BDF8;}}
   .ext-link.kakao{{border-color:rgba(251,191,36,0.5);color:#FBBF24;}}
 
+  /* 진짜 필요 현금 · VS 비교 모드 */
+  .real-cash-box{{margin-top:10px;padding:12px 12px 11px;border-radius:12px;background:linear-gradient(135deg,rgba(52,211,153,0.16),rgba(56,189,248,0.10));border:1px solid rgba(52,211,153,0.55);}}
+  .real-cash-lbl{{font-size:12px;font-weight:900;color:#6EE7B7;margin-bottom:2px;}}
+  .real-cash-lbl span{{color:#94A3B8;font-weight:600;font-size:10.5px;}}
+  .real-cash-main{{font-size:25px;font-weight:900;color:#FFFFFF;letter-spacing:-0.5px;font-variant-numeric:tabular-nums;line-height:1.2;}}
+  .real-cash-sub{{font-size:12px;font-weight:800;color:#CBD5E1;margin-top:3px;}}
+  .real-cash-tbl{{margin-top:7px;}}
+  .real-cash-tbl .kv{{font-size:12.5px;padding:3px 0;}}
+  .real-cash-note{{font-size:10.5px;color:#94A3B8;line-height:1.45;margin-top:6px;font-weight:600;}}
+  .c-r1-right{{display:flex;align-items:center;gap:6px;flex:0 0 auto;}}
+  .cmp-btn{{flex:0 0 auto;border:1px solid #CBD5E1;background:#F8FAFC;color:#334155;font-size:11.5px;font-weight:800;padding:4px 7px;border-radius:7px;cursor:pointer;line-height:1.2;white-space:nowrap;}}
+  .cmp-btn.on{{background:#ECFDF5;border-color:#6EE7B7;color:#047857;}}
+  .apt-card.in-cmp{{border-color:#34D399;box-shadow:0 0 0 2px rgba(52,211,153,0.18);}}
+  .compare-bar{{position:fixed;left:10px;right:10px;bottom:64px;max-width:460px;margin:0 auto;display:none;align-items:center;gap:8px;padding:10px 12px;background:rgba(8,12,23,0.97);border:1px solid rgba(251,191,36,0.55);border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,0.45);z-index:45;}}
+  .compare-bar.show{{display:flex;}}
+  .cmp-bar-info{{flex:1;min-width:0;}}
+  .cmp-bar-title{{font-size:11px;font-weight:800;color:#FBBF24;letter-spacing:0.2px;margin-bottom:2px;}}
+  .cmp-bar-names{{font-size:12.5px;font-weight:800;color:#F8FAFC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}}
+  .cmp-bar-go{{flex:0 0 auto;border:none;border-radius:11px;padding:10px 11px;font-size:12.5px;font-weight:900;background:#334155;color:#94A3B8;cursor:pointer;white-space:nowrap;}}
+  .cmp-bar-go.ready{{background:linear-gradient(135deg,#FBBF24,#38BDF8);color:#070B14;}}
+  .cmp-bar-clear{{flex:0 0 auto;width:28px;height:28px;border-radius:50%;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.06);color:#CBD5E1;font-size:12px;font-weight:800;cursor:pointer;}}
+  body.has-compare .container{{padding-bottom:150px;}}
+  .vs-top{{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:stretch;margin-bottom:10px;}}
+  .vs-card{{background:rgba(17,24,39,0.9);border:1px solid rgba(56,189,248,0.35);border-radius:14px;padding:10px;min-width:0;}}
+  .vs-card.vs-b{{border-color:rgba(251,191,36,0.4);}}
+  .vs-tag{{display:inline-block;font-size:10.5px;font-weight:900;padding:1px 6px;border-radius:5px;background:rgba(56,189,248,0.18);color:#38BDF8;margin-bottom:4px;}}
+  .vs-card.vs-b .vs-tag{{background:rgba(251,191,36,0.18);color:#FBBF24;}}
+  .vs-name{{font-size:14px;font-weight:900;color:#FFFFFF;line-height:1.25;word-break:keep-all;}}
+  .vs-sub{{font-size:11px;color:#94A3B8;font-weight:600;margin-top:3px;line-height:1.3;}}
+  .vs-mid{{display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:900;color:#64748B;}}
+  .vs-table{{display:flex;flex-direction:column;border:1px solid rgba(255,255,255,0.08);border-radius:14px;overflow:hidden;background:rgba(255,255,255,0.06);gap:1px;}}
+  .vs-row{{display:grid;grid-template-columns:76px 1fr 1fr;gap:1px;background:rgba(255,255,255,0.07);}}
+  .vs-row > div{{background:#0F172A;padding:8px 7px;font-size:12.5px;color:#E2E8F0;min-width:0;word-break:keep-all;}}
+  .vs-row.vs-row-head > div{{background:#111827;font-size:11px;color:#94A3B8;font-weight:800;padding:5px 7px;}}
+  .vs-lbl{{color:#94A3B8 !important;font-size:11.5px !important;font-weight:800;line-height:1.3;}}
+  .vs-val b{{display:block;font-size:13.5px;font-weight:900;color:#FFFFFF;letter-spacing:-0.2px;}}
+  .vs-val small{{display:block;font-size:10.5px;color:#94A3B8;font-weight:600;margin-top:2px;line-height:1.3;}}
+  .vs-val.vs-win{{background:rgba(52,211,153,0.13);box-shadow:inset 0 0 0 1px rgba(52,211,153,0.38);}}
+  .vs-val.vs-win b{{color:#6EE7B7;}}
+  .vs-win-mark{{display:inline-block;font-size:10px;font-weight:900;color:#34D399;margin-left:3px;}}
+  .vs-summary{{font-size:12.5px;color:#CBD5E1;font-weight:700;margin-top:10px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.3);border-radius:12px;padding:9px 12px;}}
+  .vs-detail-row{{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;}}
+
+  /* 공유 딥링크 버튼 + 토스트 */
+  .filter-apply-row{{gap:8px;}}
+  .filter-share-btn{{flex:0 0 auto;width:auto;height:42px;padding:0 14px;border:1px solid rgba(251,191,36,0.45);border-radius:12px;background:rgba(251,191,36,0.14);color:#FBBF24;font-size:13px;font-weight:900;cursor:pointer;white-space:nowrap;}}
+  .fs-share-btn{{flex:0 0 auto;border:1px solid rgba(56,189,248,0.5);background:rgba(56,189,248,0.14);color:#38BDF8;font-size:12px;font-weight:900;padding:6px 9px;border-radius:9px;cursor:pointer;white-space:nowrap;}}
+  .app-toast{{position:fixed;left:50%;bottom:74px;transform:translate(-50%,16px);max-width:min(420px,calc(100vw - 28px));background:#0B101E;color:#F8FAFC;border:1px solid rgba(251,191,36,0.6);border-radius:14px;padding:12px 16px;font-size:13.5px;font-weight:800;line-height:1.45;box-shadow:0 10px 30px rgba(0,0,0,0.5);z-index:95;opacity:0;pointer-events:none;transition:opacity .22s ease,transform .22s ease;text-align:center;word-break:keep-all;}}
+  .app-toast.show{{opacity:1;transform:translate(-50%,0);}}
+
 </style>
 </head>
 <body>
@@ -2109,6 +2973,7 @@ def build_rows_and_index(items):
 
       <div class="filter-summary-bar" id="filterSummaryBar">
         <div class="fs-text" id="filterSummaryText">-</div>
+        <button type="button" class="fs-share-btn" id="filterSummaryShareBtn" onclick="copyConditionLink()" title="현재 조건을 담은 공유 링크 복사">🔗 복사</button>
         <button type="button" class="fs-edit-btn" id="filterEditBtn" onclick="expandFilterPanel()">조건 변경</button>
       </div>
       <div class="filter-panel-wrap" id="filterPanelWrap">
@@ -2252,6 +3117,7 @@ def build_rows_and_index(items):
         </div>
         <div class="filter-apply-row">
           <button type="button" class="filter-apply-btn" id="filterApplyBtn" onclick="collapseFilterPanel()">✓ 조건 적용하고 단지 목록 보기</button>
+          <button type="button" class="filter-share-btn" id="filterShareBtn" onclick="copyConditionLink()">🔗 내 조건 링크 복사</button>
         </div>
       </div>
       </div>
@@ -2289,6 +3155,16 @@ def build_rows_and_index(items):
   <div class="status-line" id="statusLine">불러오는 중...</div>
   <div class="card-list" id="cardList"></div>
   <button class="more-btn" id="moreBtn" onclick="loadMore()" style="display:none;">단지 더 보기</button>
+</div>
+
+<!-- 2개 단지 VS 비교 플로팅 바 -->
+<div class="compare-bar" id="compareBar">
+  <div class="cmp-bar-info">
+    <div class="cmp-bar-title" id="cmpBarTitle">⚖️ 비교함 0/2</div>
+    <div class="cmp-bar-names" id="cmpBarNames"></div>
+  </div>
+  <button type="button" class="cmp-bar-clear" onclick="clearCompare()" title="비교함 비우기">✕</button>
+  <button type="button" class="cmp-bar-go" id="cmpBarGo" onclick="openCompare()" disabled>1개 더 담기</button>
 </div>
 
 <!-- 하단 고정 탭바 (딥 네이비 + 골드, 위아래 정중앙 정렬) -->
@@ -2361,8 +3237,19 @@ def build_rows_and_index(items):
       <div class="kv"><span>KB 매매 일반가 ({NOW_STR})</span><strong id="shSale">-</strong></div>
       <div class="kv"><span id="shDeductLbl">대출 가능액 (LTV 70%)</span><strong id="shDeduct">-</strong></div>
       <div class="kv"><span id="shTaxLbl">취득세 추정 (1주택 기본)</span><strong id="shTax">-</strong></div>
-      <div class="kv"><span>중개수수료 추정 (상한)</span><strong id="shFee">-</strong></div>
+      <div class="kv"><span>중개수수료 추정 (상한요율 + VAT)</span><strong id="shFee">-</strong></div>
       <div class="kv total"><span>필요 총 실부담 현금</span><strong id="shTotal">-</strong></div>
+      <div class="real-cash-box" id="shRealBox">
+        <div class="real-cash-lbl">💎 진짜 필요 현금 <span>(취득세·복비 포함 추정)</span></div>
+        <div class="real-cash-main" id="shRealCash">-</div>
+        <div class="real-cash-sub" id="shRealBreak">-</div>
+        <div class="real-cash-tbl">
+          <div class="kv"><span id="shRealEquityLbl">자기자본 (매매가 - 대출한도)</span><strong id="shRealEquity">-</strong></div>
+          <div class="kv"><span>취득세·지방교육세·농특세 (추정)</span><strong id="shRealTax">-</strong></div>
+          <div class="kv"><span>중개보수 상한요율 + VAT (추정)</span><strong id="shRealFee">-</strong></div>
+        </div>
+        <div class="real-cash-note" id="shRealNote">-</div>
+      </div>
     </div>
 
     <div class="sec-box">
@@ -2408,9 +3295,30 @@ def build_rows_and_index(items):
       <button class="sheet-save-btn" style="margin-top:0;background:#1E293B;color:#F8FAFC;border:1px solid #334155;" id="shSaveBtn" onclick="toggleSheetFav()">관심 단지 저장</button>
       <button class="sheet-save-btn" style="margin-top:0;background:linear-gradient(135deg,#FBBF24,#38BDF8);color:#070B14;" onclick="downloadCardImage()">리서치 카드 저장</button>
     </div>
+    <button class="sheet-save-btn" id="shCompareBtn" style="margin-top:8px;background:#1E293B;color:#38BDF8;border:1px solid rgba(56,189,248,0.45);" onclick="toggleSheetCompare()">⚖️ 이 단지 비교 담기</button>
+    <button class="sheet-save-btn" id="shShareLinkBtn" style="margin-top:8px;background:#1E293B;color:#F8FAFC;border:1px solid rgba(255,255,255,0.22);" onclick="shareSheetLink()">🔗 이 단지·내 조건 공유하기</button>
     <div style="text-align:center;font-size:11.5px;color:#94A3B8;margin-top:8px;">가족·배우자 공유 및 블로그·스레드 첨부용 직노20퍼센트 리서치 카드가 저장됩니다</div>
   </div>
 </div>
+
+<!-- 2개 단지 VS 비교 모달 -->
+<div class="sheet-backdrop" id="compareBackdrop" onclick="closeCompare()">
+  <div class="sheet" onclick="event.stopPropagation()" style="max-height:92vh;">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head" style="margin-bottom:10px;">
+      <div>
+        <div style="font-size:12px;color:#FBBF24;font-weight:800;margin-bottom:2px;">HEAD TO HEAD · 직노20퍼센트 RESEARCH</div>
+        <h2 style="font-size:21px;font-weight:900;color:#FFFFFF;">⚖️ 2개 단지 VS 비교</h2>
+      </div>
+      <button class="sheet-close" onclick="closeCompare()">✕</button>
+    </div>
+    <div id="compareBody"></div>
+    <div style="text-align:center;font-size:11px;color:#94A3B8;margin-top:8px;">✓ 표시는 해당 항목에서 더 유리한 단지입니다 · 취득세·중개보수·대출한도는 추정치</div>
+  </div>
+</div>
+
+<!-- 공유 링크 복사 토스트 -->
+<div class="app-toast" id="appToast" role="status" aria-live="polite"></div>
 
 <script>
 window.DATA_DATE = "{NOW_STR}";
@@ -2534,12 +3442,26 @@ def main():
         shutil.rmtree("dist")
     os.makedirs("dist/apt", exist_ok=True)
 
-    sitemap_urls = [f"{SITE_BASE_URL}/"]
+    sitemap_entries = [(SITE_BASE_URL + "/", 1.0, "daily")]
+    # 같은 지역·동에 동명 단지가 있으면 전용면적(필요 시 cid)을 title에 붙여 모든 상세 페이지 title을 고유하게 만든다
+    _name_cnt = {}
     for item in results:
-        html = render_detail_html(item)
+        _k = (item['nm'], item['sgg'], item['emd'])
+        _name_cnt[_k] = _name_cnt.get(_k, 0) + 1
+    _used_title_extras = set()
+    for item in results:
+        _k = (item['nm'], item['sgg'], item['emd'])
+        _extra = ""
+        if _name_cnt.get(_k, 0) > 1:
+            _area = (item.get("rep") or {}).get("area", 0)
+            _extra = f"전용 {_area}㎡"
+            if (_k, _extra) in _used_title_extras:
+                _extra = f"전용 {_area}㎡ {item['cid']}"
+            _used_title_extras.add((_k, _extra))
+        html = render_detail_html(item, _extra)
         with open(f"dist/apt/{item['cid']}.html", "w", encoding="utf-8") as f:
             f.write(html)
-        sitemap_urls.append(f"{SITE_BASE_URL}/apt/{item['cid']}.html")
+        sitemap_entries.append((_apt_page_url(item['cid']), 0.7, "weekly"))
 
     from save_to_pg import save_results_to_postgres
     save_results_to_postgres(results, ISO_DATE)
@@ -2552,12 +3474,8 @@ def main():
     with open("dist/index.html", "w", encoding="utf-8") as f:
         f.write(index_html)
 
-    sitemap_xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-    for u in sitemap_urls:
-        sitemap_xml += f"  <url><loc>{u}</loc><lastmod>{ISO_DATE}</lastmod><changefreq>weekly</changefreq></url>\n"
-    sitemap_xml += "</urlset>\n"
-    with open("dist/sitemap.xml", "w", encoding="utf-8") as f:
-        f.write(sitemap_xml)
+    sitemap_chunks = write_sitemap_files("dist", sitemap_entries, ISO_DATE)
+    print(f"🗺️ sitemap.xml 생성 완료: {len(sitemap_entries):,}개 URL · {sitemap_chunks}개 파일", flush=True)
 
     icon_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0B101E"/><circle cx="256" cy="256" r="160" fill="none" stroke="#38BDF8" stroke-width="24" opacity="0.35"/><circle cx="256" cy="256" r="96" fill="none" stroke="#FBBF24" stroke-width="24"/><circle cx="256" cy="256" r="28" fill="#FBBF24"/><path d="M256 256 L370 142" stroke="#38BDF8" stroke-width="26" stroke-linecap="round"/></svg>'
     with open("dist/icon.svg", "w", encoding="utf-8") as f:
@@ -2592,6 +3510,10 @@ def main():
     with open("dist/icon-512.png", "wb") as f:
         f.write(_make_png(512))
 
+    # 1200x630 OG 공유 미리보기 커버 (카톡·스레드 링크 미리보기)
+    with open("dist/og-cover.png", "wb") as f:
+        f.write(_make_og_cover_png())
+
     sw_code = "self.addEventListener('install', function(e){ self.skipWaiting(); });\nself.addEventListener('fetch', function(e){});\n"
     with open("dist/sw.js", "w", encoding="utf-8") as f:
         f.write(sw_code)
@@ -2617,7 +3539,7 @@ def main():
             shutil.copy2(_lp, "dist/brand_logo.png")
             break
     with open("dist/robots.txt", "w", encoding="utf-8") as f:
-        f.write(f"User-agent: *\nAllow: /\nSitemap: {SITE_BASE_URL}/sitemap.xml\n")
+        f.write(f"User-agent: *\nAllow: /\n\nSitemap: {SITE_BASE_URL}/sitemap.xml\n")
 
     with open("dist/google894f2b1e5c838284.html", "w", encoding="utf-8") as f:
         f.write("google-site-verification: google894f2b1e5c838284.html\n")

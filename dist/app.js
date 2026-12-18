@@ -60,8 +60,10 @@ var curGoal = "MAX";
 var showLimit = 25;
 var currentSheetCid = null;
 var currentSheetRow = null;
+var currentSheetTypeIdx = -1;
 var curHh300 = true;
 var curFilterCollapsed = false;
+var compareList = [];
 
 function saveFilterState() {
   try {
@@ -132,6 +134,110 @@ function restoreFilterState() {
     document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, curCash));
     document.getElementById("customCashLabel").innerText = fmtEok(curCash);
   } catch (e) {}
+}
+
+/* ── 공유용 조건 딥링크 · 클립보드 복사 · Web Share · 토스트 ── */
+var appToastTimer = null;
+function showAppToast(msg) {
+  var el = document.getElementById("appToast");
+  if (!el) return;
+  el.textContent = msg || "";
+  el.classList.add("show");
+  if (appToastTimer) clearTimeout(appToastTimer);
+  appToastTimer = setTimeout(function() { el.classList.remove("show"); }, 3400);
+}
+
+function buildConditionLink(opts) {
+  var base = "";
+  try {
+    if (location && location.origin && location.origin !== "null") {
+      base = location.origin + (location.pathname || "/");
+    }
+  } catch (e) {}
+  if (!base) base = "https://apt-radar-5gh.pages.dev/";
+  var params = new URLSearchParams();
+  params.set("mode", curMode);
+  params.set("reg", curRegion);
+  params.set("cash", String(curCash));
+  params.set("goal", curGoal);
+  params.set("inc", String(curIncome));
+  params.set("houses", String(curHouses));
+  params.set("hh300", curHh300 ? "1" : "0");
+  if (curNetMonthly > 0) params.set("net", String(curNetMonthly));
+  if (opts && opts.q) params.set("q", String(opts.q));
+  return base + "?" + params.toString();
+}
+
+function copyTextFallback(text) {
+  try {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-1000px";
+    ta.style.left = "-1000px";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    if (ta.setSelectionRange) ta.setSelectionRange(0, ta.value.length);
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+    document.body.removeChild(ta);
+    return !!ok;
+  } catch (e) {
+    return false;
+  }
+}
+
+function copyTextToClipboard(text) {
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      var p = navigator.clipboard.writeText(text);
+      if (p && typeof p.then === "function") {
+        return p.then(function() { return true; }).catch(function() { return copyTextFallback(text); });
+      }
+      return Promise.resolve(true);
+    }
+  } catch (e) {}
+  try {
+    return Promise.resolve(copyTextFallback(text));
+  } catch (e2) {
+    return { then: function(fn) { fn(copyTextFallback(text)); return this; } };
+  }
+}
+
+function shareOrCopyLink(url, shareTitle) {
+  var title = shareTitle || "아파트 레이더";
+  // 모바일 등 Web Share API 지원 기기에서는 네이티브 공유 시트(카톡·스레드)도 함께 연다
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      var sp = navigator.share({ title: title, text: title, url: url });
+      if (sp && typeof sp.catch === "function") sp.catch(function() {});
+    }
+  } catch (e) {}
+  var handle = function(ok) {
+    if (ok) showAppToast("링크가 복사됐어요! 카톡이나 스레드에 붙여넣어 보세요");
+    else showAppToast("링크를 복사하지 못했어요. 주소창의 주소를 복사해 주세요");
+  };
+  try {
+    var pr = copyTextToClipboard(url);
+    if (pr && typeof pr.then === "function") pr.then(handle);
+    else handle(true);
+  } catch (e2) {
+    handle(copyTextFallback(url));
+  }
+  return url;
+}
+
+function copyConditionLink() {
+  return shareOrCopyLink(buildConditionLink(), "아파트 레이더 · " + buildFilterSummary());
+}
+
+function shareSheetLink() {
+  var nm = (currentSheetRow && currentSheetRow[4]) ? String(currentSheetRow[4]) : "";
+  var url = buildConditionLink(nm ? { q: nm } : null);
+  return shareOrCopyLink(url, nm ? ("아파트 레이더 · " + nm + " 시세·실부담금") : "아파트 레이더");
 }
 
 
@@ -468,22 +574,66 @@ function getMaxLoanMan(saleMan, isToheo) {
   return Math.min(ltv50, cap);
 }
 
-function calcDynamicAcqTax(priceMan, areaM2, houses, isToheo) {
-  var over85 = Number(areaM2 || 84) > 85;
-  var rate = 0.011;
-  if (houses >= 4) {
-    rate = over85 ? 0.134 : 0.124;
-  } else if (houses === 3 || (houses === 2 && isToheo)) {
-    rate = over85 ? 0.090 : 0.084;
+// 취득세 + 지방교육세 + 농어촌특별세 추정 (가격 구간·보유 주택 수·전용면적 85㎡ 초과 여부 반영)
+function calcAcqTaxDetail(priceMan, areaM2, houses, isToheo) {
+  var price = Number(priceMan) || 0;
+  var area = Number(areaM2 || 84);
+  var h = Number(houses || 1);
+  var over85 = area > 85;
+  var acqRate = 0.01, eduRate = 0.001, nongRate = 0.0;
+  var tag = "1주택 · 6억 이하 1.0%";
+  var note = "";
+  if (h >= 4) {
+    acqRate = 0.12; eduRate = 0.004; nongRate = over85 ? 0.006 : 0.0;
+    tag = "4주택+ 중과 " + ((acqRate + eduRate + nongRate) * 100).toFixed(1) + "%";
+    note = "취득세 12.0% + 지방교육세 0.4%" + (over85 ? " + 농어촌특별세 0.6%(전용 85㎡ 초과)" : " · 농특세 없음(전용 85㎡ 이하)");
+  } else if (h === 3 || (h === 2 && isToheo)) {
+    acqRate = 0.08; eduRate = 0.004; nongRate = over85 ? 0.006 : 0.0;
+    tag = h + "주택 " + (h === 2 ? "규제지역 " : "") + "중과 " + ((acqRate + eduRate + nongRate) * 100).toFixed(1) + "%";
+    note = "취득세 8.0% + 지방교육세 0.4%" + (over85 ? " + 농어촌특별세 0.6%(전용 85㎡ 초과)" : " · 농특세 없음(전용 85㎡ 이하)");
   } else {
-    if (priceMan <= 60000) rate = 0.01;
-    else if (priceMan <= 90000) rate = ((priceMan / 10000) * 2 / 3 - 3) / 100;
-    else rate = 0.03;
-    var edu = rate * 0.1;
-    var nong = over85 ? 0.002 : 0.0;
-    rate = rate + edu + nong;
+    var baseRate;
+    if (price <= 60000) { baseRate = 0.01; tag = "6억 이하 1.0%"; }
+    else if (price <= 90000) {
+      baseRate = ((price / 10000) * 2 / 3 - 3) / 100;
+      tag = "6~9억 누진 " + ((baseRate + baseRate * 0.1 + (over85 ? 0.002 : 0)) * 100).toFixed(2) + "%";
+    } else { baseRate = 0.03; tag = "9억 초과 3.0%"; }
+    acqRate = baseRate;
+    eduRate = baseRate * 0.1;
+    nongRate = over85 ? 0.002 : 0.0;
+    tag = (h === 2 ? "2주택 비규제 일반세율 · " : "1주택 · ") + tag;
+    note = "취득세 " + (acqRate * 100).toFixed(2) + "% + 지방교육세 " + (eduRate * 100).toFixed(2) + "%(취득세의 10%)" + (over85 ? " + 농어촌특별세 0.2%(전용 85㎡ 초과)" : " · 농어촌특별세 없음(전용 85㎡ 이하)");
+    if (h === 2) note += " · 2주택 조정지역(규제지역)은 8.4%/9.0% 중과";
   }
-  return Math.round(priceMan * rate);
+  var acq = Math.round(price * acqRate);
+  var edu = Math.round(price * eduRate);
+  var nong = Math.round(price * nongRate);
+  return {
+    acq: acq, edu: edu, nong: nong, total: acq + edu + nong,
+    rate: acqRate + eduRate + nongRate,
+    acqRate: acqRate, eduRate: eduRate, nongRate: nongRate,
+    over85: over85, tag: tag, note: note
+  };
+}
+
+function calcDynamicAcqTax(priceMan, areaM2, houses, isToheo) {
+  return calcAcqTaxDetail(priceMan, areaM2, houses, isToheo).total;
+}
+
+// 중개보수 상한요율 추정 + 부가세 10%
+function calcBrokerageFeeDetail(priceMan) {
+  var price = Number(priceMan) || 0;
+  var rate = 0.005, band = "2억 미만 0.5%";
+  if (price >= 150000) { rate = 0.007; band = "15억 이상 0.7%"; }
+  else if (price >= 120000) { rate = 0.006; band = "12억~15억 0.6%"; }
+  else if (price >= 90000) { rate = 0.005; band = "9억~12억 0.5%"; }
+  else if (price >= 20000) { rate = 0.004; band = "2억~9억 0.4%"; }
+  var fee = Math.round(price * rate);
+  var vat = Math.round(fee * 0.10);
+  return {
+    fee: fee, vat: vat, total: fee + vat, rate: rate, band: band,
+    note: "상한요율 " + band + " + 부가세 10%"
+  };
 }
 
 function calcDynamicLoan(priceMan, isToheo, houses, incomeMan) {
@@ -518,16 +668,39 @@ function setIncome(inc) {
   renderAll();
 }
 
-function calcRealBurden(d, mode) {
+// 진짜 필요 현금 = 자기자본(매매가 - 대출한도, 갭투자는 갭) + 취득세·부대비용(취득세+교육세+농특세 + 중개보수+VAT) 추정
+function calcRealCashInfo(d, mode) {
   var isToheo = d[26] === 1;
-  var acqTax = calcDynamicAcqTax(Number(d[6]), Number(d[25] || 84), curHouses, isToheo);
-  var extra = acqTax + Number(d[12] || 0);
-  if (mode === "GAP") {
-    if (isToheo || curHouses >= 3) return -1;
-    return d[9] > 0 ? (d[9] + extra) : 0;
+  var sale = Number(d[6]) || 0;
+  var area = Number(d[25] || 84);
+  var tax = calcAcqTaxDetail(sale, area, curHouses, isToheo);
+  var fee = calcBrokerageFeeDetail(sale);
+  var extra = tax.total + fee.total;
+  var m = mode || curMode;
+  var info = {
+    mode: m, sale: sale, area: area, isToheo: isToheo,
+    tax: tax, fee: fee, extra: extra,
+    equity: 0, loan: 0, gap: Number(d[9] || 0),
+    blocked: false, nodata: false, realCash: 0
+  };
+  if (m === "GAP") {
+    if (isToheo || curHouses >= 3) { info.blocked = true; return info; }
+    if (info.gap <= 0) { info.nodata = true; return info; }
+    info.equity = info.gap;
+    info.realCash = info.gap + extra;
+  } else {
+    info.loan = calcDynamicLoan(sale, isToheo, curHouses, curIncome);
+    info.equity = sale - info.loan;
+    info.realCash = info.equity + extra;
   }
-  var loan = calcDynamicLoan(Number(d[6]), isToheo, curHouses, curIncome);
-  return (Number(d[6]) - loan) + extra;
+  return info;
+}
+
+function calcRealBurden(d, mode) {
+  var info = calcRealCashInfo(d, mode);
+  if (info.blocked) return -1;
+  if (info.nodata) return 0;
+  return info.realCash;
 }
 
 function addExtraCash(addMan) {
@@ -545,6 +718,7 @@ function addExtraCash(addMan) {
 function renderAll() {
   saveFilterState();
   updateFilterSummary();
+  updateCompareBar();
   var ruleEl = document.getElementById("ruleBanner");
   if (ruleEl) {
     if (curView === "SEARCH") {
@@ -744,11 +918,15 @@ function renderAll() {
         }
       }
     }
+    var cmpOn = isInCompare(d[0]);
     htmlArr.push(
-      '<div class="apt-card ' + warnCls + '" data-cid="' + d[0] + '">' +
+      '<div class="apt-card ' + warnCls + (cmpOn ? ' in-cmp' : '') + '" data-cid="' + d[0] + '">' +
         '<div class="c-row1">' +
           '<div class="c-loc">' + d[2] + ' ' + d[3] + (d[5] > 0 ? (' · ' + d[5].toLocaleString() + '세대') : '') + ' · ' + specTxt + '</div>' +
-          '<span class="score-badge ' + sbCls + '">' + sbTxt + '</span>' +
+          '<div class="c-r1-right">' +
+            '<span class="score-badge ' + sbCls + '">' + sbTxt + '</span>' +
+            '<button type="button" class="cmp-btn' + (cmpOn ? ' on' : '') + '" data-cmp-cid="' + d[0] + '">' + (cmpOn ? '✓ 비교중' : '⚖️ 비교') + '</button>' +
+          '</div>' +
         '</div>' +
         '<div class="c-name">' + d[4] + '</div>' +
         '<div class="c-row2"><span class="c-price">' + fmtEok(d[6]) + '</span>' + okHtml + payBadge + '</div>' +
@@ -758,6 +936,7 @@ function renderAll() {
   }
   container.innerHTML = htmlArr.join("");
   document.getElementById("moreBtn").style.display = list.length > showLimit ? "block" : "none";
+  updateCompareBar();
 }
 
 function loadMore() {
@@ -812,19 +991,32 @@ function calcStressInfo(d) {
   return { hasLoan: true, hasNet: true, m4: m4, pct: p4, cls: cls, shortTxt: shortTxt, fullTxt: jd.txt };
 }
 
-function selectSheetType(cid, idx) {
-  var d = ROW_MAP.get(cid);
-  if (!d || !Array.isArray(d[28]) || !d[28][idx]) return;
+function applyTypeToRow(d, idx) {
+  if (!d) return null;
+  if (idx === -1 || typeof idx !== "number" || !Array.isArray(d[28]) || !d[28][idx]) return d;
   var t = d[28][idx];
-  var area = t[0], sale = t[2], lease = t[3];
   var clone = d.slice();
-  clone[6] = sale;
-  clone[7] = lease;
-  clone[9] = lease > 0 ? Math.max(0, sale - lease) : 0;
-  clone[25] = area;
+  clone[6] = t[2];
+  clone[7] = t[3];
+  clone[9] = t[3] > 0 ? Math.max(0, t[2] - t[3]) : 0;
+  clone[25] = t[0];
   if (t.length >= 6) {
     clone[23] = t[4] || "";
     clone[24] = Number(t[5]) > 0 ? Number(t[5]) : 0;
+  }
+  return clone;
+}
+
+function selectSheetType(cid, idx) {
+  var d = ROW_MAP.get(cid);
+  if (!d || !Array.isArray(d[28]) || !d[28][idx]) return;
+  var clone = applyTypeToRow(d, idx);
+  // 이미 비교함에 담긴 단지라면 선택한 평형 타입을 비교에도 반영
+  var ce = getCompareEntry(cid);
+  if (ce) {
+    ce.idx = idx;
+    saveCompareList();
+    updateCompareBar();
   }
   openSheet(cid, clone, idx);
 }
@@ -836,6 +1028,7 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   currentSheetCid = cid;
   currentSheetRow = d;
 
+  currentSheetTypeIdx = -1;
   var typesWrap = document.getElementById("shTypes");
   if (typesWrap) {
     var tlist = (base && Array.isArray(base[28])) ? base[28] : [];
@@ -847,6 +1040,7 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
         }
         if (curIdx === -1) curIdx = 0;
       }
+      currentSheetTypeIdx = curIdx;
       var chipHtml = "";
       var seenTypeLabels = {};
       for (var ci = 0; ci < tlist.length; ci++) {
@@ -885,7 +1079,8 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
 
   var isToheo = d[26] === 1;
   var dynLoan = calcDynamicLoan(Number(d[6]), isToheo, curHouses, curIncome);
-  var dynTax = calcDynamicAcqTax(Number(d[6]), Number(d[25] || 84), curHouses, isToheo);
+  var rcInfo = calcRealCashInfo(d, curMode);
+  var dynTax = rcInfo.tax.total;
   var ltvPct = isToheo ? (curHouses === 1 ? 50 : 0) : (curHouses === 1 ? 70 : 60);
   var dsrNote = curIncome > 0 ? (" · DSR " + fmtEok(curIncome)) : "";
 
@@ -902,17 +1097,37 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
     document.getElementById("shDeduct").innerText = "-" + fmtEok(dynLoan);
   }
 
-  var over85 = Number(d[25] || 84) > 85;
-  var taxDesc = "1주택 기본";
-  if (curHouses >= 4) taxDesc = "4주택+ 중과 " + (over85 ? "13.4%" : "12.4%");
-  else if (curHouses === 3 || (curHouses === 2 && isToheo)) taxDesc = curHouses + "주택 중과 " + (over85 ? "9.0%" : "8.4%");
-  else if (curHouses === 2) taxDesc = "비규제 2주택 일반";
   var taxLblEl = document.getElementById("shTaxLbl");
-  if (taxLblEl) taxLblEl.innerText = "취득세 추정 (" + taxDesc + ")";
+  if (taxLblEl) taxLblEl.innerText = "취득세 추정 (" + rcInfo.tax.tag + ")";
   document.getElementById("shTax").innerText = "+" + fmtEok(dynTax);
-  document.getElementById("shFee").innerText = "+" + fmtEok(d[12]);
+  document.getElementById("shFee").innerText = "+" + fmtEok(rcInfo.fee.total);
   var totalBurden = calcRealBurden(d, curMode);
   document.getElementById("shTotal").innerText = totalBurden === -1 ? "토허제 갭투자 불가 (실거주 선택)" : (totalBurden > 0 ? fmtEok(totalBurden) : "전세 데이터 없음");
+
+  // '진짜 필요 현금' = 자기자본(매매가 - 대출한도 / 갭) + 취득세·복비(추정) 상세 분해
+  var rcMain = document.getElementById("shRealCash");
+  if (rcMain) {
+    if (rcInfo.blocked) {
+      rcMain.innerText = "갭투자 불가";
+      document.getElementById("shRealBreak").innerText = isToheo ? "토지거래허가구역 · 실거주 2년 의무로 전세 승계 갭투자 불가" : "3주택 이상 갭투자 제한";
+    } else if (rcInfo.nodata) {
+      rcMain.innerText = "전세 데이터 없음";
+      document.getElementById("shRealBreak").innerText = "전세 시세가 없어 갭 기준 자기자본을 계산할 수 없습니다";
+    } else {
+      rcMain.innerText = fmtEok(rcInfo.realCash);
+      document.getElementById("shRealBreak").innerText = "자기자본 " + fmtEok(rcInfo.equity) + " + 취득세/복비 약 " + fmtEok(rcInfo.extra);
+    }
+    var eqLblEl = document.getElementById("shRealEquityLbl");
+    if (eqLblEl) eqLblEl.innerText = curMode === "GAP" ? "자기자본 (갭 = 매매가 - 전세보증금)" : "자기자본 (매매가 - 대출한도)";
+    var eqEl = document.getElementById("shRealEquity");
+    if (eqEl) eqEl.innerText = (rcInfo.blocked || rcInfo.nodata) ? "-" : fmtEok(rcInfo.equity);
+    var rtEl = document.getElementById("shRealTax");
+    if (rtEl) rtEl.innerText = "+" + fmtEok(rcInfo.tax.total) + " (" + (rcInfo.tax.rate * 100).toFixed(2) + "%)";
+    var rfEl = document.getElementById("shRealFee");
+    if (rfEl) rfEl.innerText = "+" + fmtEok(rcInfo.fee.total) + " (" + rcInfo.fee.band + " + VAT)";
+    var noteEl = document.getElementById("shRealNote");
+    if (noteEl) noteEl.innerText = "추정치 · " + rcInfo.tax.note + " / 중개보수: " + rcInfo.fee.note + " / 실제 세액·요율은 조건과 협의에 따라 달라질 수 있습니다";
+  }
 
   document.getElementById("shScore").innerText = d[13];
   document.getElementById("shPtsDisc").innerText = d[14] + "점";
@@ -965,6 +1180,7 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   }
 
   syncSheetFavBtn();
+  syncSheetCompareBtn();
   document.getElementById("sheetBackdrop").classList.add("open");
 }
 
@@ -1114,8 +1330,8 @@ function downloadCardImage() {
     var hNow = (typeof curHouses !== "undefined") ? curHouses : 1;
     var incNow = (typeof curIncome !== "undefined") ? curIncome : 10000;
     var isToheo = Number(d[26]) === 1;
-    var dynTax = calcDynamicAcqTax(Number(d[6]), Number(d[25] || 84), hNow, isToheo);
-    var dynBroker = Number(d[12] || 0);
+    var dynTax = calcAcqTaxDetail(Number(d[6]), Number(d[25] || 84), hNow, isToheo).total;
+    var dynBroker = calcBrokerageFeeDetail(Number(d[6])).total;
     var maxLoan = calcDynamicLoan(Number(d[6]), isToheo, hNow, incNow);
     var reqCash = 0;
     if (modeNow === "GAP") {
@@ -1320,7 +1536,291 @@ function toggleSheetFav() {
   if (curView === "FAV") renderAll();
 }
 
+// ===== 2개 단지 VS 비교 모드 =====
+function getCompareEntry(cid) {
+  for (var i = 0; i < compareList.length; i++) {
+    if (String(compareList[i].cid) === String(cid)) return compareList[i];
+  }
+  return null;
+}
+function isInCompare(cid) { return !!getCompareEntry(cid); }
+function saveCompareList() {
+  try { localStorage.setItem("jikno_compare", JSON.stringify(compareList)); } catch (e) {}
+}
+function loadCompareList() {
+  try {
+    var raw = JSON.parse(localStorage.getItem("jikno_compare") || "[]");
+    if (!Array.isArray(raw)) return [];
+    var out = [];
+    for (var i = 0; i < raw.length && out.length < 2; i++) {
+      var it = raw[i];
+      if (typeof it === "string") out.push({ cid: it, idx: -1 });
+      else if (it && it.cid) out.push({ cid: String(it.cid), idx: (typeof it.idx === "number" ? it.idx : -1) });
+    }
+    return out;
+  } catch (e) { return []; }
+}
+function toggleCompare(cid, idx) {
+  if (!cid) return;
+  var cur = getCompareEntry(cid);
+  if (cur) {
+    compareList = compareList.filter(function(x) { return String(x.cid) !== String(cid); });
+  } else {
+    if (compareList.length >= 2) {
+      alert("최대 2개 단지까지 비교할 수 있습니다.\n비교 바에서 하나를 빼고 다시 담아주세요.");
+      return;
+    }
+    compareList.push({ cid: String(cid), idx: (typeof idx === "number" ? idx : -1) });
+  }
+  saveCompareList();
+  updateCompareBar();
+  syncCardCompareBtns();
+  if (currentSheetCid === cid) syncSheetCompareBtn();
+  var cb = document.getElementById("compareBackdrop");
+  if (cb && cb.classList.contains("open")) renderCompare();
+}
+function removeCompareAt(i) {
+  if (i < 0 || i >= compareList.length) return;
+  compareList.splice(i, 1);
+  saveCompareList();
+  updateCompareBar();
+  syncCardCompareBtns();
+  syncSheetCompareBtn();
+  var cb = document.getElementById("compareBackdrop");
+  if (cb && cb.classList.contains("open")) renderCompare();
+}
+function clearCompare() {
+  compareList = [];
+  saveCompareList();
+  updateCompareBar();
+  syncCardCompareBtns();
+  syncSheetCompareBtn();
+  var cb = document.getElementById("compareBackdrop");
+  if (cb) cb.classList.remove("open");
+}
+function updateCompareBar() {
+  var bar = document.getElementById("compareBar");
+  if (!bar) return;
+  if (!compareList.length) {
+    bar.classList.remove("show");
+    if (document.body) document.body.classList.remove("has-compare");
+    return;
+  }
+  bar.classList.add("show");
+  if (document.body) document.body.classList.add("has-compare");
+  var names = [];
+  for (var i = 0; i < compareList.length; i++) {
+    var e = compareList[i];
+    var base = ROW_MAP.get(e.cid);
+    var row = base ? applyTypeToRow(base, e.idx) : null;
+    names.push((i === 0 ? "A " : "B ") + (row ? row[4] : e.cid));
+  }
+  var titleEl = document.getElementById("cmpBarTitle");
+  var namesEl = document.getElementById("cmpBarNames");
+  var goEl = document.getElementById("cmpBarGo");
+  if (titleEl) titleEl.innerText = compareList.length >= 2 ? "⚖️ VS 비교 준비 완료 (2/2)" : "⚖️ 비교함 1/2 · 하나 더 담아주세요";
+  if (namesEl) namesEl.innerText = names.join("  vs  ");
+  if (goEl) {
+    if (compareList.length >= 2) {
+      goEl.disabled = false;
+      goEl.classList.add("ready");
+      goEl.innerText = "⚖️ 2개 비교하기";
+    } else {
+      goEl.disabled = true;
+      goEl.classList.remove("ready");
+      goEl.innerText = "1개 더 담기";
+    }
+  }
+}
+function syncCardCompareBtns() {
+  var btns = document.querySelectorAll(".cmp-btn");
+  for (var i = 0; i < btns.length; i++) {
+    var cid = btns[i].getAttribute("data-cmp-cid");
+    var on = isInCompare(cid);
+    btns[i].classList.toggle("on", on);
+    btns[i].innerText = on ? "✓ 비교중" : "⚖️ 비교";
+  }
+  var cards = document.querySelectorAll(".apt-card");
+  for (var j = 0; j < cards.length; j++) {
+    cards[j].classList.toggle("in-cmp", isInCompare(cards[j].getAttribute("data-cid")));
+  }
+}
+function syncSheetCompareBtn() {
+  var btn = document.getElementById("shCompareBtn");
+  if (!btn) return;
+  var on = currentSheetCid ? isInCompare(currentSheetCid) : false;
+  if (on) {
+    btn.innerText = "✓ 비교함에 담김 (누르면 빼기)";
+    btn.style.background = "#10B981";
+    btn.style.color = "#FFFFFF";
+    btn.style.borderColor = "#10B981";
+  } else {
+    btn.innerText = "⚖️ 이 단지 비교 담기";
+    btn.style.background = "#1E293B";
+    btn.style.color = "#38BDF8";
+    btn.style.borderColor = "rgba(56,189,248,0.45)";
+  }
+}
+function toggleSheetCompare() {
+  if (!currentSheetCid) return;
+  if (isInCompare(currentSheetCid)) {
+    toggleCompare(currentSheetCid);
+    return;
+  }
+  if (compareList.length >= 2) {
+    alert("최대 2개 단지까지 비교할 수 있습니다.\n비교 바에서 하나를 빼고 다시 담아주세요.");
+    return;
+  }
+  var idx = (typeof currentSheetTypeIdx === "number" && currentSheetTypeIdx >= 0) ? currentSheetTypeIdx : -1;
+  toggleCompare(currentSheetCid, idx);
+}
+function openCompare() {
+  if (compareList.length < 2) {
+    alert("비교할 단지를 2개 담아주세요.");
+    return;
+  }
+  renderCompare();
+  var cb = document.getElementById("compareBackdrop");
+  if (cb) cb.classList.add("open");
+}
+function closeCompare() {
+  var cb = document.getElementById("compareBackdrop");
+  if (cb) cb.classList.remove("open");
+}
+function openCompareDetail(i) {
+  var e = compareList[i];
+  if (!e) return;
+  closeCompare();
+  var d = ROW_MAP.get(e.cid);
+  if (!d) return;
+  if (typeof e.idx === "number" && e.idx >= 0 && Array.isArray(d[28]) && d[28][e.idx]) selectSheetType(e.cid, e.idx);
+  else openSheet(e.cid);
+}
+function escHtml(s) {
+  return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function getCompareRows() {
+  var rows = [];
+  for (var i = 0; i < compareList.length; i++) {
+    var e = compareList[i];
+    var base = ROW_MAP.get(e.cid);
+    if (!base) continue;
+    rows.push(applyTypeToRow(base, e.idx));
+  }
+  return rows;
+}
+function compareMetrics(d) {
+  var isToheo = d[26] === 1;
+  var sale = Number(d[6]) || 0;
+  var area = Number(d[25] || 84);
+  var rc = calcRealCashInfo(d, curMode);
+  var loan = calcDynamicLoan(sale, isToheo, curHouses, curIncome);
+  var netMan = curNetMonthly > 0 ? curNetMonthly : estimateNetMonthlyMan(curIncome);
+  var m4 = loan > 0 ? Math.round(calcPMTMan(loan, 4.0, 30)) : 0;
+  var m6 = loan > 0 ? Math.round(calcPMTMan(loan, 6.0, 30)) : 0;
+  var dsr = (netMan > 0 && m4 > 0) ? Math.round(m4 / netMan * 100) : 0;
+  var dsr6 = (netMan > 0 && m6 > 0) ? Math.round(m6 / netMan * 100) : 0;
+  var ltvPct = isToheo ? (curHouses === 1 ? 50 : 0) : (curHouses === 1 ? 70 : 60);
+  return {
+    d: d, isToheo: isToheo, sale: sale, area: area, rc: rc, loan: loan, ltvPct: ltvPct,
+    netMan: netMan, m4: m4, m6: m6, dsr: dsr, dsr6: dsr6,
+    lease: Number(d[7] || 0), j: Number(d[8] || 0), gap: Number(d[9] || 0),
+    score: Number(d[13] || 0), hh: Number(d[5] || 0), rtAmt: Number(d[24] || 0), rtDate: d[23] || ""
+  };
+}
+function renderCompare() {
+  var body = document.getElementById("compareBody");
+  if (!body) return;
+  var rows = getCompareRows();
+  if (rows.length < 2) {
+    body.innerHTML = '<div class="empty-card"><h3>비교할 단지 2개가 필요합니다</h3><p>단지 카드의 ⚖️ 비교 버튼으로 2개를 담아주세요.</p></div>';
+    return;
+  }
+  var a = compareMetrics(rows[0]);
+  var b = compareMetrics(rows[1]);
+  var winA = 0, winB = 0;
+  function vsRow(lbl, aMain, aSub, bMain, bSub, cmpA, cmpB, dir) {
+    var aWin = false, bWin = false;
+    if (dir && cmpA != null && cmpB != null && cmpA !== cmpB) {
+      if (dir === "lower") { aWin = cmpA < cmpB; bWin = cmpB < cmpA; }
+      else if (dir === "higher") { aWin = cmpA > cmpB; bWin = cmpB > cmpA; }
+    }
+    if (aWin) winA++;
+    if (bWin) winB++;
+    return '<div class="vs-row">' +
+      '<div class="vs-lbl">' + lbl + '</div>' +
+      '<div class="vs-val' + (aWin ? ' vs-win' : '') + '"><b>' + aMain + (aWin ? '<span class="vs-win-mark">✓</span>' : '') + '</b>' + (aSub ? '<small>' + aSub + '</small>' : '') + '</div>' +
+      '<div class="vs-val' + (bWin ? ' vs-win' : '') + '"><b>' + bMain + (bWin ? '<span class="vs-win-mark">✓</span>' : '') + '</b>' + (bSub ? '<small>' + bSub + '</small>' : '') + '</div>' +
+      '</div>';
+  }
+  function rcMainText(m) { return m.rc.blocked ? "갭투자 불가" : (m.rc.nodata ? "전세 데이터 없음" : fmtEok(m.rc.realCash)); }
+  function rcSubText(m) {
+    if (m.rc.blocked) return (m.isToheo ? "토허제 · 실거주 전용" : "3주택+ 갭투자 제한");
+    if (m.rc.nodata) return "전세 시세 데이터 없음";
+    return "자기자본 " + fmtEok(m.rc.equity) + " + 세금·복비 " + fmtEok(m.rc.extra);
+  }
+  function rcCmp(m) { return (m.rc.blocked || m.rc.nodata) ? null : m.rc.realCash; }
+  function loanSub(m) {
+    var reg = m.isToheo ? "토허제" : "비규제";
+    var inc = curIncome > 0 ? (" · 연소득 " + fmtEok(curIncome)) : " · 소득 제한 없음";
+    return reg + " · " + curHouses + "주택 LTV " + m.ltvPct + "%" + inc;
+  }
+  function monthSub(m) {
+    var pre = curMode === "GAP" ? "실거주 전환 기준 · " : "";
+    if (m.m4 <= 0) return pre + "대출 없음 · 현금 중심";
+    return pre + "4% 30년 · +2%p 월 " + m.m6.toLocaleString() + "만";
+  }
+  function dsrSub(m) {
+    if (m.netMan <= 0) return "연소득 미입력";
+    if (m.dsr <= 0) return "월 실수령 " + m.netMan.toLocaleString() + "만 · 대출 없음";
+    return "월 실수령 " + m.netMan.toLocaleString() + "만 · +2%p " + m.dsr6 + "%";
+  }
+  function leaseSub(m) {
+    if (m.lease <= 0) return "전세 데이터 없음";
+    return "전세가율 " + m.j + "% · 갭 " + fmtEok(m.gap);
+  }
+  var tableHtml = '<div class="vs-table">' +
+    '<div class="vs-row vs-row-head"><div class="vs-lbl">항목</div><div class="vs-val">A</div><div class="vs-val">B</div></div>' +
+    vsRow("대표 매매가", fmtEok(a.sale), "전용 " + a.area + "㎡", fmtEok(b.sale), "전용 " + b.area + "㎡", null, null, null) +
+    vsRow("최근 실거래가", a.rtAmt > 0 ? fmtEok(a.rtAmt) : "거래 없음", a.rtDate || "최근 실거래 없음", b.rtAmt > 0 ? fmtEok(b.rtAmt) : "거래 없음", b.rtDate || "최근 실거래 없음", null, null, null) +
+    vsRow("예상 대출한도", a.loan > 0 ? fmtEok(a.loan) : "대출 제한", loanSub(a), b.loan > 0 ? fmtEok(b.loan) : "대출 제한", loanSub(b), null, null, null) +
+    vsRow("진짜 필요 현금", rcMainText(a), rcSubText(a), rcMainText(b), rcSubText(b), rcCmp(a), rcCmp(b), "lower") +
+    vsRow("취득세·복비(추정)", "+" + fmtEok(a.rc.extra), "취득세 " + fmtEok(a.rc.tax.total) + " · 복비 " + fmtEok(a.rc.fee.total), "+" + fmtEok(b.rc.extra), "취득세 " + fmtEok(b.rc.tax.total) + " · 복비 " + fmtEok(b.rc.fee.total), a.rc.extra, b.rc.extra, "lower") +
+    vsRow("예상 월 원리금", a.m4 > 0 ? ("월 " + a.m4.toLocaleString() + "만") : "대출 없음", monthSub(a), b.m4 > 0 ? ("월 " + b.m4.toLocaleString() + "만") : "대출 없음", monthSub(b), a.loan > 0 ? a.m4 : null, b.loan > 0 ? b.m4 : null, "lower") +
+    vsRow("소득 대비 부담률(DSR)", a.dsr > 0 ? (a.dsr + "%") : "-", dsrSub(a), b.dsr > 0 ? (b.dsr + "%") : "-", dsrSub(b), a.dsr > 0 ? a.dsr : null, b.dsr > 0 ? b.dsr : null, "lower") +
+    vsRow("전세가·갭", a.lease > 0 ? fmtEok(a.lease) : "데이터 없음", leaseSub(a), b.lease > 0 ? fmtEok(b.lease) : "데이터 없음", leaseSub(b), a.gap > 0 ? a.gap : null, b.gap > 0 ? b.gap : null, "lower") +
+    vsRow("급매 점수", a.score + "점", a.score >= 80 ? "급매" : (a.score >= 60 ? "관심" : "보통"), b.score + "점", b.score >= 80 ? "급매" : (b.score >= 60 ? "관심" : "보통"), a.score, b.score, "higher") +
+    '</div>';
+  var verdict = "";
+  if (rcCmp(a) != null && rcCmp(b) != null) {
+    if (a.rc.realCash === b.rc.realCash) verdict = "진짜 필요 현금은 동일";
+    else verdict = (a.rc.realCash < b.rc.realCash ? "A" : "B") + "가 진짜 필요 현금 " + fmtEok(Math.abs(a.rc.realCash - b.rc.realCash)) + " 가벼움";
+  }
+  var headHtml = '<div class="vs-top">' +
+    '<div class="vs-card vs-a"><span class="vs-tag">A</span><div class="vs-name">' + escHtml(a.d[4]) + '</div><div class="vs-sub">' + escHtml(a.d[2] + " " + a.d[3]) + '</div><div class="vs-sub">' + fmtHhCount(a.hh) + (fmtBuiltYear(a.d[27]) ? " · " + fmtBuiltYear(a.d[27]) : "") + '</div></div>' +
+    '<div class="vs-mid">VS</div>' +
+    '<div class="vs-card vs-b"><span class="vs-tag">B</span><div class="vs-name">' + escHtml(b.d[4]) + '</div><div class="vs-sub">' + escHtml(b.d[2] + " " + b.d[3]) + '</div><div class="vs-sub">' + fmtHhCount(b.hh) + (fmtBuiltYear(b.d[27]) ? " · " + fmtBuiltYear(b.d[27]) : "") + '</div></div>' +
+    '</div>';
+  var sumHtml = '<div class="vs-summary">' +
+    '<div>항목 우세: <strong style="color:#38BDF8;">A ' + winA + '개</strong> · <strong style="color:#FBBF24;">B ' + winB + '개</strong></div>' +
+    (verdict ? '<div style="margin-top:4px;">' + verdict + '</div>' : '') +
+    '<div style="margin-top:4px;font-size:11px;color:#94A3B8;font-weight:600;">현재 조건(' + curHouses + '주택 · ' + (curMode === "LIVE" ? "실거주" : "갭투자") + (curIncome > 0 ? " · 연소득 " + fmtEok(curIncome) : "") + ') 기준 추정치이며 실제 세액·대출·요율과 다를 수 있습니다.</div>' +
+    '</div>';
+  var btnHtml = '<div class="vs-detail-row">' +
+    '<button type="button" class="sheet-save-btn" style="margin-top:0;background:#1E293B;color:#38BDF8;border:1px solid rgba(56,189,248,0.5);font-size:13.5px;height:44px;" onclick="openCompareDetail(0)">A 상세 보기</button>' +
+    '<button type="button" class="sheet-save-btn" style="margin-top:0;background:#1E293B;color:#FBBF24;border:1px solid rgba(251,191,36,0.5);font-size:13.5px;height:44px;" onclick="openCompareDetail(1)">B 상세 보기</button>' +
+    '</div>';
+  body.innerHTML = headHtml + tableHtml + sumHtml + btnHtml;
+}
+
 document.getElementById("cardList").addEventListener("click", function(e) {
+  var cmpBtn = e.target.closest(".cmp-btn");
+  if (cmpBtn) {
+    e.stopPropagation();
+    var ccid = cmpBtn.getAttribute("data-cmp-cid");
+    if (ccid) toggleCompare(ccid, -1);
+    return;
+  }
   var card = e.target.closest(".apt-card");
   if (card) {
     var cid = card.getAttribute("data-cid");
@@ -1332,9 +1832,11 @@ var initQ = new URLSearchParams(location.search).get("q");
 var initParams = new URLSearchParams(location.search);
 var hasFilterQuery = ["mode", "reg", "cash", "goal", "inc", "net", "houses", "hh300"].some(function(k) { return initParams.has(k); });
 restoreFilterState();
+compareList = loadCompareList();
 rebuildMap();
 updateSggOptions();
 updateFavBadge();
+updateCompareBar();
 if (initQ) {
   document.getElementById("qInput").value = initQ;
   setView("SEARCH");
