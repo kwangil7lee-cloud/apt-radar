@@ -296,7 +296,8 @@ def render_detail_html(item):
     rt = item.get("rt")
     dm = evaluate_decision_metrics(item)
     title = f"아파트 레이더 | {item['sgg']} {item['nm']} 실부담금·급매점수·전세가율"
-    desc = f"{item['sgg']} {item['emd']} {item['nm']}({f"{item['hh']:,}세대" if item['hh'] > 0 else '확인필요'}) 매매 {fmt_eok(rep['sale_avg'])}, 실부담금 계산 및 급매 점수 {dm['bargain_score']}점."
+    hh_txt = f"{item['hh']:,}세대" if item['hh'] > 0 else "확인필요"
+    desc = f"{item['sgg']} {item['emd']} {item['nm']}({hh_txt}) 매매 {fmt_eok(rep['sale_avg'])}, 실부담금 계산 및 급매 점수 {dm['bargain_score']}점."
     if dm["is_toheo"]:
         cap_man = 60000 if rep["sale_avg"] <= 150000 else (40000 if rep["sale_avg"] <= 250000 else 20000)
         ltv_amt = min(int(round(rep["sale_avg"] * 0.50)), cap_man)
