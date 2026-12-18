@@ -26,6 +26,10 @@ OG_IMAGE_H = 630
 OG_IMAGE_ALT = "아파트 레이더 · 실부담금 역산 · 직노20퍼센트 리서치"
 TELEGRAM_URL = "https://t.me/jikno20_radar"
 CACHE_FILE = "kb_prices_cache.json"
+# Cloudflare Pages 배포 파일 수 한도(20,000개) 안에 들도록 정적 SEO 상세 페이지는
+# 세대수가 많은 단지부터 상위 15,000개만 생성한다. (dist/data.js에는 전체 단지 유지)
+SEO_PAGE_LIMIT = 15000
+CF_PAGES_FILE_LIMIT = 20000
 
 
 def _esc_html(s):
@@ -3433,23 +3437,35 @@ def main():
             item["rc"] = str(info.get("rc") or item.get("rc") or "0")
             results.append(item)
 
-    seo_items = sorted(results, key=lambda x: x.get("hh", 0), reverse=True)[:15000]
+    def _seo_sort_key(item):
+        try:
+            hh = int(item.get("hh") or 0)
+        except (TypeError, ValueError):
+            hh = 0
+        cid = str(item.get("cid", ""))
+        cid_key = (0, int(cid), "") if cid.isdigit() else (1, 0, cid)
+        # 세대수 내림차순(300세대 이상 먼저) → cid 오름차순으로 항상 같은 15,000개를 고른다
+        return (-hh, cid_key)
+
+    seo_items = sorted(results, key=_seo_sort_key)[:SEO_PAGE_LIMIT]
     for item in seo_items:
         gu_short = item["sgg"].split()[-1]
         item["rt"] = REALTRADE_MAP.get((gu_short, _norm_name(item["nm"])))
 
     if os.path.exists("dist"):
         shutil.rmtree("dist")
+    # 이전 빌드에서 남은 dist/apt/*.html 이 쌓여 20,000파일 한도를 넘지 않도록 항상 비우고 다시 쓴다
+    shutil.rmtree("dist/apt", ignore_errors=True)
     os.makedirs("dist/apt", exist_ok=True)
 
     sitemap_entries = [(SITE_BASE_URL + "/", 1.0, "daily")]
     # 같은 지역·동에 동명 단지가 있으면 전용면적(필요 시 cid)을 title에 붙여 모든 상세 페이지 title을 고유하게 만든다
     _name_cnt = {}
-    for item in results:
+    for item in seo_items:
         _k = (item['nm'], item['sgg'], item['emd'])
         _name_cnt[_k] = _name_cnt.get(_k, 0) + 1
     _used_title_extras = set()
-    for item in results:
+    for item in seo_items:
         _k = (item['nm'], item['sgg'], item['emd'])
         _extra = ""
         if _name_cnt.get(_k, 0) > 1:
@@ -3546,6 +3562,13 @@ def main():
 
     with open("dist/naver88d08aa267b4ce5fe3521adc264171ae.html", "w", encoding="utf-8") as f:
         f.write("naver-site-verification: naver88d08aa267b4ce5fe3521adc264171ae.html\n")
+
+    dist_file_count = sum(len(files) for _, _, files in os.walk("dist"))
+    print(f"📦 dist/ 파일 수: {dist_file_count:,}개 · SEO 상세 페이지 {len(seo_items):,}개 / 전체 단지 {len(results):,}개", flush=True)
+    if dist_file_count > CF_PAGES_FILE_LIMIT:
+        raise SystemExit(
+            f"❌ dist/ 파일 수({dist_file_count:,})가 Cloudflare Pages 한도({CF_PAGES_FILE_LIMIT:,})를 넘었습니다."
+        )
 
     print(f"🎉 프리미엄 다크+골드 테마 빌드 완료! ({len(results)}개 단지)", flush=True)
 
