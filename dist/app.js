@@ -59,16 +59,20 @@ var curNetMonthly = 0;
 var curGoal = "MAX";
 var showLimit = 25;
 var currentSheetCid = null;
+var curHh300 = true;
+var curFilterCollapsed = false;
 
 function saveFilterState() {
   try {
-    var st = { mode: curMode, reg: curRegion, cash: curCash, goal: curGoal, inc: curIncome, net: curNetMonthly };
+    var st = { mode: curMode, reg: curRegion, cash: curCash, goal: curGoal, inc: curIncome, net: curNetMonthly, houses: curHouses, hh300: curHh300 ? 1 : 0 };
     localStorage.setItem("jikno_filter_state", JSON.stringify(st));
     var params = new URLSearchParams(location.search);
     params.set("mode", curMode);
     params.set("reg", curRegion);
     params.set("cash", String(curCash));
     params.set("goal", curGoal);
+    params.set("houses", String(curHouses));
+    params.set("hh300", curHh300 ? "1" : "0");
     if (curIncome > 0) params.set("inc", String(curIncome));
     if (curNetMonthly > 0) params.set("net", String(curNetMonthly));
     else params.delete("net");
@@ -91,6 +95,12 @@ function restoreFilterState() {
     if (!isNaN(pInc) && pInc >= 0) curIncome = pInc;
     var pNet = parseInt(params.get("net") || saved.net || "0", 10);
     if (!isNaN(pNet) && pNet >= 0) curNetMonthly = pNet;
+    var pHouses = parseInt(params.get("houses") || saved.houses || "1", 10) || 1;
+    if (pHouses < 1 || pHouses > 4) pHouses = 1;
+    curHouses = pHouses;
+    var pHh300 = params.get("hh300");
+    if (pHh300 === null) pHh300 = saved.hh300;
+    curHh300 = (pHh300 === null || pHh300 === undefined || pHh300 === "") ? true : (String(pHh300) !== "0" && String(pHh300) !== "false");
 
     document.getElementById("m-LIVE").classList.toggle("active", curMode === "LIVE");
     document.getElementById("m-GAP").classList.toggle("active", curMode === "GAP");
@@ -100,6 +110,10 @@ function restoreFilterState() {
     document.querySelectorAll(".goal-btn").forEach(function(el) {
       el.classList.toggle("active", el.getAttribute("data-g") === curGoal);
     });
+    document.querySelectorAll(".house-btn").forEach(function(el) {
+      el.classList.toggle("active", parseInt(el.getAttribute("data-h"), 10) === curHouses);
+    });
+    syncHh300Btn();
 
     var presets = [10000, 20000, 30000, 50000, 100000];
     if (presets.indexOf(curCash) !== -1) {
@@ -163,6 +177,98 @@ function toggleAdvPanel() {
   if (p) p.classList.toggle("open");
 }
 
+function syncHh300Btn() {
+  var btn = document.getElementById("hh300Toggle");
+  if (!btn) return;
+  btn.classList.toggle("active", curHh300);
+  btn.innerText = (curHh300 ? "✓ " : "") + "300세대+ 환금성 추천";
+}
+
+function toggleHh300() {
+  curHh300 = !curHh300;
+  syncHh300Btn();
+  showLimit = 25;
+  renderAll();
+}
+
+function filterRegionLabel(r) {
+  var m = { ALL: "전국", SEOUL: "서울", METRO: "경기·인천", BUSAN: "부산", DAEGU: "대구", DAEJEON: "대전", GWANGJU: "광주", ULSAN: "울산", LOCAL: "기타 지방", GYEONGGI: "경기" };
+  return m[r] || r;
+}
+function filterGoalLabel(g) {
+  var m = { MAX: "최대 가능", REBOUND: "알짜반등", BARGAIN: "급매", SURGE: "상한돌파", SAFE: "전세가율 안전", NEWBIG: "신축·대단지" };
+  return m[g] || g;
+}
+function filterHouseLabel(h) {
+  if (h === 2) return "2주택";
+  if (h === 3) return "3주택";
+  if (h >= 4) return "4주택+";
+  return "무주택·1주택";
+}
+function filterCashLabel(v) {
+  v = Math.round(Number(v) || 0);
+  if (v >= 10000) return (Math.round((v / 10000) * 10) / 10) + "억 이하";
+  return v.toLocaleString() + "만 이하";
+}
+function filterIncomeLabel(inc) {
+  inc = Number(inc) || 0;
+  if (inc <= 0) return "소득 기준 없음";
+  if (inc >= 10000) return "연 " + (Math.round((inc / 10000) * 10) / 10) + "억";
+  return "연 " + (Math.round((inc / 1000) * 10) / 10) + "천만";
+}
+function filterSortLabel(s) {
+  var m = { SCORE: "급매 점수순", PRICE_DESC: "가격 높은순", PRICE_ASC: "가격 낮은순", BURDEN_ASC: "실부담금 낮은순", J_ASC: "전세가율 낮은순", YEAR_DESC: "최신 연식순" };
+  return m[s] || "";
+}
+function buildFilterSummary() {
+  var parts = [];
+  parts.push(curMode === "LIVE" ? "실거주" : "전세 낀 갭");
+  var regTxt = filterRegionLabel(curRegion);
+  if (curSgg && curSgg !== "ALL") regTxt += " " + curSgg;
+  parts.push(regTxt);
+  parts.push(filterCashLabel(curCash));
+  parts.push(filterHouseLabel(curHouses));
+  parts.push(filterIncomeLabel(curIncome));
+  if (curGoal !== "MAX") parts.push(filterGoalLabel(curGoal));
+  parts.push(curHh300 ? "300세대+" : "300세대 미만 포함");
+  var advCnt = 0;
+  if (curAreaF !== "ALL") advCnt++;
+  if (curAgeF !== "ALL") advCnt++;
+  if (curHhF > 0) advCnt++;
+  if (curPriceF !== "ALL") advCnt++;
+  if (advCnt > 0) parts.push("세부 필터 " + advCnt + "개");
+  if (curSortF !== "DEFAULT") parts.push(filterSortLabel(curSortF));
+  return parts.join(" · ");
+}
+function updateFilterSummary() {
+  var el = document.getElementById("filterSummaryText");
+  if (el) el.innerText = buildFilterSummary();
+  var bar = document.getElementById("filterSummaryBar");
+  if (bar) bar.classList.toggle("show", curFilterCollapsed);
+  var wrap = document.getElementById("filterPanelWrap");
+  if (wrap) wrap.classList.toggle("collapsed", curFilterCollapsed);
+}
+function setFilterCollapsed(collapsed) {
+  curFilterCollapsed = !!collapsed;
+  updateFilterSummary();
+}
+function collapseFilterPanel() {
+  setFilterCollapsed(true);
+  var listEl = document.getElementById("listSection");
+  if (listEl) {
+    try { listEl.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    catch (e) { try { listEl.scrollIntoView(true); } catch (e2) {} }
+  }
+}
+function expandFilterPanel() {
+  setFilterCollapsed(false);
+  var vf = document.getElementById("viewFilter");
+  if (vf) {
+    try { vf.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    catch (e) { try { vf.scrollIntoView(true); } catch (e2) {} }
+  }
+}
+
 function onSubFilterChange() {
   curSgg = (document.getElementById("sggSelect") || {}).value || "ALL";
   curAreaF = (document.getElementById("areaSelect") || {}).value || "ALL";
@@ -197,6 +303,7 @@ function passAdvFilters(d) {
   if (curAgeF === "15" && age > 15) return false;
   if (curAgeF === "20P" && (age === 999 || age < 20)) return false;
   if (curHhF > 0 && Number(d[5] || 0) < curHhF) return false;
+  if (curHh300 && Number(d[5] || 0) < 300) return false;
   var pr = Number(d[6] || 0);
   if (curPriceF === "U5" && pr > 50000) return false;
   if (curPriceF === "5T9" && (pr <= 50000 || pr > 90000)) return false;
@@ -234,6 +341,18 @@ function fmtEok(m) {
   if (e > 0 && r > 0) return e + "억 " + r.toLocaleString() + "만";
   if (e > 0) return e + "억 원";
   return r.toLocaleString() + "만 원";
+}
+
+function fmtBuiltYear(ym) {
+  var s = String(ym || "");
+  if (/^\d{4}/.test(s)) return s.slice(0, 4) + "년식";
+  if (s.indexOf("신축") !== -1) return "신축·실거래";
+  return "";
+}
+
+function fmtHhCount(hh) {
+  hh = Number(hh || 0);
+  return hh > 0 ? hh.toLocaleString() + "세대" : "세대수 미확인";
 }
 
 function getFavs() {
@@ -424,6 +543,7 @@ function addExtraCash(addMan) {
 
 function renderAll() {
   saveFilterState();
+  updateFilterSummary();
   var ruleEl = document.getElementById("ruleBanner");
   if (ruleEl) {
     if (curView === "SEARCH") {
@@ -512,6 +632,10 @@ function renderAll() {
     statText = modeTxt + " " + fmtEok(curCash) + " 이하" + maxPrcTxt + " (" + list.length.toLocaleString() + "개)" + (isFullLoaded ? "" : " · 로딩중");
   }
   document.getElementById("statusLine").innerText = statText;
+  var applyBtnEl = document.getElementById("filterApplyBtn");
+  if (applyBtnEl) {
+    applyBtnEl.innerText = (curView === "FILTER" ? ("✓ 조건 적용하고 단지 목록 보기 (" + list.length.toLocaleString() + "개)") : "✓ 조건 적용하고 단지 목록 보기");
+  }
 
   var container = document.getElementById("cardList");
   if (list.length === 0) {
@@ -603,17 +727,30 @@ function renderAll() {
     var tag1 = d[18] ? ('<span class="r-tag ' + tag1Cls + '">' + d[18] + '</span>') : "";
     var tag2 = d[19] ? ('<span class="r-tag">' + d[19] + '</span>') : "";
 
-    var ymStr = d[27] ? (String(d[27]).slice(0, 4) + "년식") : "";
+    var ymStr = fmtBuiltYear(d[27]);
     var specTxt = "전용 " + d[25] + "㎡" + (ymStr ? (" · " + ymStr) : "");
     var srcNote = String(d[0]).indexOf("RT_") === 0 ? "실거래 기준 추정 · 호가 아님" : "KB시세 추정 · 실제 호가 아님";
+    var payBadge = "";
+    if (curMode === "LIVE") {
+      var psi = calcStressInfo(d);
+      if (psi) {
+        if (!psi.hasLoan) {
+          payBadge = '<span class="pay-badge pay-none">현금 매수 · 월 원리금 없음</span>';
+        } else if (!psi.hasNet) {
+          payBadge = '<span class="pay-badge pay-none">월 ' + psi.m4.toLocaleString() + '만 (소득 미입력)</span>';
+        } else {
+          payBadge = '<span class="pay-badge ' + psi.cls + '" title="' + psi.fullTxt + '">월 ' + psi.m4.toLocaleString() + '만 (' + psi.pct + '% · ' + psi.shortTxt + ')</span>';
+        }
+      }
+    }
     htmlArr.push(
       '<div class="apt-card ' + warnCls + '" data-cid="' + d[0] + '">' +
         '<div class="c-row1">' +
-          '<div class="c-loc">' + d[2] + ' ' + d[3] + ' · ' + (d[5] > 0 ? d[5].toLocaleString() + '세대' : '확인필요') + ' · ' + specTxt + '</div>' +
+          '<div class="c-loc">' + d[2] + ' ' + d[3] + (d[5] > 0 ? (' · ' + d[5].toLocaleString() + '세대') : '') + ' · ' + specTxt + '</div>' +
           '<span class="score-badge ' + sbCls + '">' + sbTxt + '</span>' +
         '</div>' +
         '<div class="c-name">' + d[4] + '</div>' +
-        '<div class="c-row2"><span class="c-price">' + fmtEok(d[6]) + '</span>' + okHtml + '</div>' +
+        '<div class="c-row2"><span class="c-price">' + fmtEok(d[6]) + '</span>' + okHtml + payBadge + '</div>' +
         '<div class="c-row3"><span class="kb-est-note">' + srcNote + '</span><span>' + jTxt + ' · ' + rtTxt + '</span>' + tag1 + tag2 + '</div>' +
       '</div>'
     );
@@ -652,6 +789,28 @@ function judgeStress(pctBase, pctPlus2) {
   return { txt: "무리한 수준 · 금리 상승 시 위험", col: "#FB7185" };
 }
 
+function calcStressInfo(d) {
+  if (curMode !== "LIVE") return null;
+  var isToheo = d[26] === 1;
+  var ltvPct = isToheo ? (curHouses === 1 ? 50 : 0) : (curHouses === 1 ? 70 : 60);
+  if (ltvPct <= 0) return { hasLoan: false, hasNet: false, m4: 0, pct: 0, cls: "pay-none", shortTxt: "대출 제한", fullTxt: "규제지역 다주택 대출 제한 (LTV 0%)" };
+  var loan = calcDynamicLoan(Number(d[6]), isToheo, curHouses, curIncome);
+  var netMan = curNetMonthly > 0 ? curNetMonthly : estimateNetMonthlyMan(curIncome);
+  if (!loan || loan <= 0) return { hasLoan: false, hasNet: netMan > 0, m4: 0, pct: 0, cls: "pay-none", shortTxt: "대출 없음", fullTxt: "대출 없음 · 현금 매수" };
+  var m4 = Math.round(calcPMTMan(loan, 4.0, 30));
+  var m6 = Math.round(calcPMTMan(loan, 6.0, 30));
+  if (!netMan || netMan <= 0) return { hasLoan: true, hasNet: false, m4: m4, pct: 0, cls: "pay-none", shortTxt: "소득 미입력", fullTxt: "월 " + m4.toLocaleString() + "만 원 (연소득 미입력)" };
+  var p4 = Math.round((m4 / netMan) * 100);
+  var p6 = Math.round((m6 / netMan) * 100);
+  var jd = judgeStress(p4, p6);
+  var cls = "pay-warn", shortTxt = "주의";
+  if (p4 <= 25 && p6 <= 32) { cls = "pay-safe"; shortTxt = "안정"; }
+  else if (p4 <= 35 && p6 <= 42) { cls = "pay-warn"; shortTxt = "주의"; }
+  else if (p4 <= 42) { cls = "pay-press"; shortTxt = "압박"; }
+  else { cls = "pay-risk"; shortTxt = "위험"; }
+  return { hasLoan: true, hasNet: true, m4: m4, pct: p4, cls: cls, shortTxt: shortTxt, fullTxt: jd.txt };
+}
+
 function selectSheetType(cid, idx) {
   var d = ROW_MAP.get(cid);
   if (!d || !Array.isArray(d[28]) || !d[28][idx]) return;
@@ -683,13 +842,18 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
         if (curIdx === -1) curIdx = 0;
       }
       var chipHtml = "";
+      var seenTypeLabels = {};
       for (var ci = 0; ci < tlist.length; ci++) {
         var tp = tlist[ci];
+        if (!tp) continue;
+        var typeLabel = tp[0] + "㎡ (" + tp[1] + "평)";
+        if (seenTypeLabels[typeLabel]) continue;
+        seenTypeLabels[typeLabel] = true;
         var isAct = ci === curIdx;
         var st = isAct
           ? "background:#FBBF24;color:#0F172A;border:1px solid #FBBF24;"
           : "background:#1E293B;color:#CBD5E1;border:1px solid #334155;";
-        chipHtml += '<button type="button" onclick="selectSheetType(\'' + cid + '\',' + ci + ')" style="padding:4px 9px;border-radius:999px;font-size:12px;font-weight:800;cursor:pointer;' + st + '">' + tp[0] + '㎡ (' + tp[1] + '평)</button>';
+        chipHtml += '<button type="button" onclick="selectSheetType(\'' + cid + '\',' + ci + ')" style="padding:4px 9px;border-radius:999px;font-size:12px;font-weight:800;cursor:pointer;' + st + '">' + typeLabel + '</button>';
       }
       typesWrap.innerHTML = chipHtml;
       typesWrap.style.display = "flex";
@@ -699,10 +863,19 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
     }
   }
 
-  document.getElementById("shLoc").innerText = d[2] + " " + d[3] + " · " + (d[5] > 0 ? d[5].toLocaleString() + "세대" : "확인필요");
+  document.getElementById("shLoc").innerText = d[2] + " " + d[3] + " · " + fmtHhCount(d[5]);
   document.getElementById("shName").innerText = d[4];
   document.getElementById("shArea").innerText = d[25];
   document.getElementById("shSale").innerText = fmtEok(d[6]);
+
+  var linkQuery = [d[2], d[3], d[4]].filter(Boolean).join(" ");
+  var encLinkQuery = encodeURIComponent(linkQuery);
+  var naverLink = document.getElementById("shLinkNaver");
+  if (naverLink) naverLink.href = "https://m.land.naver.com/search/result/" + encLinkQuery;
+  var hogangLink = document.getElementById("shLinkHogang");
+  if (hogangLink) hogangLink.href = "https://hogangnono.com/search?q=" + encLinkQuery;
+  var kakaoLink = document.getElementById("shLinkKakao");
+  if (kakaoLink) kakaoLink.href = "https://map.kakao.com/?q=" + encLinkQuery;
 
   var isToheo = d[26] === 1;
   var dynLoan = calcDynamicLoan(Number(d[6]), isToheo, curHouses, curIncome);
@@ -744,7 +917,7 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   } else {
     document.getElementById("shPtsJ").innerText = d[15] + "점";
   }
-  document.getElementById("shPtsHh").innerText = d[5] > 0 ? (d[16] + "점") : "확인필요 (미산정)";
+  document.getElementById("shPtsHh").innerText = d[5] > 0 ? (d[16] + "점") : "세대수 미확인 (미산정)";
   document.getElementById("shReason").innerText = d[20] || "KB 일반가 밴드 내 안정 흐름";
 
   document.getElementById("shJeonse").innerText = d[8] > 0 ? (fmtEok(d[7]) + " (" + d[8] + "%)") : "데이터 없음";
@@ -915,10 +1088,11 @@ function downloadCardImage() {
     var titleTxt = rawName.length > 15 ? rawName.slice(0, 15) + "…" : rawName;
     ctx.fillText(titleTxt, 68, 224);
 
-    var ymTxt = d[27] ? (" · " + String(d[27]).slice(0, 4) + "년식") : "";
+    var ymTxt = fmtBuiltYear(d[27]);
+    ymTxt = ymTxt ? (" · " + ymTxt) : "";
     ctx.fillStyle = "#CBD5E1";
     ctx.font = "700 29px sans-serif";
-    ctx.fillText(d[2] + " " + d[3] + " · " + (Number(d[5] || 0) > 0 ? Number(d[5]).toLocaleString() + "세대" : "확인필요") + " · 전용 " + d[25] + "㎡" + ymTxt, 68, 276);
+    ctx.fillText(d[2] + " " + d[3] + (Number(d[5] || 0) > 0 ? (" · " + Number(d[5]).toLocaleString() + "세대") : "") + " · 전용 " + d[25] + "㎡" + ymTxt, 68, 276);
 
     // 4. 핵심 매매가 & 실부담금 박스 (화면 바텀시트 계산 결과 직접 반영)
     roundRectPath(ctx, 64, 318, 952, 265, 28);
@@ -1147,6 +1321,8 @@ document.getElementById("cardList").addEventListener("click", function(e) {
 });
 
 var initQ = new URLSearchParams(location.search).get("q");
+var initParams = new URLSearchParams(location.search);
+var hasFilterQuery = ["mode", "reg", "cash", "goal", "inc", "net", "houses", "hh300"].some(function(k) { return initParams.has(k); });
 restoreFilterState();
 rebuildMap();
 updateSggOptions();
@@ -1155,5 +1331,7 @@ if (initQ) {
   document.getElementById("qInput").value = initQ;
   setView("SEARCH");
 } else {
+  curFilterCollapsed = hasFilterQuery;
+  updateFilterSummary();
   renderAll();
 }

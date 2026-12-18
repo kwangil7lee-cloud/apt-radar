@@ -178,6 +178,31 @@
 .adv-item{display:flex;flex-direction:column;gap:4px;}
 .adv-item label{font-size:11px;color:#94A3B8;font-weight:700;}
 
+  /* 300세대+ 환금성 토글 · 필터 요약 바(접기) · 카드 월 원리금 배지 · 외부 매물 링크 */
+  .hh300-row{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap;}
+  .hh300-toggle{height:33px;border:1px solid rgba(255,255,255,0.12);border-radius:9px;background:rgba(255,255,255,0.04);color:#CBD5E1;font-size:12.5px;font-weight:800;cursor:pointer;padding:0 11px;display:inline-flex;align-items:center;gap:4px;}
+  .hh300-toggle.active{border-color:#34D399;background:rgba(52,211,153,0.16);color:#34D399;}
+  .hh300-hint{font-size:11px;color:#94A3B8;font-weight:600;}
+  .filter-summary-bar{display:none;background:rgba(15,23,42,0.88);border:1px solid rgba(56,189,248,0.32);border-radius:14px;padding:10px 11px 10px 13px;margin-bottom:10px;align-items:center;gap:8px;}
+  .filter-summary-bar.show{display:flex;}
+  .fs-text{flex:1;min-width:0;font-size:12.5px;font-weight:800;color:#E2E8F0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-0.2px;}
+  .fs-edit-btn{flex:0 0 auto;border:1px solid rgba(251,191,36,0.5);background:rgba(251,191,36,0.14);color:#FBBF24;font-size:12px;font-weight:900;padding:6px 10px;border-radius:9px;cursor:pointer;white-space:nowrap;}
+  .filter-panel-wrap{max-height:2600px;opacity:1;transition:max-height .35s ease,opacity .22s ease;overflow:hidden;}
+  .filter-panel-wrap.collapsed{max-height:0;opacity:0;pointer-events:none;}
+  .filter-apply-row{display:flex;margin-top:13px;}
+  .filter-apply-btn{width:100%;height:42px;border:1px solid rgba(56,189,248,0.4);border-radius:12px;background:rgba(56,189,248,0.12);color:#38BDF8;font-size:13.5px;font-weight:900;cursor:pointer;}
+  .pay-badge{font-size:12px;font-weight:800;padding:3px 8px;border-radius:6px;border:1px solid transparent;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.35;}
+  .pay-safe{background:#ECFDF5;color:#047857;border-color:#A7F3D0;}
+  .pay-warn{background:#FFFBEB;color:#B45309;border-color:#FDE68A;}
+  .pay-press{background:#FFF7ED;color:#C2410C;border-color:#FED7AA;}
+  .pay-risk{background:#FFF1F2;color:#BE123C;border-color:#FECDD3;}
+  .pay-none{background:#F2F4F6;color:#4E5968;border-color:#E5E8EB;}
+  .ext-links{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+  .ext-link{display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;font-size:12.5px;font-weight:800;padding:11px 4px;border-radius:11px;border:1px solid rgba(255,255,255,0.14);background:rgba(15,23,42,0.85);color:#E2E8F0;}
+  .ext-link.naver{border-color:rgba(3,199,90,0.55);color:#34D399;}
+  .ext-link.hogang{border-color:rgba(56,189,248,0.5);color:#38BDF8;}
+  .ext-link.kakao{border-color:rgba(251,191,36,0.5);color:#FBBF24;}
+
 </style>
 </head>
 <body>
@@ -198,7 +223,12 @@
       <h1>내 월급으로 <span>버틸 수 있는</span> 집은?</h1>
       <div class="sub-line">전국 34,959개 단지 · 대출·세금·토허제 반영 · 매일 08:30 업데이트</div>
 
-      <div class="step-card">
+      <div class="filter-summary-bar" id="filterSummaryBar">
+        <div class="fs-text" id="filterSummaryText">-</div>
+        <button type="button" class="fs-edit-btn" id="filterEditBtn" onclick="expandFilterPanel()">조건 변경</button>
+      </div>
+      <div class="filter-panel-wrap" id="filterPanelWrap">
+      <div class="step-card" id="filterPanel">
         <div class="step-block">
           <div class="step-lbl"><span class="step-num">01</span>매수 방식</div>
           <div class="seg-2">
@@ -221,6 +251,10 @@
             <button class="reg-btn" data-r="GWANGJU" onclick="setRegion('GWANGJU')">광주</button>
             <button class="reg-btn" data-r="ULSAN" onclick="setRegion('ULSAN')">울산</button>
             <button class="reg-btn" data-r="LOCAL" onclick="setRegion('LOCAL')">기타 지방</button>
+          </div>
+          <div class="hh300-row">
+            <button type="button" class="hh300-toggle active" id="hh300Toggle" onclick="toggleHh300()">✓ 300세대+ 환금성 추천</button>
+            <span class="hh300-hint">기본 ON · 누르면 해제</span>
           </div>
           <div class="sub-filter-bar">
             <select id="sggSelect" class="sub-sel" onchange="onSubFilterChange()">
@@ -321,9 +355,6 @@
           </div>
         </div>
 
-          
-        </div>
-
         <div class="step-block">
           <div class="step-lbl"><span class="step-num">06</span>우선 볼 기준 (매매가 높은 상급지순)</div>
           <div class="seg-2">
@@ -335,6 +366,10 @@
             <button class="goal-btn" data-g="NEWBIG" onclick="setGoal('NEWBIG')">신축·대단지 (환금성)</button>
           </div>
         </div>
+        <div class="filter-apply-row">
+          <button type="button" class="filter-apply-btn" id="filterApplyBtn" onclick="collapseFilterPanel()">✓ 조건 적용하고 단지 목록 보기</button>
+        </div>
+      </div>
       </div>
     </div>
 
@@ -365,7 +400,7 @@
 </div>
 
 <!-- 하단 결과 단지 목록 -->
-<div class="container">
+<div class="container" id="listSection">
   <div class="rule-banner" id="ruleBanner">판정 기준: 실부담금 이하 중 KB일반가 높은 순 · 토허제 반영</div>
   <div class="status-line" id="statusLine">불러오는 중...</div>
   <div class="card-list" id="cardList"></div>
@@ -473,6 +508,16 @@
       <div class="kv"><span>금리 +2%p (6.0%)</span><strong id="shStP2">-</strong></div>
       <div style="font-size:14px;font-weight:800;margin-top:8px;" id="shStVerdict">-</div>
       <div style="font-size:11px;color:#94A3B8;margin-top:4px;">원리금균등상환 표준 PMT 공식 · 실수령액은 jikno20-tax(?net=) 연동 가능</div>
+    </div>
+
+    <div class="sec-box" id="shLinksBox">
+      <h4>06. 실매물 · 지도 바로가기</h4>
+      <div class="ext-links">
+        <a class="ext-link naver" id="shLinkNaver" href="#" target="_blank" rel="noopener noreferrer">네이버 부동산 ↗</a>
+        <a class="ext-link hogang" id="shLinkHogang" href="#" target="_blank" rel="noopener noreferrer">호갱노노 ↗</a>
+        <a class="ext-link kakao" id="shLinkKakao" href="#" target="_blank" rel="noopener noreferrer">카카오맵 ↗</a>
+      </div>
+      <div style="font-size:11px;color:#94A3B8;margin-top:7px;">단지명과 지역명으로 검색 결과를 엽니다 · 실제 매물 호가는 해당 서비스에서 확인</div>
     </div>
 
     <div style="display:grid;grid-template-columns:1fr 1.25fr;gap:8px;margin-top:8px;">
