@@ -459,7 +459,7 @@ function fmtBuiltYear(ym) {
 
 function fmtHhCount(hh) {
   hh = Number(hh || 0);
-  return hh > 0 ? hh.toLocaleString() + "세대" : "세대수 미확인";
+  return hh > 0 ? hh.toLocaleString() + "세대" : "세대수 확인중";
 }
 
 function getFavs() {
@@ -897,7 +897,7 @@ function renderAll() {
 
     var warnCls = d[21] ? ("warn-" + d[21]) : "";
     var jTxt = d[8] > 0 ? ("전세가율 " + d[8] + "%") : "전세 데이터 없음";
-    var rtTxt = d[23] ? ("거래 " + d[23]) : "최근 거래 없음";
+    var rtTxt = (Number(d[24]) > 0 && d[23]) ? ("거래 " + d[23]) : "최근 실거래 없음";
     var tag1Cls = (d[17] === "SURGE" || d[17] === "KB_TOP") ? "surge" : (d[17] === "DROP" ? "drop" : "");
     var tag1 = d[18] ? ('<span class="r-tag ' + tag1Cls + '">' + d[18] + '</span>') : "";
     var tag2 = d[19] ? ('<span class="r-tag">' + d[19] + '</span>') : "";
@@ -922,7 +922,7 @@ function renderAll() {
     htmlArr.push(
       '<div class="apt-card ' + warnCls + (cmpOn ? ' in-cmp' : '') + '" data-cid="' + d[0] + '">' +
         '<div class="c-row1">' +
-          '<div class="c-loc">' + d[2] + ' ' + d[3] + (d[5] > 0 ? (' · ' + d[5].toLocaleString() + '세대') : '') + ' · ' + specTxt + '</div>' +
+          '<div class="c-loc">' + d[2] + ' ' + d[3] + ' · ' + fmtHhCount(d[5]) + ' · ' + specTxt + '</div>' +
           '<div class="c-r1-right">' +
             '<span class="score-badge ' + sbCls + '">' + sbTxt + '</span>' +
             '<button type="button" class="cmp-btn' + (cmpOn ? ' on' : '') + '" data-cmp-cid="' + d[0] + '">' + (cmpOn ? '✓ 비교중' : '⚖️ 비교') + '</button>' +
@@ -1138,11 +1138,11 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   } else {
     document.getElementById("shPtsJ").innerText = d[15] + "점";
   }
-  document.getElementById("shPtsHh").innerText = d[5] > 0 ? (d[16] + "점") : "세대수 미확인 (미산정)";
+  document.getElementById("shPtsHh").innerText = d[5] > 0 ? (d[16] + "점") : "세대수 확인중 (미산정)";
   document.getElementById("shReason").innerText = d[20] || "KB 일반가 밴드 내 안정 흐름";
 
   document.getElementById("shJeonse").innerText = d[8] > 0 ? (fmtEok(d[7]) + " (" + d[8] + "%)") : "데이터 없음";
-  document.getElementById("shRt").innerText = d[24] > 0 ? (fmtEok(d[24]) + " (" + d[23] + ")") : "데이터 없음";
+  document.getElementById("shRt").innerText = d[24] > 0 ? (fmtEok(d[24]) + (d[23] ? " (" + d[23] + ")" : "")) : "최근 실거래 없음";
 
   // 05. 월급·금리 스트레스 계산 (표준 PMT, 30년 만기, 기준 4.0% / +1%p / +2%p)
   var netMan = curNetMonthly > 0 ? curNetMonthly : estimateNetMonthlyMan(curIncome);
@@ -1316,7 +1316,7 @@ function downloadCardImage() {
     ymTxt = ymTxt ? (" · " + ymTxt) : "";
     ctx.fillStyle = "#CBD5E1";
     ctx.font = "700 29px sans-serif";
-    ctx.fillText(d[2] + " " + d[3] + (Number(d[5] || 0) > 0 ? (" · " + Number(d[5]).toLocaleString() + "세대") : "") + " · 전용 " + d[25] + "㎡" + ymTxt, 68, 276);
+    ctx.fillText(d[2] + " " + d[3] + " · " + fmtHhCount(d[5]) + " · 전용 " + d[25] + "㎡" + ymTxt, 68, 276);
 
     // 4. 핵심 매매가 & 실부담금 박스 (화면 바텀시트 계산 결과 직접 반영)
     roundRectPath(ctx, 64, 318, 952, 265, 28);
@@ -1381,7 +1381,7 @@ function downloadCardImage() {
 
     // 5. 4대 핵심 지표 그리드 (실거래 날짜 2줄 분리 + 시세진단 박스 내부 자동 맞춤)
     var jeonseTxt = Number(d[8]) > 0 ? (fmtCardEok(d[7]) + " (" + d[8] + "%)") : "데이터 미제공";
-    var rtMain = Number(d[24]) > 0 ? fmtCardEok(d[24]) : "최근 거래 없음";
+    var rtMain = Number(d[24]) > 0 ? fmtCardEok(d[24]) : "최근 실거래 없음";
     var rtSub = Number(d[24]) > 0 && d[23] ? ("(" + d[23] + ")") : "";
     var statusTxt = d[20] ? String(d[20]) : "KB 일반가 밴드 내 안정";
     var metrics = [
@@ -1782,7 +1782,7 @@ function renderCompare() {
   var tableHtml = '<div class="vs-table">' +
     '<div class="vs-row vs-row-head"><div class="vs-lbl">항목</div><div class="vs-val">A</div><div class="vs-val">B</div></div>' +
     vsRow("대표 매매가", fmtEok(a.sale), "전용 " + a.area + "㎡", fmtEok(b.sale), "전용 " + b.area + "㎡", null, null, null) +
-    vsRow("최근 실거래가", a.rtAmt > 0 ? fmtEok(a.rtAmt) : "거래 없음", a.rtDate || "최근 실거래 없음", b.rtAmt > 0 ? fmtEok(b.rtAmt) : "거래 없음", b.rtDate || "최근 실거래 없음", null, null, null) +
+    vsRow("최근 실거래가", a.rtAmt > 0 ? fmtEok(a.rtAmt) : "최근 실거래 없음", a.rtAmt > 0 ? (a.rtDate || "") : "", b.rtAmt > 0 ? fmtEok(b.rtAmt) : "최근 실거래 없음", b.rtAmt > 0 ? (b.rtDate || "") : "", null, null, null) +
     vsRow("예상 대출한도", a.loan > 0 ? fmtEok(a.loan) : "대출 제한", loanSub(a), b.loan > 0 ? fmtEok(b.loan) : "대출 제한", loanSub(b), null, null, null) +
     vsRow("진짜 필요 현금", rcMainText(a), rcSubText(a), rcMainText(b), rcSubText(b), rcCmp(a), rcCmp(b), "lower") +
     vsRow("취득세·복비(추정)", "+" + fmtEok(a.rc.extra), "취득세 " + fmtEok(a.rc.tax.total) + " · 복비 " + fmtEok(a.rc.fee.total), "+" + fmtEok(b.rc.extra), "취득세 " + fmtEok(b.rc.tax.total) + " · 복비 " + fmtEok(b.rc.fee.total), a.rc.extra, b.rc.extra, "lower") +
