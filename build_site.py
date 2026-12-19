@@ -2,9 +2,12 @@
 import os
 import re
 import json
+import time
 import html as _html
 import zlib as _zlib
 import struct as _struct
+import urllib.request as _urllib_request
+import urllib.error as _urllib_error
 from urllib.parse import quote as _url_quote
 from xml.sax.saxutils import escape as _xml_escape
 
@@ -413,7 +416,7 @@ def evaluate_decision_metrics(item):
             elif 58 <= j_ratio <= 78:
                 tags.append(f"전세가율 {j_ratio:.0f}% 탄탄")
         if hh >= 1000:
-            tags.append(f"{hh:,}세대" if hh > 0 else "세대수 확인필요")
+            tags.append(f"{hh:,}세대" if hh > 0 else "세대수 확인중")
 
     warn_level = ""
     warn_label = ""
@@ -698,7 +701,7 @@ def render_detail_html(item, title_extra=""):
     extra_txt = f" {title_extra}" if title_extra else ""
     raw_title = f"{item['nm']} ({item['sgg']} {item['emd']}){extra_txt} 현금 얼마면 살까? {YEAR_STR} 실거래·대출 계산 | 아파트 레이더"
     title = _esc_html(raw_title)
-    hh_txt = f"{item['hh']:,}세대" if item['hh'] > 0 else "세대수 미확인"
+    hh_txt = f"{item['hh']:,}세대" if item['hh'] > 0 else "세대수 확인중"
     if dm["is_toheo"]:
         cap_man = 60000 if rep["sale_avg"] <= 150000 else (40000 if rep["sale_avg"] <= 250000 else 20000)
         ltv_amt = min(int(round(rep["sale_avg"] * 0.50)), cap_man)
@@ -779,14 +782,14 @@ def render_detail_html(item, title_extra=""):
   <div class="card gold-b">
     <div class="eyebrow">PREMIUM INSIGHT · 직노20퍼센트 RESEARCH</div>
     <h1>{hm_nm}</h1>
-    <div class="sub">{hm_sgg} {hm_emd} · {f"{item['hh']:,}세대" if item['hh'] > 0 else '세대수 미확인'} · {NOW_STR} KB시세</div>
+    <div class="sub">{hm_sgg} {hm_emd} · {f"{item['hh']:,}세대" if item['hh'] > 0 else '세대수 확인중'} · {NOW_STR} KB시세</div>
     <div class="prc">매매 {fmt_eok(rep['sale_avg'])} <span style="font-size:15px;color:#FBBF24;">(급매 {dm['bargain_score']}점)</span></div>
   </div>
   <div class="card">
     <div class="row hl"><span>실거주 총 실부담 (LTV {int(ltv_rate*100)}%+부대비)</span><strong>{fmt_eok(live_total)}</strong></div>
     <div class="row"><span>갭투자 총 실부담 (갭+부대비)</span><strong>{gap_total_txt}</strong></div>
     <div class="row"><span>전세가율 (KB 전세 {fmt_eok(rep['lease_avg'])})</span><strong>{f"{item['j_ratio']}%" if item['j_ratio'] > 0 else "데이터 없음"}</strong></div>
-    <div class="row"><span>최근 실거래</span><strong>{f"{fmt_eok(rt['deal_amt'])} ({rt['deal_date']})" if rt else "데이터 없음"}</strong></div>
+    <div class="row"><span>최근 실거래</span><strong>{f"{fmt_eok(rt['deal_amt'])} ({rt['deal_date']})" if (rt and rt.get('deal_amt')) else "최근 실거래 없음"}</strong></div>
   </div>
   <a href="/?q={_esc_html(_url_quote(str(item['nm']), safe=''))}" class="btn-main">내 예산으로 다른 단지와 비교하기</a>
 </div>
@@ -1254,7 +1257,7 @@ function fmtBuiltYear(ym) {
 
 function fmtHhCount(hh) {
   hh = Number(hh || 0);
-  return hh > 0 ? hh.toLocaleString() + "세대" : "세대수 미확인";
+  return hh > 0 ? hh.toLocaleString() + "세대" : "세대수 확인중";
 }
 
 function getFavs() {
@@ -1692,7 +1695,7 @@ function renderAll() {
 
     var warnCls = d[21] ? ("warn-" + d[21]) : "";
     var jTxt = d[8] > 0 ? ("전세가율 " + d[8] + "%") : "전세 데이터 없음";
-    var rtTxt = d[23] ? ("거래 " + d[23]) : "최근 거래 없음";
+    var rtTxt = (Number(d[24]) > 0 && d[23]) ? ("거래 " + d[23]) : "최근 실거래 없음";
     var tag1Cls = (d[17] === "SURGE" || d[17] === "KB_TOP") ? "surge" : (d[17] === "DROP" ? "drop" : "");
     var tag1 = d[18] ? ('<span class="r-tag ' + tag1Cls + '">' + d[18] + '</span>') : "";
     var tag2 = d[19] ? ('<span class="r-tag">' + d[19] + '</span>') : "";
@@ -1717,7 +1720,7 @@ function renderAll() {
     htmlArr.push(
       '<div class="apt-card ' + warnCls + (cmpOn ? ' in-cmp' : '') + '" data-cid="' + d[0] + '">' +
         '<div class="c-row1">' +
-          '<div class="c-loc">' + d[2] + ' ' + d[3] + (d[5] > 0 ? (' · ' + d[5].toLocaleString() + '세대') : '') + ' · ' + specTxt + '</div>' +
+          '<div class="c-loc">' + d[2] + ' ' + d[3] + ' · ' + fmtHhCount(d[5]) + ' · ' + specTxt + '</div>' +
           '<div class="c-r1-right">' +
             '<span class="score-badge ' + sbCls + '">' + sbTxt + '</span>' +
             '<button type="button" class="cmp-btn' + (cmpOn ? ' on' : '') + '" data-cmp-cid="' + d[0] + '">' + (cmpOn ? '✓ 비교중' : '⚖️ 비교') + '</button>' +
@@ -1933,11 +1936,11 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   } else {
     document.getElementById("shPtsJ").innerText = d[15] + "점";
   }
-  document.getElementById("shPtsHh").innerText = d[5] > 0 ? (d[16] + "점") : "세대수 미확인 (미산정)";
+  document.getElementById("shPtsHh").innerText = d[5] > 0 ? (d[16] + "점") : "세대수 확인중 (미산정)";
   document.getElementById("shReason").innerText = d[20] || "KB 일반가 밴드 내 안정 흐름";
 
   document.getElementById("shJeonse").innerText = d[8] > 0 ? (fmtEok(d[7]) + " (" + d[8] + "%)") : "데이터 없음";
-  document.getElementById("shRt").innerText = d[24] > 0 ? (fmtEok(d[24]) + " (" + d[23] + ")") : "데이터 없음";
+  document.getElementById("shRt").innerText = d[24] > 0 ? (fmtEok(d[24]) + (d[23] ? " (" + d[23] + ")" : "")) : "최근 실거래 없음";
 
   // 05. 월급·금리 스트레스 계산 (표준 PMT, 30년 만기, 기준 4.0% / +1%p / +2%p)
   var netMan = curNetMonthly > 0 ? curNetMonthly : estimateNetMonthlyMan(curIncome);
@@ -2111,7 +2114,7 @@ function downloadCardImage() {
     ymTxt = ymTxt ? (" · " + ymTxt) : "";
     ctx.fillStyle = "#CBD5E1";
     ctx.font = "700 29px sans-serif";
-    ctx.fillText(d[2] + " " + d[3] + (Number(d[5] || 0) > 0 ? (" · " + Number(d[5]).toLocaleString() + "세대") : "") + " · 전용 " + d[25] + "㎡" + ymTxt, 68, 276);
+    ctx.fillText(d[2] + " " + d[3] + " · " + fmtHhCount(d[5]) + " · 전용 " + d[25] + "㎡" + ymTxt, 68, 276);
 
     // 4. 핵심 매매가 & 실부담금 박스 (화면 바텀시트 계산 결과 직접 반영)
     roundRectPath(ctx, 64, 318, 952, 265, 28);
@@ -2176,7 +2179,7 @@ function downloadCardImage() {
 
     // 5. 4대 핵심 지표 그리드 (실거래 날짜 2줄 분리 + 시세진단 박스 내부 자동 맞춤)
     var jeonseTxt = Number(d[8]) > 0 ? (fmtCardEok(d[7]) + " (" + d[8] + "%)") : "데이터 미제공";
-    var rtMain = Number(d[24]) > 0 ? fmtCardEok(d[24]) : "최근 거래 없음";
+    var rtMain = Number(d[24]) > 0 ? fmtCardEok(d[24]) : "최근 실거래 없음";
     var rtSub = Number(d[24]) > 0 && d[23] ? ("(" + d[23] + ")") : "";
     var statusTxt = d[20] ? String(d[20]) : "KB 일반가 밴드 내 안정";
     var metrics = [
@@ -2577,7 +2580,7 @@ function renderCompare() {
   var tableHtml = '<div class="vs-table">' +
     '<div class="vs-row vs-row-head"><div class="vs-lbl">항목</div><div class="vs-val">A</div><div class="vs-val">B</div></div>' +
     vsRow("대표 매매가", fmtEok(a.sale), "전용 " + a.area + "㎡", fmtEok(b.sale), "전용 " + b.area + "㎡", null, null, null) +
-    vsRow("최근 실거래가", a.rtAmt > 0 ? fmtEok(a.rtAmt) : "거래 없음", a.rtDate || "최근 실거래 없음", b.rtAmt > 0 ? fmtEok(b.rtAmt) : "거래 없음", b.rtDate || "최근 실거래 없음", null, null, null) +
+    vsRow("최근 실거래가", a.rtAmt > 0 ? fmtEok(a.rtAmt) : "최근 실거래 없음", a.rtAmt > 0 ? (a.rtDate || "") : "", b.rtAmt > 0 ? fmtEok(b.rtAmt) : "최근 실거래 없음", b.rtAmt > 0 ? (b.rtDate || "") : "", null, null, null) +
     vsRow("예상 대출한도", a.loan > 0 ? fmtEok(a.loan) : "대출 제한", loanSub(a), b.loan > 0 ? fmtEok(b.loan) : "대출 제한", loanSub(b), null, null, null) +
     vsRow("진짜 필요 현금", rcMainText(a), rcSubText(a), rcMainText(b), rcSubText(b), rcCmp(a), rcCmp(b), "lower") +
     vsRow("취득세·복비(추정)", "+" + fmtEok(a.rc.extra), "취득세 " + fmtEok(a.rc.tax.total) + " · 복비 " + fmtEok(a.rc.fee.total), "+" + fmtEok(b.rc.extra), "취득세 " + fmtEok(b.rc.tax.total) + " · 복비 " + fmtEok(b.rc.fee.total), a.rc.extra, b.rc.extra, "lower") +
@@ -2827,6 +2830,632 @@ def normalize_and_merge_items(items):
     print(f"🧹 단지명 정규화·중복 병합: {len(items):,}개 -> {len(merged):,}개 "
           f"(1차 병합 {primary_removed:,} · 보조키 병합 {secondary_removed:,})", flush=True)
     return merged
+
+# ============================================================================
+# Phase 2: 세대수(hh)·준공연식(ym) 보강 — complex_meta_cache.json + 국토부 KAPT API
+# ----------------------------------------------------------------------------
+# - complex_meta_cache.json: 정규화 키 "(구)|(동키)|(정규화 단지명)" -> {"hh": int, "ym": "YYYY.MM"}
+# - enrich_missing_meta(items):
+#     1) 캐시에 이미 있는 보강값을 hh==0 / ym 플레이스홀더(신축·실거래 등) 행에 적용
+#     2) MOLIT_API_KEY 없이도 결정적 내부 교차 보강(kb_pool/kb_prices_cache/kapt 목록+h 캐시)
+#     3) MOLIT_API_KEY 가 있으면 국토부 공동주택 단지목록 + 기본정보 API를 소량(상한 150건/실행)만
+#        증분 조회해 캐시에 저장. 네트워크/인증 오류는 전부 삼키고 auto_update.yml 이 멈추지 않게 한다.
+# ============================================================================
+META_CACHE_FILE = "complex_meta_cache.json"
+KAPT_LIST_CACHE_FILE = "kapt_list_cache.json"
+KAPT_HH_CACHE_FILE = "kapt_hh_cache.json"
+MAX_META_LOOKUPS_DEFAULT = 150
+META_LOOKUP_TIMEOUT_SEC = 6.0
+META_LOOKUP_SLEEP_SEC = 0.12
+META_LOOKUP_BUDGET_SEC = 120.0
+MOLIT_BASE_URL = "https://apis.data.go.kr/1613000"
+MOLIT_BASS_ENDPOINTS = (
+    "AptBasisInfoServiceV6/getAphusBassInfoV6",
+    "AptBasisInfoServiceV5/getAphusBassInfoV5",
+    "AptBasisInfoServiceV4/getAphusBassInfoV4",
+    "AptBasisInfoServiceV3/getAphusBassInfoV3",
+    "AptBasisInfoService/getAphusBassInfo",
+)
+MOLIT_LIST_ENDPOINTS = (
+    "AptListService4/getTotalAptList4",
+    "AptListService3/getTotalAptList3",
+    "AptListService4/getSigunguAptList4",
+    "AptListService3/getSigunguAptList3",
+)
+_PLACEHOLDER_YMS = ("", "확인필요", "신축·실거래", "세대수 확인필요", "세대수 확인중")
+_ROMAN_RE = re.compile(r"[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]")
+
+
+def _canon_ym(raw):
+    """'2010.09.30' / '20100930' / '2010-9' -> 'YYYY.MM' (실패 시 '')."""
+    s = str(raw or "").strip()
+    if not s or s in _PLACEHOLDER_YMS:
+        return ""
+    m = re.search(r"(\d{4})\s*[.\-/]?\s*(\d{1,2})", s)
+    if not m:
+        return ""
+    y, mo = int(m.group(1)), int(m.group(2))
+    if not (1900 <= y <= 2100 and 1 <= mo <= 12):
+        return ""
+    return f"{y:04d}.{mo:02d}"
+
+
+def _is_placeholder_ym(ym):
+    s = str(ym or "").strip()
+    if s in _PLACEHOLDER_YMS:
+        return True
+    return not (len(s) >= 4 and s[:4].isdigit())
+
+
+def _meta_cache_key(sgg, emd, nm):
+    """complex_meta_cache.json 키: 정규화된 (구, 동키, 정규화 단지명) -> '구|동키|정규화명'."""
+    sgg_s = str(sgg or "").strip()
+    gu = sgg_s.split()[-1] if sgg_s else ""
+    dong = _dong_key(emd)
+    p = normalize_apt_name(nm, sgg_s, emd) or _norm_name(nm)
+    if not p:
+        return ""
+    return f"{gu}|{dong}|{p}"
+
+
+def _meta_loose_key(sgg, emd, nm):
+    """괄호 안 내용을 뺀 보조 조회 키 (오매칭 방지용 보수적 가드와 함께만 사용)."""
+    sgg_s = str(sgg or "").strip()
+    gu = sgg_s.split()[-1] if sgg_s else ""
+    dong = _dong_key(emd)
+    loose = _norm_name(nm)
+    if not loose:
+        return ""
+    return f"{gu}|{dong}|{loose}"
+
+
+def _phase_numbers(nm):
+    """단지명의 차수/단지/구역 숫자 (예: '현대10차' -> ('10',), '하얀마을(주공5단지)' -> ('5',))."""
+    return tuple(sorted(set(re.findall(r"(\d+)\s*(?:차|단지|구역)", str(nm or "")))))
+
+
+def _roman_sig(nm):
+    return tuple(sorted(set(_ROMAN_RE.findall(str(nm or "")))))
+
+
+def _parens_content(nm):
+    return [re.sub(r"[^가-힣a-zA-Z0-9]", "", x) for x in re.findall(r"\(([^()]*)\)", str(nm or "")) if str(x).strip()]
+
+
+def _loose_meta_ok(rt_nm, cand_nm):
+    """괄호·접미 표기만 다른 이름을 같은 단지로 봐도 되는지 보수적으로 검사.
+    - 차수/단지/구역 숫자가 양쪽에 있는데 다르면 다른 단지 -> 거부 (가락쌍용(2차) != (1차))
+    - 로마숫자 표기가 다르면 거부 (지오스 != 지오스Ⅲ)
+    - 양쪽 괄호 내용이 모두 있고 문자 구성이 다르면 거부 (수정(1175-1) != 수정(170-1))
+    """
+    a, b = str(rt_nm or ""), str(cand_nm or "")
+    pa, pb = _phase_numbers(a), _phase_numbers(b)
+    if pa and pb and pa != pb:
+        return False
+    if _roman_sig(a) != _roman_sig(b):
+        return False
+    ca, cb = _parens_content(a), _parens_content(b)
+    if ca and cb and sorted("".join(ca)) != sorted("".join(cb)):
+        return False
+    return True
+
+
+def _load_json_safe(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return default
+    except Exception as e:
+        print(f"⚠️ {path} 읽기 실패({e}) — 기본값으로 진행합니다.", flush=True)
+        return default
+
+
+def _load_meta_cache(path=META_CACHE_FILE):
+    data = _load_json_safe(path, {})
+    if not isinstance(data, dict):
+        return {}
+    out = {}
+    for k, v in data.items():
+        if isinstance(v, dict):
+            entry = {}
+            try:
+                hh = int(v.get("hh") or 0)
+            except (TypeError, ValueError):
+                hh = 0
+            if hh > 0:
+                entry["hh"] = hh
+            ym = _canon_ym(v.get("ym"))
+            if ym:
+                entry["ym"] = ym
+            if entry:
+                out[str(k)] = entry
+    return out
+
+
+def _save_meta_cache(cache, path=META_CACHE_FILE):
+    try:
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(cache, f, ensure_ascii=False, indent=0, sort_keys=True)
+            f.write("\n")
+        os.replace(tmp, path)
+        return True
+    except Exception as e:
+        print(f"⚠️ {path} 저장 실패: {e}", flush=True)
+        return False
+
+
+def _needs_meta(item):
+    try:
+        hh = int(item.get("hh") or 0)
+    except (TypeError, ValueError):
+        hh = 0
+    return hh <= 0 or _is_placeholder_ym(item.get("ym"))
+
+
+def _apply_meta_entry(item, entry):
+    changed = False
+    if not isinstance(entry, dict):
+        return False
+    try:
+        hh = int(entry.get("hh") or 0)
+    except (TypeError, ValueError):
+        hh = 0
+    try:
+        cur_hh = int(item.get("hh") or 0)
+    except (TypeError, ValueError):
+        cur_hh = 0
+    if hh > 0 and cur_hh <= 0:
+        item["hh"] = hh
+        changed = True
+    ym = _canon_ym(entry.get("ym"))
+    if ym and _is_placeholder_ym(item.get("ym")):
+        item["ym"] = ym
+        changed = True
+    return changed
+
+
+def _build_kb_meta_indexes(pool, cached):
+    """kb_pool.json meta + kb_prices_cache.json 에서 hh>0 인 단지의 보강 인덱스(결정적)."""
+    exact = {}
+    loose = {}
+    srcs = []
+    if isinstance(pool, dict):
+        for v in (pool.get("meta") or {}).values():
+            if isinstance(v, dict):
+                srcs.append(v)
+    if isinstance(cached, dict):
+        for v in cached.values():
+            if isinstance(v, dict):
+                srcs.append(v)
+    seen = set()
+    for e in srcs:
+        try:
+            hh = int(e.get("hh") or 0)
+        except (TypeError, ValueError):
+            continue
+        if hh <= 0:
+            continue
+        sgg = str(e.get("sgg") or "").strip()
+        emd = str(e.get("emd") or "").strip()
+        nm = str(e.get("nm") or "").strip()
+        if not nm:
+            continue
+        u = (sgg, emd, nm, hh, _canon_ym(e.get("ym")))
+        if u in seen:
+            continue
+        seen.add(u)
+        rec = {"hh": hh, "ym": _canon_ym(e.get("ym")), "nm": nm}
+        ek = _meta_cache_key(sgg, emd, nm)
+        if ek:
+            exact.setdefault(ek, []).append(rec)
+        lk = _meta_loose_key(sgg, emd, nm)
+        if lk:
+            loose.setdefault(lk, []).append(rec)
+    return exact, loose
+
+
+def _pick_unique_kb_meta(recs, rt_nm=None, loose=False):
+    if not recs:
+        return None
+    if loose:
+        recs = [r for r in recs if _loose_meta_ok(rt_nm, r.get("nm"))]
+        if not recs:
+            return None
+    hhs = {r["hh"] for r in recs}
+    if len(hhs) != 1:
+        return None
+    yms = {r["ym"] for r in recs if r.get("ym")}
+    ym = next(iter(yms)) if len(yms) == 1 else ""
+    return {"hh": next(iter(hhs)), "ym": ym}
+
+
+def _load_kapt_list_index():
+    """kapt_list_cache.json(국토부 단지 목록 캐시)으로 단지명 -> kaptCode 인덱스를 만든다."""
+    rows = _load_json_safe(KAPT_LIST_CACHE_FILE, None)
+    if not isinstance(rows, list) or not rows:
+        return None
+    idx = {"exact": {}, "loose": {}, "sec": {}}
+    for it in rows:
+        if not isinstance(it, dict):
+            continue
+        code = str(it.get("kaptCode") or "").strip()
+        nm = str(it.get("kaptName") or "").strip()
+        if not code or not nm:
+            continue
+        sgg = str(it.get("as2") or "").strip()
+        emd = str(it.get("as3") or "").strip()
+        gu = sgg.split()[-1] if sgg else ""
+        dong = _dong_key(emd)
+        keys = (
+            ("exact", normalize_apt_name(nm, sgg, emd)),
+            ("loose", _norm_name(nm)),
+            ("sec", normalize_apt_name_secondary(nm, sgg, emd)),
+        )
+        for mode, k in keys:
+            if k:
+                idx[mode].setdefault(f"{gu}|{dong}|{k}", {})[code] = nm
+    return idx
+
+
+def _kapt_codes_for_item(kidx, sgg, emd, nm):
+    """단지명 -> 유일한 kaptCode 후보. 괄호/접미 변형은 보수적 가드를 통과할 때만 채택."""
+    sgg_s = str(sgg or "").strip()
+    gu = sgg_s.split()[-1] if sgg_s else ""
+    dong = _dong_key(emd)
+    probes = (
+        ("exact", normalize_apt_name(nm, sgg_s, emd), False),
+        ("loose", _norm_name(nm), True),
+        ("sec", normalize_apt_name_secondary(nm, sgg_s, emd), True),
+    )
+    for mode, k, need_guard in probes:
+        if not k:
+            continue
+        cands = kidx.get(mode, {}).get(f"{gu}|{dong}|{k}") or {}
+        if len(cands) != 1:
+            continue
+        code, kname = next(iter(cands.items()))
+        if need_guard and not _loose_meta_ok(nm, kname):
+            continue
+        return code
+    return None
+
+
+def _molit_encoded_key(api_key):
+    key = str(api_key or "").strip()
+    return key if "%" in key else _url_quote(key, safe="")
+
+
+def _molit_http_get_json(url, timeout=META_LOOKUP_TIMEOUT_SEC):
+    """국토부 OpenAPI GET -> JSON dict. 테스트에서 monkeypatch 하기 쉬운 단일 지점."""
+    req = _urllib_request.Request(url, headers={"User-Agent": "Mozilla/5.0 (apt-radar)"})
+    with _urllib_request.urlopen(req, timeout=timeout) as r:
+        raw = r.read().decode("utf-8", errors="ignore")
+    return json.loads(raw)
+
+
+def _molit_error_reason(data):
+    if not isinstance(data, dict):
+        return "invalid-response"
+    if "OpenAPI_ServiceResponse" in data:
+        hdr = (data.get("OpenAPI_ServiceResponse") or {}).get("cmmMsgHeader") or {}
+        return str(hdr.get("returnReasonCode") or hdr.get("errMsg") or "openapi-error")
+    resp = data.get("response")
+    if isinstance(resp, dict):
+        hdr = resp.get("header") or ((resp.get("body") or {}).get("header") if isinstance(resp.get("body"), dict) else None) or {}
+        code = str(hdr.get("resultCode") or "")
+        if code and code not in ("00", "0", "000"):
+            return f"{code} {hdr.get('resultMsg') or ''}".strip()
+    return None
+
+
+def _molit_is_fatal(err):
+    s = " " + str(err or "").upper() + " "
+    if any(tok in s for tok in (" 30 ", " 31 ", "SERVICE_KEY", "ACCESS", "LIMIT")):
+        return True
+    return " 22 " in s
+
+
+def _molit_as_list(x):
+    if x is None:
+        return []
+    return x if isinstance(x, list) else [x]
+
+
+def _molit_items(data):
+    if not isinstance(data, dict):
+        return []
+    resp = data.get("response")
+    if not isinstance(resp, dict):
+        return []
+    body = resp.get("body") or {}
+    if not isinstance(body, dict):
+        return []
+    out = []
+    items = body.get("items")
+    if isinstance(items, dict) and "item" in items:
+        out.extend(_molit_as_list(items.get("item")))
+    elif items is not None:
+        out.extend(_molit_as_list(items))
+    if body.get("item") is not None:
+        out.extend(_molit_as_list(body.get("item")))
+    return [x for x in out if isinstance(x, dict)]
+
+
+def _parse_kapt_basis(item):
+    """기본정보 item -> {'hh': 세대수, 'ym': 사용승인 연월}. 필드명은 버전별로 달라 모두 허용."""
+    if not isinstance(item, dict):
+        return {"hh": 0, "ym": ""}
+
+    def _to_int(v):
+        try:
+            return int(float(str(v).replace(",", "").strip()))
+        except (TypeError, ValueError):
+            return 0
+
+    hh = _to_int(item.get("kaptdaCnt"))
+    if hh <= 0:
+        hh = _to_int(item.get("hoCnt"))
+    if hh <= 0:
+        hh = _to_int(item.get("householdCnt"))
+    raw_used = (item.get("kaptUsedate") or item.get("kaptUseDate") or item.get("useDate")
+                or item.get("useApprovalDate") or "")
+    return {"hh": hh, "ym": _canon_ym(raw_used)}
+
+
+def _molit_basis_query(api_key, kapt_code, state):
+    """kaptCode -> 기본정보 item dict. 엔드포인트 버전 후보를 순서대로 시도하고 성공 위치를 기억."""
+    endpoints = MOLIT_BASS_ENDPOINTS
+    start = int(state.get("bass_idx", 0) or 0)
+    last_err = None
+    tried = 0
+    for i in range(start, len(endpoints)):
+        url = (f"{MOLIT_BASE_URL}/{endpoints[i]}?serviceKey={_molit_encoded_key(api_key)}"
+               f"&kaptCode={_url_quote(str(kapt_code), safe='')}&pageNo=1&numOfRows=1&_type=json")
+        tried += 1
+        try:
+            data = _molit_http_get_json(url, timeout=META_LOOKUP_TIMEOUT_SEC)
+        except _urllib_error.HTTPError as e:
+            last_err = f"HTTP {e.code}"
+            if e.code in (400, 404) and tried < len(endpoints):
+                continue
+            raise RuntimeError(last_err)
+        except ValueError:
+            # 경로가 바뀌었거나 HTML 오류 페이지면 다음 버전 후보로 넘어간다.
+            last_err = "invalid-json"
+            if tried < len(endpoints):
+                continue
+            raise RuntimeError(last_err)
+        except Exception as e:
+            # 타임아웃·연결 실패는 다른 엔드포인트를 더 시도하지 않고 즉시 실패 처리
+            raise RuntimeError(str(e))
+        err = _molit_error_reason(data)
+        if err:
+            last_err = err
+            if _molit_is_fatal(err):
+                raise RuntimeError(f"국토부 API 오류: {err}")
+            if tried < len(endpoints) and ("404" in str(err) or "invalid" in str(err).lower() or "NO_OPENAPI" in str(err).upper()):
+                continue
+            raise RuntimeError(f"국토부 API 오류: {err}")
+        state["bass_idx"] = i
+        items = _molit_items(data)
+        return items[0] if items else {}
+    raise RuntimeError(last_err or "no endpoint")
+
+
+def _molit_fetch_list_index(api_key):
+    """kapt_list_cache.json 이 없을 때 국토부 단지목록 API로 전국 목록을 받아 인덱스/캐시를 만든다."""
+    endpoints = MOLIT_LIST_ENDPOINTS
+    rows = []
+    ok = False
+    for ep in endpoints:
+        rows = []
+        good = True
+        endpoint_ok = False
+        for page in range(1, 41):
+            url = (f"{MOLIT_BASE_URL}/{ep}?serviceKey={_molit_encoded_key(api_key)}"
+                   f"&pageNo={page}&numOfRows=1000&_type=json")
+            try:
+                data = _molit_http_get_json(url, timeout=META_LOOKUP_TIMEOUT_SEC)
+            except Exception as e:
+                print(f"⚠️ 국토부 단지목록 조회 실패({ep} p{page}): {e}", flush=True)
+                good = False
+                break
+            err = _molit_error_reason(data)
+            if err:
+                print(f"⚠️ 국토부 단지목록 API 오류({ep}): {err}", flush=True)
+                good = False
+                break
+            endpoint_ok = True
+            items = _molit_items(data)
+            if not items:
+                break
+            rows.extend(items)
+            if len(items) < 1000:
+                break
+        if good and endpoint_ok and rows:
+            ok = True
+            break
+    if not ok or not rows:
+        return None
+    try:
+        with open(KAPT_LIST_CACHE_FILE, "w", encoding="utf-8") as f:
+            json.dump(rows, f, ensure_ascii=False)
+        print(f"📥 국토부 단지목록 캐시 저장: {len(rows):,}건", flush=True)
+    except Exception as e:
+        print(f"⚠️ {KAPT_LIST_CACHE_FILE} 저장 실패: {e}", flush=True)
+    return _load_kapt_list_index()
+
+
+def _molit_enrich_missing(items, meta_cache):
+    api_key = os.environ.get("MOLIT_API_KEY", "").strip()
+    if not api_key:
+        return False
+    targets = []
+    seen = set()
+    for it in items:
+        if not _needs_meta(it):
+            continue
+        k = _meta_cache_key(it.get("sgg"), it.get("emd"), it.get("nm"))
+        if not k or k in seen or k in meta_cache:
+            continue
+        seen.add(k)
+        targets.append((k, it))
+    if not targets:
+        return False
+    kidx = _load_kapt_list_index()
+    if kidx is None:
+        kidx = _molit_fetch_list_index(api_key)
+        if not kidx:
+            return False
+    try:
+        max_lookups = int(os.environ.get("MAX_META_LOOKUPS") or MAX_META_LOOKUPS_DEFAULT)
+    except (TypeError, ValueError):
+        max_lookups = MAX_META_LOOKUPS_DEFAULT
+    max_lookups = max(0, min(max_lookups, 1000))
+    try:
+        budget = float(os.environ.get("MAX_META_SECONDS") or META_LOOKUP_BUDGET_SEC)
+    except (TypeError, ValueError):
+        budget = META_LOOKUP_BUDGET_SEC
+    deadline = time.monotonic() + max(1.0, budget)
+    lookups = 0
+    filled = 0
+    consecutive_errors = 0
+    state = {"bass_idx": 0}
+    dirty = False
+    for key, it in targets:
+        if lookups >= max_lookups or time.monotonic() >= deadline:
+            break
+        code = _kapt_codes_for_item(kidx, it.get("sgg"), it.get("emd"), it.get("nm"))
+        if not code:
+            continue
+        if lookups > 0:
+            time.sleep(META_LOOKUP_SLEEP_SEC)
+        lookups += 1
+        try:
+            item = _molit_basis_query(api_key, code, state)
+        except Exception as e:
+            consecutive_errors += 1
+            print(f"⚠️ 국토부 기본정보 조회 실패({code}): {e}", flush=True)
+            if consecutive_errors >= 3:
+                print("⚠️ 국토부 API 연속 오류 3회 — 이번 실행의 보강 조회를 중단합니다.", flush=True)
+                break
+            continue
+        consecutive_errors = 0
+        entry = _parse_kapt_basis(item)
+        if entry.get("hh") or entry.get("ym"):
+            meta_cache[key] = entry
+            dirty = True
+            filled += 1
+            _apply_meta_entry(it, entry)
+    print(f"🏢 국토부 공동주택 기본정보 보강: 조회 {lookups}건 · 반영 {filled}건 "
+          f"(남은 미확인 {sum(1 for it in items if _needs_meta(it)):,}건)", flush=True)
+    return dirty
+
+
+def enrich_missing_meta(items, pool=None, cached=None):
+    """0세대·준공연식 미상 단지 보강 (Phase 2).
+    1) complex_meta_cache.json 기존 엔트리 적용
+    2) kb_pool/kb_prices_cache/kapt 목록+세대수 캐시에서 결정적 내부 교차 보강 (네트워크 없음)
+    3) MOLIT_API_KEY 가 있으면 국토부 API 증분 조회(상한 있음) 후 캐시 저장
+    """
+    items = items or []
+    cache_existed = os.path.exists(META_CACHE_FILE)
+    meta_cache = _load_meta_cache(META_CACHE_FILE)
+    dirty = not cache_existed
+    targets = [it for it in items if _needs_meta(it)]
+    if not targets:
+        if dirty:
+            _save_meta_cache(meta_cache, META_CACHE_FILE)
+        return items
+
+    # 1) 기존 캐시 먼저 적용
+    cache_hit = 0
+    for it in targets:
+        k = _meta_cache_key(it.get("sgg"), it.get("emd"), it.get("nm"))
+        if not k:
+            continue
+        entry = meta_cache.get(k)
+        if entry and _apply_meta_entry(it, entry):
+            cache_hit += 1
+
+    # 2) 결정적 내부 교차 보강 (MOLIT_API_KEY 없어도 동작)
+    internal_filled = 0
+    still = [it for it in items if _needs_meta(it)]
+    if still:
+        if pool is None:
+            pool = _load_json_safe("kb_pool.json", {})
+        if cached is None:
+            cached = _load_json_safe(CACHE_FILE, {})
+        try:
+            kb_exact, kb_loose = _build_kb_meta_indexes(pool, cached)
+        except Exception as e:
+            print(f"⚠️ 내부 교차 보강 인덱스 생성 실패: {e}", flush=True)
+            kb_exact, kb_loose = {}, {}
+        for it in still:
+            k = _meta_cache_key(it.get("sgg"), it.get("emd"), it.get("nm"))
+            if not k:
+                continue
+            lk = _meta_loose_key(it.get("sgg"), it.get("emd"), it.get("nm"))
+            nm = it.get("nm")
+            entry = _pick_unique_kb_meta(kb_exact.get(k), nm, loose=False)
+            if not entry and lk:
+                entry = _pick_unique_kb_meta(kb_loose.get(lk), nm, loose=True)
+            if entry and (entry.get("hh") or entry.get("ym")):
+                if _apply_meta_entry(it, entry):
+                    internal_filled += 1
+                    if not isinstance(meta_cache.get(k), dict):
+                        meta_cache[k] = {}
+                    if entry.get("hh"):
+                        meta_cache[k]["hh"] = entry["hh"]
+                    if entry.get("ym"):
+                        meta_cache[k]["ym"] = entry["ym"]
+                    dirty = True
+
+    # 2-b) kapt 목록 + 기존 세대수 캐시(kapt_hh_cache.json)로 오프라인 보강
+    still = [it for it in items if _needs_meta(it)]
+    kapt_offline = 0
+    if still:
+        kapt_hh = _load_json_safe(KAPT_HH_CACHE_FILE, {})
+        if isinstance(kapt_hh, dict) and kapt_hh:
+            kidx = _load_kapt_list_index()
+            if kidx:
+                for it in still:
+                    k = _meta_cache_key(it.get("sgg"), it.get("emd"), it.get("nm"))
+                    if not k or k in meta_cache:
+                        continue
+                    code = _kapt_codes_for_item(kidx, it.get("sgg"), it.get("emd"), it.get("nm"))
+                    if not code:
+                        continue
+                    try:
+                        hh = int(kapt_hh.get(code) or 0)
+                    except (TypeError, ValueError):
+                        hh = 0
+                    if hh > 0 and _apply_meta_entry(it, {"hh": hh}):
+                        kapt_offline += 1
+                        meta_cache[k] = {"hh": hh, "ym": ""}
+                        dirty = True
+
+    # 3) 국토부 API 증분 조회 (키가 있을 때만)
+    api_filled = 0
+    if os.environ.get("MOLIT_API_KEY", "").strip():
+        before = sum(1 for it in items if _needs_meta(it))
+        try:
+            if _molit_enrich_missing(items, meta_cache):
+                dirty = True
+        except Exception as e:
+            print(f"⚠️ 국토부 KAPT 보강 중단(빌드는 계속): {e}", flush=True)
+        after = sum(1 for it in items if _needs_meta(it))
+        api_filled = max(0, before - after)
+
+    if dirty:
+        _save_meta_cache(meta_cache, META_CACHE_FILE)
+    remaining = sum(1 for it in items if _needs_meta(it))
+    print(f"🏢 세대수·연식 보강: 캐시 {cache_hit}건 · 내부 교차 {internal_filled + kapt_offline}건 · "
+          f"국토부 API {api_filled}건 · 남은 미확인 {remaining:,}건 · 캐시 {len(meta_cache):,}건", flush=True)
+    return items
+
 
 def rt_rows_by_complex(x):
     """해당 단지의 전체 실거래 목록을 반환 (정규화·병합 단계에서 부착한 rt_rows 우선)."""
@@ -3675,6 +4304,9 @@ def main():
 
     # 단지명 정규화·KB↔실거래 병합·실거래 부착을 전체 단지에 먼저 적용
     results = normalize_and_merge_items(results)
+
+    # Phase 2: 0세대·준공연식 미상 단지 보강 (complex_meta_cache.json + 국토부 KAPT API)
+    results = enrich_missing_meta(results, pool=pool, cached=cached)
 
     def _seo_sort_key(item):
         try:
