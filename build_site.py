@@ -2734,6 +2734,148 @@ document.getElementById("cardList").addEventListener("click", function(e) {
   }
 });
 
+
+// ── 2주 검증 이벤트 기록 (익명 집계 전용) ──
+// 현금·연소득 정확한 금액은 보내지 않는다. 구간(bucket)만 전송한다.
+// 자기 방문 제외: 주소 뒤에 ?radar_self=1 을 붙여 한 번 열면 이 브라우저는 집계에서 빠진다. 해제는 ?radar_self=0
+(function () {
+  try {
+    var LS = window.localStorage;
+    var params = new URLSearchParams(location.search);
+    if (params.get("radar_self") === "1") LS.setItem("jikno_radar_self", "1");
+    if (params.get("radar_self") === "0") LS.removeItem("jikno_radar_self");
+    if (LS.getItem("jikno_radar_self") === "1") return;
+
+    var anon = LS.getItem("jikno_radar_anon");
+    if (!anon) {
+      anon = (window.crypto && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : (Date.now() + "-" + Math.random().toString(16).slice(2));
+      LS.setItem("jikno_radar_anon", anon);
+    }
+    var src = (params.get("utm_source") || "direct").toLowerCase();
+    if (!/^[a-z0-9_-]{1,24}$/.test(src)) src = "direct";
+    var device = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? "mobile" : "desktop";
+    var sentOnce = {};
+
+    function track(ev, props, once) {
+      if (once && sentOnce[ev]) return;
+      sentOnce[ev] = 1;
+      var body = JSON.stringify({ event: ev, source: src, anon: anon, device: device, props: props || {} });
+      try {
+        if (navigator.sendBeacon && navigator.sendBeacon("/api/event", new Blob([body], { type: "application/json" }))) return;
+      } catch (e) {}
+      try {
+        fetch("/api/event", { method: "POST", headers: { "content-type": "application/json" }, body: body, keepalive: true }).catch(function () {});
+      } catch (e) {}
+    }
+    window.radarTrack = track;
+
+    function todayStr() {
+      var d = new Date();
+      return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+    }
+    function cashBucket(v) {
+      v = Number(v) || 0; // 만원 단위
+      return v < 10000 ? "lt1eok" : v < 30000 ? "1to3eok" : v < 50000 ? "3to5eok" : "gte5eok";
+    }
+    function incomeBucket(v) {
+      v = Number(v) || 0; // 만원 단위
+      return v < 5000 ? "lt5000" : v < 10000 ? "5000to10000" : v < 15000 ? "10000to15000" : "gte15000";
+    }
+    function resultCount() {
+      var el = document.getElementById("filterApplyBtn");
+      var m = el ? el.innerText.match(/\(([0-9,]+)개\)/) : null;
+      return m ? parseInt(m[1].replace(/,/g, ""), 10) : -1;
+    }
+    function resultBucket(n) {
+      return n < 0 ? "unknown" : n === 0 ? "0" : n <= 10 ? "1to10" : "11plus";
+    }
+
+    var today = todayStr();
+    var lastVisit = LS.getItem("jikno_radar_last_visit");
+    var savedCond = null;
+    try { savedCond = JSON.parse(LS.getItem("jikno_saved_condition") || "null"); } catch (e) {}
+    var isReturnDay = !!(savedCond && lastVisit && lastVisit !== today);
+
+    track("visit", {}, true);
+
+    if (isReturnDay) {
+      var baseDate = LS.getItem("jikno_radar_first_complete") || (savedCond.savedAt || "").slice(0, 10);
+      var days = baseDate ? Math.round((new Date(today) - new Date(baseDate)) / 86400000) : -1;
+      var daysBucket = days < 0 ? "unknown" : days <= 1 ? "d1" : days <= 6 ? "d2to6" : days <= 13 ? "d7to13" : "d14plus";
+      track("return_visit", { days_bucket: daysBucket }, true);
+    }
+    LS.setItem("jikno_radar_last_visit", today);
+
+    var panel = document.getElementById("filterPanel");
+    if (panel) {
+      var onInputStart = function (e) {
+        var id = e.target && e.target.id;
+        if (id === "filterApplyBtn" || id === "filterShareBtn" || id === "saveCondBtn") return;
+        track("input_start", {}, true);
+      };
+      panel.addEventListener("click", onInputStart);
+      panel.addEventListener("change", onInputStart);
+      panel.addEventListener("input", onInputStart);
+    }
+
+    var origCollapse = collapseFilterPanel;
+    collapseFilterPanel = function () {
+      var r = origCollapse.apply(this, arguments);
+      if (!LS.getItem("jikno_radar_first_complete")) LS.setItem("jikno_radar_first_complete", today);
+      track("input_complete", {
+        cash_bucket: cashBucket(typeof curCash !== "undefined" ? curCash : 0),
+        income_bucket: incomeBucket(typeof curIncome !== "undefined" ? curIncome : 0),
+        houses: String(typeof curHouses !== "undefined" ? curHouses : "")
+      });
+      var n = resultCount();
+      track("result_view", { result_bucket: resultBucket(n) });
+      if (n === 0) track("empty_result", {});
+      return r;
+    };
+
+    var origSaveCondition = saveMyCondition;
+    saveMyCondition = function () {
+      var r = origSaveCondition.apply(this, arguments);
+      try {
+        if (LS.getItem("jikno_saved_condition")) track("save_condition", {});
+      } catch (e) {}
+      return r;
+    };
+
+    var origDownloadCard = downloadCardImage;
+    downloadCardImage = function () {
+      track("save_card", {});
+      return origDownloadCard.apply(this, arguments);
+    };
+
+    var origShare = shareOrCopyLink;
+    shareOrCopyLink = function () {
+      track("share_link", {});
+      return origShare.apply(this, arguments);
+    };
+
+    var origBanner = renderNewOpenBanner;
+    renderNewOpenBanner = function () {
+      var r = origBanner.apply(this, arguments);
+      if (isReturnDay) {
+        var el = document.getElementById("newOpenBanner");
+        if (el && el.style.display !== "none" && el.innerHTML) track("new_homes_view", {}, true);
+      }
+      return r;
+    };
+
+    var cardList = document.getElementById("cardList");
+    if (cardList) {
+      cardList.addEventListener("click", function (e) {
+        if (e.target.closest(".cmp-btn")) return;
+        if (e.target.closest(".apt-card")) track("card_click", {});
+      });
+    }
+  } catch (e) { /* 기록 실패가 앱 동작을 막지 않는다 */ }
+})();
+
 var initQ = new URLSearchParams(location.search).get("q");
 var initParams = new URLSearchParams(location.search);
 var hasFilterQuery = ["mode", "reg", "cash", "goal", "inc", "net", "houses", "hh300"].some(function(k) { return initParams.has(k); });
@@ -4027,6 +4169,7 @@ def build_rows_and_index(items):
           <button type="button" class="filter-share-btn" id="filterShareBtn" onclick="copyConditionLink()">🔗 내 조건 링크 복사</button>
           <button type="button" class="filter-share-btn" id="saveCondBtn" onclick="saveMyCondition()">⭐ 내 조건 저장하기</button>
         </div>
+        <div style="font-size:11px;color:#94A3B8;text-align:center;margin-top:8px;line-height:1.5;">입력한 조건은 이 브라우저에만 저장되고, 현금·연소득 금액은 서버로 보내지 않습니다. 방문·사용 횟수만 익명으로 집계합니다.</div>
       </div>
       </div>
     </div>
