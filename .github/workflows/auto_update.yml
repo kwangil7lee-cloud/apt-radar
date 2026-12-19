@@ -74,6 +74,7 @@ jobs:
       - name: Build static site
         env:
           PG_DSN: ${{ secrets.PG_DSN }}
+          MOLIT_API_KEY: ${{ secrets.MOLIT_API_KEY }}
         run: |
           if [ "${{ github.event.inputs.mode }}" == "weekly" ]; then
             python build_site.py --refresh
@@ -85,6 +86,6 @@ jobs:
         run: |
           git config user.name "jikno20-bot"
           git config user.email "bot@jikno20.local"
-          git add dist kb_prices_cache.json realtrade_weekly_cache.json
+          git add dist kb_prices_cache.json realtrade_weekly_cache.json complex_meta_cache.json
           git diff --staged --quiet || git commit -m "chore: auto update real estate terminal data"
           git push origin main
