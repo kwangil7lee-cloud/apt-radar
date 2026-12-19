@@ -329,61 +329,6 @@
             <button type="button" class="hh300-toggle active" id="hh300Toggle" onclick="toggleHh300()">✓ 300세대+ 환금성 추천</button>
             <span class="hh300-hint">기본 ON · 누르면 해제</span>
           </div>
-          <div class="sub-filter-bar">
-            <select id="sggSelect" class="sub-sel" onchange="onSubFilterChange()">
-              <option value="ALL">시·군·구 전체</option>
-            </select>
-            <button type="button" class="adv-toggle-btn" id="advToggleBtn" onclick="toggleAdvPanel()">세부 필터 ▾</button>
-            <select id="sortSelect" class="sub-sel" onchange="onSubFilterChange()" style="margin-left:auto;">
-              <option value="DEFAULT">기본 정렬</option>
-              <option value="SCORE">급매 점수순</option>
-              <option value="PRICE_DESC">매매가 높은순</option>
-              <option value="PRICE_ASC">매매가 낮은순</option>
-              <option value="BURDEN_ASC">실부담금 낮은순</option>
-              <option value="J_ASC">전세가율 낮은순</option>
-              <option value="YEAR_DESC">최신 연식순</option>
-            </select>
-          </div>
-          <div class="adv-panel" id="advPanel">
-            <div class="adv-item">
-              <label>전용면적</label>
-              <select id="areaSelect" class="sub-sel" onchange="onSubFilterChange()">
-                <option value="ALL">전체</option>
-                <option value="S">~59㎡ (소형)</option>
-                <option value="M">59~84㎡ (국평)</option>
-                <option value="L">84㎡ 초과 (대형)</option>
-              </select>
-            </div>
-            <div class="adv-item">
-              <label>연식</label>
-              <select id="ageSelect" class="sub-sel" onchange="onSubFilterChange()">
-                <option value="ALL">전체</option>
-                <option value="5">5년 이내</option>
-                <option value="10">10년 이내</option>
-                <option value="15">15년 이내</option>
-                <option value="20P">20년 이상</option>
-              </select>
-            </div>
-            <div class="adv-item">
-              <label>세대수</label>
-              <select id="hhSelect" class="sub-sel" onchange="onSubFilterChange()">
-                <option value="0">전체</option>
-                <option value="300">300세대 이상</option>
-                <option value="500">500세대 이상</option>
-                <option value="1000">1,000세대 이상</option>
-              </select>
-            </div>
-            <div class="adv-item">
-              <label>매매가대</label>
-              <select id="priceSelect" class="sub-sel" onchange="onSubFilterChange()">
-                <option value="ALL">전체</option>
-                <option value="U5">5억 이하</option>
-                <option value="5T9">5~9억</option>
-                <option value="9T15">9~15억</option>
-                <option value="O15">15억 초과</option>
-              </select>
-            </div>
-          </div>
         </div>
 
         <div class="step-block">
@@ -442,6 +387,7 @@
         <div class="filter-apply-row">
           <button type="button" class="filter-apply-btn" id="filterApplyBtn" onclick="collapseFilterPanel()">✓ 조건 적용하고 단지 목록 보기</button>
           <button type="button" class="filter-share-btn" id="filterShareBtn" onclick="copyConditionLink()">🔗 내 조건 링크 복사</button>
+          <button type="button" class="filter-share-btn" id="saveCondBtn" onclick="saveMyCondition()">⭐ 내 조건 저장하기</button>
         </div>
       </div>
       </div>
@@ -477,6 +423,62 @@
 <div class="container" id="listSection">
   <div class="rule-banner" id="ruleBanner">판정 기준: 실부담금 이하 중 KB일반가 높은 순 · 토허제 반영</div>
   <div class="status-line" id="statusLine">불러오는 중...</div>
+  <div id="newOpenBanner" class="new-open-banner"></div>
+          <div class="sub-filter-bar">
+            <select id="sggSelect" class="sub-sel" onchange="onSubFilterChange()">
+              <option value="ALL">시·군·구 전체</option>
+            </select>
+            <button type="button" class="adv-toggle-btn" id="advToggleBtn" onclick="toggleAdvPanel()">세부 필터 ▾</button>
+            <select id="sortSelect" class="sub-sel" onchange="onSubFilterChange()" style="margin-left:auto;">
+              <option value="DEFAULT">기본 정렬</option>
+              <option value="SCORE">급매 점수순</option>
+              <option value="PRICE_DESC">매매가 높은순</option>
+              <option value="PRICE_ASC">매매가 낮은순</option>
+              <option value="BURDEN_ASC">실부담금 낮은순</option>
+              <option value="J_ASC">전세가율 낮은순</option>
+              <option value="YEAR_DESC">최신 연식순</option>
+            </select>
+          </div>
+          <div class="adv-panel" id="advPanel">
+            <div class="adv-item">
+              <label>전용면적</label>
+              <select id="areaSelect" class="sub-sel" onchange="onSubFilterChange()">
+                <option value="ALL">전체</option>
+                <option value="S">~59㎡ (소형)</option>
+                <option value="M">59~84㎡ (국평)</option>
+                <option value="L">84㎡ 초과 (대형)</option>
+              </select>
+            </div>
+            <div class="adv-item">
+              <label>연식</label>
+              <select id="ageSelect" class="sub-sel" onchange="onSubFilterChange()">
+                <option value="ALL">전체</option>
+                <option value="5">5년 이내</option>
+                <option value="10">10년 이내</option>
+                <option value="15">15년 이내</option>
+                <option value="20P">20년 이상</option>
+              </select>
+            </div>
+            <div class="adv-item">
+              <label>세대수</label>
+              <select id="hhSelect" class="sub-sel" onchange="onSubFilterChange()">
+                <option value="0">전체</option>
+                <option value="300">300세대 이상</option>
+                <option value="500">500세대 이상</option>
+                <option value="1000">1,000세대 이상</option>
+              </select>
+            </div>
+            <div class="adv-item">
+              <label>매매가대</label>
+              <select id="priceSelect" class="sub-sel" onchange="onSubFilterChange()">
+                <option value="ALL">전체</option>
+                <option value="U5">5억 이하</option>
+                <option value="5T9">5~9억</option>
+                <option value="9T15">9~15억</option>
+                <option value="O15">15억 초과</option>
+              </select>
+            </div>
+          </div>
   <div class="card-list" id="cardList"></div>
   <button class="more-btn" id="moreBtn" onclick="loadMore()" style="display:none;">단지 더 보기</button>
 </div>
