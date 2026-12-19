@@ -1546,9 +1546,73 @@ function addExtraCash(addMan) {
   renderAll();
 }
 
+
+// ── 내 조건 저장 · 새로 열린 집 (로그인 없이 브라우저 저장) ──
+function eligibleUnder(cond) {
+  var keep = { mode: curMode, reg: curRegion, cash: curCash, houses: curHouses, inc: curIncome, goal: curGoal };
+  curMode = cond.mode; curRegion = cond.reg; curCash = cond.cash; curHouses = cond.houses; curIncome = cond.inc; curGoal = cond.goal;
+  var out = {};
+  for (var i = 0; i < ROWS.length; i++) {
+    var d = ROWS[i];
+    if (!matchRegion(d, curRegion)) continue;
+    if (curMode === "GAP" && d[8] <= 0) continue;
+    var req = calcRealBurden(d, curMode);
+    if (req <= 0 || req > curCash) continue;
+    out[d[0]] = req;
+  }
+  curMode = keep.mode; curRegion = keep.reg; curCash = keep.cash; curHouses = keep.houses; curIncome = keep.inc; curGoal = keep.goal;
+  return out;
+}
+function currentCond() {
+  return { mode: curMode, reg: curRegion, cash: curCash, houses: curHouses, inc: curIncome, goal: curGoal };
+}
+function saveMyCondition() {
+  try {
+    var cond = currentCond();
+    var items = eligibleUnder(cond);
+    localStorage.setItem("jikno_saved_condition", JSON.stringify({ cond: cond, savedAt: new Date().toISOString(), items: items }));
+    alert("내 조건을 이 브라우저에 저장했어요. 다음에 들어오면 새로 열린 집을 보여드릴게요.");
+    renderNewOpenBanner();
+  } catch (e) { alert("저장에 실패했어요. 브라우저 저장 공간을 확인해 주세요."); }
+}
+function renderNewOpenBanner() {
+  var el = document.getElementById("newOpenBanner");
+  if (!el) return;
+  var saved = null;
+  try { saved = JSON.parse(localStorage.getItem("jikno_saved_condition") || "null"); } catch (e) {}
+  if (!saved || !saved.cond || !saved.items) { el.style.display = "none"; return; }
+  var today = eligibleUnder(saved.cond);
+  var byId = {};
+  for (var i = 0; i < ROWS.length; i++) byId[ROWS[i][0]] = ROWS[i];
+  var newOnes = [], dropped = [];
+  Object.keys(today).forEach(function(id) {
+    if (!(id in saved.items)) newOnes.push(id);
+    else if (today[id] < saved.items[id]) dropped.push(id);
+  });
+  var savedDate = saved.savedAt ? saved.savedAt.slice(0, 10) : "";
+  var html = "";
+  if (newOnes.length === 0 && dropped.length === 0) {
+    html = "<strong>저장한 조건으로 새로 열린 집은 아직 없어요.</strong><br>" + savedDate + " 저장 이후 내 조건에 새로 들어온 단지나 실부담이 내려간 단지가 없습니다.";
+  } else {
+    html = "<strong>저장한 조건으로 새로 열린 집 " + newOnes.length + "곳, 실부담이 내려간 단지 " + dropped.length + "곳이 있어요.</strong>";
+    newOnes.slice(0, 5).forEach(function(id) {
+      var d = byId[id]; if (!d) return;
+      html += '<span class="no-item">🆕 ' + d[2] + " " + d[3] + " " + d[4] + " · 실부담 " + fmtEok(today[id]) + (Number(d[8]) >= 80 ? ' <span class="j-warn-badge">⚠ 역전세 주의</span>' : "") + "</span>";
+    });
+    dropped.slice(0, 5).forEach(function(id) {
+      var d = byId[id]; if (!d) return;
+      html += '<span class="no-item">⬇ ' + d[2] + " " + d[3] + " " + d[4] + " · 실부담 " + fmtEok(saved.items[id]) + " → " + fmtEok(today[id]) + (Number(d[8]) >= 80 ? ' <span class="j-warn-badge">⚠ 역전세 주의</span>' : "") + "</span>";
+    });
+  }
+  html += '<br><button type="button" onclick="saveMyCondition()">오늘 기준으로 다시 저장</button>';
+  el.innerHTML = html;
+  el.style.display = "block";
+}
+
 function renderAll() {
   saveFilterState();
   updateFilterSummary();
+  renderNewOpenBanner();
   updateCompareBar();
   var ruleEl = document.getElementById("ruleBanner");
   if (ruleEl) {
@@ -1732,6 +1796,7 @@ function renderAll() {
     var tag1Cls = (d[17] === "SURGE" || d[17] === "KB_TOP") ? "surge" : (d[17] === "DROP" ? "drop" : "");
     var tag1 = d[18] ? ('<span class="r-tag ' + tag1Cls + '">' + d[18] + '</span>') : "";
     var tag2 = d[19] ? ('<span class="r-tag">' + d[19] + '</span>') : "";
+    var jWarn = Number(d[8]) >= 80 ? '<span class="j-warn-badge">⚠ 역전세 주의</span>' : "";
 
     var ymStr = fmtBuiltYear(d[27]);
     var supplyPyTxt = fmtSupplyPyeong(d[25]);
@@ -1744,9 +1809,9 @@ function renderAll() {
         if (!psi.hasLoan) {
           payBadge = '<span class="pay-badge pay-none">현금 매수 · 월 원리금 없음</span>';
         } else if (!psi.hasNet) {
-          payBadge = '<span class="pay-badge pay-none">월 ' + psi.m4.toLocaleString() + '만 (소득 미입력)</span>';
+          payBadge = '<span class="pay-badge pay-none">월 원리금 ' + psi.m4.toLocaleString() + '만 (소득 미입력)</span>';
         } else {
-          payBadge = '<span class="pay-badge ' + psi.cls + '" title="' + psi.fullTxt + '">월 ' + psi.m4.toLocaleString() + '만 (' + psi.pct + '% · ' + psi.shortTxt + ')</span>';
+          payBadge = '<span class="pay-badge ' + psi.cls + '" title="' + psi.fullTxt + '">월 원리금 ' + psi.m4.toLocaleString() + '만 · 실수령액의 ' + psi.pct + '% · ' + psi.shortTxt + '</span>';
         }
       }
     }
@@ -1754,7 +1819,7 @@ function renderAll() {
     htmlArr.push(
       '<div class="apt-card ' + warnCls + (cmpOn ? ' in-cmp' : '') + '" data-cid="' + d[0] + '">' +
         '<div class="c-row1">' +
-          '<div class="c-loc">' + d[2] + ' ' + d[3] + ' · ' + fmtHhCount(d[5]) + ' · ' + specTxt + '</div>' +
+          '<div class="c-loc"><span class="c-loc-l1">' + d[2] + ' ' + d[3] + ' · ' + fmtHhCount(d[5]) + '</span><span class="c-loc-l2">' + specTxt + '</span></div>' +
           '<div class="c-r1-right">' +
             '<span class="score-badge ' + sbCls + '">' + sbTxt + '</span>' +
             '<button type="button" class="cmp-btn' + (cmpOn ? ' on' : '') + '" data-cmp-cid="' + d[0] + '">' + (cmpOn ? '✓ 비교중' : '⚖️ 비교') + '</button>' +
@@ -1762,7 +1827,7 @@ function renderAll() {
         '</div>' +
         '<div class="c-name">' + d[4] + '</div>' +
         '<div class="c-row2"><span class="c-price">' + fmtEok(d[6]) + '</span>' + okHtml + payBadge + '</div>' +
-        '<div class="c-row3"><span class="kb-est-note">' + srcNote + '</span><span>' + jTxt + ' · ' + rtTxt + '</span>' + tag1 + tag2 + '</div>' +
+        '<div class="c-row3"><span class="kb-est-note">' + srcNote + '</span><span>' + jTxt + ' · ' + rtTxt + '</span>' + jWarn + tag1 + tag2 + '</div>' +
       '</div>'
     );
   }
@@ -3652,7 +3717,7 @@ def build_rows_and_index(items):
   .reg-btn.active {{ background: var(--purple); color: #0B101E; border-color: var(--purple); font-weight: 900; }}
 
   .pill-grid-3 {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }}
-  .bud-btn {{ height: 37px; border: 1px solid rgba(255,255,255,0.12); border-radius: 9px; background: rgba(255,255,255,0.04); color: #E2E8F0; font-size: 13px; font-weight: 800; cursor: pointer; }}
+  .bud-btn {{ height: 37px; border: 1px solid rgba(255,255,255,0.12); border-radius: 9px; background: rgba(255,255,255,0.04); color: #E2E8F0; font-size: 12.5px; font-weight: 800; cursor: pointer; white-space: nowrap; padding: 0 2px; letter-spacing: -0.3px; }}
   .bud-btn.active {{ background: var(--gold); color: #0B101E; border-color: var(--gold); font-weight: 900; }}
 
   .custom-cash-wrap {{ display: none; margin-top: 10px; padding: 12px; background: rgba(7,11,20,0.85); border: 1px solid rgba(251,191,36,0.35); border-radius: 12px; }}
@@ -3683,8 +3748,9 @@ def build_rows_and_index(items):
   .apt-card.warn-RED {{ border-left: 4px solid var(--red); }}
   .apt-card.warn-YELLOW {{ border-left: 4px solid var(--yellow); }}
 
-  .c-row1 {{ display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }}
-  .c-loc {{ font-size: 12.5px; color: var(--muted); }}
+  .c-row1 {{ display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 4px; }}
+  .c-loc {{ font-size: 12.5px; color: var(--muted); line-height: 1.45; min-width: 0; }}
+  .c-loc-l1, .c-loc-l2 {{ display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
   .score-badge {{ flex: 0 0 auto; font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 7px; }}
   .sb-green {{ background: #ECFDF5; color: var(--green); }}
   .sb-blue {{ background: #EFF6FF; color: var(--blue); }}
@@ -3775,8 +3841,8 @@ def build_rows_and_index(items):
   .fs-edit-btn{{flex:0 0 auto;border:1px solid rgba(251,191,36,0.5);background:rgba(251,191,36,0.14);color:#FBBF24;font-size:12px;font-weight:900;padding:6px 10px;border-radius:9px;cursor:pointer;white-space:nowrap;}}
   .filter-panel-wrap{{max-height:2600px;opacity:1;transition:max-height .35s ease,opacity .22s ease;overflow:hidden;}}
   .filter-panel-wrap.collapsed{{max-height:0;opacity:0;pointer-events:none;}}
-  .filter-apply-row{{display:flex;margin-top:13px;}}
-  .filter-apply-btn{{width:100%;height:42px;border:1px solid rgba(56,189,248,0.4);border-radius:12px;background:rgba(56,189,248,0.12);color:#38BDF8;font-size:13.5px;font-weight:900;cursor:pointer;}}
+  .filter-apply-row{{display:flex;flex-wrap:wrap;margin-top:13px;}}
+  .filter-apply-btn{{flex:1 1 100%;width:100%;height:42px;white-space:nowrap;border:1px solid rgba(56,189,248,0.4);border-radius:12px;background:rgba(56,189,248,0.12);color:#38BDF8;font-size:13.5px;font-weight:900;cursor:pointer;}}
   .pay-badge{{font-size:12px;font-weight:800;padding:3px 8px;border-radius:6px;border:1px solid transparent;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.35;}}
   .pay-safe{{background:#ECFDF5;color:#047857;border-color:#A7F3D0;}}
   .pay-warn{{background:#FFFBEB;color:#B45309;border-color:#FDE68A;}}
@@ -3834,7 +3900,7 @@ def build_rows_and_index(items):
 
   /* 공유 딥링크 버튼 + 토스트 */
   .filter-apply-row{{gap:8px;}}
-  .filter-share-btn{{flex:0 0 auto;width:auto;height:42px;padding:0 14px;border:1px solid rgba(251,191,36,0.45);border-radius:12px;background:rgba(251,191,36,0.14);color:#FBBF24;font-size:13px;font-weight:900;cursor:pointer;white-space:nowrap;}}
+  .filter-share-btn{{flex:1 1 0;width:auto;height:42px;padding:0 8px;border:1px solid rgba(251,191,36,0.45);border-radius:12px;background:rgba(251,191,36,0.14);color:#FBBF24;font-size:13px;font-weight:900;cursor:pointer;white-space:nowrap;}}
   .fs-share-btn{{flex:0 0 auto;border:1px solid rgba(56,189,248,0.5);background:rgba(56,189,248,0.14);color:#38BDF8;font-size:12px;font-weight:900;padding:6px 9px;border-radius:9px;cursor:pointer;white-space:nowrap;}}
   .app-toast{{position:fixed;left:50%;bottom:74px;transform:translate(-50%,16px);max-width:min(420px,calc(100vw - 28px));background:#0B101E;color:#F8FAFC;border:1px solid rgba(251,191,36,0.6);border-radius:14px;padding:12px 16px;font-size:13.5px;font-weight:800;line-height:1.45;box-shadow:0 10px 30px rgba(0,0,0,0.5);z-index:95;opacity:0;pointer-events:none;transition:opacity .22s ease,transform .22s ease;text-align:center;word-break:keep-all;}}
   .app-toast.show{{opacity:1;transform:translate(-50%,0);}}
@@ -3892,61 +3958,6 @@ def build_rows_and_index(items):
           <div class="hh300-row">
             <button type="button" class="hh300-toggle active" id="hh300Toggle" onclick="toggleHh300()">✓ 300세대+ 환금성 추천</button>
             <span class="hh300-hint">기본 ON · 누르면 해제</span>
-          </div>
-          <div class="sub-filter-bar">
-            <select id="sggSelect" class="sub-sel" onchange="onSubFilterChange()">
-              <option value="ALL">시·군·구 전체</option>
-            </select>
-            <button type="button" class="adv-toggle-btn" id="advToggleBtn" onclick="toggleAdvPanel()">세부 필터 ▾</button>
-            <select id="sortSelect" class="sub-sel" onchange="onSubFilterChange()" style="margin-left:auto;">
-              <option value="DEFAULT">기본 정렬</option>
-              <option value="SCORE">급매 점수순</option>
-              <option value="PRICE_DESC">매매가 높은순</option>
-              <option value="PRICE_ASC">매매가 낮은순</option>
-              <option value="BURDEN_ASC">실부담금 낮은순</option>
-              <option value="J_ASC">전세가율 낮은순</option>
-              <option value="YEAR_DESC">최신 연식순</option>
-            </select>
-          </div>
-          <div class="adv-panel" id="advPanel">
-            <div class="adv-item">
-              <label>전용면적</label>
-              <select id="areaSelect" class="sub-sel" onchange="onSubFilterChange()">
-                <option value="ALL">전체</option>
-                <option value="S">~59㎡ (소형)</option>
-                <option value="M">59~84㎡ (국평)</option>
-                <option value="L">84㎡ 초과 (대형)</option>
-              </select>
-            </div>
-            <div class="adv-item">
-              <label>연식</label>
-              <select id="ageSelect" class="sub-sel" onchange="onSubFilterChange()">
-                <option value="ALL">전체</option>
-                <option value="5">5년 이내</option>
-                <option value="10">10년 이내</option>
-                <option value="15">15년 이내</option>
-                <option value="20P">20년 이상</option>
-              </select>
-            </div>
-            <div class="adv-item">
-              <label>세대수</label>
-              <select id="hhSelect" class="sub-sel" onchange="onSubFilterChange()">
-                <option value="0">전체</option>
-                <option value="300">300세대 이상</option>
-                <option value="500">500세대 이상</option>
-                <option value="1000">1,000세대 이상</option>
-              </select>
-            </div>
-            <div class="adv-item">
-              <label>매매가대</label>
-              <select id="priceSelect" class="sub-sel" onchange="onSubFilterChange()">
-                <option value="ALL">전체</option>
-                <option value="U5">5억 이하</option>
-                <option value="5T9">5~9억</option>
-                <option value="9T15">9~15억</option>
-                <option value="O15">15억 초과</option>
-              </select>
-            </div>
           </div>
         </div>
 
@@ -4006,6 +4017,7 @@ def build_rows_and_index(items):
         <div class="filter-apply-row">
           <button type="button" class="filter-apply-btn" id="filterApplyBtn" onclick="collapseFilterPanel()">✓ 조건 적용하고 단지 목록 보기</button>
           <button type="button" class="filter-share-btn" id="filterShareBtn" onclick="copyConditionLink()">🔗 내 조건 링크 복사</button>
+          <button type="button" class="filter-share-btn" id="saveCondBtn" onclick="saveMyCondition()">⭐ 내 조건 저장하기</button>
         </div>
       </div>
       </div>
@@ -4041,6 +4053,62 @@ def build_rows_and_index(items):
 <div class="container" id="listSection">
   <div class="rule-banner" id="ruleBanner">판정 기준: 실부담금 이하 중 KB일반가 높은 순 · 토허제 반영</div>
   <div class="status-line" id="statusLine">불러오는 중...</div>
+  <div id="newOpenBanner" class="new-open-banner"></div>
+          <div class="sub-filter-bar">
+            <select id="sggSelect" class="sub-sel" onchange="onSubFilterChange()">
+              <option value="ALL">시·군·구 전체</option>
+            </select>
+            <button type="button" class="adv-toggle-btn" id="advToggleBtn" onclick="toggleAdvPanel()">세부 필터 ▾</button>
+            <select id="sortSelect" class="sub-sel" onchange="onSubFilterChange()" style="margin-left:auto;">
+              <option value="DEFAULT">기본 정렬</option>
+              <option value="SCORE">급매 점수순</option>
+              <option value="PRICE_DESC">매매가 높은순</option>
+              <option value="PRICE_ASC">매매가 낮은순</option>
+              <option value="BURDEN_ASC">실부담금 낮은순</option>
+              <option value="J_ASC">전세가율 낮은순</option>
+              <option value="YEAR_DESC">최신 연식순</option>
+            </select>
+          </div>
+          <div class="adv-panel" id="advPanel">
+            <div class="adv-item">
+              <label>전용면적</label>
+              <select id="areaSelect" class="sub-sel" onchange="onSubFilterChange()">
+                <option value="ALL">전체</option>
+                <option value="S">~59㎡ (소형)</option>
+                <option value="M">59~84㎡ (국평)</option>
+                <option value="L">84㎡ 초과 (대형)</option>
+              </select>
+            </div>
+            <div class="adv-item">
+              <label>연식</label>
+              <select id="ageSelect" class="sub-sel" onchange="onSubFilterChange()">
+                <option value="ALL">전체</option>
+                <option value="5">5년 이내</option>
+                <option value="10">10년 이내</option>
+                <option value="15">15년 이내</option>
+                <option value="20P">20년 이상</option>
+              </select>
+            </div>
+            <div class="adv-item">
+              <label>세대수</label>
+              <select id="hhSelect" class="sub-sel" onchange="onSubFilterChange()">
+                <option value="0">전체</option>
+                <option value="300">300세대 이상</option>
+                <option value="500">500세대 이상</option>
+                <option value="1000">1,000세대 이상</option>
+              </select>
+            </div>
+            <div class="adv-item">
+              <label>매매가대</label>
+              <select id="priceSelect" class="sub-sel" onchange="onSubFilterChange()">
+                <option value="ALL">전체</option>
+                <option value="U5">5억 이하</option>
+                <option value="5T9">5~9억</option>
+                <option value="9T15">9~15억</option>
+                <option value="O15">15억 초과</option>
+              </select>
+            </div>
+          </div>
   <div class="card-list" id="cardList"></div>
   <button class="more-btn" id="moreBtn" onclick="loadMore()" style="display:none;">단지 더 보기</button>
 </div>
