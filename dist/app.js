@@ -774,9 +774,9 @@ function renderNewOpenBanner() {
   var savedDate = saved.savedAt ? saved.savedAt.slice(0, 10) : "";
   var html = "";
   if (newOnes.length === 0 && dropped.length === 0) {
-    html = "<strong>저장한 조건으로 새로 열린 집은 아직 없어요.</strong><br>" + savedDate + " 저장 이후 내 조건에 새로 들어온 단지나 실부담이 내려간 단지가 없습니다.";
+    html = '<span class="no-eyebrow">내 조건 레이더</span><strong class="no-title">저장한 조건으로 새로 열린 집은 아직 없어요.</strong><span class="no-desc">' + savedDate + ' 저장 이후 내 조건에 새로 들어온 단지나 실부담이 내려간 단지가 없습니다.</span>';
   } else {
-    html = "<strong>저장한 조건으로 새로 열린 집 " + newOnes.length + "곳, 실부담이 내려간 단지 " + dropped.length + "곳이 있어요.</strong>";
+    html = '<span class="no-eyebrow">내 조건 레이더</span><strong class="no-title">새로 열린 집 ' + newOnes.length + '곳, 실부담이 내려간 단지 ' + dropped.length + '곳이 있어요.</strong><span class="no-desc">' + savedDate + ' 저장한 조건 기준으로 오늘 데이터와 비교했어요.</span><div class="no-list">';
     newOnes.slice(0, 5).forEach(function(id) {
       var d = byId[id]; if (!d) return;
       html += '<span class="no-item">🆕 ' + d[2] + " " + d[3] + " " + d[4] + " · 실부담 " + fmtEok(today[id]) + (Number(d[8]) >= 80 ? ' <span class="j-warn-badge">⚠ 역전세 주의</span>' : "") + "</span>";
@@ -786,7 +786,8 @@ function renderNewOpenBanner() {
       html += '<span class="no-item">⬇ ' + d[2] + " " + d[3] + " " + d[4] + " · 실부담 " + fmtEok(saved.items[id]) + " → " + fmtEok(today[id]) + (Number(d[8]) >= 80 ? ' <span class="j-warn-badge">⚠ 역전세 주의</span>' : "") + "</span>";
     });
   }
-  html += '<br><button type="button" onclick="saveMyCondition()">오늘 기준으로 다시 저장</button>';
+  if (newOnes.length > 0 || dropped.length > 0) html += '</div>';
+  html += '<button type="button" class="no-btn" onclick="saveMyCondition()">오늘 기준으로 다시 저장</button>';
   el.innerHTML = html;
   el.style.display = "block";
 }
