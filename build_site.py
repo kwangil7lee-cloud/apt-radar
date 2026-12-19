@@ -96,6 +96,70 @@ def _norm_name(name):
     s = re.sub(r"[^가-힣a-zA-Z0-9]", "", s)
     return s.lower()
 
+
+def _dong_key(emd):
+    """행정동 비교 키. KB는 emd가 '일광읍'이고 국토부 실거래는 '일광읍 삼성리'처럼
+    리를 덧붙이는 경우가 있어 첫 토큰만 사용한다(다른 동·리는 그대로 구분됨)."""
+    d = str(emd or "").strip()
+    return d.split()[0] if d else ""
+
+
+def normalize_apt_name(name, sgg="", dong=""):
+    """단지명 1차 정규화 키(결정적).
+    - 영문 소문자화
+    - '(분)' 분양 표기 제거
+    - 공백과 (), [], ., ·, -, _, ,, ~ 문자만 제거하고 괄호 안 내용은 유지
+      (예: '미성(1차)'→'미성1차', '미성(2차)'→'미성2차' 서로 구분)
+    - 브랜드 표기 통일: 이편한세상→e편한세상, the#/the샵/더샾→더샵, 레미안→래미안, skview→sk뷰
+    - 끝의 아파트/주상복합/오피스텔 제거
+    """
+    s = str(name or "").strip().lower()
+    s = s.replace("(분)", "")
+    s = re.sub(r"[\s()\[\]\.·\-_,~]", "", s)
+    s = (s.replace("이편한세상", "e편한세상")
+          .replace("the#", "더샵").replace("the샵", "더샵").replace("더샾", "더샵")
+          .replace("레미안", "래미안")
+          .replace("skview", "sk뷰"))
+    s = re.sub(r"(아파트|주상복합|오피스텔)+$", "", s)
+    return s
+
+
+def _strip_region_prefix(k, sgg, dong):
+    """단지명 앞에 시·구·동 이름이 붙은 경우를 떼어낸다 (예: 동래구 온천동 '동래럭키'→'럭키')."""
+    cands = set()
+    sgg = str(sgg or "").strip()
+    dong = str(dong or "").strip()
+    for tok in sgg.split():
+        cands.add(tok)
+        cands.add(re.sub(r"(시|군|구)$", "", tok))
+        cands.add(re.sub(r"(광역시|특별시|도|시)$", "", tok))
+    if dong:
+        first = dong.split()[0]
+        cands.add(dong)
+        cands.add(first)
+        cands.add(re.sub(r"(동|가|읍|면)$", "", first))
+    cands = sorted((c for c in cands if len(c) >= 2), key=len, reverse=True)
+    changed = True
+    while changed:
+        changed = False
+        for c in cands:
+            if k.startswith(c) and len(k) - len(c) >= 2:
+                k = k[len(c):]
+                changed = True
+                break
+    return k
+
+
+def normalize_apt_name_secondary(name, sgg="", dong=""):
+    """단지명 2차(보조) 정규화 키. 1차 키가 서로 다를 때만, 같은 (구, 동) 안에서
+    후보가 정확히 하나일 때만 사용한다.
+    - '4차'/'4단지' 표기를 번호만 남겨 통일 ('한양(4차)'↔'한양4', '개금주공1단지'↔'개금주공1')
+    - 앞에 붙은 시·구·동 접두사 제거 ('동래럭키'↔'럭키', '해운대롯데4차'↔'롯데4')
+    """
+    k = normalize_apt_name(name, sgg, dong)
+    k = re.sub(r"(\d+)(차|단지)", r"\1", k)
+    return _strip_region_prefix(k, sgg, dong)
+
 def classify_region(info, default_grp):
     bjd = str(info.get("bjd") or "").strip()
     sido = str(info.get("sido") or "").strip()
@@ -174,13 +238,19 @@ def classify_region(info, default_grp):
 
 REALTRADE_AREA_TOL = 0.5  # ㎡ — KB 면적(소수 1자리)과 국토부 전용면적(소수 2~4자리) 오차 허용 범위
 
-def load_realtrade_map():
+def load_realtrade_indexes():
+    """realtrade_weekly_cache.json을 (구, 동, 정규화 단지명) 인덱스로 적재한다.
+    같은 (구, 동) 안에서만 매칭해 동이 다른 동명 단지끼리 섞이지 않게 한다.
+      - primary:   (gu, dong, normalize_apt_name) -> [실거래 rec, ...]
+      - secondary: (gu, dong, normalize_apt_name_secondary) -> {primary_key: [rec, ...]}
+                   후보 primary_key가 정확히 1개일 때만 보조 키로 사용
+    """
     candidates = ["realtrade_weekly_cache.json", r"C:\작업\realtrade_weekly_cache.json"]
     raw_list = []
     for path in candidates:
         if os.path.exists(path):
             try:
-                with open(path, "r", encoding="utf-8") as f:
+                with open(path, "r", encoding="utf-8-sig") as f:
                     data = json.load(f)
                 if isinstance(data, list):
                     raw_list = data
@@ -188,15 +258,17 @@ def load_realtrade_map():
             except Exception:
                 pass
 
-    rt_map = {}
-    rt_area_map = {}
+    rt_primary = {}
+    rt_secondary = {}
     for row in raw_list:
         if not isinstance(row, dict):
             continue
-        gu = str(row.get("region_name") or "").strip().split()[-1]
-        apt = _norm_name(row.get("apt_nm"))
+        gu = str(row.get("region_name") or "").strip().split()[-1] if row.get("region_name") else ""
+        nm = str(row.get("apt_nm") or "").strip()
+        dong = _dong_key(row.get("umd_nm"))
         deal_amt = int(row.get("deal_amt") or 0)
-        if not gu or not apt or deal_amt <= 0:
+        p = normalize_apt_name(nm, gu, dong)
+        if not gu or not p or deal_amt <= 0:
             continue
         ymd = str(row.get("deal_ymd") or "")
         ymd_fmt = f"{ymd[:4]}.{ymd[4:6]}.{ymd[6:8]}" if len(ymd) == 8 else ymd
@@ -222,19 +294,29 @@ def load_realtrade_map():
             "diff_avg": diff_avg,
             "sig_type": sig_type,
         }
-        import re as _re
-        norm_apt = _re.sub(r'\(.*?\)', '', apt).replace('아파트', '').replace(' ', '').strip()
-        keys = []
-        for k_cand in [(gu, apt), (gu, norm_apt)]:
-            if k_cand[1] and k_cand not in keys:
-                keys.append(k_cand)
-        for k_cand in keys:
-            if k_cand not in rt_map or ymd > rt_map[k_cand]["deal_ymd"]:
-                rt_map[k_cand] = rec
-            rt_area_map.setdefault(k_cand, []).append(rec)
-    return rt_map, rt_area_map
+        rt_primary.setdefault((gu, dong, p), []).append(rec)
+        s = normalize_apt_name_secondary(nm, gu, dong)
+        if s:
+            rt_secondary.setdefault((gu, dong, s), {}).setdefault(p, []).append(rec)
+    return rt_primary, rt_secondary
 
-REALTRADE_MAP, REALTRADE_AREA_MAP = load_realtrade_map()
+REALTRADE_PRIMARY, REALTRADE_SECONDARY = load_realtrade_indexes()
+
+def _lookup_realtrade_recs(gu, dong, p, s):
+    """(구, 동, 1차 키) 우선 매칭, 없으면 후보가 정확히 1개인 2차 키로만 매칭."""
+    recs = REALTRADE_PRIMARY.get((gu, dong, p))
+    if recs:
+        return recs
+    if s:
+        cand = REALTRADE_SECONDARY.get((gu, dong, s))
+        if cand and len(cand) == 1:
+            return next(iter(cand.values()))
+    return None
+
+def _latest_realtrade_rec(recs):
+    if not recs:
+        return None
+    return max(recs, key=lambda r: (str(r.get("deal_ymd") or ""), int(r.get("deal_amt") or 0)))
 
 def _assign_realtrade_to_types(types, rt_rows):
     """단지의 실거래를 전용면적이 가장 가까운 타입(±REALTRADE_AREA_TOL㎡)에 배정한다.
@@ -2588,44 +2670,175 @@ def _dedup_types(types, rt_rows=None):
         ])
     return out
 
-def _dedup_items(items):
-    seen = {}
-    out = []
-    for x in items:
-        sgg = str(x.get("sgg", "")).strip()
-        emd = str(x.get("emd", "")).strip()
-        nm = re.sub(r"\s+", "", str(x.get("nm", "")))
-        if not nm:
-            out.append(x)
+def _item_match_keys(item):
+    """단지 좌표 매칭 키: (구, 동키, 1차 정규화명, 2차 보조키)."""
+    sgg = str(item.get("sgg") or "").strip()
+    emd = str(item.get("emd") or "").strip()
+    nm = item.get("nm")
+    gu = sgg.split()[-1] if sgg else ""
+    dong = _dong_key(emd)
+    p = normalize_apt_name(nm, sgg, emd)
+    s = normalize_apt_name_secondary(nm, sgg, emd)
+    return gu, dong, p, s
+
+def _is_rt_item(item):
+    return str(item.get("cid", "")).startswith("RT_")
+
+def _merge_complex_group(items):
+    """같은 (구, 동, 1차 정규화명) 그룹을 하나의 단지 row로 병합한다.
+    - KB 행(비-RT) 우선, 그 다음 전세 데이터(j_ratio)>0, 세대수(hh) 큰 순, cid 오름차순으로 기준 행 결정
+    - KB 행의 hh/전세/ym/rep 유지, hh가 0이면 다른 행의 hh 사용
+    - 타입 목록은 합치되 면적 ±REALTRADE_AREA_TOL㎡ 이내는 같은 타입으로 보고 한 번만 유지
+    """
+    def _rank(it):
+        cid = str(it.get("cid", ""))
+        cid_key = (1, 0, cid) if not cid.isdigit() else (0, int(cid), "")
+        return (
+            0 if not _is_rt_item(it) else 1,
+            0 if (it.get("j_ratio") or 0) > 0 else 1,
+            -(int(it.get("hh") or 0)),
+            cid_key,
+        )
+    ordered = sorted(items, key=_rank)
+    base = ordered[0]
+    others = ordered[1:]
+
+    if not base.get("hh"):
+        for o in others:
+            if o.get("hh"):
+                base["hh"] = o["hh"]
+                break
+    if not base.get("ym") or base.get("ym") == "신축·실거래":
+        for o in others:
+            if o.get("ym") and o.get("ym") != "신축·실거래":
+                base["ym"] = o["ym"]
+                break
+    if not base.get("j_ratio"):
+        for o in others:
+            if o.get("j_ratio"):
+                base["j_ratio"] = o["j_ratio"]
+                break
+    if not base.get("gap_man"):
+        for o in others:
+            if o.get("gap_man"):
+                base["gap_man"] = o["gap_man"]
+                break
+    if not base.get("rc") or str(base.get("rc")) == "0":
+        for o in others:
+            if o.get("rc") and str(o.get("rc")) != "0":
+                base["rc"] = o["rc"]
+                break
+    if not base.get("live_cash_man"):
+        for o in others:
+            if o.get("live_cash_man"):
+                base["live_cash_man"] = o["live_cash_man"]
+                break
+
+    rep = base.get("rep") or {}
+    if not rep.get("sale_avg"):
+        for o in others:
+            orep = o.get("rep") or {}
+            if orep.get("sale_avg"):
+                base["rep"] = orep
+                break
+
+    def _area(t):
+        try:
+            return float(t.get("area") or 0)
+        except Exception:
+            return 0.0
+
+    merged_types = [dict(t) for t in (base.get("types") or []) if isinstance(t, dict)]
+    for o in others:
+        for t in (o.get("types") or []):
+            if not isinstance(t, dict):
+                continue
+            same = False
+            for mt in merged_types:
+                if abs(_area(mt) - _area(t)) <= REALTRADE_AREA_TOL:
+                    if not mt.get("lease_avg") and t.get("lease_avg"):
+                        mt["lease_avg"] = t["lease_avg"]
+                    if not mt.get("sale_avg") and t.get("sale_avg"):
+                        mt["sale_avg"] = t["sale_avg"]
+                    same = True
+                    break
+            if not same:
+                merged_types.append(dict(t))
+    base["types"] = merged_types
+    return base
+
+def normalize_and_merge_items(items):
+    """단지명 정규화 + KB↔실거래 중복 병합 파이프라인.
+    1) (구, 동, 1차 정규화명)으로 그룹핑해 같은 단지 row 병합 (KB+RT, KB 중복, RT 중복)
+    2) 1차 키로 매칭되지 않은 RT 전용 row를 같은 (구, 동) 안의 유일한 KB row에
+      2차 보조키로 병합
+    3) 남은 모든 단지에 실거래(rt/rt_rows)를 붙인다 (d[23]/d[24]/d[28]용)
+    """
+    groups = {}
+    order = []
+    singular = []
+    for it in items:
+        gu, dong, p, s = _item_match_keys(it)
+        if not p:
+            singular.append(it)
             continue
-        nm_key = "".join(sorted(nm))
-        key = (sgg, emd, nm_key)
-        has_j = 1 if (x.get("j_ratio") or 0) > 0 else 0
-        if key in seen:
-            prev_idx, prev_has_j = seen[key]
-            # 전세 데이터 있는 쪽(KB시세)을 우선 유지
-            if has_j > prev_has_j:
-                out[prev_idx] = x
-                seen[key] = (prev_idx, has_j)
+        k = (gu, dong, p)
+        if k not in groups:
+            groups[k] = []
+            order.append(k)
+        groups[k].append(it)
+    merged = [_merge_complex_group(groups[k]) for k in order] + singular
+    primary_removed = len(items) - len(merged)
+
+    # 2) 2차 보조키 폴백: RT 전용 row → 같은 (구, 동) 안에서 유일하게 매칭되는 KB row 하나
+    kb_groups = {}
+    rt_groups = {}
+    for it in merged:
+        gu, dong, p, s = _item_match_keys(it)
+        k = (gu, dong, s)
+        if not s:
             continue
-        seen[key] = (len(out), has_j)
-        out.append(x)
-    print(f"🧹 중복 제거: {len(items)}개 -> {len(out)}개 ({len(items)-len(out)}개 중복 병합)")
-    return out
+        if _is_rt_item(it):
+            rt_groups.setdefault(k, []).append(it)
+        else:
+            kb_groups.setdefault(k, []).append(it)
+    merge_target = {}
+    for k, rts in rt_groups.items():
+        kbc = kb_groups.get(k, [])
+        if len(kbc) == 1 and len(rts) == 1:
+            merge_target[id(rts[0])] = kbc[0]
+    secondary_removed = 0
+    if merge_target:
+        new_by_kb = {}
+        for rid, kb in merge_target.items():
+            rt_item = next(x for x in merged if id(x) == rid)
+            new_by_kb[id(kb)] = _merge_complex_group([kb, rt_item])
+        merged = [new_by_kb.get(id(x), x) for x in merged]
+        merged = [x for x in merged if id(x) not in merge_target]
+        secondary_removed = len(merge_target)
+
+    # 3) 실거래 부착 (모든 단지 row가 타입별 실거래 d[23]/d[24]/d[28]을 갖도록)
+    for it in merged:
+        gu, dong, p, s = _item_match_keys(it)
+        recs = _lookup_realtrade_recs(gu, dong, p, s)
+        it["rt_rows"] = recs or []
+        it["rt"] = _latest_realtrade_rec(it["rt_rows"])
+
+    print(f"🧹 단지명 정규화·중복 병합: {len(items):,}개 -> {len(merged):,}개 "
+          f"(1차 병합 {primary_removed:,} · 보조키 병합 {secondary_removed:,})", flush=True)
+    return merged
 
 def rt_rows_by_complex(x):
-    """단지 좌표(sgg 끝 구 + 정규화 단지명)로 해당 단지의 전체 실거래 목록을 반환.
-    REALTRADE_MAP 매칭이 있는 단지(rt 보유)에만 타입별 실거래를 붙여 d[23]/d[24]와 일관성을 유지한다."""
+    """해당 단지의 전체 실거래 목록을 반환 (정규화·병합 단계에서 부착한 rt_rows 우선)."""
+    rows = x.get("rt_rows")
+    if rows:
+        return rows
     if not x.get("rt"):
         return None
-    sgg = str(x.get("sgg") or "").strip()
-    if not sgg:
-        return None
-    gu_short = sgg.split()[-1]
-    return REALTRADE_AREA_MAP.get((gu_short, _norm_name(x.get("nm"))))
+    gu, dong, p, s = _item_match_keys(x)
+    return _lookup_realtrade_recs(gu, dong, p, s)
 
 def build_rows_and_index(items):
-    items = _dedup_items(items)
     rows_data = []
     for x in items:
         rt = x.get("rt")
@@ -3338,7 +3551,21 @@ def sync_daily_new_complexes(pool, cached):
     """매일 업데이트 시 실거래·KB에서 포착된 신규 단지를 kb_pool과 캐시에 자동 편입"""
     meta = pool.setdefault("meta", {})
     nat_list = pool.setdefault("nat", [])
-    existing_norm = {(v["sgg"].split()[-1], _norm_name(v["nm"])) for v in cached.values()}
+    # 정규화 규칙(1차 키 + 유일 매칭 2차 키)으로 이미 있는 단지면 RT_ 행을 새로 만들지 않는다
+    existing_primary = set()
+    existing_secondary = {}
+    for v in cached.values():
+        sgg = str(v.get("sgg") or "").strip()
+        emd = str(v.get("emd") or "").strip()
+        gu = sgg.split()[-1] if sgg else ""
+        dong = _dong_key(emd)
+        p = normalize_apt_name(v.get("nm"), sgg, emd)
+        if not p:
+            continue
+        existing_primary.add((gu, dong, p))
+        s = normalize_apt_name_secondary(v.get("nm"), sgg, emd)
+        if s:
+            existing_secondary.setdefault((gu, dong, s), set()).add(p)
     rt_candidates = ["realtrade_weekly_cache.json", r"C:\작업\realtrade_weekly_cache.json"]
     rt_rows = []
     for p in rt_candidates:
@@ -3372,10 +3599,17 @@ def sync_daily_new_complexes(pool, cached):
         deal_amt = int(row.get("deal_amt") or 0)
         if not gu or not nm or deal_amt <= 0:
             continue
-        norm_nm = _norm_name(nm)
-        if (gu, norm_nm) in existing_norm:
+        dong = _dong_key(row.get("umd_nm"))
+        norm_p = normalize_apt_name(nm, gu, dong)
+        if not norm_p or (gu, dong, norm_p) in existing_primary:
             continue
+        norm_s = normalize_apt_name_secondary(nm, gu, dong)
+        if norm_s and len(existing_secondary.get((gu, dong, norm_s), set())) == 1:
+            continue
+        norm_nm = _norm_name(nm)
         rt_cid = f"RT_{gu}_{norm_nm}"
+        if rt_cid in cached:
+            continue
         area = round(float(row.get("area") or 84.0), 1)
         pyeong = int(row.get("pyeong") or max(1, round(area / 3.3058)))
         t_obj = {
@@ -3405,7 +3639,9 @@ def sync_daily_new_complexes(pool, cached):
         meta[rt_cid] = {"sgg": gu, "emd": str(row.get("umd_nm") or ""), "nm": nm, "hh": 0, "ym": "신축·실거래"}
         if rt_cid not in nat_list:
             nat_list.append(rt_cid)
-        existing_norm.add((gu, norm_nm))
+        existing_primary.add((gu, dong, norm_p))
+        if norm_s:
+            existing_secondary.setdefault((gu, dong, norm_s), set()).add(norm_p)
         added += 1
     if added > 0:
         with open("kb_pool.json", "w", encoding="utf-8") as f:
@@ -3437,6 +3673,9 @@ def main():
             item["rc"] = str(info.get("rc") or item.get("rc") or "0")
             results.append(item)
 
+    # 단지명 정규화·KB↔실거래 병합·실거래 부착을 전체 단지에 먼저 적용
+    results = normalize_and_merge_items(results)
+
     def _seo_sort_key(item):
         try:
             hh = int(item.get("hh") or 0)
@@ -3448,9 +3687,6 @@ def main():
         return (-hh, cid_key)
 
     seo_items = sorted(results, key=_seo_sort_key)[:SEO_PAGE_LIMIT]
-    for item in seo_items:
-        gu_short = item["sgg"].split()[-1]
-        item["rt"] = REALTRADE_MAP.get((gu_short, _norm_name(item["nm"])))
 
     if os.path.exists("dist"):
         shutil.rmtree("dist")
