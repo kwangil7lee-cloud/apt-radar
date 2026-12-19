@@ -58,6 +58,20 @@ def fmt_eok(man):
         return f"{eok}억"
     return f"{rem:,}만"
 
+def to_supply_pyeong(area_m2):
+    """전용면적(㎡) → 공급평형(평형) 추정치.
+    kb_prices_cache.json / data.js에는 공급면적이 없어 전용률 약 75% 기준
+    (전용면적 × 1.33 ÷ 3.3)으로 반올림해 근사한다.
+    예: 59㎡ → 24평형, 74~75㎡ → 30평형, 84~85㎡ → 34평형, 102㎡ → 41평형, 114㎡ → 46평형.
+    """
+    try:
+        m2 = float(area_m2 or 0)
+    except (TypeError, ValueError):
+        return 0
+    if m2 <= 0:
+        return 0
+    return max(1, int(m2 * 1.33 / 3.3 + 0.5))
+
 def check_toheo(sgg, emd, rc="0", grp=""):
     sgg = str(sgg or "").strip()
     if grp == "SEOUL":
@@ -702,6 +716,12 @@ def render_detail_html(item, title_extra=""):
     raw_title = f"{item['nm']} ({item['sgg']} {item['emd']}){extra_txt} 현금 얼마면 살까? {YEAR_STR} 실거래·대출 계산 | 아파트 레이더"
     title = _esc_html(raw_title)
     hh_txt = f"{item['hh']:,}세대" if item['hh'] > 0 else "세대수 확인중"
+    try:
+        rep_area = float(rep.get("area") or 0)
+    except (TypeError, ValueError):
+        rep_area = 0.0
+    rep_py = to_supply_pyeong(rep_area)
+    area_py_txt = (f"전용 {rep_area:g}㎡" + (f" (약 {rep_py}평형)" if rep_py > 0 else "")) if rep_area > 0 else ""
     if dm["is_toheo"]:
         cap_man = 60000 if rep["sale_avg"] <= 150000 else (40000 if rep["sale_avg"] <= 250000 else 20000)
         ltv_amt = min(int(round(rep["sale_avg"] * 0.50)), cap_man)
@@ -782,7 +802,7 @@ def render_detail_html(item, title_extra=""):
   <div class="card gold-b">
     <div class="eyebrow">PREMIUM INSIGHT · 직노20퍼센트 RESEARCH</div>
     <h1>{hm_nm}</h1>
-    <div class="sub">{hm_sgg} {hm_emd} · {f"{item['hh']:,}세대" if item['hh'] > 0 else '세대수 확인중'} · {NOW_STR} KB시세</div>
+    <div class="sub">{hm_sgg} {hm_emd}{(' · ' + area_py_txt) if area_py_txt else ''} · {f"{item['hh']:,}세대" if item['hh'] > 0 else '세대수 확인중'} · {NOW_STR} KB시세</div>
     <div class="prc">매매 {fmt_eok(rep['sale_avg'])} <span style="font-size:15px;color:#FBBF24;">(급매 {dm['bargain_score']}점)</span></div>
   </div>
   <div class="card">
@@ -1260,6 +1280,19 @@ function fmtHhCount(hh) {
   return hh > 0 ? hh.toLocaleString() + "세대" : "세대수 확인중";
 }
 
+// 전용면적(㎡) → 공급평형 추정 (전용률 약 75% 기준: 전용 × 1.33 ÷ 3.3, 반올림)
+// 데이터에는 공급면적이 없어 추정치이며, 한국 부동산 관행 공급평형에 맞춘다.
+// 예: 59㎡ → 약 24평형, 74~75㎡ → 약 30평형, 84~85㎡ → 약 34평형, 102㎡ → 약 41평형, 114㎡ → 약 46평형
+function toSupplyPyeong(areaM2) {
+  var m2 = Number(areaM2 || 0);
+  if (!(m2 > 0)) return 0;
+  return Math.max(1, Math.round(m2 * 1.33 / 3.3));
+}
+function fmtSupplyPyeong(areaM2) {
+  var p = toSupplyPyeong(areaM2);
+  return p > 0 ? ("약 " + p + "평형") : "";
+}
+
 function getFavs() {
   try { return JSON.parse(localStorage.getItem("jikno_favs") || "[]"); } catch (e) { return []; }
 }
@@ -1701,7 +1734,8 @@ function renderAll() {
     var tag2 = d[19] ? ('<span class="r-tag">' + d[19] + '</span>') : "";
 
     var ymStr = fmtBuiltYear(d[27]);
-    var specTxt = "전용 " + d[25] + "㎡" + (ymStr ? (" · " + ymStr) : "");
+    var supplyPyTxt = fmtSupplyPyeong(d[25]);
+    var specTxt = "전용 " + d[25] + "㎡" + (supplyPyTxt ? (" (" + supplyPyTxt + ")") : "") + (ymStr ? (" · " + ymStr) : "");
     var srcNote = String(d[0]).indexOf("RT_") === 0 ? "실거래 기준 추정 · 호가 아님" : "KB시세 추정 · 실제 호가 아님";
     var payBadge = "";
     if (curMode === "LIVE") {
@@ -1844,7 +1878,8 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
       for (var ci = 0; ci < tlist.length; ci++) {
         var tp = tlist[ci];
         if (!tp) continue;
-        var typeLabel = tp[0] + "㎡ (" + tp[1] + "평)";
+        var supplyPyTxt = fmtSupplyPyeong(tp[0]);
+        var typeLabel = tp[0] + "㎡" + (supplyPyTxt ? (" (" + supplyPyTxt + ")") : "");
         if (seenTypeLabels[typeLabel]) continue;
         seenTypeLabels[typeLabel] = true;
         var isAct = ci === curIdx;
@@ -1864,6 +1899,8 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   document.getElementById("shLoc").innerText = d[2] + " " + d[3] + " · " + fmtHhCount(d[5]);
   document.getElementById("shName").innerText = d[4];
   document.getElementById("shArea").innerText = d[25];
+  var shPyEl = document.getElementById("shPyeong");
+  if (shPyEl) shPyEl.innerText = fmtSupplyPyeong(d[25]) || "-";
   document.getElementById("shSale").innerText = fmtEok(d[6]);
 
   var linkQuery = [d[2], d[3], d[4]].filter(Boolean).join(" ");
@@ -2113,8 +2150,11 @@ function downloadCardImage() {
     var ymTxt = fmtBuiltYear(d[27]);
     ymTxt = ymTxt ? (" · " + ymTxt) : "";
     ctx.fillStyle = "#CBD5E1";
+    var cardPyTxt = fmtSupplyPyeong(d[25]);
+    var cardSpecTxt = d[2] + " " + d[3] + " · " + fmtHhCount(d[5]) + " · 전용 " + d[25] + "㎡" + (cardPyTxt ? (" (" + cardPyTxt + ")") : "") + ymTxt;
     ctx.font = "700 29px sans-serif";
-    ctx.fillText(d[2] + " " + d[3] + " · " + fmtHhCount(d[5]) + " · 전용 " + d[25] + "㎡" + ymTxt, 68, 276);
+    if (ctx.measureText(cardSpecTxt).width > 944) ctx.font = "700 24px sans-serif";
+    ctx.fillText(cardSpecTxt, 68, 276);
 
     // 4. 핵심 매매가 & 실부담금 박스 (화면 바텀시트 계산 결과 직접 반영)
     roundRectPath(ctx, 64, 318, 952, 265, 28);
@@ -2577,9 +2617,11 @@ function renderCompare() {
     if (m.lease <= 0) return "전세 데이터 없음";
     return "전세가율 " + m.j + "% · 갭 " + fmtEok(m.gap);
   }
+  var aAreaTxt = "전용 " + a.area + "㎡" + (fmtSupplyPyeong(a.area) ? (" (" + fmtSupplyPyeong(a.area) + ")") : "");
+  var bAreaTxt = "전용 " + b.area + "㎡" + (fmtSupplyPyeong(b.area) ? (" (" + fmtSupplyPyeong(b.area) + ")") : "");
   var tableHtml = '<div class="vs-table">' +
     '<div class="vs-row vs-row-head"><div class="vs-lbl">항목</div><div class="vs-val">A</div><div class="vs-val">B</div></div>' +
-    vsRow("대표 매매가", fmtEok(a.sale), "전용 " + a.area + "㎡", fmtEok(b.sale), "전용 " + b.area + "㎡", null, null, null) +
+    vsRow("대표 매매가", fmtEok(a.sale), aAreaTxt, fmtEok(b.sale), bAreaTxt, null, null, null) +
     vsRow("최근 실거래가", a.rtAmt > 0 ? fmtEok(a.rtAmt) : "최근 실거래 없음", a.rtAmt > 0 ? (a.rtDate || "") : "", b.rtAmt > 0 ? fmtEok(b.rtAmt) : "최근 실거래 없음", b.rtAmt > 0 ? (b.rtDate || "") : "", null, null, null) +
     vsRow("예상 대출한도", a.loan > 0 ? fmtEok(a.loan) : "대출 제한", loanSub(a), b.loan > 0 ? fmtEok(b.loan) : "대출 제한", loanSub(b), null, null, null) +
     vsRow("진짜 필요 현금", rcMainText(a), rcSubText(a), rcMainText(b), rcSubText(b), rcCmp(a), rcCmp(b), "lower") +
@@ -4079,7 +4121,7 @@ def build_rows_and_index(items):
     </div>
 
     <div class="sec-box gold-b">
-      <h4>01. 실부담금 내역 (전용 <span id="shArea">-</span>㎡ 기준)</h4>
+      <h4>01. 실부담금 내역 (전용 <span id="shArea">-</span>㎡ · <span id="shPyeong">-</span> 기준)</h4>
       <div class="kv"><span>KB 매매 일반가 ({NOW_STR})</span><strong id="shSale">-</strong></div>
       <div class="kv"><span id="shDeductLbl">대출 가능액 (LTV 70%)</span><strong id="shDeduct">-</strong></div>
       <div class="kv"><span id="shTaxLbl">취득세 추정 (1주택 기본)</span><strong id="shTax">-</strong></div>
