@@ -1592,9 +1592,9 @@ function renderNewOpenBanner() {
   var savedDate = saved.savedAt ? saved.savedAt.slice(0, 10) : "";
   var html = "";
   if (newOnes.length === 0 && dropped.length === 0) {
-    html = "<strong>저장한 조건으로 새로 열린 집은 아직 없어요.</strong><br>" + savedDate + " 저장 이후 내 조건에 새로 들어온 단지나 실부담이 내려간 단지가 없습니다.";
+    html = '<span class="no-eyebrow">내 조건 레이더</span><strong class="no-title">저장한 조건으로 새로 열린 집은 아직 없어요.</strong><span class="no-desc">' + savedDate + ' 저장 이후 내 조건에 새로 들어온 단지나 실부담이 내려간 단지가 없습니다.</span>';
   } else {
-    html = "<strong>저장한 조건으로 새로 열린 집 " + newOnes.length + "곳, 실부담이 내려간 단지 " + dropped.length + "곳이 있어요.</strong>";
+    html = '<span class="no-eyebrow">내 조건 레이더</span><strong class="no-title">새로 열린 집 ' + newOnes.length + '곳, 실부담이 내려간 단지 ' + dropped.length + '곳이 있어요.</strong><span class="no-desc">' + savedDate + ' 저장한 조건 기준으로 오늘 데이터와 비교했어요.</span><div class="no-list">';
     newOnes.slice(0, 5).forEach(function(id) {
       var d = byId[id]; if (!d) return;
       html += '<span class="no-item">🆕 ' + d[2] + " " + d[3] + " " + d[4] + " · 실부담 " + fmtEok(today[id]) + (Number(d[8]) >= 80 ? ' <span class="j-warn-badge">⚠ 역전세 주의</span>' : "") + "</span>";
@@ -1604,7 +1604,8 @@ function renderNewOpenBanner() {
       html += '<span class="no-item">⬇ ' + d[2] + " " + d[3] + " " + d[4] + " · 실부담 " + fmtEok(saved.items[id]) + " → " + fmtEok(today[id]) + (Number(d[8]) >= 80 ? ' <span class="j-warn-badge">⚠ 역전세 주의</span>' : "") + "</span>";
     });
   }
-  html += '<br><button type="button" onclick="saveMyCondition()">오늘 기준으로 다시 저장</button>';
+  if (newOnes.length > 0 || dropped.length > 0) html += '</div>';
+  html += '<button type="button" class="no-btn" onclick="saveMyCondition()">오늘 기준으로 다시 저장</button>';
   el.innerHTML = html;
   el.style.display = "block";
 }
@@ -3739,6 +3740,13 @@ def build_rows_and_index(items):
 
   /* 하단 결과 목록 영역 */
   .container {{ max-width: 480px; margin: 0 auto; padding: 14px 16px 84px; }}
+  .new-open-banner {{ display: none; background: rgba(15,23,42,0.94); border: 1px solid rgba(251,191,36,0.45); border-radius: 18px; padding: 16px; margin-bottom: 12px; color: #FFFFFF; box-shadow: 0 8px 24px rgba(15,23,42,0.18); }}
+  .no-eyebrow {{ display: inline-block; font-size: 11px; font-weight: 900; letter-spacing: 0.6px; color: var(--gold); border: 1px solid rgba(251,191,36,0.45); background: rgba(251,191,36,0.12); border-radius: 999px; padding: 3px 10px; margin-bottom: 10px; }}
+  .no-title {{ display: block; font-size: 16.5px; font-weight: 900; line-height: 1.4; letter-spacing: -0.3px; word-break: keep-all; }}
+  .no-desc {{ display: block; font-size: 13px; font-weight: 600; color: #CBD5E1; line-height: 1.55; margin-top: 6px; word-break: keep-all; }}
+  .no-list {{ display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }}
+  .no-item {{ display: block; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.10); border-radius: 12px; padding: 10px 12px; font-size: 13px; font-weight: 700; line-height: 1.5; color: #E2E8F0; word-break: keep-all; }}
+  .no-btn {{ display: inline-block; margin-top: 14px; height: 40px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(251,191,36,0.65); background: rgba(251,191,36,0.14); color: var(--gold); font-size: 13.5px; font-weight: 900; cursor: pointer; white-space: nowrap; }}
   .rule-banner {{ background: #FFFFFF; border: 1px solid #CBD5E1; border-left: 4px solid #2563EB; border-radius: 11px; padding: 9px 12px; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 10px; line-height: 1.4; }}
   .kb-est-note {{ font-size: 11px; font-weight: 700; color: #64748B; background: #F8FAFC; border: 1px solid #E2E8F0; padding: 1px 6px; border-radius: 5px; }}
   .status-line {{ font-size: 13px; color: var(--muted); font-weight: 800; margin-bottom: 10px; padding-left: 2px; }}
