@@ -1001,7 +1001,7 @@ function renderAll() {
     htmlArr.push(
       '<div class="apt-card ' + warnCls + (cmpOn ? ' in-cmp' : '') + '" data-cid="' + d[0] + '">' +
         '<div class="c-row1">' +
-          '<div class="c-loc">' + d[2] + ' ' + d[3] + ' · ' + fmtHhCount(d[5]) + ' · ' + specTxt + '</div>' +
+          '<div class="c-loc"><span class="c-loc-l1">' + d[2] + ' ' + d[3] + ' · ' + fmtHhCount(d[5]) + '</span><span class="c-loc-l2">' + specTxt + '</span></div>' +
           '<div class="c-r1-right">' +
             '<span class="score-badge ' + sbCls + '">' + sbTxt + '</span>' +
             '<button type="button" class="cmp-btn' + (cmpOn ? ' on' : '') + '" data-cmp-cid="' + d[0] + '">' + (cmpOn ? '✓ 비교중' : '⚖️ 비교') + '</button>' +

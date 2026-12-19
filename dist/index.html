@@ -88,7 +88,7 @@
   .reg-btn.active { background: var(--purple); color: #0B101E; border-color: var(--purple); font-weight: 900; }
 
   .pill-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-  .bud-btn { height: 37px; border: 1px solid rgba(255,255,255,0.12); border-radius: 9px; background: rgba(255,255,255,0.04); color: #E2E8F0; font-size: 13px; font-weight: 800; cursor: pointer; }
+  .bud-btn { height: 37px; border: 1px solid rgba(255,255,255,0.12); border-radius: 9px; background: rgba(255,255,255,0.04); color: #E2E8F0; font-size: 12.5px; font-weight: 800; cursor: pointer; white-space: nowrap; padding: 0 2px; letter-spacing: -0.3px; }
   .bud-btn.active { background: var(--gold); color: #0B101E; border-color: var(--gold); font-weight: 900; }
 
   .custom-cash-wrap { display: none; margin-top: 10px; padding: 12px; background: rgba(7,11,20,0.85); border: 1px solid rgba(251,191,36,0.35); border-radius: 12px; }
@@ -119,8 +119,9 @@
   .apt-card.warn-RED { border-left: 4px solid var(--red); }
   .apt-card.warn-YELLOW { border-left: 4px solid var(--yellow); }
 
-  .c-row1 { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
-  .c-loc { font-size: 12.5px; color: var(--muted); }
+  .c-row1 { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 4px; }
+  .c-loc { font-size: 12.5px; color: var(--muted); line-height: 1.45; min-width: 0; }
+  .c-loc-l1, .c-loc-l2 { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .score-badge { flex: 0 0 auto; font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 7px; }
   .sb-green { background: #ECFDF5; color: var(--green); }
   .sb-blue { background: #EFF6FF; color: var(--blue); }
@@ -211,8 +212,8 @@
   .fs-edit-btn{flex:0 0 auto;border:1px solid rgba(251,191,36,0.5);background:rgba(251,191,36,0.14);color:#FBBF24;font-size:12px;font-weight:900;padding:6px 10px;border-radius:9px;cursor:pointer;white-space:nowrap;}
   .filter-panel-wrap{max-height:2600px;opacity:1;transition:max-height .35s ease,opacity .22s ease;overflow:hidden;}
   .filter-panel-wrap.collapsed{max-height:0;opacity:0;pointer-events:none;}
-  .filter-apply-row{display:flex;margin-top:13px;}
-  .filter-apply-btn{width:100%;height:42px;border:1px solid rgba(56,189,248,0.4);border-radius:12px;background:rgba(56,189,248,0.12);color:#38BDF8;font-size:13.5px;font-weight:900;cursor:pointer;}
+  .filter-apply-row{display:flex;flex-wrap:wrap;margin-top:13px;}
+  .filter-apply-btn{flex:1 1 100%;width:100%;height:42px;white-space:nowrap;border:1px solid rgba(56,189,248,0.4);border-radius:12px;background:rgba(56,189,248,0.12);color:#38BDF8;font-size:13.5px;font-weight:900;cursor:pointer;}
   .pay-badge{font-size:12px;font-weight:800;padding:3px 8px;border-radius:6px;border:1px solid transparent;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.35;}
   .pay-safe{background:#ECFDF5;color:#047857;border-color:#A7F3D0;}
   .pay-warn{background:#FFFBEB;color:#B45309;border-color:#FDE68A;}
@@ -270,7 +271,7 @@
 
   /* 공유 딥링크 버튼 + 토스트 */
   .filter-apply-row{gap:8px;}
-  .filter-share-btn{flex:0 0 auto;width:auto;height:42px;padding:0 14px;border:1px solid rgba(251,191,36,0.45);border-radius:12px;background:rgba(251,191,36,0.14);color:#FBBF24;font-size:13px;font-weight:900;cursor:pointer;white-space:nowrap;}
+  .filter-share-btn{flex:1 1 0;width:auto;height:42px;padding:0 8px;border:1px solid rgba(251,191,36,0.45);border-radius:12px;background:rgba(251,191,36,0.14);color:#FBBF24;font-size:13px;font-weight:900;cursor:pointer;white-space:nowrap;}
   .fs-share-btn{flex:0 0 auto;border:1px solid rgba(56,189,248,0.5);background:rgba(56,189,248,0.14);color:#38BDF8;font-size:12px;font-weight:900;padding:6px 9px;border-radius:9px;cursor:pointer;white-space:nowrap;}
   .app-toast{position:fixed;left:50%;bottom:74px;transform:translate(-50%,16px);max-width:min(420px,calc(100vw - 28px));background:#0B101E;color:#F8FAFC;border:1px solid rgba(251,191,36,0.6);border-radius:14px;padding:12px 16px;font-size:13.5px;font-weight:800;line-height:1.45;box-shadow:0 10px 30px rgba(0,0,0,0.5);z-index:95;opacity:0;pointer-events:none;transition:opacity .22s ease,transform .22s ease;text-align:center;word-break:keep-all;}
   .app-toast.show{opacity:1;transform:translate(-50%,0);}
