@@ -3,12 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="아파트 레이더">
+<meta name="apple-mobile-web-app-title" content="아파트레이더">
 <meta name="theme-color" content="#070B14">
-<link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <title>한신타워 (서초구 잠원동) 현금 얼마면 살까? 2026 실거래·대출 계산 | 아파트 레이더</title>
 <meta name="description" content="서초구 잠원동 한신타워 매매 25억 · 전세가율 데이터 없음 · 급매 점수 10점 · 실거주 총 실부담 22억. 2026 실거래·대출·취득세까지 반영한 내 현금 계산을 바로 확인하세요.">
 <meta name="robots" content="index,follow,max-image-preview:large">
@@ -70,5 +72,6 @@
   </div>
   <a href="/?q=%ED%95%9C%EC%8B%A0%ED%83%80%EC%9B%8C" class="btn-main">내 예산으로 다른 단지와 비교하기</a>
 </div>
+<script>if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw.js").catch(function () {}); }</script>
 </body>
 </html>

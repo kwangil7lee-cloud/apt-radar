@@ -10,12 +10,77 @@ if ("serviceWorker" in navigator) {
 }
 
 var deferredPrompt = null;
+var PWA_BANNER_DISMISS_KEY = "apt_pwa_install_dismissed_v1";
+
+function isStandaloneApp() {
+  try {
+    if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) return true;
+  } catch (e) {}
+  return window.navigator.standalone === true;
+}
+function isIosSafariBrowser() {
+  var ua = navigator.userAgent || "";
+  var isIos = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  if (!isIos) return false;
+  return /Safari/.test(ua) && !/(CriOS|FxiOS|EdgiOS|OPiOS|KAKAOTALK|Instagram|FBAN|FBAV|NAVER|Threads|Barcelona)/i.test(ua);
+}
+function pwaBannerIsDismissed() {
+  try { return localStorage.getItem(PWA_BANNER_DISMISS_KEY) === "1"; } catch (e) { return false; }
+}
+function hidePwaBanner() {
+  var el = document.getElementById("pwaInstallBanner");
+  if (el) el.classList.remove("show");
+}
+function showPwaBanner(kind) {
+  var el = document.getElementById("pwaInstallBanner");
+  if (!el) return;
+  if (isStandaloneApp() || pwaBannerIsDismissed()) { hidePwaBanner(); return; }
+  var txt = document.getElementById("pwaBannerTxt");
+  var btn = document.getElementById("pwaBannerBtn");
+  if (kind === "ios") {
+    if (txt) txt.innerText = "공유(□↑) → 홈 화면에 추가";
+    if (btn) btn.style.display = "none";
+  } else {
+    if (txt) txt.innerText = "홈 화면에 앱처럼 설치";
+    if (btn) btn.style.display = "";
+  }
+  el.classList.add("show");
+}
+function dismissPwaBanner() {
+  try { localStorage.setItem(PWA_BANNER_DISMISS_KEY, "1"); } catch (e) {}
+  hidePwaBanner();
+}
+function activatePwaBanner() {
+  if (deferredPrompt) {
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.then(function(choice) {
+      var accepted = choice && choice.outcome === "accepted";
+      deferredPrompt = null;
+      if (accepted) {
+        try { localStorage.setItem(PWA_BANNER_DISMISS_KEY, "1"); } catch (e) {}
+      }
+      hidePwaBanner();
+    }).catch(function() { deferredPrompt = null; hidePwaBanner(); });
+  } else {
+    openInstallGuide();
+  }
+}
 window.addEventListener("beforeinstallprompt", function(e) {
   e.preventDefault();
   deferredPrompt = e;
   var btn = document.getElementById("btnNativeInstall");
   if (btn) btn.innerText = "지금 바로 바탕화면에 아이콘 설치하기";
+  showPwaBanner("prompt");
 });
+window.addEventListener("appinstalled", function() {
+  try { localStorage.setItem(PWA_BANNER_DISMISS_KEY, "1"); } catch (e) {}
+  hidePwaBanner();
+});
+if (isStandaloneApp()) {
+  document.body.classList.add("is-standalone");
+} else if (isIosSafariBrowser()) {
+  showPwaBanner("ios");
+}
 
 function openInstallGuide() {
   var msgEl = document.getElementById("installStatusMsg");
@@ -40,8 +105,13 @@ function closeInstallGuide() {
 function triggerInstallPrompt() {
   if (deferredPrompt) {
     deferredPrompt.prompt();
-    deferredPrompt.userChoice.then(function() {
+    deferredPrompt.userChoice.then(function(choice) {
+      var accepted = choice && choice.outcome === "accepted";
       deferredPrompt = null;
+      if (accepted) {
+        try { localStorage.setItem(PWA_BANNER_DISMISS_KEY, "1"); } catch (e) {}
+        hidePwaBanner();
+      }
       closeInstallGuide();
     });
   } else {

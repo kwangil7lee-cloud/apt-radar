@@ -35,6 +35,153 @@ KB_STRUCT_CACHE_FILE = "kb_struct_cache.json"  # 시세 N 단지의 KB 구조(�
 SEO_PAGE_LIMIT = 15000
 CF_PAGES_FILE_LIMIT = 20000
 
+# PWA(홈 화면에 앱처럼 설치) 설정
+PWA_THEME_COLOR = "#070B14"
+PWA_BACKGROUND_COLOR = "#0B101E"
+PWA_MANIFEST_FILE = "manifest.webmanifest"
+PWA_SOURCE_DIR = "pwa"  # scripts/generate_pwa_icons.py 로 만든 아이콘 원본
+PWA_ICON_FILES = ["icon-192.png", "icon-512.png", "icon-512-maskable.png", "apple-touch-icon.png"]
+
+
+def _pwa_head_tags():
+    """index.html·상세 페이지 <head> 공통 PWA 메타 태그."""
+    return (
+        '<meta name="mobile-web-app-capable" content="yes">\n'
+        '<meta name="apple-mobile-web-app-capable" content="yes">\n'
+        '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n'
+        '<meta name="apple-mobile-web-app-title" content="아파트레이더">\n'
+        f'<meta name="theme-color" content="{PWA_THEME_COLOR}">\n'
+        f'<link rel="manifest" href="/{PWA_MANIFEST_FILE}">\n'
+        '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">\n'
+        '<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">\n'
+    )
+
+
+def build_pwa_manifest():
+    """dist/manifest.webmanifest 내용."""
+    return {
+        "id": "/",
+        "name": "아파트 레이더 | 내 돈으로 살 수 있는 집",
+        "short_name": "아파트레이더",
+        "description": SITE_DESC,
+        "lang": "ko",
+        "dir": "ltr",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "orientation": "portrait",
+        "background_color": PWA_BACKGROUND_COLOR,
+        "theme_color": PWA_THEME_COLOR,
+        "icons": [
+            {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+            {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+            {"src": "/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        ],
+    }
+
+
+PWA_SW_JS = r'''/* 아파트 레이더(apt-radar) 서비스 워커
+ * 원칙
+ *  - /api/* (건의사항·이벤트 집계)는 절대 캐시하지 않고 네트워크로 그대로 통과시킨다.
+ *  - HTML(/, /index.html, /apt/*.html)은 시세·실거래가 매일 바뀌므로 Network-First.
+ *    네트워크가 실패(오프라인)할 때만 캐시로 응답한다.
+ *  - 아이콘·매니페스트 같은 정적 파일만 가볍게 캐시한다.
+ *  - app.js·data.js 등 나머지 요청은 브라우저 기본 처리(캐시 개입 없음).
+ */
+var APT_RADAR_STATIC_CACHE = "apt-radar-static-v1";
+var APT_RADAR_HTML_CACHE = "apt-radar-html-v1";
+var APT_RADAR_PRECACHE_PATHS = [
+  "/manifest.webmanifest",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/icon-512-maskable.png",
+  "/apple-touch-icon.png"
+];
+
+self.addEventListener("install", function (event) {
+  event.waitUntil(
+    caches.open(APT_RADAR_STATIC_CACHE)
+      .then(function (cache) {
+        return Promise.all(APT_RADAR_PRECACHE_PATHS.map(function (path) {
+          return fetch(path, { cache: "reload" })
+            .then(function (res) {
+              if (res && res.ok) return cache.put(path, res);
+            })
+            .catch(function () {});
+        }));
+      })
+      .then(function () { return self.skipWaiting(); })
+  );
+});
+
+self.addEventListener("activate", function (event) {
+  event.waitUntil(
+    caches.keys()
+      .then(function (keys) {
+        return Promise.all(keys.map(function (key) {
+          if (key !== APT_RADAR_STATIC_CACHE && key !== APT_RADAR_HTML_CACHE) {
+            return caches.delete(key);
+          }
+        }));
+      })
+      .then(function () { return self.clients.claim(); })
+  );
+});
+
+self.addEventListener("fetch", function (event) {
+  var req = event.request;
+  if (!req || req.method !== "GET") return;
+  var url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+
+  // /api/* 는 절대 캐시하지 않고 네트워크로 그대로 통과 (respondWith 자체를 하지 않음)
+  if (url.pathname.indexOf("/api/") === 0) return;
+
+  // 정적 아이콘·매니페스트: 캐시 우선, 없으면 네트워크에서 받아 저장
+  if (APT_RADAR_PRECACHE_PATHS.indexOf(url.pathname) !== -1) {
+    event.respondWith(
+      caches.match(req).then(function (cached) {
+        if (cached) return cached;
+        return fetch(req).then(function (res) {
+          if (res && res.ok) {
+            var copy = res.clone();
+            caches.open(APT_RADAR_STATIC_CACHE).then(function (cache) { cache.put(req, copy); });
+          }
+          return res;
+        });
+      })
+    );
+    return;
+  }
+
+  // HTML(내비게이션·/·/index.html·/apt/*.html)만 Network-First로 처리
+  var isHtml = req.mode === "navigate" || url.pathname === "/" ||
+    url.pathname === "/index.html" || url.pathname.indexOf("/apt/") === 0;
+  if (!isHtml) return;
+
+  var cacheKey = url.pathname === "/index.html" ? "/" : url.pathname;
+  event.respondWith(
+    fetch(req).then(function (res) {
+      if (res && res.ok && res.type === "basic") {
+        var copy = res.clone();
+        caches.open(APT_RADAR_HTML_CACHE).then(function (cache) { cache.put(cacheKey, copy); });
+      }
+      return res;
+    }).catch(function () {
+      return caches.match(cacheKey).then(function (cached) {
+        if (cached) return cached;
+        // 처음 방문한 상세 페이지라도 오프라인이면 캐시된 홈(index)으로 연다
+        return caches.match("/").then(function (home) {
+          return home || caches.match("/index.html").then(function (alt) {
+            return alt || Response.error();
+          });
+        });
+      });
+    })
+  );
+});
+'''
+
 
 def _esc_html(s):
     return _html.escape(str(s if s is not None else ""), quote=True)
@@ -1135,13 +1282,7 @@ def render_detail_html(item, title_extra=""):
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="아파트 레이더">
-<meta name="theme-color" content="#070B14">
-<link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-192.png">
-<title>{title}</title>
+{_pwa_head_tags()}<title>{title}</title>
 <meta name="description" content="{desc}">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <link rel="canonical" href="{_esc_html(canon_url)}">
@@ -1202,6 +1343,7 @@ def render_detail_html(item, title_extra=""):
   </div>
   <a href="/?q={_esc_html(_url_quote(str(item['nm']), safe=''))}" class="btn-main">내 예산으로 다른 단지와 비교하기</a>
 </div>
+<script>if ("serviceWorker" in navigator) {{ navigator.serviceWorker.register("/sw.js").catch(function () {{}}); }}</script>
 </body>
 </html>"""
 
@@ -1217,12 +1359,77 @@ if ("serviceWorker" in navigator) {
 }
 
 var deferredPrompt = null;
+var PWA_BANNER_DISMISS_KEY = "apt_pwa_install_dismissed_v1";
+
+function isStandaloneApp() {
+  try {
+    if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) return true;
+  } catch (e) {}
+  return window.navigator.standalone === true;
+}
+function isIosSafariBrowser() {
+  var ua = navigator.userAgent || "";
+  var isIos = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  if (!isIos) return false;
+  return /Safari/.test(ua) && !/(CriOS|FxiOS|EdgiOS|OPiOS|KAKAOTALK|Instagram|FBAN|FBAV|NAVER|Threads|Barcelona)/i.test(ua);
+}
+function pwaBannerIsDismissed() {
+  try { return localStorage.getItem(PWA_BANNER_DISMISS_KEY) === "1"; } catch (e) { return false; }
+}
+function hidePwaBanner() {
+  var el = document.getElementById("pwaInstallBanner");
+  if (el) el.classList.remove("show");
+}
+function showPwaBanner(kind) {
+  var el = document.getElementById("pwaInstallBanner");
+  if (!el) return;
+  if (isStandaloneApp() || pwaBannerIsDismissed()) { hidePwaBanner(); return; }
+  var txt = document.getElementById("pwaBannerTxt");
+  var btn = document.getElementById("pwaBannerBtn");
+  if (kind === "ios") {
+    if (txt) txt.innerText = "공유(□↑) → 홈 화면에 추가";
+    if (btn) btn.style.display = "none";
+  } else {
+    if (txt) txt.innerText = "홈 화면에 앱처럼 설치";
+    if (btn) btn.style.display = "";
+  }
+  el.classList.add("show");
+}
+function dismissPwaBanner() {
+  try { localStorage.setItem(PWA_BANNER_DISMISS_KEY, "1"); } catch (e) {}
+  hidePwaBanner();
+}
+function activatePwaBanner() {
+  if (deferredPrompt) {
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.then(function(choice) {
+      var accepted = choice && choice.outcome === "accepted";
+      deferredPrompt = null;
+      if (accepted) {
+        try { localStorage.setItem(PWA_BANNER_DISMISS_KEY, "1"); } catch (e) {}
+      }
+      hidePwaBanner();
+    }).catch(function() { deferredPrompt = null; hidePwaBanner(); });
+  } else {
+    openInstallGuide();
+  }
+}
 window.addEventListener("beforeinstallprompt", function(e) {
   e.preventDefault();
   deferredPrompt = e;
   var btn = document.getElementById("btnNativeInstall");
   if (btn) btn.innerText = "지금 바로 바탕화면에 아이콘 설치하기";
+  showPwaBanner("prompt");
 });
+window.addEventListener("appinstalled", function() {
+  try { localStorage.setItem(PWA_BANNER_DISMISS_KEY, "1"); } catch (e) {}
+  hidePwaBanner();
+});
+if (isStandaloneApp()) {
+  document.body.classList.add("is-standalone");
+} else if (isIosSafariBrowser()) {
+  showPwaBanner("ios");
+}
 
 function openInstallGuide() {
   var msgEl = document.getElementById("installStatusMsg");
@@ -1247,8 +1454,13 @@ function closeInstallGuide() {
 function triggerInstallPrompt() {
   if (deferredPrompt) {
     deferredPrompt.prompt();
-    deferredPrompt.userChoice.then(function() {
+    deferredPrompt.userChoice.then(function(choice) {
+      var accepted = choice && choice.outcome === "accepted";
       deferredPrompt = null;
+      if (accepted) {
+        try { localStorage.setItem(PWA_BANNER_DISMISS_KEY, "1"); } catch (e) {}
+        hidePwaBanner();
+      }
       closeInstallGuide();
     });
   } else {
@@ -4746,13 +4958,7 @@ def build_rows_and_index(items):
 <meta name="twitter:title" content="{_esc_html(SITE_TITLE)}">
 <meta name="twitter:description" content="{_esc_html(SITE_DESC)}">
 <meta name="twitter:image" content="{_esc_html(OG_IMAGE_URL)}">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="아파트 레이더">
-<meta name="theme-color" content="#070B14">
-<link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-192.png">
-<style>
+{_pwa_head_tags()}<style>
   :root {{
     --green: #059669;
     --red: #E11D48;
@@ -4776,6 +4982,17 @@ def build_rows_and_index(items):
   .brand-bar .logo {{ font-size: 15px; font-weight: 900; letter-spacing: -0.3px; display: flex; align-items: center; gap: 6px; }}
   .brand-bar .logo-dot {{ width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); }}
   .brand-actions {{ display: flex; align-items: center; gap: 10px; }}
+
+  /* PWA 홈 화면 설치 한 줄 배너 (문서 흐름 안에 두어 헤더·탭바와 겹치지 않음) */
+  .pwa-install-banner {{ display: none; background: var(--navy); color: #E2E8F0; border-bottom: 1px solid rgba(56,189,248,0.28); padding: 8px 12px; }}
+  .pwa-install-banner.show {{ display: block; }}
+  .pwa-banner-in {{ max-width: 480px; margin: 0 auto; display: flex; align-items: center; gap: 8px; }}
+  .pwa-banner-ico {{ flex: 0 0 auto; width: 26px; height: 26px; border-radius: 7px; display: block; }}
+  .pwa-banner-txt {{ flex: 1 1 auto; min-width: 0; font-size: 12.5px; font-weight: 700; color: #E2E8F0; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; word-break: keep-all; }}
+  .pwa-banner-btn {{ flex: 0 0 auto; border: none; border-radius: 8px; background: var(--gold); color: #0B101E; font-size: 12px; font-weight: 900; padding: 6px 11px; cursor: pointer; white-space: nowrap; }}
+  .pwa-banner-close {{ flex: 0 0 auto; width: 28px; height: 28px; border: none; background: transparent; color: #94A3B8; font-size: 18px; line-height: 1; cursor: pointer; padding: 0; }}
+  body.is-standalone .install-entry, body.is-standalone #pwaInstallBanner {{ display: none !important; }}
+  @media (display-mode: standalone) {{ .install-entry, #pwaInstallBanner {{ display: none !important; }} }}
   .top-search-btn {{ background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.15); color: #F8FAFC; font-size: 12.5px; font-weight: 700; padding: 5px 10px; border-radius: 8px; cursor: pointer; }}
   .tg-link {{ color: var(--gold); text-decoration: none; font-size: 12.5px; font-weight: 800; }}
 
@@ -5077,8 +5294,18 @@ def build_rows_and_index(items):
 <div class="brand-bar">
   <span class="logo"><span class="logo-dot"></span>아파트 레이더</span>
   <div class="brand-actions">
-    <button class="top-search-btn" style="border-color:rgba(251,191,36,0.45);color:#FBBF24;" onclick="openInstallGuide()">+ 홈 화면 추가</button>
+    <button class="top-search-btn install-entry" id="topInstallBtn" style="border-color:rgba(251,191,36,0.45);color:#FBBF24;" onclick="openInstallGuide()">+ 홈 화면 추가</button>
     <a href="{TELEGRAM_URL}" target="_blank" class="tg-link">08:30 알람 ›</a>
+  </div>
+</div>
+
+<!-- 홈 화면 설치 한 줄 배너: standalone이거나 한 번 닫으면 다시 뜨지 않음 -->
+<div class="pwa-install-banner" id="pwaInstallBanner" role="region" aria-label="홈 화면에 앱 설치">
+  <div class="pwa-banner-in">
+    <img class="pwa-banner-ico" src="/icon-192.png" width="26" height="26" alt="">
+    <div class="pwa-banner-txt" id="pwaBannerTxt">홈 화면에 앱처럼 설치</div>
+    <button type="button" class="pwa-banner-btn" id="pwaBannerBtn" onclick="activatePwaBanner()">설치</button>
+    <button type="button" class="pwa-banner-close" id="pwaBannerClose" onclick="dismissPwaBanner()" aria-label="설치 안내 닫기">×</button>
   </div>
 </div>
 
@@ -5753,61 +5980,22 @@ def main():
     sitemap_chunks = write_sitemap_files("dist", sitemap_entries, ISO_DATE)
     print(f"🗺️ sitemap.xml 생성 완료: {len(sitemap_entries):,}개 URL · {sitemap_chunks}개 파일", flush=True)
 
-    icon_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0B101E"/><circle cx="256" cy="256" r="160" fill="none" stroke="#38BDF8" stroke-width="24" opacity="0.35"/><circle cx="256" cy="256" r="96" fill="none" stroke="#FBBF24" stroke-width="24"/><circle cx="256" cy="256" r="28" fill="#FBBF24"/><path d="M256 256 L370 142" stroke="#38BDF8" stroke-width="26" stroke-linecap="round"/></svg>'
-    with open("dist/icon.svg", "w", encoding="utf-8") as f:
-        f.write(icon_svg)
-
-    import base64
-    # 표준 192x192 / 512x512 단색+심볼 PNG 생성 (표준 라이브러리 zlib/struct 활용)
-    import zlib, struct
-    def _make_png(sz):
-        raw = bytearray()
-        cx = cy = sz // 2
-        r_out = int(sz * 0.34)
-        r_in = int(sz * 0.18)
-        for y in range(sz):
-            raw.append(0)
-            for x in range(sz):
-                dx, dy = x - cx, y - cy
-                d2 = dx*dx + dy*dy
-                if abs(d2 - r_out*r_out) < sz * 6:
-                    raw.extend((56, 189, 248, 255))   # 시안 링
-                elif abs(d2 - r_in*r_in) < sz * 4 or d2 < (sz*0.06)**2:
-                    raw.extend((251, 191, 36, 255))   # 골드 코어
-                else:
-                    raw.extend((11, 16, 30, 255))     # 딥 네이비 배경
-        def _chunk(tag, data):
-            return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xffffffff)
-        ihdr = struct.pack("!IIBBBBB", sz, sz, 8, 6, 0, 0, 0)
-        return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", zlib.compress(bytes(raw), 6)) + _chunk(b"IEND", b"")
-
-    with open("dist/icon-192.png", "wb") as f:
-        f.write(_make_png(192))
-    with open("dist/icon-512.png", "wb") as f:
-        f.write(_make_png(512))
+    # PWA 아이콘 복사 (scripts/generate_pwa_icons.py 로 만든 pwa/ 원본)
+    for _icon in PWA_ICON_FILES:
+        _icon_src = os.path.join(PWA_SOURCE_DIR, _icon)
+        if not os.path.exists(_icon_src):
+            raise SystemExit(f"❌ PWA 아이콘 원본이 없습니다: {_icon_src}")
+        shutil.copy2(_icon_src, os.path.join("dist", _icon))
 
     # 1200x630 OG 공유 미리보기 커버 (카톡·스레드 링크 미리보기)
     with open("dist/og-cover.png", "wb") as f:
         f.write(_make_og_cover_png())
 
-    sw_code = "self.addEventListener('install', function(e){ self.skipWaiting(); });\nself.addEventListener('fetch', function(e){});\n"
+    # 서비스 워커 + 웹 앱 매니페스트
     with open("dist/sw.js", "w", encoding="utf-8") as f:
-        f.write(sw_code)
-
-    manifest_obj = {
-        "name": "아파트 레이더 · 실부담금 역산",
-        "short_name": "아파트 레이더",
-        "start_url": "/",
-        "display": "standalone",
-        "background_color": "#0B101E",
-        "theme_color": "#070B14",
-        "icons": [
-            {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
-            {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
-        ]
-    }
-    with open("dist/manifest.json", "w", encoding="utf-8") as f:
-        json.dump(manifest_obj, f, ensure_ascii=False, indent=2)
+        f.write(PWA_SW_JS)
+    with open(f"dist/{PWA_MANIFEST_FILE}", "w", encoding="utf-8") as f:
+        json.dump(build_pwa_manifest(), f, ensure_ascii=False, indent=2)
 
 
     for _lp in ["brand_logo.png", r"C:\작업\brand_logo.png"]:
