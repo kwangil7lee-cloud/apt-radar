@@ -207,8 +207,8 @@ class PwaAppJsTest(unittest.TestCase):
             'window.addEventListener("appinstalled"',
         ]:
             self.assertIn(needle, app)
-        # standalone/닫힘 상태면 배너를 띄우지 않는다
-        self.assertIn("if (isStandaloneApp() || pwaBannerIsDismissed()) { hidePwaBanner(); return; }", app)
+        # standalone/닫힘 상태이거나 아직 조건을 저장하지 않았으면 배너를 띄우지 않는다 (c01dc0240 설치 배너 지연)
+        self.assertIn("if (isStandaloneApp() || pwaBannerIsDismissed() || !hasSavedCondition()) { hidePwaBanner(); return; }", app)
         # iOS Safari 판별: 앱 내 브라우저(카톡·인스타·스레드 등) 제외
         self.assertIn("CriOS|FxiOS|EdgiOS|OPiOS|KAKAOTALK|Instagram|FBAN|FBAV|NAVER|Threads|Barcelona", app)
         # 원클릭 설치: deferredPrompt.prompt() 호출

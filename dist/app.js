@@ -10,12 +10,20 @@ if ("serviceWorker" in navigator) {
 }
 
 
-/* 크리스마스 시즌 테마: 2026-12-25(KST)까지만 켜지고 26일부터 자동 해제 */
+/* 크리스마스 시즌 테마: KST 2026-12-01 ~ 2026-12-25 23:59:59까지만 켜지고 12/26 00:00부터 자동 해제 */
+var XMAS_SEASON_START_YMD = 20261201;
+var XMAS_SEASON_END_YMD = 20261225;
+function kstYmd(nowMs) {
+  var kst = new Date((typeof nowMs === "number" ? nowMs : Date.now()) + 9 * 60 * 60 * 1000);
+  return kst.getUTCFullYear() * 10000 + (kst.getUTCMonth() + 1) * 100 + kst.getUTCDate();
+}
+function isXmasSeason(nowMs) {
+  var ymd = kstYmd(nowMs);
+  return ymd >= XMAS_SEASON_START_YMD && ymd <= XMAS_SEASON_END_YMD;
+}
 (function() {
   try {
-    var kst = new Date(Date.now() + 9 * 60 * 60 * 1000);
-    var ymd = kst.getUTCFullYear() * 10000 + (kst.getUTCMonth() + 1) * 100 + kst.getUTCDate();
-    if (ymd <= 20261225) document.body.classList.add("xmas-season");
+    if (isXmasSeason(Date.now())) document.body.classList.add("xmas-season");
   } catch (e) {}
 })();
 
