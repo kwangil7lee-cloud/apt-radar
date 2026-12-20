@@ -1326,7 +1326,6 @@ def render_detail_html(item, title_extra=""):
   .xmas-badge { display: none; }
   body.xmas-season .xmas-badge { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: rgba(220,38,38,.16); border: 1px solid rgba(248,113,113,.5); color: #FCA5A5; font-size: 11px; font-weight: 800; letter-spacing: 0; white-space: nowrap; vertical-align: middle; }
   body.xmas-season .dark-hero { background-image: radial-gradient(ellipse 70% 55% at 88% -10%, rgba(220,38,38,.14), transparent 65%), radial-gradient(ellipse 60% 50% at 4% -5%, rgba(22,163,74,.10), transparent 65%), linear-gradient(180deg, #0A1224 0%, var(--navy) 100%); background-size: 100% 100%; }
-  body.xmas-season .hero-eyebrow { margin-bottom: 46px; }
   .hero-title-wrap { position: relative; }
 </style>
 </head>
@@ -5171,7 +5170,6 @@ def build_rows_and_index(items):
   .xmas-badge {{ display: none; }}
   body.xmas-season .xmas-badge {{ display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: rgba(220,38,38,.16); border: 1px solid rgba(248,113,113,.5); color: #FCA5A5; font-size: 11px; font-weight: 800; letter-spacing: 0; white-space: nowrap; vertical-align: middle; }}
   body.xmas-season .dark-hero {{ background-image: radial-gradient(ellipse 70% 55% at 88% -10%, rgba(220,38,38,.14), transparent 65%), radial-gradient(ellipse 60% 50% at 4% -5%, rgba(22,163,74,.10), transparent 65%), linear-gradient(180deg, #0A1224 0%, var(--navy) 100%); background-size: 100% 100%; }}
-  body.xmas-season .hero-eyebrow {{ margin-bottom: 46px; }}
   .hero-title-wrap {{ position: relative; }}
 
   /* 01~04단계 프리미엄 다크 카드 */
