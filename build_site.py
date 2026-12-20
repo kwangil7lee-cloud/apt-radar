@@ -254,6 +254,8 @@ def classify_region(info, default_grp):
 
 
 REALTRADE_AREA_TOL = 0.5  # ㎡ — KB 면적(소수 1자리)과 국토부 전용면적(소수 2~4자리) 오차 허용 범위
+RT_TYPE_AREA_TOL = 0.2  # ㎡ — 실거래 전용면적 클러스터링·타입 매칭 허용 오차 (80.95/81.38, 98.19/98.55 분리)
+RT_TYPE_LIMIT = 30  # 단지당 타입 칩 상한 (기존 12 → 30: 해운대힐스테이트위브 14개·대단지 20~28개 보존)
 
 def load_realtrade_indexes():
     """realtrade_weekly_cache.json을 (구, 동, 정규화 단지명) 인덱스로 적재한다.
@@ -335,38 +337,158 @@ def _latest_realtrade_rec(recs):
         return None
     return max(recs, key=lambda r: (str(r.get("deal_ymd") or ""), int(r.get("deal_amt") or 0)))
 
-def _assign_realtrade_to_types(types, rt_rows):
-    """단지의 실거래를 전용면적이 가장 가까운 타입(±REALTRADE_AREA_TOL㎡)에 배정한다.
-    한 건의 실거래가 여러 칩에 중복 표시되지 않도록 가장 가까운 타입 1개에만 넣고,
-    같은 타입에 해당하는 실거래가 여러 건이면 가장 최근 거래를 사용한다."""
-    assigned = {}
-    if not rt_rows or not types:
-        return assigned
-    areas = []
-    for t in types:
+def _rt_deal_date(rec):
+    d = str(rec.get("deal_date") or "")
+    if d:
+        return d
+    ymd = str(rec.get("deal_ymd") or "")
+    return f"{ymd[:4]}.{ymd[4:6]}.{ymd[6:8]}" if len(ymd) == 8 else ymd
+
+
+def _rt_row_area(rec):
+    try:
+        return float(rec.get("area_exact"))
+    except (TypeError, ValueError):
         try:
-            areas.append(float(t.get("area") or 0))
-        except Exception:
-            areas.append(0.0)
-    for r in rt_rows:
+            return float(rec.get("area") or 0.0)
+        except (TypeError, ValueError):
+            return 0.0
+
+
+def _rt_median(vals):
+    s = sorted(vals)
+    n = len(s)
+    if n == 0:
+        return 0
+    if n % 2:
+        return int(s[n // 2])
+    return int(round((s[n // 2 - 1] + s[n // 2]) / 2.0))
+
+
+def _cluster_rt_rows(rt_rows, tol=RT_TYPE_AREA_TOL):
+    """단지의 실거래를 전용면적 ±tol㎡ 기준으로 클러스터링한다.
+    같은 전용면적(타입) 거래를 하나로 묶어 타입 칩·대표 평형 생성의 기초로 쓴다.
+    반환: 면적 오름차순 [{"area": 1자리 반올림, "area_mean": 정확 면적 평균,
+      "pyeong": int(round(area/3.3058)), "count", "median", "high", "low",
+      "latest": 최신 거래 rec, "latest_ymd": "YYYYMMDD"}]."""
+    rows = []
+    for r in (rt_rows or []):
+        if not isinstance(r, dict):
+            continue
+        a = _rt_row_area(r)
         try:
-            r_area = float(r.get("area_exact"))
-        except Exception:
-            r_area = float(r.get("area") or 0)
-        dists = [(abs(r_area - a), i) for i, a in enumerate(areas) if a > 0]
-        if not dists:
+            amt = int(r.get("deal_amt") or 0)
+        except (TypeError, ValueError):
+            amt = 0
+        if a <= 0 or amt <= 0:
             continue
-        dmin = min(d for d, _ in dists)
-        if dmin > REALTRADE_AREA_TOL:
+        rows.append((a, r))
+    rows.sort(key=lambda x: (x[0], str(x[1].get("deal_ymd") or ""), int(x[1].get("deal_amt") or 0)))
+    buckets = []
+    for a, r in rows:
+        if buckets and abs(a - buckets[-1]["area_mean"]) <= tol:
+            b = buckets[-1]
+            b["rows"].append(r)
+            b["area_sum"] += a
+            b["n"] += 1
+            b["area_mean"] = b["area_sum"] / b["n"]
+        else:
+            buckets.append({"rows": [r], "area_sum": a, "n": 1, "area_mean": a})
+    clusters = []
+    for b in buckets:
+        recs = b["rows"]
+        amts = [int(r.get("deal_amt") or 0) for r in recs]
+        area_disp = round(b["area_sum"] / b["n"], 1)
+        pyeong = max(1, int(round(area_disp / 3.3058)))
+        latest = max(recs, key=lambda r: (str(r.get("deal_ymd") or ""), int(r.get("deal_amt") or 0)))
+        clusters.append({
+            "area": area_disp,
+            "area_mean": round(b["area_mean"], 4),
+            "pyeong": pyeong,
+            "count": len(recs),
+            "median": _rt_median(amts),
+            "high": max(amts),
+            "low": min(amts),
+            "latest": latest,
+            "latest_ymd": str(latest.get("deal_ymd") or ""),
+        })
+    clusters.sort(key=lambda c: c["area"])
+    return clusters
+
+
+def _pick_rep_cluster(clusters):
+    """RT_ 행 대표 평형: 거래 건수가 가장 많은 클러스터 → 동률 시 84㎡에 가까운 면적 → 최신 거래."""
+    if not clusters:
+        return None
+    return max(clusters, key=lambda c: (c["count"], -abs(c["area_mean"] - 84.0), c["latest_ymd"]))
+
+
+def _rt_type_dict_from_cluster(c):
+    return {
+        "area": c["area"],
+        "pyeong": c["pyeong"],
+        "sale_avg": c["median"],
+        "sale_high": c["high"],
+        "sale_low": c["low"],
+        "lease_avg": 0,
+    }
+
+
+def _match_rt_clusters_to_types(clusters, types, tol=RT_TYPE_AREA_TOL):
+    """실거래 클러스터와 기존 타입을 전용면적 ±tol㎡ 이내에서 가장 가까운 1:1 쌍으로 매칭한다."""
+    pairs = []
+    for ci, c in enumerate(clusters):
+        for ti, t in enumerate(types):
+            try:
+                ta = float(t.get("area") or 0)
+            except (TypeError, ValueError):
+                continue
+            if ta <= 0:
+                continue
+            d = abs(ta - float(c["area"]))
+            if d <= tol + 1e-9:
+                pairs.append((d, ci, ti))
+    pairs.sort(key=lambda x: (x[0], x[1], x[2]))
+    used_c, used_t, matches = set(), set(), []
+    for d, ci, ti in pairs:
+        if ci in used_c or ti in used_t:
             continue
-        cand_key = (str(r.get("deal_ymd") or ""), int(r.get("deal_amt") or 0))
-        for d, i in dists:
-            if d <= dmin + 0.01:
-                cur = assigned.get(i)
-                cur_key = (str(cur.get("deal_ymd") or ""), int(cur.get("deal_amt") or 0)) if cur else None
-                if cur is None or cand_key > cur_key:
-                    assigned[i] = r
-    return assigned
+        used_c.add(ci)
+        used_t.add(ti)
+        matches.append((ti, ci))
+    return matches
+
+
+def _assign_realtrade_to_types(types, rt_rows, tol=RT_TYPE_AREA_TOL):
+    """단지의 실거래를 전용면적 ±tol㎡ 클러스터로 묶어 가장 가까운 기존 타입 1개에만 배정한다.
+    한 건의 실거래가 여러 칩에 중복 표시되지 않도록 1:1로 매칭하고,
+    같은 타입 클러스터에 거래가 여러 건이면 가장 최근 거래를 사용한다.
+    반환: {type_index: 그 타입의 가장 최근 실거래 rec} (매칭되는 타입이 없는 클러스터는 제외)."""
+    clusters = _cluster_rt_rows(rt_rows)
+    if not clusters or not types:
+        return {}
+    matches = _match_rt_clusters_to_types(clusters, types, tol)
+    return {ti: clusters[ci]["latest"] for ti, ci in matches if clusters[ci]["latest"]}
+
+
+def _apply_rt_clusters_to_item(it):
+    """RT_ 전용 행(KB 시세 없음)의 타입·대표 평형을 실거래 면적 클러스터로 다시 세운다.
+    - 자동 생성된 1타입 자리표시(캐시 첫 거래 1건)는 클러스터 전체로 타입을 재구성한다.
+    - 손으로 보강한 다타입 행은 기존 타입을 유지한다(_dedup_types가 모자란 클러스터만 추가).
+    - 대표 평형(rep)은 거래 건수가 가장 많은 클러스터(동률 시 84㎡ 근접 → 최신 거래)로 선정한다."""
+    if not _is_rt_item(it):
+        return False
+    clusters = _cluster_rt_rows(it.get("rt_rows"))
+    if not clusters:
+        return False
+    existing_types = [t for t in (it.get("types") or []) if isinstance(t, dict)]
+    if len(existing_types) <= 1:
+        it["types"] = sorted((_rt_type_dict_from_cluster(c) for c in clusters), key=lambda t: t["area"])
+    rep_c = _pick_rep_cluster(clusters)
+    it["rep"] = _rt_type_dict_from_cluster(rep_c)
+    it["live_cash_man"] = int(round(rep_c["median"] * 0.30))
+    it["pp_pyeong"] = int(round(rep_c["median"] / max(1.0, rep_c["area"] / 3.3058)))
+    return True
 
 def evaluate_decision_metrics(item):
     rep = item["rep"]
@@ -384,7 +506,13 @@ def evaluate_decision_metrics(item):
     tax_man, fee_man = calc_acq_and_fee(sale_avg)
     extra_cost_man = tax_man + fee_man
 
-    if rt and rt["diff_avg"] < 0:
+    is_rt_only = str(item.get("cid", "")).startswith("RT_")
+    rt_count = len(item.get("rt_rows") or [])
+
+    if is_rt_only:
+        # KB 시세가 없는 실거래 대체 행은 KB 상한·밴드 대비 할인율을 계산할 수 없다
+        disc_pts = 0
+    elif rt and rt["diff_avg"] < 0:
         disc_pts = int(round(min(50.0, abs(rt["diff_avg"]) * 5.5 + 12.0)))
     else:
         disc_pts = int(round(min(45.0, abs(min(0.0, gap_high)) * 3.8)))
@@ -395,7 +523,17 @@ def evaluate_decision_metrics(item):
 
     tags = []
     reason_line = ""
-    if rt and rt["sig_type"] == "DROP":
+    if is_rt_only:
+        # KB 시세가 없는 RT_ 전용 행: KB_TOP("상한선 +0.0%·호가 상향") 대신 실거래 기준임을 정직하게 표시
+        sig_code = "RT_ONLY"
+        tags.append("KB 시세 없음")
+        if rt_count > 0:
+            tags.append(f"최근 실거래 {rt_count}건")
+            # 타입 칩을 바꿔도 문구가 어긋나지 않도록 특정 평형 가격 대신 추정 기준을 적는다
+            reason_line = f"KB 시세 없음 · 최근 실거래 {rt_count}건 기준 (전용면적별 중앙값 추정)"
+        else:
+            reason_line = "KB 시세 없음 · 실거래 기준 추정가"
+    elif rt and rt["sig_type"] == "DROP":
         sig_code = "DROP"
         tags.append(f"시세 대비 {rt['diff_avg']:+.1f}%")
         tags.append("급매 실거래")
@@ -709,6 +847,9 @@ def render_detail_html(item, title_extra=""):
     rep = item["rep"]
     rt = item.get("rt")
     dm = evaluate_decision_metrics(item)
+    is_rt_item = str(item.get("cid", "")).startswith("RT_")
+    price_src_txt = "실거래 기준" if is_rt_item else "KB시세"
+    jeonse_lbl_txt = "전세가율 (KB 전세 시세 없음)" if is_rt_item else f"전세가율 (KB 전세 {fmt_eok(rep['lease_avg'])})"
     hm_nm = _esc_html(item['nm'])
     hm_sgg = _esc_html(item['sgg'])
     hm_emd = _esc_html(item['emd'])
@@ -802,13 +943,13 @@ def render_detail_html(item, title_extra=""):
   <div class="card gold-b">
     <div class="eyebrow">PREMIUM INSIGHT · 직노20퍼센트 RESEARCH</div>
     <h1>{hm_nm}</h1>
-    <div class="sub">{hm_sgg} {hm_emd}{(' · ' + area_py_txt) if area_py_txt else ''} · {f"{item['hh']:,}세대" if item['hh'] > 0 else '세대수 확인중'} · {NOW_STR} KB시세</div>
+    <div class="sub">{hm_sgg} {hm_emd}{(' · ' + area_py_txt) if area_py_txt else ''} · {f"{item['hh']:,}세대" if item['hh'] > 0 else '세대수 확인중'} · {NOW_STR} {price_src_txt}</div>
     <div class="prc">매매 {fmt_eok(rep['sale_avg'])} <span style="font-size:15px;color:#FBBF24;">(급매 {dm['bargain_score']}점)</span></div>
   </div>
   <div class="card">
     <div class="row hl"><span>실거주 총 실부담 (LTV {int(ltv_rate*100)}%+부대비)</span><strong>{fmt_eok(live_total)}</strong></div>
     <div class="row"><span>갭투자 총 실부담 (갭+부대비)</span><strong>{gap_total_txt}</strong></div>
-    <div class="row"><span>전세가율 (KB 전세 {fmt_eok(rep['lease_avg'])})</span><strong>{f"{item['j_ratio']}%" if item['j_ratio'] > 0 else "데이터 없음"}</strong></div>
+    <div class="row"><span>{jeonse_lbl_txt}</span><strong>{f"{item['j_ratio']}%" if item['j_ratio'] > 0 else "데이터 없음"}</strong></div>
     <div class="row"><span>최근 실거래</span><strong>{f"{fmt_eok(rt['deal_amt'])} ({rt['deal_date']})" if (rt and rt.get('deal_amt')) else "최근 실거래 없음"}</strong></div>
   </div>
   <a href="/?q={_esc_html(_url_quote(str(item['nm']), safe=''))}" class="btn-main">내 예산으로 다른 단지와 비교하기</a>
@@ -2329,12 +2470,15 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
     }
   }
 
+  var isRtRow = String(d[0]).indexOf("RT_") === 0;
   document.getElementById("shLoc").innerText = d[2] + " " + d[3] + " · " + fmtHhCount(d[5]);
   document.getElementById("shName").innerText = d[4];
   document.getElementById("shArea").innerText = d[25];
   var shPyEl = document.getElementById("shPyeong");
   if (shPyEl) shPyEl.innerText = fmtSupplyPyeong(d[25]) || "-";
   document.getElementById("shSale").innerText = fmtEok(d[6]);
+  var shSaleLblEl = document.getElementById("shSaleLbl");
+  if (shSaleLblEl) shSaleLblEl.innerText = isRtRow ? "실거래 기준 추정 (최근 거래 중앙값)" : ("KB 매매 일반가 (" + DATA_DATE + ")");
 
   var linkQuery = [d[2], d[3], d[4]].filter(Boolean).join(" ");
   var encLinkQuery = encodeURIComponent(linkQuery);
@@ -2354,7 +2498,7 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
 
   if (curMode === "GAP") {
     var gapBlocked = isToheo || curHouses >= 3;
-    document.getElementById("shDeductLbl").innerText = isToheo ? "토지거래허가구역 (갭투자 불가)" : (curHouses >= 3 ? "다주택(3주택+) 갭투자 제한" : "전세 보증금 차감 (KB 전세)");
+    document.getElementById("shDeductLbl").innerText = isToheo ? "토지거래허가구역 (갭투자 불가)" : (curHouses >= 3 ? "다주택(3주택+) 갭투자 제한" : (isRtRow ? "전세 보증금 차감 (KB 전세 없음)" : "전세 보증금 차감 (KB 전세)"));
     document.getElementById("shDeduct").innerText = gapBlocked ? "매수 제한" : (d[7] > 0 ? ("-" + fmtEok(d[7])) : "데이터 없음");
   } else if (ltvPct <= 0) {
     document.getElementById("shDeductLbl").innerText = "규제지역 다주택 대출 제한 (LTV 0%)";
@@ -2407,9 +2551,11 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
     document.getElementById("shPtsJ").innerText = d[15] + "점";
   }
   document.getElementById("shPtsHh").innerText = d[5] > 0 ? (d[16] + "점") : "세대수 확인중 (미산정)";
-  document.getElementById("shReason").innerText = d[20] || "KB 일반가 밴드 내 안정 흐름";
+  document.getElementById("shReason").innerText = d[20] || (isRtRow ? "KB 시세 없음 · 실거래 기준 추정" : "KB 일반가 밴드 내 안정 흐름");
 
-  document.getElementById("shJeonse").innerText = d[8] > 0 ? (fmtEok(d[7]) + " (" + d[8] + "%)") : "데이터 없음";
+  var shJeonseLblEl = document.getElementById("shJeonseLbl");
+  if (shJeonseLblEl) shJeonseLblEl.innerText = isRtRow ? "전세 · 전세가율 (KB 시세 없음)" : "KB 전세 · 전세가율";
+  document.getElementById("shJeonse").innerText = d[8] > 0 ? (fmtEok(d[7]) + " (" + d[8] + "%)") : (isRtRow ? "KB 전세 시세 없음" : "데이터 없음");
   document.getElementById("shRt").innerText = d[24] > 0 ? (fmtEok(d[24]) + (d[23] ? " (" + d[23] + ")" : "")) : "최근 실거래 없음";
 
   // 05. 월급·금리 스트레스 계산 (표준 PMT, 30년 만기, 기준 4.0% / +1%p / +2%p)
@@ -2615,9 +2761,10 @@ function downloadCardImage() {
       ? ("갭투자 · " + hNow + "주택")
       : (hNow + "주택 · LTV " + ltvPct + "%" + (incNow > 0 ? (" · 연소득 " + fmtCardEok(incNow)) : ""));
 
+    var isRtRowCard = String(d[0]).indexOf("RT_") === 0;
     ctx.fillStyle = "#94A3B8";
     ctx.font = "700 26px sans-serif";
-    ctx.fillText("KB 매매 일반가 (추정)", 108, 380);
+    ctx.fillText(isRtRowCard ? "실거래 기준 추정 (중앙값)" : "KB 매매 일반가 (추정)", 108, 380);
     ctx.fillStyle = "#FFFFFF";
     ctx.font = "900 52px sans-serif";
     ctx.fillText(fmtCardEok(d[6]), 108, 446);
@@ -2657,7 +2804,7 @@ function downloadCardImage() {
     var statusTxt = d[20] ? String(d[20]) : "KB 일반가 밴드 내 안정";
     var metrics = [
       { lbl: "급매 저평가 점수", val: d[13] + "점 / 100점", sub: "", col: Number(d[13]) >= 75 ? "#38BDF8" : "#F8FAFC" },
-      { lbl: "KB 전세가 · 전세가율", val: jeonseTxt, sub: "", col: (Number(d[8]) >= 58 && Number(d[8]) <= 78) ? "#34D399" : (Number(d[8]) >= 80 ? "#F87171" : "#F8FAFC") },
+      { lbl: isRtRowCard ? "전세 · 전세가율 (KB 시세 없음)" : "KB 전세가 · 전세가율", val: jeonseTxt, sub: "", col: (Number(d[8]) >= 58 && Number(d[8]) <= 78) ? "#34D399" : (Number(d[8]) >= 80 ? "#F87171" : "#F8FAFC") },
       { lbl: "최근 국토부 실거래가", val: rtMain, sub: rtSub, col: Number(d[24]) > 0 ? "#FBBF24" : "#94A3B8" },
       { lbl: "시세·위험 진단", val: statusTxt, sub: "", col: "#E2E8F0", wrap: true }
     ];
@@ -3282,7 +3429,9 @@ if (initQ) {
 '''
 
 def _dedup_types(types, rt_rows=None):
-    """같은 면적(㎡)·평형 라벨의 중복 타입 칩을 제거(첫 항목 유지).
+    """같은 면적(㎡)·평형 라벨의 중복 타입 칩을 제거(첫 항목 유지)하고,
+    실거래 면적 클러스터(±RT_TYPE_AREA_TOL㎡)를 기존 타입에 배정하거나,
+    기존 타입에 없는 면적 클러스터는 새 타입으로 추가한다.
     각 타입 튜플: [area, pyeong, sale_avg, lease_avg, rt_date, rt_price]
     rt_date/rt_price 는 해당 전용면적의 최근 국토부 실거래(없으면 "" / 0)."""
     seen = set()
@@ -3298,15 +3447,29 @@ def _dedup_types(types, rt_rows=None):
             continue
         seen.add(key)
         unique.append(t)
-    assigned = _assign_realtrade_to_types(unique, rt_rows)
+    clusters = _cluster_rt_rows(rt_rows)
+    matches = _match_rt_clusters_to_types(clusters, unique) if (clusters and unique) else []
+    assigned = {ti: clusters[ci]["latest"] for ti, ci in matches}
+    matched_clusters = {ci for _, ci in matches}
     out = []
     for i, t in enumerate(unique):
         rt = assigned.get(i)
         out.append([
             t["area"], t["pyeong"], t["sale_avg"], t["lease_avg"],
-            rt["deal_date"] if rt else "",
-            rt["deal_amt"] if rt else 0,
+            _rt_deal_date(rt) if rt else "",
+            int(rt.get("deal_amt") or 0) if rt else 0,
         ])
+    for ci, c in enumerate(clusters):
+        if ci in matched_clusters:
+            continue
+        # KB 타입에 없는 실거래 면적 클러스터 → 클러스터 중앙값 기준 새 타입 생성
+        latest = c.get("latest") or {}
+        out.append([
+            c["area"], c["pyeong"], c["median"], 0,
+            _rt_deal_date(latest) if latest else "",
+            int(latest.get("deal_amt") or 0) if latest else 0,
+        ])
+    out.sort(key=lambda x: (float(x[0] or 0), int(x[1] or 0)))
     return out
 
 def _item_match_keys(item):
@@ -3463,8 +3626,16 @@ def normalize_and_merge_items(items):
         it["rt_rows"] = recs or []
         it["rt"] = _latest_realtrade_rec(it["rt_rows"])
 
+    # 4) RT_ 전용 행: 실거래 면적 클러스터(±0.2㎡)로 타입 전체와 대표 평형 재선정
+    rt_refreshed = 0
+    for it in merged:
+        if _apply_rt_clusters_to_item(it):
+            rt_refreshed += 1
+
     print(f"🧹 단지명 정규화·중복 병합: {len(items):,}개 -> {len(merged):,}개 "
           f"(1차 병합 {primary_removed:,} · 보조키 병합 {secondary_removed:,})", flush=True)
+    if rt_refreshed:
+        print(f"📐 RT_ 실거래 타입 재구성: {rt_refreshed:,}개 단지 (전용면적 ±{RT_TYPE_AREA_TOL}㎡ 클러스터)", flush=True)
     return merged
 
 # ============================================================================
@@ -4140,7 +4311,7 @@ def build_rows_and_index(items):
             rep["area"],
             1 if dm["is_toheo"] else 0,
             str(x.get("ym") or ""),
-            _dedup_types(x.get("types"), rt_rows_by_complex(x))[:12],
+            _dedup_types(x.get("types"), rt_rows_by_complex(x))[:RT_TYPE_LIMIT],
         ])
 
     rows_data.sort(key=lambda r: (r[6], r[13], r[5]), reverse=True)
@@ -4373,6 +4544,8 @@ def build_rows_and_index(items):
   }}
   .sheet-handle {{ width: 38px; height: 4px; background: #334155; border-radius: 99px; margin: 0 auto 12px; }}
   .sheet-head {{ display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }}
+  .sheet-head > div:first-child {{ flex: 1 1 auto; min-width: 0; padding-right: 8px; }}
+  .sh-types {{ display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 6px; max-height: 240px; overflow-y: auto; -webkit-overflow-scrolling: touch; }}
   .sheet-close {{ border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); color: #E2E8F0; width: 34px; height: 34px; border-radius: 50%; font-size: 15px; font-weight: 800; cursor: pointer; }}
   .sec-box {{ background: rgba(17, 24, 39, 0.85); border: 1px solid rgba(56,189,248,0.25); border-radius: 14px; padding: 14px 16px; margin-bottom: 10px; }}
   .sec-box.purple-b {{ border-color: rgba(192,132,252,0.3); }}
@@ -4752,7 +4925,7 @@ def build_rows_and_index(items):
     <div class="sheet-head">
       <div>
         <div style="font-size:12px;color:#FBBF24;font-weight:800;margin-bottom:2px;" id="shLoc">-</div>
-        <div id="shTypes" style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 6px;"></div>
+        <div id="shTypes" class="sh-types"></div>
         <h2 style="font-size:21px;font-weight:900;color:#FFFFFF;" id="shName">-</h2>
       </div>
       <button class="sheet-close" onclick="closeSheet()">✕</button>
@@ -4760,7 +4933,7 @@ def build_rows_and_index(items):
 
     <div class="sec-box gold-b">
       <h4>01. 실부담금 내역 (전용 <span id="shArea">-</span>㎡ · <span id="shPyeong">-</span> 기준)</h4>
-      <div class="kv"><span>KB 매매 일반가 ({NOW_STR})</span><strong id="shSale">-</strong></div>
+      <div class="kv"><span id="shSaleLbl">KB 매매 일반가 ({NOW_STR})</span><strong id="shSale">-</strong></div>
       <div class="kv"><span id="shDeductLbl">대출 가능액 (LTV 70%)</span><strong id="shDeduct">-</strong></div>
       <div class="kv"><span id="shTaxLbl">취득세 추정 (1주택 기본)</span><strong id="shTax">-</strong></div>
       <div class="kv"><span>중개수수료 추정 (상한요율 + VAT)</span><strong id="shFee">-</strong></div>
@@ -4788,7 +4961,7 @@ def build_rows_and_index(items):
 
     <div class="sec-box purple-b">
       <h4>03. 전세가율 · 최근 실거래</h4>
-      <div class="kv"><span>KB 전세 · 전세가율</span><strong id="shJeonse">-</strong></div>
+      <div class="kv"><span id="shJeonseLbl">KB 전세 · 전세가율</span><strong id="shJeonse">-</strong></div>
       <div class="kv"><span>최근 국토부 실거래가</span><strong id="shRt">-</strong></div>
     </div>
 
@@ -4863,18 +5036,51 @@ def sync_daily_new_complexes(pool, cached):
     # 정규화 규칙(1차 키 + 유일 매칭 2차 키)으로 이미 있는 단지면 RT_ 행을 새로 만들지 않는다
     existing_primary = set()
     existing_secondary = {}
-    for v in cached.values():
-        sgg = str(v.get("sgg") or "").strip()
-        emd = str(v.get("emd") or "").strip()
+
+    def _register_existing(sgg, emd, nm):
+        sgg = str(sgg or "").strip()
+        emd = str(emd or "").strip()
         gu = sgg.split()[-1] if sgg else ""
         dong = _dong_key(emd)
-        p = normalize_apt_name(v.get("nm"), sgg, emd)
+        p = normalize_apt_name(nm, sgg, emd)
         if not p:
-            continue
+            return
         existing_primary.add((gu, dong, p))
-        s = normalize_apt_name_secondary(v.get("nm"), sgg, emd)
+        s = normalize_apt_name_secondary(nm, sgg, emd)
         if s:
             existing_secondary.setdefault((gu, dong, s), set()).add(p)
+
+    for v in cached.values():
+        if isinstance(v, dict):
+            _register_existing(v.get("sgg"), v.get("emd"), v.get("nm"))
+    # kb_pool 숫자 meta(KB 단지번호)도 중복 판정에 포함: 가격 캐시에 없어도 이미 KB 단지로 잡힌 곳에
+    # RT_ 대체 행을 중복 생성하지 않는다 (예: 동래래미안아이파크)
+    for cid, info in meta.items():
+        if not str(cid).isdigit() or not isinstance(info, dict):
+            continue
+        _register_existing(info.get("sgg"), info.get("emd"), info.get("nm"))
+
+    # cached에 RT_ 엔트리가 이미 있는데 kb_pool meta가 빠져 있으면 meta를 보충한다
+    # (main()이 meta가 없는 cached 항목을 건너뛰어 단지가 하루 만에 사라지는 것 방지)
+    meta_added = 0
+    for cid, v in cached.items():
+        scid = str(cid)
+        if not scid.startswith("RT_") or scid in meta or not isinstance(v, dict):
+            continue
+        sgg = str(v.get("sgg") or "").strip()
+        if not sgg:
+            continue
+        meta[scid] = {
+            "sgg": sgg,
+            "emd": str(v.get("emd") or ""),
+            "nm": str(v.get("nm") or ""),
+            "hh": int(v.get("hh") or 0),
+            "ym": str(v.get("ym") or "신축·실거래"),
+        }
+        if scid not in nat_list:
+            nat_list.append(scid)
+        meta_added += 1
+
     rt_candidates = ["realtrade_weekly_cache.json", r"C:\작업\realtrade_weekly_cache.json"]
     rt_rows = []
     for p in rt_candidates:
@@ -4899,6 +5105,38 @@ def sync_daily_new_complexes(pool, cached):
             if rt_rows:
                 break
 
+    # 같은 정규화 키의 실거래를 전부 모아둔다 (신규 RT_ 단지의 타입 전체·대표 평형을 클러스터로 생성)
+    rt_groups = {}
+    for row in rt_rows:
+        if not isinstance(row, dict):
+            continue
+        gu = str(row.get("region_name") or "").strip().split()[-1] if row.get("region_name") else ""
+        nm = str(row.get("apt_nm") or "").strip()
+        try:
+            amt = int(row.get("deal_amt") or 0)
+        except (TypeError, ValueError):
+            amt = 0
+        if not gu or not nm or amt <= 0:
+            continue
+        dong = _dong_key(row.get("umd_nm"))
+        norm_p = normalize_apt_name(nm, gu, dong)
+        if not norm_p:
+            continue
+        try:
+            area_exact = float(row.get("area") or 84.0)
+        except (TypeError, ValueError):
+            area_exact = 84.0
+        ymd = str(row.get("deal_ymd") or "")
+        rec = {
+            "deal_amt": amt,
+            "deal_ymd": ymd,
+            "deal_date": f"{ymd[:4]}.{ymd[4:6]}.{ymd[6:8]}" if len(ymd) == 8 else ymd,
+            "area": round(area_exact, 1),
+            "area_exact": area_exact,
+            "pyeong": int(row.get("pyeong") or max(1, round(area_exact / 3.3058))),
+        }
+        rt_groups.setdefault((gu, dong, norm_p), []).append(rec)
+
     added = 0
     for row in rt_rows:
         if not isinstance(row, dict):
@@ -4918,17 +5156,17 @@ def sync_daily_new_complexes(pool, cached):
         norm_nm = _norm_name(nm)
         rt_cid = f"RT_{gu}_{norm_nm}"
         if rt_cid in cached:
+            if rt_cid not in meta:
+                meta[rt_cid] = {"sgg": gu, "emd": str(row.get("umd_nm") or ""), "nm": nm, "hh": 0, "ym": "신축·실거래"}
+                if rt_cid not in nat_list:
+                    nat_list.append(rt_cid)
+                meta_added += 1
             continue
-        area = round(float(row.get("area") or 84.0), 1)
-        pyeong = int(row.get("pyeong") or max(1, round(area / 3.3058)))
-        t_obj = {
-            "area": area,
-            "pyeong": pyeong,
-            "sale_avg": deal_amt,
-            "sale_high": deal_amt,
-            "sale_low": deal_amt,
-            "lease_avg": 0,
-        }
+        clusters = _cluster_rt_rows(rt_groups.get((gu, dong, norm_p), []))
+        if not clusters:
+            continue
+        types = sorted((_rt_type_dict_from_cluster(c) for c in clusters), key=lambda t: t["area"])
+        rep_obj = _rt_type_dict_from_cluster(_pick_rep_cluster(clusters))
         cached[rt_cid] = {
             "cid": rt_cid,
             "group": "BUSAN" if str(row.get("trade_key","")).startswith("APT_26") or gu in ("해운대구","수영구","동래구","연제구","부산진구","사하구","금정구","기장군","사상구","영도구") else "SEOUL",
@@ -4938,12 +5176,12 @@ def sync_daily_new_complexes(pool, cached):
             "hh": 0,
             "ym": "신축·실거래",
             "rc": "0",
-            "rep": t_obj,
-            "types": [t_obj],
+            "rep": rep_obj,
+            "types": types,
             "gap_man": 0,
-            "live_cash_man": int(round(deal_amt * 0.30)),
+            "live_cash_man": int(round(rep_obj["sale_avg"] * 0.30)),
             "j_ratio": 0.0,
-            "pp_pyeong": int(deal_amt / max(1.0, area / 3.3058)),
+            "pp_pyeong": int(round(rep_obj["sale_avg"] / max(1.0, rep_obj["area"] / 3.3058))),
         }
         meta[rt_cid] = {"sgg": gu, "emd": str(row.get("umd_nm") or ""), "nm": nm, "hh": 0, "ym": "신축·실거래"}
         if rt_cid not in nat_list:
@@ -4952,12 +5190,15 @@ def sync_daily_new_complexes(pool, cached):
         if norm_s:
             existing_secondary.setdefault((gu, dong, norm_s), set()).add(norm_p)
         added += 1
-    if added > 0:
+    if added > 0 or meta_added > 0:
         with open("kb_pool.json", "w", encoding="utf-8") as f:
             json.dump(pool, f, ensure_ascii=False)
         with open(CACHE_FILE, "w", encoding="utf-8") as f:
             json.dump(cached, f, ensure_ascii=False)
+    if added > 0:
         print(f"신규 단지 자동 편입 완료: +{added}개", flush=True)
+    if meta_added > 0:
+        print(f"kb_pool meta 보충 완료: +{meta_added}개", flush=True)
 
 def main():
     with open("kb_pool.json", encoding="utf-8") as f:
