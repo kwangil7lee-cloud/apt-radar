@@ -64,6 +64,36 @@
   .pwa-banner-close { flex: 0 0 auto; width: 28px; height: 28px; border: none; background: transparent; color: #94A3B8; font-size: 18px; line-height: 1; cursor: pointer; padding: 0; }
   body.is-standalone .install-entry, body.is-standalone #pwaInstallBanner { display: none !important; }
   @media (display-mode: standalone) { .install-entry, #pwaInstallBanner { display: none !important; } }
+
+  /* PWA 설치 가이드 모달 (다크 핀테크 톤 · iOS Safari / 인앱 브라우저 / Android) */
+  .pwa-guide-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(4, 7, 15, 0.78); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; padding: 16px 14px; }
+  .pwa-guide-backdrop.open { display: flex; }
+  .pwa-guide-card { width: 100%; max-width: 380px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; -webkit-overflow-scrolling: touch; border-radius: 22px; padding: 16px 18px 18px; color: #F8FAFC; background-color: #0B101E; background-image: radial-gradient(circle at 88% 0%, rgba(56,189,248,0.20), transparent 46%), radial-gradient(circle at 0% 100%, rgba(251,191,36,0.12), transparent 42%); border: 1px solid rgba(56,189,248,0.30); box-shadow: 0 24px 60px rgba(0,0,0,0.55); }
+  .pwa-guide-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  .pwa-guide-eyebrow { font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; color: #FBBF24; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pwa-guide-close { width: 32px; height: 32px; flex: 0 0 auto; border-radius: 50%; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); color: #E2E8F0; font-size: 14px; font-weight: 800; line-height: 1; cursor: pointer; padding: 0; }
+  .pwa-guide-app { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 16px; background: rgba(17,24,39,0.82); border: 1px solid rgba(255,255,255,0.08); margin-bottom: 14px; }
+  .pwa-guide-icon-wrap { flex: 0 0 auto; width: 56px; height: 56px; border-radius: 14px; overflow: hidden; display: block; background: #070B14; border: 1px solid rgba(251,191,36,0.35); box-shadow: 0 6px 18px rgba(56,189,248,0.25); }
+  .pwa-guide-icon { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .pwa-guide-app-txt { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .pwa-guide-name { font-size: 16px; font-weight: 900; color: #FFFFFF; letter-spacing: -0.2px; }
+  .pwa-guide-sub { font-size: 11.5px; font-weight: 600; color: #94A3B8; word-break: keep-all; }
+  .pwa-guide-title { font-size: 19px; font-weight: 900; line-height: 1.3; color: #FFFFFF; letter-spacing: -0.3px; margin-bottom: 10px; word-break: keep-all; }
+  .pwa-guide-notice { display: none; margin-bottom: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(251,191,36,0.12); border: 1px solid rgba(251,191,36,0.4); color: #FDE68A; font-size: 12.5px; line-height: 1.5; font-weight: 600; word-break: keep-all; }
+  .pwa-guide-notice.show { display: block; }
+  .pwa-guide-steps { list-style: none; display: flex; flex-direction: column; gap: 8px; margin: 0 0 14px; padding: 0; }
+  .pwa-step { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 14px; background: rgba(17,24,39,0.82); border: 1px solid rgba(56,189,248,0.20); }
+  .pwa-step-num { flex: 0 0 auto; width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg, #FBBF24, #F59E0B); color: #0B101E; font-size: 12px; font-weight: 900; display: flex; align-items: center; justify-content: center; margin-top: 1px; }
+  .pwa-step-body { flex: 1 1 auto; min-width: 0; display: block; }
+  .pwa-step-title { display: block; font-size: 14px; font-weight: 800; color: #F8FAFC; line-height: 1.35; word-break: keep-all; }
+  .pwa-step-desc { display: block; font-size: 12px; font-weight: 500; color: #94A3B8; line-height: 1.45; margin-top: 2px; word-break: keep-all; }
+  .pwa-step-ico { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 9px; background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.32); color: #38BDF8; display: flex; align-items: center; justify-content: center; }
+  .pwa-step-ico svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; display: block; }
+  .pwa-guide-confirm { width: 100%; height: 48px; border: none; border-radius: 14px; background: var(--gold); color: #0B101E; font-size: 15.5px; font-weight: 900; cursor: pointer; }
+  .pwa-guide-foot { margin-top: 8px; text-align: center; font-size: 11px; color: #64748B; font-weight: 600; word-break: keep-all; }
+  body.pwa-guide-open { overflow: hidden; }
+  body.is-standalone #installModal { display: none !important; }
+  @media (display-mode: standalone) { #installModal { display: none !important; } }
   .top-search-btn { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.15); color: #F8FAFC; font-size: 12.5px; font-weight: 700; padding: 5px 10px; border-radius: 8px; cursor: pointer; }
   .tg-link { color: var(--gold); text-decoration: none; font-size: 12.5px; font-weight: 800; }
 
@@ -612,38 +642,25 @@
 </nav>
 
 
-<!-- 홈 화면 앱 설치 안내 모달 -->
-<div class="sheet-backdrop" id="installModal" onclick="closeInstallGuide()">
-  <div class="sheet" onclick="event.stopPropagation()">
-    <div class="sheet-handle"></div>
-    <div class="sheet-head">
-      <div>
-        <div style="font-size:12px;color:#FBBF24;font-weight:800;margin-bottom:2px;">BOOKMARK &amp; APP SHORTCUT</div>
-        <h2 style="font-size:20px;font-weight:900;color:#FFFFFF;">바탕화면에 앱처럼 깔아두기</h2>
-      </div>
-      <button class="sheet-close" onclick="closeInstallGuide()">✕</button>
+<!-- 홈 화면 앱 설치 가이드 모달 (iOS Safari · 인앱 브라우저 · Android) -->
+<div class="pwa-guide-backdrop" id="installModal" onclick="closeInstallGuide()">
+  <div class="pwa-guide-card" role="dialog" aria-modal="true" aria-labelledby="pwaGuideTitle" onclick="event.stopPropagation()">
+    <div class="pwa-guide-top">
+      <div class="pwa-guide-eyebrow" id="pwaGuideEyebrow">HOME SCREEN · APP INSTALL</div>
+      <button type="button" class="pwa-guide-close" onclick="closeInstallGuide()" aria-label="닫기">✕</button>
     </div>
-    <div id="installStatusMsg" style="display:none;background:rgba(251,191,36,0.14);border:1px solid rgba(251,191,36,0.45);color:#FDE68A;font-size:13.5px;line-height:1.5;padding:12px 14px;border-radius:12px;margin-bottom:10px;"></div>
-    <div class="sec-box gold-b">
-      <h4>안드로이드 (삼성 인터넷 · 크롬)</h4>
-      <div style="font-size:14px;color:#E2E8F0;line-height:1.6;">
-        1. 화면 오른쪽 위(또는 아래) <strong>메뉴(⋮ 또는 ≡)</strong> 터치<br>
-        2. <strong>[현재 페이지 추가] → [홈 화면]</strong> 선택 시 바탕화면에 앱 아이콘 생성
-      </div>
+    <div class="pwa-guide-app">
+      <span class="pwa-guide-icon-wrap"><img class="pwa-guide-icon" src="/icon-192.png" width="56" height="56" alt="아파트 레이더 앱 아이콘"></span>
+      <span class="pwa-guide-app-txt">
+        <strong class="pwa-guide-name">아파트 레이더</strong>
+        <span class="pwa-guide-sub">내 돈으로 살 수 있는 집 · 홈 화면 앱</span>
+      </span>
     </div>
-    <div class="sec-box">
-      <h4>아이폰 (Safari)</h4>
-      <div style="font-size:14px;color:#E2E8F0;line-height:1.6;">
-        1. 화면 하단 가운데 <strong>공유 버튼(□↑)</strong> 터치<br>
-        2. 아래로 내려 <strong>[홈 화면에 추가]</strong> 터치 시 전체화면 앱으로 실행
-      </div>
-    </div>
-    <div class="sec-box purple-b">
-      <h4>매일 아침 자동 푸시로 받아보기</h4>
-      <div style="font-size:13.5px;color:#CBD5E1;margin-bottom:10px;">직접 들어오기 번거롭다면 매일 08:30 가격·실거래 변화만 텔레그램으로 받아보세요.</div>
-      <a href="https://t.me/jikno20_radar" target="_blank" style="display:block;text-align:center;background:#38BDF8;color:#0B101E;font-weight:900;padding:12px;border-radius:12px;text-decoration:none;font-size:15px;">텔레그램 08:30 알람 채널 입장 ›</a>
-    </div>
-    <button class="sheet-save-btn" id="btnNativeInstall" onclick="triggerInstallPrompt()">원클릭 바탕화면 바로가기 추가</button>
+    <h2 class="pwa-guide-title" id="pwaGuideTitle">홈 화면에 앱처럼 추가하기</h2>
+    <div class="pwa-guide-notice" id="pwaGuideNotice" role="note"></div>
+    <ol class="pwa-guide-steps" id="pwaGuideSteps"></ol>
+    <button type="button" class="pwa-guide-confirm" id="pwaGuideConfirm" onclick="closeInstallGuide()">확인</button>
+    <div class="pwa-guide-foot">설치하면 주소창 없이 앱처럼 전체 화면으로 열려요.</div>
   </div>
 </div>
 

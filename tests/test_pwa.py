@@ -147,6 +147,28 @@ class PwaHeadTagsTest(unittest.TestCase):
         self.assertIn("body.is-standalone .install-entry, body.is-standalone #pwaInstallBanner", self.index)
         self.assertIn("@media (display-mode: standalone)", self.index)
 
+    def test_install_guide_modal_markup_in_built_html_and_source(self):
+        # iOS Safari · 인앱 브라우저 · Android 공통 설치 가이드 모달
+        for html in (self.index, self.source):
+            for needle in [
+                'id="installModal"',
+                'class="pwa-guide-backdrop"',
+                'class="pwa-guide-card"',
+                'role="dialog"',
+                'id="pwaGuideTitle"',
+                'id="pwaGuideNotice"',
+                'id="pwaGuideSteps"',
+                'id="pwaGuideConfirm"',
+                'src="/icon-192.png"',
+                "아파트 레이더",
+                "홈 화면에 앱처럼 추가하기",
+                'onclick="closeInstallGuide()"',
+            ]:
+                self.assertIn(needle, html)
+        self.assertIn("body.is-standalone #installModal", self.index)
+        self.assertIn(".pwa-guide-backdrop.open", self.index)
+        self.assertIn("body.pwa-guide-open", self.index)
+
     def test_dist_file_count_under_cloudflare_limit(self):
         count = sum(len(files) for _, _, files in os.walk(DIST))
         self.assertLessEqual(count, bs.CF_PAGES_FILE_LIMIT)
@@ -191,6 +213,49 @@ class PwaAppJsTest(unittest.TestCase):
         self.assertIn("CriOS|FxiOS|EdgiOS|OPiOS|KAKAOTALK|Instagram|FBAN|FBAV|NAVER|Threads|Barcelona", app)
         # 원클릭 설치: deferredPrompt.prompt() 호출
         self.assertIn("deferredPrompt.prompt();", app)
+
+    def test_install_guide_modal_script(self):
+        app = self.app
+        for needle in [
+            "function isIosDevice()",
+            "function isInAppBrowser()",
+            "function pwaGuideMode()",
+            "function renderPwaGuide(mode)",
+            "function openGuideModal()",
+            "function openInstallGuide()",
+            "function closeInstallGuide()",
+            "function triggerInstallPrompt()",
+            'btn.innerText = "방법 보기"',
+            # iOS Safari 3단계
+            '"ios-safari"',
+            "화면 하단 공유(□↑) 탭",
+            "홈 화면에 추가 선택",
+            "우측 상단 추가 탭",
+            # iOS 인앱 브라우저 3단계
+            '"ios-inapp"',
+            "먼저 Safari로 열어주세요",
+            "Safari로 열기 선택",
+            "공유(□↑) → 홈 화면에 추가",
+            # Android(beforeinstallprompt 없음) 3단계
+            '"android"',
+            "Chrome 또는 삼성 인터넷에서 열기",
+            "우측 상단 메뉴(⋮) 탭",
+            "홈 화면에 추가 선택",
+            # 닫기: × / 배경 / 확인 / Esc 모두 closeInstallGuide
+            "document.body.classList.remove(\"pwa-guide-open\")",
+            'e.key === "Escape"',
+            # standalone 자동 숨김
+            "function openGuideModal() {\n  if (isStandaloneApp()) return;",
+        ]:
+            self.assertIn(needle, app)
+        # beforeinstallprompt 가 있으면 원클릭 설치 팝업으로 바로 진입
+        self.assertIn("if (deferredPrompt) { triggerInstallPrompt(); return; }", app)
+        # 상단 버튼과 배너 버튼 모두 openInstallGuide() 로 연결
+        with open(os.path.join(DIST, "index.html"), encoding="utf-8") as f:
+            index = f.read()
+        self.assertIn('id="pwaInstallBanner"', index)
+        self.assertIn('id="topInstallBtn"', index)
+        self.assertIn('onclick="openInstallGuide()"', index)
 
 
 SW_SHIM_JS = r'''

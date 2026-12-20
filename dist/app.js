@@ -11,6 +11,8 @@ if ("serviceWorker" in navigator) {
 
 var deferredPrompt = null;
 var PWA_BANNER_DISMISS_KEY = "apt_pwa_install_dismissed_v1";
+var PWA_NON_SAFARI_RE = /CriOS|FxiOS|EdgiOS|OPiOS|KAKAOTALK|Instagram|FBAN|FBAV|NAVER|Threads|Barcelona/i;
+var PWA_INAPP_RE = /KAKAOTALK|KAKAOSTORY|Instagram|FBAN|FBAV|FB_IAB|FBIOS|NAVER|Threads|Barcelona|Line\/|Snapchat|musical_ly/i;
 
 function isStandaloneApp() {
   try {
@@ -18,11 +20,17 @@ function isStandaloneApp() {
   } catch (e) {}
   return window.navigator.standalone === true;
 }
+function isIosDevice() {
+  var ua = navigator.userAgent || "";
+  return /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}
+function isInAppBrowser() {
+  return PWA_INAPP_RE.test(navigator.userAgent || "");
+}
 function isIosSafariBrowser() {
   var ua = navigator.userAgent || "";
-  var isIos = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-  if (!isIos) return false;
-  return /Safari/.test(ua) && !/(CriOS|FxiOS|EdgiOS|OPiOS|KAKAOTALK|Instagram|FBAN|FBAV|NAVER|Threads|Barcelona)/i.test(ua);
+  if (!isIosDevice()) return false;
+  return /Safari/.test(ua) && !PWA_NON_SAFARI_RE.test(ua);
 }
 function pwaBannerIsDismissed() {
   try { return localStorage.getItem(PWA_BANNER_DISMISS_KEY) === "1"; } catch (e) { return false; }
@@ -39,10 +47,13 @@ function showPwaBanner(kind) {
   var btn = document.getElementById("pwaBannerBtn");
   if (kind === "ios") {
     if (txt) txt.innerText = "공유(□↑) → 홈 화면에 추가";
-    if (btn) btn.style.display = "none";
+    if (btn) { btn.innerText = "방법 보기"; btn.style.display = ""; }
+  } else if (kind === "guide") {
+    if (txt) txt.innerText = "홈 화면에 앱처럼 설치";
+    if (btn) { btn.innerText = "방법 보기"; btn.style.display = ""; }
   } else {
     if (txt) txt.innerText = "홈 화면에 앱처럼 설치";
-    if (btn) btn.style.display = "";
+    if (btn) { btn.innerText = "설치"; btn.style.display = ""; }
   }
   el.classList.add("show");
 }
@@ -52,15 +63,7 @@ function dismissPwaBanner() {
 }
 function activatePwaBanner() {
   if (deferredPrompt) {
-    deferredPrompt.prompt();
-    deferredPrompt.userChoice.then(function(choice) {
-      var accepted = choice && choice.outcome === "accepted";
-      deferredPrompt = null;
-      if (accepted) {
-        try { localStorage.setItem(PWA_BANNER_DISMISS_KEY, "1"); } catch (e) {}
-      }
-      hidePwaBanner();
-    }).catch(function() { deferredPrompt = null; hidePwaBanner(); });
+    triggerInstallPrompt();
   } else {
     openInstallGuide();
   }
@@ -68,56 +71,150 @@ function activatePwaBanner() {
 window.addEventListener("beforeinstallprompt", function(e) {
   e.preventDefault();
   deferredPrompt = e;
-  var btn = document.getElementById("btnNativeInstall");
-  if (btn) btn.innerText = "지금 바로 바탕화면에 아이콘 설치하기";
   showPwaBanner("prompt");
 });
 window.addEventListener("appinstalled", function() {
   try { localStorage.setItem(PWA_BANNER_DISMISS_KEY, "1"); } catch (e) {}
   hidePwaBanner();
+  closeInstallGuide();
 });
 if (isStandaloneApp()) {
   document.body.classList.add("is-standalone");
 } else if (isIosSafariBrowser()) {
   showPwaBanner("ios");
+} else if (isIosDevice() || /Android/i.test(navigator.userAgent || "")) {
+  showPwaBanner("guide");
 }
 
-function openInstallGuide() {
-  var msgEl = document.getElementById("installStatusMsg");
-  if (msgEl) {
-    var ua = navigator.userAgent.toLowerCase();
-    var isInApp = ua.indexOf("kakaotalk") !== -1 || ua.indexOf("instagram") !== -1 || ua.indexOf("barcelona") !== -1 || ua.indexOf("threads") !== -1;
-    if (isInApp) {
-      msgEl.innerHTML = "⚠️ 현재 <strong>카톡/스레드 내부 브라우저</strong>입니다. 우측 상단(또는 하단) <strong>⋮ → 다른 브라우저로 열기(크롬/삼성 인터넷/Safari)</strong>를 먼저 누르셔야 바탕화면 아이콘이 생성됩니다.";
-      msgEl.style.display = "block";
-    } else if (!deferredPrompt) {
-      msgEl.innerHTML = "ℹ️ 현재 브라우저에서는 아래 <strong>1~2번 순서(메뉴 → 홈 화면에 추가)</strong>로 3초 만에 추가할 수 있습니다.";
-      msgEl.style.display = "block";
-    } else {
-      msgEl.style.display = "none";
-    }
+var PWA_GUIDE_ICONS = {
+  share: '<svg viewBox="0 0 24 24"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M6 11v7a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-7"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg>',
+  dots: '<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>',
+  safari: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z"/></svg>',
+  browser: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 3.2 3 14.8 0 18"/><path d="M12 3c-3 3.2-3 14.8 0 18"/></svg>',
+  home: '<svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7"/><path d="M6 10v9a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-9"/></svg>'
+};
+var PWA_GUIDE_CONTENT = {
+  "ios-safari": {
+    eyebrow: "SAFARI · HOME SCREEN",
+    title: "홈 화면에 앱처럼 추가하기",
+    notice: "",
+    steps: [
+      { ico: "share", title: "화면 하단 공유(□↑) 탭", desc: "Safari 하단 가운데의 공유 버튼을 누르세요." },
+      { ico: "plus", title: "홈 화면에 추가 선택", desc: "메뉴를 아래로 내려 [홈 화면에 추가]를 탭하세요." },
+      { ico: "home", title: "우측 상단 추가 탭", desc: "오른쪽 위 [추가]를 누르면 홈 화면에 아이콘이 생겨요." }
+    ]
+  },
+  "ios-inapp": {
+    eyebrow: "IN-APP BROWSER · SAFARI",
+    title: "먼저 Safari로 열어주세요",
+    notice: "카톡·인스타·스레드 같은 인앱 브라우저에서는 바로 홈 화면에 추가할 수 없어요. Safari로 연 뒤 설치해 주세요.",
+    steps: [
+      { ico: "dots", title: "우측 하단·상단 ⋯ 또는 공유 버튼 탭", desc: "지금 화면의 메뉴(⋯)나 공유 버튼을 누르세요." },
+      { ico: "safari", title: "Safari로 열기 선택", desc: "메뉴에서 [Safari로 열기]를 탭하세요." },
+      { ico: "share", title: "공유(□↑) → 홈 화면에 추가", desc: "Safari가 열리면 공유 버튼 → [홈 화면에 추가] 순서로 탭하세요." }
+    ]
+  },
+  "android": {
+    eyebrow: "CHROME · SAMSUNG INTERNET",
+    title: "홈 화면에 앱처럼 추가하기",
+    notice: "",
+    steps: [
+      { ico: "browser", title: "Chrome 또는 삼성 인터넷에서 열기", desc: "인앱 브라우저라면 ⋮ → [다른 브라우저로 열기]를 누르세요." },
+      { ico: "dots", title: "우측 상단 메뉴(⋮) 탭", desc: "Chrome은 ⋮, 삼성 인터넷은 ☰ 버튼이에요." },
+      { ico: "plus", title: "홈 화면에 추가 선택", desc: "메뉴에서 [홈 화면에 추가] 또는 [현재 페이지 추가 → 홈 화면]을 탭하세요." }
+    ]
+  },
+  "desktop": {
+    eyebrow: "BROWSER · APP INSTALL",
+    title: "앱처럼 설치하기",
+    notice: "",
+    steps: [
+      { ico: "browser", title: "주소창 오른쪽 설치 아이콘 탭", desc: "Chrome·Edge 주소창 오른쪽의 설치 아이콘(모니터↓)을 누르세요." },
+      { ico: "plus", title: "설치 선택", desc: "열린 창에서 [설치]를 클릭하세요." },
+      { ico: "home", title: "앱처럼 새 창에서 열기", desc: "바탕화면·시작 메뉴에 아파트 레이더 아이콘이 생겨요." }
+    ]
   }
-  document.getElementById("installModal").classList.add("open");
+};
+function pwaGuideMode() {
+  var ua = navigator.userAgent || "";
+  if (isIosDevice()) return isInAppBrowser() ? "ios-inapp" : "ios-safari";
+  if (/Android/i.test(ua)) return "android";
+  return "desktop";
+}
+function renderPwaGuide(mode) {
+  var content = PWA_GUIDE_CONTENT[mode] || PWA_GUIDE_CONTENT["desktop"];
+  var eyebrowEl = document.getElementById("pwaGuideEyebrow");
+  var titleEl = document.getElementById("pwaGuideTitle");
+  var noticeEl = document.getElementById("pwaGuideNotice");
+  var stepsEl = document.getElementById("pwaGuideSteps");
+  if (eyebrowEl) eyebrowEl.innerText = content.eyebrow;
+  if (titleEl) titleEl.innerText = content.title;
+  var noticeText = content.notice || "";
+  if (mode === "android" && isInAppBrowser()) {
+    noticeText = "지금은 인앱 브라우저예요. Chrome 또는 삼성 인터넷으로 연 뒤 설치해 주세요.";
+  }
+  if (noticeEl) {
+    noticeEl.innerText = noticeText;
+    if (noticeText) noticeEl.classList.add("show");
+    else noticeEl.classList.remove("show");
+  }
+  if (stepsEl) {
+    var html = "";
+    for (var i = 0; i < content.steps.length; i++) {
+      var st = content.steps[i];
+      html += '<li class="pwa-step">' +
+        '<span class="pwa-step-num">' + (i + 1) + '</span>' +
+        '<span class="pwa-step-body"><span class="pwa-step-title">' + st.title + '</span>' +
+        '<span class="pwa-step-desc">' + st.desc + '</span></span>' +
+        '<span class="pwa-step-ico">' + (PWA_GUIDE_ICONS[st.ico] || "") + '</span>' +
+        '</li>';
+    }
+    stepsEl.innerHTML = html;
+  }
+}
+function openGuideModal() {
+  if (isStandaloneApp()) return;
+  renderPwaGuide(pwaGuideMode());
+  var modal = document.getElementById("installModal");
+  if (modal) {
+    modal.classList.add("open");
+    modal.scrollTop = 0;
+    document.body.classList.add("pwa-guide-open");
+  }
+}
+function openInstallGuide() {
+  if (isStandaloneApp()) return;
+  if (deferredPrompt) { triggerInstallPrompt(); return; }
+  openGuideModal();
 }
 function closeInstallGuide() {
-  document.getElementById("installModal").classList.remove("open");
+  var modal = document.getElementById("installModal");
+  if (modal) modal.classList.remove("open");
+  document.body.classList.remove("pwa-guide-open");
 }
 function triggerInstallPrompt() {
-  if (deferredPrompt) {
-    deferredPrompt.prompt();
-    deferredPrompt.userChoice.then(function(choice) {
-      var accepted = choice && choice.outcome === "accepted";
-      deferredPrompt = null;
-      if (accepted) {
-        try { localStorage.setItem(PWA_BANNER_DISMISS_KEY, "1"); } catch (e) {}
-        hidePwaBanner();
-      }
-      closeInstallGuide();
-    });
-  } else {
-    alert("카톡/스레드 안에서는 차단됩니다.\n화면 우측 상단(또는 하단) 메뉴(⋮)에서 [다른 브라우저로 열기]를 누른 뒤 [홈 화면에 추가]를 선택해 주세요.");
-  }
+  if (!deferredPrompt) { openGuideModal(); return; }
+  deferredPrompt.prompt();
+  deferredPrompt.userChoice.then(function(choice) {
+    var accepted = choice && choice.outcome === "accepted";
+    deferredPrompt = null;
+    if (accepted) {
+      try { localStorage.setItem(PWA_BANNER_DISMISS_KEY, "1"); } catch (e) {}
+      hidePwaBanner();
+    }
+    closeInstallGuide();
+  }).catch(function() {
+    deferredPrompt = null;
+    closeInstallGuide();
+  });
 }
+document.addEventListener("keydown", function(e) {
+  if (e.key === "Escape" || e.keyCode === 27) {
+    var modal = document.getElementById("installModal");
+    if (modal && modal.classList.contains("open")) closeInstallGuide();
+  }
+});
 
 var curView = "FILTER";
 var curMode = "LIVE";
