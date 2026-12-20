@@ -352,12 +352,28 @@ def classify_region(info, default_grp):
     if any(k in nm for k in ("송도", "청라", "검단", "영종")):
         return "METRO"
 
-    # 3. 타 지역(울산·대구·대전·광주 등) 고유 구 -> default_grp 무관하게 무조건 LOCAL
+    # 2.5 대구·대전·광주·울산: 법정동코드/시도 우선, 없으면 도시 고유 구로 분류
+    # (중구·동구 등 겹치는 구는 시도 정보 없이는 구분 불가라 LOCAL 유지)
+    if bjd.startswith("27") or "대구" in sido:
+        return "DAEGU"
+    if bjd.startswith("30") or "대전" in sido:
+        return "DAEJEON"
+    if bjd.startswith("29") or "광주" in sido:
+        return "GWANGJU"
+    if bjd.startswith("31") or "울산" in sido:
+        return "ULSAN"
+    city_only_gu = {
+        "DAEGU": ("수성구", "달서구", "달성군", "군위군"),
+        "DAEJEON": ("유성구", "대덕구"),
+        "GWANGJU": ("광산구",),
+        "ULSAN": ("울주군",),
+    }
+    for city_grp, gus in city_only_gu.items():
+        if any(g == sgg or sgg.endswith(" " + g) for g in gus):
+            return city_grp
+
+    # 3. 타 지역 고유 구 -> default_grp 무관하게 무조건 LOCAL
     local_only_gu = (
-        "수성구","달서구","달성군","군위군",
-        "울주군",
-        "유성구","대덕구",
-        "광산구",
         "마산합포구","마산회원구","성산구","의창구","진해구",
         "덕진구","완산구","상당구","서원구","청원구","흥덕구","동남구","서북구"
     )
@@ -1948,12 +1964,17 @@ function matchRegion(d, reg) {
   if (reg === "ALL") return true;
   if (reg === "SEOUL" || reg === "GYEONGGI" || reg === "BUSAN") return d[1] === reg;
   var g = String(d[2] || "");
-  if (reg === "DAEGU") return g.indexOf("대구") !== -1;
-  if (reg === "DAEJEON") return g.indexOf("대전") !== -1;
-  if (reg === "GWANGJU") return g.indexOf("광주") !== -1;
-  if (reg === "ULSAN") return g.indexOf("울산") !== -1;
-  if (reg === "ETC") {
-    return d[1] === "ETC" && g.indexOf("대구") === -1 && g.indexOf("대전") === -1 && g.indexOf("광주") === -1 && g.indexOf("울산") === -1;
+  var cityGu = {
+    DAEGU: ["수성구", "달서구", "달성군", "군위군"],
+    DAEJEON: ["유성구", "대덕구"],
+    GWANGJU: ["광산구"],
+    ULSAN: ["울주군"]
+  };
+  if (cityGu[reg]) return d[1] === reg || cityGu[reg].indexOf(g) !== -1;
+  if (reg === "ETC" || reg === "LOCAL") {
+    if (d[1] !== "LOCAL" && d[1] !== "ETC") return false;
+    for (var k in cityGu) if (cityGu[k].indexOf(g) !== -1) return false;
+    return true;
   }
   return d[1] === reg;
 }
@@ -3485,7 +3506,7 @@ function downloadCardImage() {
     var maxLoan = calcDynamicLoan(Number(d[6]), isToheo, hNow, incNow);
     var reqCash = 0;
     if (modeNow === "GAP") {
-      reqCash = (isToheo || hNow >= 3) ? -1 : (Number(d[6]) - Number(d[14]) + dynTax + dynBroker);
+      reqCash = (isToheo || hNow >= 3) ? -1 : (Number(d[6]) - Number(d[7]) + dynTax + dynBroker);
     } else {
       reqCash = Number(d[6]) - maxLoan + dynTax + dynBroker;
     }
@@ -3515,8 +3536,8 @@ function downloadCardImage() {
     ctx.font = "900 52px sans-serif";
     ctx.fillText(reqCash < 0 ? "갭투자 불가" : fmtCardEok(reqCash), 510, 446);
 
-    var loanMan = modeNow === "GAP" ? Number(d[14]) : maxLoan;
-    var loanDesc = modeNow === "GAP" ? ("전세보증금 -" + fmtCardEok(d[14])) : ("대출차감 -" + fmtCardEok(loanMan));
+    var loanMan = modeNow === "GAP" ? Number(d[7]) : maxLoan;
+    var loanDesc = modeNow === "GAP" ? ("전세보증금 -" + fmtCardEok(d[7])) : ("대출차감 -" + fmtCardEok(loanMan));
     ctx.fillStyle = "#CBD5E1";
     ctx.font = "600 24px sans-serif";
     ctx.fillText(loanDesc + "  |  취득세·중개보수 +" + fmtCardEok(dynTax + dynBroker) + " 포함", 108, 535);
