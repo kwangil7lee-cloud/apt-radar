@@ -39,10 +39,13 @@ function hidePwaBanner() {
   var el = document.getElementById("pwaInstallBanner");
   if (el) el.classList.remove("show");
 }
+function hasSavedCondition() {
+  try { return !!localStorage.getItem("jikno_saved_condition"); } catch (e) { return false; }
+}
 function showPwaBanner(kind) {
   var el = document.getElementById("pwaInstallBanner");
   if (!el) return;
-  if (isStandaloneApp() || pwaBannerIsDismissed()) { hidePwaBanner(); return; }
+  if (isStandaloneApp() || pwaBannerIsDismissed() || !hasSavedCondition()) { hidePwaBanner(); return; }
   var txt = document.getElementById("pwaBannerTxt");
   var btn = document.getElementById("pwaBannerBtn");
   if (kind === "ios") {
@@ -856,6 +859,7 @@ function setRegion(r) {
 function setPresetCash(val) {
   curCash = val;
   document.getElementById("cashNum").value = val;
+  document.getElementById("customCashLabel").innerText = fmtEok(val);
   document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, val));
   document.getElementById("customCashWrap").style.display = "none";
   document.querySelectorAll(".bud-btn").forEach(function(el) {
@@ -873,6 +877,9 @@ function toggleCustomCash() {
   if (!isOpen) {
     document.querySelectorAll(".bud-btn").forEach(function(el) { el.classList.remove("active"); });
     document.getElementById("btnCustomCash").classList.add("active");
+    document.getElementById("cashNum").value = curCash;
+    document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, curCash));
+    document.getElementById("customCashLabel").innerText = curCash > 0 ? fmtEok(curCash) : "0원";
   }
 }
 
@@ -1238,6 +1245,7 @@ function saveMyCondition() {
     __cmpCache = { savedRef: null, rowsRef: null, key: "", result: null };
     showAppToast("내 조건을 이 브라우저에 저장했어요. 다음에 들어오면 새로 열린 집과 이유를 알려드릴게요.");
     renderNewOpenBanner();
+    showPwaBanner(deferredPrompt ? "prompt" : (isIosSafariBrowser() ? "ios" : "guide"));
     return true;
   } catch (e1) {
     try {
@@ -1246,6 +1254,7 @@ function saveMyCondition() {
       __cmpCache = { savedRef: null, rowsRef: null, key: "", result: null };
       showAppToast("내 조건을 저장했어요. 저장 공간이 부족해 변화 이유 스냅샷은 생략했어요.");
       renderNewOpenBanner();
+      showPwaBanner(deferredPrompt ? "prompt" : (isIosSafariBrowser() ? "ios" : "guide"));
       return true;
     } catch (e2) {
       showAppToast("저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.");
@@ -1357,14 +1366,14 @@ function renderNewOpenBanner() {
     shownNew.forEach(function(id) {
       var d = ROW_MAP.get(id); if (!d) return;
       var reason = (cmp.reasons && Object.prototype.hasOwnProperty.call(cmp.reasons, id)) ? cmp.reasons[id] : "";
-      var meta = "실부담 " + fmtEok(cmp.today[id]) + (reason ? ' <span class="reason-tag">' + escHtml(reason) + '</span>' : "") + (Number(d[8]) >= 80 ? ' <span class="j-warn-badge">역전세 주의</span>' : "");
+      var meta = "실부담 " + fmtEok(cmp.today[id]) + (reason ? ' <span class="reason-tag">' + escHtml(reason) + '</span>' : "") + (Number(d[8]) >= 80 ? ' <span class="j-warn-badge">⚠ 전세가율 ' + d[8] + '% 역전세 주의</span>' : "");
       html += renderNewOpenItem("new", d, id, meta);
     });
     shownDrop.forEach(function(id) {
       var d = ROW_MAP.get(id); if (!d) return;
       var prevVal = Number(cmp.saved.items[id]);
       var reason = (cmp.reasons && Object.prototype.hasOwnProperty.call(cmp.reasons, id)) ? cmp.reasons[id] : "";
-      var meta = "실부담 " + fmtEok(prevVal) + " → " + fmtEok(cmp.today[id]) + (reason ? ' <span class="reason-tag">' + escHtml(reason) + '</span>' : "") + (Number(d[8]) >= 80 ? ' <span class="j-warn-badge">역전세 주의</span>' : "");
+      var meta = "실부담 " + fmtEok(prevVal) + " → " + fmtEok(cmp.today[id]) + (reason ? ' <span class="reason-tag">' + escHtml(reason) + '</span>' : "") + (Number(d[8]) >= 80 ? ' <span class="j-warn-badge">⚠ 전세가율 ' + d[8] + '% 역전세 주의</span>' : "");
       html += renderNewOpenItem("drop", d, id, meta);
     });
     html += '</div>';
@@ -1397,7 +1406,7 @@ function renderThresholdCard() {
     if (!d) return;
     html += '<button type="button" class="thr-item" data-thr-cid="' + escHtml(it.cid) + '">' +
       '<span class="thr-top"><span class="thr-name">' + escHtml((d[2] || "") + " " + (d[3] || "") + " " + (d[4] || "")) + '</span><span class="thr-need">+' + escHtml(fmtEok(it.need)) + ' 더 필요</span></span>' +
-      '<span class="thr-meta">실부담 ' + escHtml(fmtEok(it.req)) + ' · 매매 ' + escHtml(fmtEok(d[6])) + (Number(d[8]) >= 80 ? ' · <span class="thr-warn">역전세 주의</span>' : '') + '</span>' +
+      '<span class="thr-meta">실부담 ' + escHtml(fmtEok(it.req)) + ' · 매매 ' + escHtml(fmtEok(d[6])) + (Number(d[8]) >= 80 ? ' · <span class="thr-warn">⚠ 전세가율 ' + d[8] + '% 역전세 주의</span>' : '') + '</span>' +
       '</button>';
   });
   html += '</div>';
@@ -1653,7 +1662,8 @@ function renderAll() {
     var tag1Cls = (d[17] === "SURGE" || d[17] === "KB_TOP") ? "surge" : (d[17] === "DROP" ? "drop" : "");
     var tag1 = d[18] ? ('<span class="r-tag ' + tag1Cls + '">' + d[18] + '</span>') : "";
     var tag2 = d[19] ? ('<span class="r-tag">' + d[19] + '</span>') : "";
-    var jWarn = (Number(d[8]) >= 80 && String(d[18] || "").indexOf("역전세") === -1) ? '<span class="j-warn-badge">역전세 주의</span>' : "";
+    var jWarn = (Number(d[8]) >= 80 && String(d[18] || "").indexOf("역전세") === -1) ? '<span class="j-warn-badge">⚠ 전세가율 ' + d[8] + '% 역전세 주의</span>' : "";
+    var jMetaTxt = jWarn ? rtTxt : (jTxt + " · " + rtTxt);
     var reasonTxt = (savedReasonMap && Object.prototype.hasOwnProperty.call(savedReasonMap, d[0])) ? savedReasonMap[d[0]] : "";
     var reasonTag = reasonTxt ? ('<span class="r-tag reason">' + escHtml(reasonTxt) + '</span>') : "";
 
@@ -1686,7 +1696,7 @@ function renderAll() {
         '</div>' +
         '<div class="c-name">' + d[4] + '</div>' +
         '<div class="c-row2"><span class="c-price">' + fmtEok(d[6]) + '</span>' + okHtml + payBadge + '</div>' +
-        '<div class="c-row3"><span class="kb-est-note">' + srcNote + '</span><span>' + jTxt + ' · ' + rtTxt + '</span>' + jWarn + reasonTag + tag1 + tag2 + '</div>' +
+        '<div class="c-row3"><span class="kb-est-note">' + srcNote + '</span><span>' + jMetaTxt + '</span>' + jWarn + reasonTag + tag1 + tag2 + '</div>' +
       '</div>'
     );
   }
@@ -1740,11 +1750,11 @@ function calcStressInfo(d) {
   var p4 = Math.round((m4 / netMan) * 100);
   var p6 = Math.round((m6 / netMan) * 100);
   var jd = judgeStress(p4, p6);
-  var cls = "pay-warn", shortTxt = "주의";
-  if (p4 <= 25 && p6 <= 32) { cls = "pay-safe"; shortTxt = "안정"; }
-  else if (p4 <= 35 && p6 <= 42) { cls = "pay-warn"; shortTxt = "주의"; }
-  else if (p4 <= 42) { cls = "pay-press"; shortTxt = "압박"; }
-  else { cls = "pay-risk"; shortTxt = "위험"; }
+  var cls = "pay-warn", shortTxt = "월 상환 주의";
+  if (p4 <= 25 && p6 <= 32) { cls = "pay-safe"; shortTxt = "월 상환 여유"; }
+  else if (p4 <= 35 && p6 <= 42) { cls = "pay-warn"; shortTxt = "월 상환 주의"; }
+  else if (p4 <= 42) { cls = "pay-press"; shortTxt = "월 상환 압박"; }
+  else { cls = "pay-risk"; shortTxt = "월 상환 위험"; }
   return { hasLoan: true, hasNet: true, m4: m4, pct: p4, cls: cls, shortTxt: shortTxt, fullTxt: jd.txt };
 }
 
