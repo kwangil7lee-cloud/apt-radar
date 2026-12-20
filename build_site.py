@@ -2392,7 +2392,7 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
     var rtEl = document.getElementById("shRealTax");
     if (rtEl) rtEl.innerText = "+" + fmtEok(rcInfo.tax.total) + " (" + (rcInfo.tax.rate * 100).toFixed(2) + "%)";
     var rfEl = document.getElementById("shRealFee");
-    if (rfEl) rfEl.innerText = "+" + fmtEok(rcInfo.fee.total) + " (" + rcInfo.fee.band + " + VAT)";
+    if (rfEl) rfEl.innerText = "+" + fmtEok(rcInfo.fee.total) + " (" + (rcInfo.fee.rate * 100).toFixed(1) + "%+VAT)";
     var noteEl = document.getElementById("shRealNote");
     if (noteEl) noteEl.innerText = "추정치 · " + rcInfo.tax.note + " / 중개보수: " + rcInfo.fee.note + " / 실제 세액·요율은 조건과 협의에 따라 달라질 수 있습니다";
   }
@@ -4378,8 +4378,9 @@ def build_rows_and_index(items):
   .sec-box.purple-b {{ border-color: rgba(192,132,252,0.3); }}
   .sec-box.gold-b {{ border-color: rgba(251,191,36,0.35); }}
   .sec-box h4 {{ font-size: 13.5px; font-weight: 800; margin-bottom: 8px; color: var(--gold); letter-spacing: -0.2px; }}
-  .kv {{ display: flex; justify-content: space-between; font-size: 14px; padding: 5px 0; color: #CBD5E1; }}
-  .kv strong {{ color: #FFFFFF; }}
+  .kv {{ display: flex; justify-content: space-between; gap: 2px 8px; flex-wrap: wrap; align-items: baseline; font-size: 14px; padding: 5px 0; color: #CBD5E1; }}
+  .kv span {{ flex: 1 1 auto; min-width: 0; word-break: keep-all; }}
+  .kv strong {{ color: #FFFFFF; flex: 0 0 auto; margin-left: auto; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }}
   .kv.total {{ font-size: 15.5px; font-weight: 900; color: var(--gold); border-top: 1px solid rgba(255,255,255,0.1); margin-top: 6px; padding-top: 10px; }}
   .kv.total strong {{ color: var(--gold); }}
   .sheet-save-btn {{ width: 100%; height: 50px; border: none; border-radius: 14px; background: var(--gold); color: #0B101E; font-size: 16px; font-weight: 900; cursor: pointer; margin-top: 6px; }}
@@ -4426,7 +4427,8 @@ def build_rows_and_index(items):
   .real-cash-main{{font-size:25px;font-weight:900;color:#FFFFFF;letter-spacing:-0.5px;font-variant-numeric:tabular-nums;line-height:1.2;}}
   .real-cash-sub{{font-size:12px;font-weight:800;color:#CBD5E1;margin-top:3px;}}
   .real-cash-tbl{{margin-top:7px;}}
-  .real-cash-tbl .kv{{font-size:12.5px;padding:3px 0;}}
+  .real-cash-tbl .kv{{font-size:12px;padding:3px 0;}}
+  .real-cash-tbl .kv span{{line-height:1.4;}}
   .real-cash-note{{font-size:10.5px;color:#94A3B8;line-height:1.45;margin-top:6px;font-weight:600;}}
   .c-r1-right{{display:flex;align-items:center;gap:6px;flex:0 0 auto;}}
   .cmp-btn{{flex:0 0 auto;border:1px solid #CBD5E1;background:#F8FAFC;color:#334155;font-size:11.5px;font-weight:800;padding:4px 7px;border-radius:7px;cursor:pointer;line-height:1.2;white-space:nowrap;}}
@@ -4769,8 +4771,8 @@ def build_rows_and_index(items):
         <div class="real-cash-sub" id="shRealBreak">-</div>
         <div class="real-cash-tbl">
           <div class="kv"><span id="shRealEquityLbl">자기자본 (매매가 - 대출한도)</span><strong id="shRealEquity">-</strong></div>
-          <div class="kv"><span>취득세·지방교육세·농특세 (추정)</span><strong id="shRealTax">-</strong></div>
-          <div class="kv"><span>중개보수 상한요율 + VAT (추정)</span><strong id="shRealFee">-</strong></div>
+          <div class="kv"><span>취득세·교육세·농특세 (추정)</span><strong id="shRealTax">-</strong></div>
+          <div class="kv"><span>중개보수 (추정)</span><strong id="shRealFee">-</strong></div>
         </div>
         <div class="real-cash-note" id="shRealNote">-</div>
       </div>

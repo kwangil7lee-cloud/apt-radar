@@ -1574,7 +1574,7 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
     var rtEl = document.getElementById("shRealTax");
     if (rtEl) rtEl.innerText = "+" + fmtEok(rcInfo.tax.total) + " (" + (rcInfo.tax.rate * 100).toFixed(2) + "%)";
     var rfEl = document.getElementById("shRealFee");
-    if (rfEl) rfEl.innerText = "+" + fmtEok(rcInfo.fee.total) + " (" + rcInfo.fee.band + " + VAT)";
+    if (rfEl) rfEl.innerText = "+" + fmtEok(rcInfo.fee.total) + " (" + (rcInfo.fee.rate * 100).toFixed(1) + "%+VAT)";
     var noteEl = document.getElementById("shRealNote");
     if (noteEl) noteEl.innerText = "추정치 · " + rcInfo.tax.note + " / 중개보수: " + rcInfo.fee.note + " / 실제 세액·요율은 조건과 협의에 따라 달라질 수 있습니다";
   }
