@@ -1511,12 +1511,15 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
     }
   }
 
+  var isRtRow = String(d[0]).indexOf("RT_") === 0;
   document.getElementById("shLoc").innerText = d[2] + " " + d[3] + " · " + fmtHhCount(d[5]);
   document.getElementById("shName").innerText = d[4];
   document.getElementById("shArea").innerText = d[25];
   var shPyEl = document.getElementById("shPyeong");
   if (shPyEl) shPyEl.innerText = fmtSupplyPyeong(d[25]) || "-";
   document.getElementById("shSale").innerText = fmtEok(d[6]);
+  var shSaleLblEl = document.getElementById("shSaleLbl");
+  if (shSaleLblEl) shSaleLblEl.innerText = isRtRow ? "실거래 기준 추정 (최근 거래 중앙값)" : ("KB 매매 일반가 (" + DATA_DATE + ")");
 
   var linkQuery = [d[2], d[3], d[4]].filter(Boolean).join(" ");
   var encLinkQuery = encodeURIComponent(linkQuery);
@@ -1536,7 +1539,7 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
 
   if (curMode === "GAP") {
     var gapBlocked = isToheo || curHouses >= 3;
-    document.getElementById("shDeductLbl").innerText = isToheo ? "토지거래허가구역 (갭투자 불가)" : (curHouses >= 3 ? "다주택(3주택+) 갭투자 제한" : "전세 보증금 차감 (KB 전세)");
+    document.getElementById("shDeductLbl").innerText = isToheo ? "토지거래허가구역 (갭투자 불가)" : (curHouses >= 3 ? "다주택(3주택+) 갭투자 제한" : (isRtRow ? "전세 보증금 차감 (KB 전세 없음)" : "전세 보증금 차감 (KB 전세)"));
     document.getElementById("shDeduct").innerText = gapBlocked ? "매수 제한" : (d[7] > 0 ? ("-" + fmtEok(d[7])) : "데이터 없음");
   } else if (ltvPct <= 0) {
     document.getElementById("shDeductLbl").innerText = "규제지역 다주택 대출 제한 (LTV 0%)";
@@ -1589,9 +1592,11 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
     document.getElementById("shPtsJ").innerText = d[15] + "점";
   }
   document.getElementById("shPtsHh").innerText = d[5] > 0 ? (d[16] + "점") : "세대수 확인중 (미산정)";
-  document.getElementById("shReason").innerText = d[20] || "KB 일반가 밴드 내 안정 흐름";
+  document.getElementById("shReason").innerText = d[20] || (isRtRow ? "KB 시세 없음 · 실거래 기준 추정" : "KB 일반가 밴드 내 안정 흐름");
 
-  document.getElementById("shJeonse").innerText = d[8] > 0 ? (fmtEok(d[7]) + " (" + d[8] + "%)") : "데이터 없음";
+  var shJeonseLblEl = document.getElementById("shJeonseLbl");
+  if (shJeonseLblEl) shJeonseLblEl.innerText = isRtRow ? "전세 · 전세가율 (KB 시세 없음)" : "KB 전세 · 전세가율";
+  document.getElementById("shJeonse").innerText = d[8] > 0 ? (fmtEok(d[7]) + " (" + d[8] + "%)") : (isRtRow ? "KB 전세 시세 없음" : "데이터 없음");
   document.getElementById("shRt").innerText = d[24] > 0 ? (fmtEok(d[24]) + (d[23] ? " (" + d[23] + ")" : "")) : "최근 실거래 없음";
 
   // 05. 월급·금리 스트레스 계산 (표준 PMT, 30년 만기, 기준 4.0% / +1%p / +2%p)
@@ -1797,9 +1802,10 @@ function downloadCardImage() {
       ? ("갭투자 · " + hNow + "주택")
       : (hNow + "주택 · LTV " + ltvPct + "%" + (incNow > 0 ? (" · 연소득 " + fmtCardEok(incNow)) : ""));
 
+    var isRtRowCard = String(d[0]).indexOf("RT_") === 0;
     ctx.fillStyle = "#94A3B8";
     ctx.font = "700 26px sans-serif";
-    ctx.fillText("KB 매매 일반가 (추정)", 108, 380);
+    ctx.fillText(isRtRowCard ? "실거래 기준 추정 (중앙값)" : "KB 매매 일반가 (추정)", 108, 380);
     ctx.fillStyle = "#FFFFFF";
     ctx.font = "900 52px sans-serif";
     ctx.fillText(fmtCardEok(d[6]), 108, 446);
@@ -1839,7 +1845,7 @@ function downloadCardImage() {
     var statusTxt = d[20] ? String(d[20]) : "KB 일반가 밴드 내 안정";
     var metrics = [
       { lbl: "급매 저평가 점수", val: d[13] + "점 / 100점", sub: "", col: Number(d[13]) >= 75 ? "#38BDF8" : "#F8FAFC" },
-      { lbl: "KB 전세가 · 전세가율", val: jeonseTxt, sub: "", col: (Number(d[8]) >= 58 && Number(d[8]) <= 78) ? "#34D399" : (Number(d[8]) >= 80 ? "#F87171" : "#F8FAFC") },
+      { lbl: isRtRowCard ? "전세 · 전세가율 (KB 시세 없음)" : "KB 전세가 · 전세가율", val: jeonseTxt, sub: "", col: (Number(d[8]) >= 58 && Number(d[8]) <= 78) ? "#34D399" : (Number(d[8]) >= 80 ? "#F87171" : "#F8FAFC") },
       { lbl: "최근 국토부 실거래가", val: rtMain, sub: rtSub, col: Number(d[24]) > 0 ? "#FBBF24" : "#94A3B8" },
       { lbl: "시세·위험 진단", val: statusTxt, sub: "", col: "#E2E8F0", wrap: true }
     ];
