@@ -90,11 +90,17 @@ function restoreFilterState() {
   try {
     var params = new URLSearchParams(location.search);
     var saved = JSON.parse(localStorage.getItem("jikno_filter_state") || "{}");
-    curMode = params.get("mode") || saved.mode || "LIVE";
-    curRegion = params.get("reg") || saved.reg || "ALL";
+    var rawMode = params.get("mode") || saved.mode || "LIVE";
+    curMode = rawMode === "GAP" ? "GAP" : "LIVE";
+    var rawReg = params.get("reg") || saved.reg || "ALL";
+    if (["ALL", "SEOUL", "METRO", "BUSAN", "DAEGU", "DAEJEON", "GWANGJU", "ULSAN", "LOCAL", "GYEONGGI"].indexOf(rawReg) === -1) rawReg = "ALL";
+    curRegion = rawReg;
     curCash = parseInt(params.get("cash") || saved.cash || "30000", 10) || 30000;
-    curGoal = params.get("goal") || saved.goal || "MAX";
-    var pInc = parseInt(params.get("inc") || saved.inc || "10000", 10);
+    var rawGoal = params.get("goal") || saved.goal || "MAX";
+    curGoal = (["MAX", "REBOUND", "BARGAIN", "SURGE", "SAFE", "NEWBIG"].indexOf(rawGoal) === -1) ? "MAX" : rawGoal;
+    var incRaw = params.get("inc");
+    if (incRaw === null) incRaw = (saved.inc !== undefined && saved.inc !== null) ? String(saved.inc) : "10000";
+    var pInc = parseInt(incRaw, 10);
     if (!isNaN(pInc) && pInc >= 0) curIncome = pInc;
     var pNet = parseInt(params.get("net") || saved.net || "0", 10);
     if (!isNaN(pNet) && pNet >= 0) curNetMonthly = pNet;
@@ -116,17 +122,21 @@ function restoreFilterState() {
     document.querySelectorAll(".house-btn").forEach(function(el) {
       el.classList.toggle("active", parseInt(el.getAttribute("data-h"), 10) === curHouses);
     });
+    document.querySelectorAll(".inc-btn").forEach(function(el) {
+      el.classList.toggle("active", parseInt(el.getAttribute("data-inc"), 10) === curIncome);
+    });
     syncHh300Btn();
 
     var presets = [10000, 20000, 30000, 50000, 100000];
     if (presets.indexOf(curCash) !== -1) {
       document.querySelectorAll(".bud-btn").forEach(function(el) {
+        if (el.getAttribute("data-v") == null) return;
         el.classList.toggle("active", parseInt(el.getAttribute("data-v"), 10) === curCash);
       });
       document.getElementById("btnCustomCash").classList.remove("active");
       document.getElementById("customCashWrap").style.display = "none";
     } else {
-      document.querySelectorAll(".bud-btn").forEach(function(el) { el.classList.remove("active"); });
+      document.querySelectorAll(".bud-btn").forEach(function(el) { if (el.getAttribute("data-v") != null) el.classList.remove("active"); });
       document.getElementById("btnCustomCash").classList.add("active");
       document.getElementById("customCashWrap").style.display = "block";
     }
@@ -147,7 +157,8 @@ function showAppToast(msg) {
   appToastTimer = setTimeout(function() { el.classList.remove("show"); }, 3400);
 }
 
-function buildConditionLink(opts) {
+function buildConditionLinkForCond(cond, opts) {
+  cond = sanitizeCond(cond);
   var base = "";
   try {
     if (location && location.origin && location.origin !== "null") {
@@ -156,16 +167,20 @@ function buildConditionLink(opts) {
   } catch (e) {}
   if (!base) base = "https://apt-radar-5gh.pages.dev/";
   var params = new URLSearchParams();
-  params.set("mode", curMode);
-  params.set("reg", curRegion);
-  params.set("cash", String(curCash));
-  params.set("goal", curGoal);
-  params.set("inc", String(curIncome));
-  params.set("houses", String(curHouses));
-  params.set("hh300", curHh300 ? "1" : "0");
-  if (curNetMonthly > 0) params.set("net", String(curNetMonthly));
+  params.set("mode", cond.mode);
+  params.set("reg", cond.reg);
+  params.set("cash", String(cond.cash));
+  params.set("goal", cond.goal);
+  params.set("inc", String(cond.inc));
+  params.set("houses", String(cond.houses));
+  params.set("hh300", cond.hh300 ? "1" : "0");
+  if (cond.net > 0) params.set("net", String(cond.net));
   if (opts && opts.q) params.set("q", String(opts.q));
   return base + "?" + params.toString();
+}
+
+function buildConditionLink(opts) {
+  return buildConditionLinkForCond(currentCond(), opts);
 }
 
 function copyTextFallback(text) {
@@ -207,7 +222,7 @@ function copyTextToClipboard(text) {
   }
 }
 
-function shareOrCopyLink(url, shareTitle) {
+function shareOrCopyLink(url, shareTitle, textToCopy) {
   var title = shareTitle || "아파트 레이더";
   // 모바일 등 Web Share API 지원 기기에서는 네이티브 공유 시트(카톡·스레드)도 함께 연다
   try {
@@ -220,12 +235,13 @@ function shareOrCopyLink(url, shareTitle) {
     if (ok) showAppToast("링크가 복사됐어요! 카톡이나 스레드에 붙여넣어 보세요");
     else showAppToast("링크를 복사하지 못했어요. 주소창의 주소를 복사해 주세요");
   };
+  var payload = (typeof textToCopy === "string" && textToCopy) ? textToCopy : url;
   try {
-    var pr = copyTextToClipboard(url);
+    var pr = copyTextToClipboard(payload);
     if (pr && typeof pr.then === "function") pr.then(handle);
     else handle(true);
   } catch (e2) {
-    handle(copyTextFallback(url));
+    handle(copyTextFallback(payload));
   }
   return url;
 }
@@ -729,73 +745,435 @@ function addExtraCash(addMan) {
 }
 
 
-// ── 내 조건 저장 · 새로 열린 집 (로그인 없이 브라우저 저장) ──
-function eligibleUnder(cond) {
-  var keep = { mode: curMode, reg: curRegion, cash: curCash, houses: curHouses, inc: curIncome, goal: curGoal };
-  curMode = cond.mode; curRegion = cond.reg; curCash = cond.cash; curHouses = cond.houses; curIncome = cond.inc; curGoal = cond.goal;
-  var out = {};
-  for (var i = 0; i < ROWS.length; i++) {
-    var d = ROWS[i];
-    if (!matchRegion(d, curRegion)) continue;
-    if (curMode === "GAP" && d[8] <= 0) continue;
-    var req = calcRealBurden(d, curMode);
-    if (req <= 0 || req > curCash) continue;
-    out[d[0]] = req;
-  }
-  curMode = keep.mode; curRegion = keep.reg; curCash = keep.cash; curHouses = keep.houses; curIncome = keep.inc; curGoal = keep.goal;
-  return out;
+// ── 내 조건 저장 · 새로 열린 집 · 문턱 단지 (로그인 없이 브라우저 저장) ──
+var THRESHOLD_BAND_MAN = 5000;
+var __savedCondCache = null;
+var __savedCondLoaded = false;
+var __cmpCache = { savedRef: null, rowsRef: null, key: "", result: null };
+var __thrCache = { rowsRef: null, key: "", list: [] };
+
+function localDateStr(d) {
+  d = d || new Date();
+  return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+}
+function fmtSavedDate(iso) {
+  if (!iso) return "";
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return String(iso).slice(0, 10);
+  return localDateStr(d);
+}
+function sanitizeCond(c) {
+  c = (c && typeof c === "object") ? c : {};
+  var mode = (c.mode === "GAP") ? "GAP" : "LIVE";
+  var reg = String(c.reg == null ? "ALL" : c.reg).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 20) || "ALL";
+  if (["ALL", "SEOUL", "METRO", "BUSAN", "DAEGU", "DAEJEON", "GWANGJU", "ULSAN", "LOCAL", "GYEONGGI"].indexOf(reg) === -1) reg = "ALL";
+  var cash = Number(c.cash);
+  if (!isFinite(cash) || cash < 0) cash = 0;
+  cash = Math.round(cash);
+  var houses = parseInt(c.houses, 10);
+  if (!(houses >= 1 && houses <= 4)) houses = 1;
+  var inc = Number(c.inc);
+  if (!isFinite(inc) || inc < 0) inc = 0;
+  var goal = String(c.goal || "MAX").toUpperCase();
+  if (["MAX", "REBOUND", "BARGAIN", "SURGE", "SAFE", "NEWBIG"].indexOf(goal) === -1) goal = "MAX";
+  var hh300 = (c.hh300 === undefined || c.hh300 === null) ? true : !(c.hh300 === 0 || c.hh300 === "0" || c.hh300 === false || c.hh300 === "false");
+  var net = Number(c.net);
+  if (!isFinite(net) || net < 0) net = 0;
+  return { mode: mode, reg: reg, cash: cash, houses: houses, inc: inc, goal: goal, hh300: hh300, net: Math.round(net) };
 }
 function currentCond() {
-  return { mode: curMode, reg: curRegion, cash: curCash, houses: curHouses, inc: curIncome, goal: curGoal };
+  return sanitizeCond({ mode: curMode, reg: curRegion, cash: curCash, houses: curHouses, inc: curIncome, goal: curGoal, hh300: curHh300, net: curNetMonthly });
+}
+function condKey(c) {
+  c = sanitizeCond(c);
+  return [c.mode, c.reg, c.cash, c.houses, c.inc, c.goal, c.hh300 ? 1 : 0, c.net].join("|");
+}
+function shortCashText(v) {
+  v = Math.round(Number(v) || 0);
+  if (v >= 10000) return (Math.round((v / 10000) * 10) / 10) + "억";
+  return v.toLocaleString() + "만 원";
+}
+function shortIncomeText(v) {
+  v = Number(v) || 0;
+  if (v <= 0) return "소득 제한 없음";
+  if (v >= 10000) return "연봉 " + (Math.round((v / 10000) * 10) / 10) + "억";
+  return "연봉 " + (Math.round((v / 1000) * 10) / 10) + "천만";
+}
+function condShortLabel(c) {
+  c = sanitizeCond(c);
+  var parts = [c.mode === "LIVE" ? "실거주" : "갭투자", filterRegionLabel(c.reg), "현금 " + shortCashText(c.cash), shortIncomeText(c.inc)];
+  if (c.houses >= 2) parts.push(filterHouseLabel(c.houses));
+  if (c.goal && c.goal !== "MAX") parts.push(filterGoalLabel(c.goal));
+  return parts.join(" · ");
+}
+function withCond(cond, fn) {
+  var keepMode = curMode, keepHouses = curHouses, keepInc = curIncome;
+  curMode = cond.mode; curHouses = cond.houses; curIncome = cond.inc;
+  try { return fn(); }
+  finally { curMode = keepMode; curHouses = keepHouses; curIncome = keepInc; }
+}
+function passGoalFilter(d, goal) {
+  if (goal === "BARGAIN" && d[13] < 70 && d[17] !== "DROP" && d[17] !== "KB_LOW") return false;
+  if (goal === "SURGE" && d[17] !== "SURGE" && d[17] !== "KB_TOP") return false;
+  if (goal === "SAFE" && (d[8] <= 0 || d[8] > 78 || d[21] === "RED")) return false;
+  if (goal === "REBOUND") {
+    var hasDrop = (d[13] >= 72 || d[17] === "DROP" || d[17] === "KB_LOW");
+    var hasSupport = (d[8] >= 58.0 && d[8] <= 78.0 && d[21] !== "RED");
+    if (!hasDrop || !hasSupport) return false;
+  }
+  if (goal === "NEWBIG") {
+    var yr = d[27] ? parseInt(String(d[27]).slice(0, 4), 10) : 0;
+    if (Number(d[5]) < 1000 || yr < 2016) return false;
+  }
+  return true;
+}
+function passCoreFilters(d, cond) {
+  if (!d) return false;
+  if (!matchRegion(d, cond.reg)) return false;
+  if (cond.hh300 && Number(d[5] || 0) < 300) return false;
+  if (cond.mode === "GAP" && Number(d[8] || 0) <= 0) return false;
+  if (!passGoalFilter(d, cond.goal)) return false;
+  return true;
+}
+function eligibleUnder(cond) {
+  cond = sanitizeCond(cond);
+  var out = {};
+  withCond(cond, function() {
+    for (var i = 0; i < ROWS.length; i++) {
+      var d = ROWS[i];
+      if (!passCoreFilters(d, cond)) continue;
+      var req = calcRealBurden(d, cond.mode);
+      if (!(req > 0) || req > cond.cash) continue;
+      out[d[0]] = req;
+    }
+  });
+  return out;
+}
+function nearThresholdUnder(cond, band, useAdv) {
+  cond = sanitizeCond(cond);
+  band = Number(band);
+  if (!(band > 0)) band = THRESHOLD_BAND_MAN;
+  var list = [];
+  withCond(cond, function() {
+    for (var i = 0; i < ROWS.length; i++) {
+      var d = ROWS[i];
+      if (!passCoreFilters(d, cond)) continue;
+      if (useAdv && !passAdvFilters(d)) continue;
+      var req = calcRealBurden(d, cond.mode);
+      if (!(req > 0)) continue;
+      var need = req - cond.cash;
+      if (need > 0 && need <= band) list.push({ cid: d[0], req: req, need: need, sale: Number(d[6]) || 0 });
+    }
+  });
+  list.sort(function(a, b) { if (a.need !== b.need) return a.need - b.need; return b.sale - a.sale; });
+  return list;
+}
+function thresholdFor(cond) {
+  var c = sanitizeCond(cond);
+  var key = condKey(c) + "|" + THRESHOLD_BAND_MAN;
+  if (__thrCache.rowsRef === ROWS && __thrCache.key === key) return __thrCache.list;
+  var list = nearThresholdUnder(c, THRESHOLD_BAND_MAN, false);
+  __thrCache = { rowsRef: ROWS, key: key, list: list };
+  return list;
+}
+function thresholdForCurrent() {
+  var c = currentCond();
+  var advKey = [curSgg, curAreaF, curAgeF, curHhF, curPriceF].join("|");
+  var key = condKey(c) + "|" + advKey + "|" + THRESHOLD_BAND_MAN;
+  if (__thrCache.rowsRef === ROWS && __thrCache.key === key) return __thrCache.list;
+  var list = nearThresholdUnder(c, THRESHOLD_BAND_MAN, true);
+  __thrCache = { rowsRef: ROWS, key: key, list: list };
+  return list;
+}
+function getSavedCondition() {
+  if (__savedCondLoaded) return __savedCondCache;
+  __savedCondLoaded = true;
+  var saved = null;
+  try { saved = JSON.parse(localStorage.getItem("jikno_saved_condition") || "null"); } catch (e) { saved = null; }
+  if (!saved || typeof saved !== "object" || !saved.cond || !saved.items || typeof saved.items !== "object") saved = null;
+  if (saved) {
+    var rawCash = Number(saved.cond.cash);
+    if (!isFinite(rawCash) || rawCash < 0) saved = null;
+  }
+  __savedCondCache = saved;
+  return saved;
+}
+function buildConditionSnapshot(cond) {
+  var c = sanitizeCond(cond);
+  var snap = {};
+  for (var i = 0; i < ROWS.length; i++) {
+    var d = ROWS[i];
+    if (!d) continue;
+    if (!matchRegion(d, c.reg)) continue;
+    if (c.hh300 && Number(d[5] || 0) < 300) continue;
+    var sale = Number(d[6]) || 0;
+    var jeonse = Number(d[7]) || 0;
+    if (sale <= 0 && jeonse <= 0) continue;
+    snap[d[0]] = [sale, jeonse];
+  }
+  return snap;
 }
 function saveMyCondition() {
+  if (!isFullLoaded && ROWS.length < 1000) {
+    showAppToast("단지 데이터를 아직 불러오는 중이에요. 잠시 후 다시 저장해 주세요.");
+    return false;
+  }
+  var cond = currentCond();
+  var items = eligibleUnder(cond);
+  var savedAt = new Date().toISOString();
   try {
-    var cond = currentCond();
-    var items = eligibleUnder(cond);
-    localStorage.setItem("jikno_saved_condition", JSON.stringify({ cond: cond, savedAt: new Date().toISOString(), items: items }));
-    alert("내 조건을 이 브라우저에 저장했어요. 다음에 들어오면 새로 열린 집을 보여드릴게요.");
+    var snap = buildConditionSnapshot(cond);
+    localStorage.setItem("jikno_saved_condition", JSON.stringify({ v: 2, cond: cond, savedAt: savedAt, items: items, snap: snap }));
+    __savedCondLoaded = false;
+    __cmpCache = { savedRef: null, rowsRef: null, key: "", result: null };
+    showAppToast("내 조건을 이 브라우저에 저장했어요. 다음에 들어오면 새로 열린 집과 이유를 알려드릴게요.");
     renderNewOpenBanner();
-  } catch (e) { alert("저장에 실패했어요. 브라우저 저장 공간을 확인해 주세요."); }
+    return true;
+  } catch (e1) {
+    try {
+      localStorage.setItem("jikno_saved_condition", JSON.stringify({ v: 2, cond: cond, savedAt: savedAt, items: items }));
+      __savedCondLoaded = false;
+      __cmpCache = { savedRef: null, rowsRef: null, key: "", result: null };
+      showAppToast("내 조건을 저장했어요. 저장 공간이 부족해 변화 이유 스냅샷은 생략했어요.");
+      renderNewOpenBanner();
+      return true;
+    } catch (e2) {
+      showAppToast("저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.");
+      return false;
+    }
+  }
+}
+function fmtDeltaMan(man) {
+  man = Math.round(Math.abs(Number(man) || 0));
+  if (man <= 0) return "0만";
+  if (man >= 10000) {
+    var e = Math.floor(man / 10000);
+    var r = man % 10000;
+    return e + "억" + (r > 0 ? " " + r.toLocaleString() + "만" : "");
+  }
+  return man.toLocaleString() + "만";
+}
+// 이전 저장 스냅샷(시세·전세)과 지금 데이터를 비교해 확인되는 이유만 짧은 태그로 만든다.
+// 스냅샷이 없거나 가격·전세가 그대로면 새로 열린 집은 태그를 생략한다(추측 금지).
+function reasonForChange(d, prev, prevReq, curReq, isNew, mode) {
+  var parts = [];
+  var ps = prev ? (Number(prev[0]) || 0) : 0;
+  var pj = prev ? (Number(prev[1]) || 0) : 0;
+  var cs = Number(d[6]) || 0;
+  var cj = Number(d[7]) || 0;
+  if (ps > 0 && cs > 0) {
+    if (cs < ps) parts.push("시세 -" + fmtDeltaMan(ps - cs));
+    else if (cs > ps) parts.push("시세 +" + fmtDeltaMan(cs - ps));
+  }
+  if (mode === "GAP" && pj > 0 && cj > 0) {
+    if (cj > pj) parts.push("전세 +" + fmtDeltaMan(cj - pj) + " 갭축소");
+    else if (cj < pj) parts.push("전세 -" + fmtDeltaMan(pj - cj) + " 갭확대");
+  }
+  if (parts.length === 0 && !isNew && prevReq > 0 && curReq > 0 && curReq !== prevReq) {
+    parts.push("실부담 " + (curReq < prevReq ? "-" : "+") + fmtDeltaMan(Math.abs(curReq - prevReq)));
+  }
+  return parts.slice(0, 2).join(" · ");
+}
+function compareSavedCondition() {
+  var saved = getSavedCondition();
+  if (!saved) return null;
+  var cond = sanitizeCond(saved.cond);
+  var savedAt = typeof saved.savedAt === "string" ? saved.savedAt : "";
+  var cacheKey = savedAt + "|" + condKey(cond);
+  if (__cmpCache.savedRef === saved && __cmpCache.rowsRef === ROWS && __cmpCache.key === cacheKey) return __cmpCache.result;
+  var today = eligibleUnder(cond);
+  var savedItems = (saved.items && typeof saved.items === "object") ? saved.items : {};
+  var snap = (saved.snap && typeof saved.snap === "object") ? saved.snap : null;
+  var hasOwn = Object.prototype.hasOwnProperty;
+  var newOnes = [], dropped = [];
+  Object.keys(today).forEach(function(id) {
+    var cur = today[id];
+    if (!hasOwn.call(savedItems, id)) { newOnes.push(id); return; }
+    var prev = Number(savedItems[id]);
+    if (isFinite(prev) && prev > 0 && cur < prev) dropped.push(id);
+  });
+  function saleOf(id) { var d = ROW_MAP.get(id); return d ? (Number(d[6]) || 0) : 0; }
+  newOnes.sort(function(a, b) { return saleOf(b) - saleOf(a) || today[a] - today[b]; });
+  dropped.sort(function(a, b) { return (Number(savedItems[b]) - today[b]) - (Number(savedItems[a]) - today[a]) || saleOf(b) - saleOf(a); });
+  var reasons = {};
+  newOnes.forEach(function(id) {
+    var d = ROW_MAP.get(id); if (!d) return;
+    var prev = (snap && hasOwn.call(snap, id)) ? snap[id] : null;
+    var tag = reasonForChange(d, prev, 0, today[id], true, cond.mode);
+    if (tag) reasons[id] = tag;
+  });
+  dropped.forEach(function(id) {
+    var d = ROW_MAP.get(id); if (!d) return;
+    var prev = (snap && hasOwn.call(snap, id)) ? snap[id] : null;
+    var tag = reasonForChange(d, prev, Number(savedItems[id]) || 0, today[id], false, cond.mode);
+    if (tag) reasons[id] = tag;
+  });
+  var result = { saved: saved, cond: cond, savedAt: savedAt, today: today, newOnes: newOnes, dropped: dropped, reasons: reasons, threshold: thresholdFor(cond) };
+  __cmpCache = { savedRef: saved, rowsRef: ROWS, key: cacheKey, result: result };
+  return result;
+}
+function renderNewOpenItem(kind, d, id, metaHtml) {
+  var kindCls = kind === "new" ? "new" : "drop";
+  var kindTxt = kind === "new" ? "새로 열림" : "실부담 하락";
+  var name = (d[2] || "") + " " + (d[3] || "") + " " + (d[4] || "");
+  return '<button type="button" class="no-item" data-open-cid="' + escHtml(id) + '">' +
+    '<span class="no-item-top"><span class="no-kind ' + kindCls + '">' + kindTxt + '</span><span class="no-item-name">' + escHtml(name) + '</span></span>' +
+    '<span class="no-item-meta">' + metaHtml + '</span></button>';
 }
 function renderNewOpenBanner() {
   var el = document.getElementById("newOpenBanner");
   if (!el) return;
-  var saved = null;
-  try { saved = JSON.parse(localStorage.getItem("jikno_saved_condition") || "null"); } catch (e) {}
-  if (!saved || !saved.cond || !saved.items) { el.style.display = "none"; return; }
-  var today = eligibleUnder(saved.cond);
-  var byId = {};
-  for (var i = 0; i < ROWS.length; i++) byId[ROWS[i][0]] = ROWS[i];
-  var newOnes = [], dropped = [];
-  Object.keys(today).forEach(function(id) {
-    if (!(id in saved.items)) newOnes.push(id);
-    else if (today[id] < saved.items[id]) dropped.push(id);
-  });
-  var savedDate = saved.savedAt ? saved.savedAt.slice(0, 10) : "";
-  var html = "";
+  if (curView !== "FILTER") { el.style.display = "none"; return; }
+  if (!isFullLoaded && ROWS.length < 1000) { el.style.display = "none"; return; }
+  var cmp = null;
+  try { cmp = compareSavedCondition(); } catch (e) { cmp = null; }
+  if (!cmp) { el.style.display = "none"; el.innerHTML = ""; return; }
+  var newOnes = cmp.newOnes, dropped = cmp.dropped;
+  var dateTxt = fmtSavedDate(cmp.savedAt) || "저장 시점";
+  var condTxt = condShortLabel(cmp.cond);
+  var html = '<span class="no-eyebrow">내 조건 레이더</span>';
   if (newOnes.length === 0 && dropped.length === 0) {
-    html = '<span class="no-eyebrow">내 조건 레이더</span><strong class="no-title">저장한 조건으로 새로 열린 집은 아직 없어요.</strong><span class="no-desc">' + savedDate + ' 저장 이후 내 조건에 새로 들어온 단지나 실부담이 내려간 단지가 없습니다.</span>';
+    html += '<strong class="no-title">저장한 조건으로 새로 열린 집은 아직 없어요.</strong>';
+    html += '<span class="no-desc">' + escHtml(dateTxt) + ' 저장 · ' + escHtml(condTxt) + ' 기준으로 오늘 데이터와 비교했어요. 내일 다시 오면 바뀐 단지를 알려드릴게요.</span>';
   } else {
-    html = '<span class="no-eyebrow">내 조건 레이더</span><strong class="no-title">새로 열린 집 ' + newOnes.length + '곳, 실부담이 내려간 단지 ' + dropped.length + '곳이 있어요.</strong><span class="no-desc">' + savedDate + ' 저장한 조건 기준으로 오늘 데이터와 비교했어요.</span><div class="no-list">';
-    newOnes.slice(0, 5).forEach(function(id) {
-      var d = byId[id]; if (!d) return;
-      html += '<span class="no-item">🆕 ' + d[2] + " " + d[3] + " " + d[4] + " · 실부담 " + fmtEok(today[id]) + (Number(d[8]) >= 80 ? ' <span class="j-warn-badge">⚠ 역전세 주의</span>' : "") + "</span>";
+    var titleParts = [];
+    if (newOnes.length > 0) titleParts.push("새로 열린 집 " + newOnes.length + "곳");
+    if (dropped.length > 0) titleParts.push("실부담이 내려간 단지 " + dropped.length + "곳");
+    html += '<strong class="no-title">' + titleParts.join(", ") + '</strong>';
+    html += '<span class="no-desc">' + escHtml(dateTxt) + ' 저장 · ' + escHtml(condTxt) + ' 기준으로 오늘 데이터와 비교했어요.</span>';
+    html += '<div class="no-list">';
+    var shownNew = newOnes.slice(0, 3);
+    var shownDrop = dropped.slice(0, 3);
+    shownNew.forEach(function(id) {
+      var d = ROW_MAP.get(id); if (!d) return;
+      var reason = (cmp.reasons && Object.prototype.hasOwnProperty.call(cmp.reasons, id)) ? cmp.reasons[id] : "";
+      var meta = "실부담 " + fmtEok(cmp.today[id]) + (reason ? ' <span class="reason-tag">' + escHtml(reason) + '</span>' : "") + (Number(d[8]) >= 80 ? ' <span class="j-warn-badge">역전세 주의</span>' : "");
+      html += renderNewOpenItem("new", d, id, meta);
     });
-    dropped.slice(0, 5).forEach(function(id) {
-      var d = byId[id]; if (!d) return;
-      html += '<span class="no-item">⬇ ' + d[2] + " " + d[3] + " " + d[4] + " · 실부담 " + fmtEok(saved.items[id]) + " → " + fmtEok(today[id]) + (Number(d[8]) >= 80 ? ' <span class="j-warn-badge">⚠ 역전세 주의</span>' : "") + "</span>";
+    shownDrop.forEach(function(id) {
+      var d = ROW_MAP.get(id); if (!d) return;
+      var prevVal = Number(cmp.saved.items[id]);
+      var reason = (cmp.reasons && Object.prototype.hasOwnProperty.call(cmp.reasons, id)) ? cmp.reasons[id] : "";
+      var meta = "실부담 " + fmtEok(prevVal) + " → " + fmtEok(cmp.today[id]) + (reason ? ' <span class="reason-tag">' + escHtml(reason) + '</span>' : "") + (Number(d[8]) >= 80 ? ' <span class="j-warn-badge">역전세 주의</span>' : "");
+      html += renderNewOpenItem("drop", d, id, meta);
     });
+    html += '</div>';
+    var hidden = (newOnes.length - shownNew.length) + (dropped.length - shownDrop.length);
+    if (hidden > 0) html += '<span class="no-more">외 ' + hidden.toLocaleString() + '곳 더 있어요</span>';
   }
-  if (newOnes.length > 0 || dropped.length > 0) html += '</div>';
-  html += '<button type="button" class="no-btn" onclick="saveMyCondition()">오늘 기준으로 다시 저장</button>';
+  if (condKey(currentCond()) !== condKey(cmp.cond)) {
+    html += '<div class="no-note">지금 화면에 선택한 조건과 달라요. <button type="button" class="no-link" onclick="applySavedCondition()">저장한 조건 불러오기</button></div>';
+  }
+  html += '<div class="no-actions"><button type="button" class="no-btn" onclick="saveMyCondition()">오늘 기준으로 다시 저장</button><button type="button" class="no-btn no-btn-cyan" onclick="copyConditionSummary()">요약 + 링크 복사</button></div>';
   el.innerHTML = html;
   el.style.display = "block";
 }
-
+function renderThresholdCard() {
+  var el = document.getElementById("thresholdCard");
+  if (!el) return;
+  if (curView !== "FILTER") { el.style.display = "none"; return; }
+  if (!isFullLoaded && ROWS.length < 1000) { el.style.display = "none"; return; }
+  var cond = currentCond();
+  var list = thresholdForCurrent();
+  if (!list || list.length === 0) { el.style.display = "none"; el.innerHTML = ""; return; }
+  var shown = list.slice(0, 3);
+  var cashTxt = cond.cash > 0 ? fmtEok(cond.cash) : "0원";
+  var html = '<span class="thr-eyebrow">문턱 단지</span>' +
+    '<strong class="thr-title">조금만 더 모으면 열리는 집 ' + list.length.toLocaleString() + '곳</strong>' +
+    '<span class="thr-desc">보유 현금 ' + escHtml(cashTxt) + ' 기준으로 ' + escHtml(fmtEok(THRESHOLD_BAND_MAN)) + ' 이내만 더 모으면 되는 단지예요. 부족액이 적은 순서로 보여드려요.</span>' +
+    '<div class="thr-list">';
+  shown.forEach(function(it) {
+    var d = ROW_MAP.get(it.cid);
+    if (!d) return;
+    html += '<button type="button" class="thr-item" data-thr-cid="' + escHtml(it.cid) + '">' +
+      '<span class="thr-top"><span class="thr-name">' + escHtml((d[2] || "") + " " + (d[3] || "") + " " + (d[4] || "")) + '</span><span class="thr-need">+' + escHtml(fmtEok(it.need)) + ' 더 필요</span></span>' +
+      '<span class="thr-meta">실부담 ' + escHtml(fmtEok(it.req)) + ' · 매매 ' + escHtml(fmtEok(d[6])) + (Number(d[8]) >= 80 ? ' · <span class="thr-warn">역전세 주의</span>' : '') + '</span>' +
+      '</button>';
+  });
+  html += '</div>';
+  if (list.length > shown.length) html += '<span class="thr-more">외 ' + (list.length - shown.length).toLocaleString() + '곳 더 있어요</span>';
+  el.innerHTML = html;
+  el.style.display = "block";
+}
+function applyCondToCurrent(c) {
+  c = sanitizeCond(c);
+  curMode = c.mode; curRegion = c.reg; curCash = c.cash; curHouses = c.houses; curIncome = c.inc; curGoal = c.goal; curNetMonthly = c.net; curHh300 = c.hh300;
+  curSgg = "ALL"; curAreaF = "ALL"; curAgeF = "ALL"; curHhF = 0; curPriceF = "ALL"; curSortF = "DEFAULT";
+  var elM = document.getElementById("m-LIVE"); if (elM) elM.classList.toggle("active", curMode === "LIVE");
+  var elG = document.getElementById("m-GAP"); if (elG) elG.classList.toggle("active", curMode === "GAP");
+  document.querySelectorAll(".reg-btn").forEach(function(el) { el.classList.toggle("active", el.getAttribute("data-r") === curRegion); });
+  document.querySelectorAll(".goal-btn").forEach(function(el) { el.classList.toggle("active", el.getAttribute("data-g") === curGoal); });
+  document.querySelectorAll(".house-btn").forEach(function(el) { el.classList.toggle("active", parseInt(el.getAttribute("data-h"), 10) === curHouses); });
+  document.querySelectorAll(".inc-btn").forEach(function(el) { el.classList.toggle("active", parseInt(el.getAttribute("data-inc"), 10) === curIncome); });
+  syncHh300Btn();
+  var presets = [10000, 20000, 30000, 50000, 100000];
+  var inPreset = presets.indexOf(curCash) !== -1;
+  document.querySelectorAll(".bud-btn").forEach(function(el) {
+    if (el.getAttribute("data-v") == null) return;
+    el.classList.toggle("active", inPreset && parseInt(el.getAttribute("data-v"), 10) === curCash);
+  });
+  var btnCustom = document.getElementById("btnCustomCash"); if (btnCustom) btnCustom.classList.toggle("active", !inPreset);
+  var wrap = document.getElementById("customCashWrap"); if (wrap) wrap.style.display = inPreset ? "none" : "block";
+  var cashNum = document.getElementById("cashNum"); if (cashNum) cashNum.value = curCash;
+  var cashRange = document.getElementById("cashRange"); if (cashRange) cashRange.value = Math.min(150000, Math.max(5000, curCash));
+  var ccLbl = document.getElementById("customCashLabel"); if (ccLbl) ccLbl.innerText = fmtEok(curCash);
+  ["sggSelect", "areaSelect", "ageSelect", "hhSelect", "priceSelect"].forEach(function(id) { var el = document.getElementById(id); if (el) el.value = (id === "hhSelect") ? "0" : "ALL"; });
+  var sortSel = document.getElementById("sortSelect"); if (sortSel) sortSel.value = "DEFAULT";
+  var advBtn = document.getElementById("advToggleBtn"); if (advBtn) advBtn.innerText = "세부 필터 ▾";
+  updateSggOptions();
+  showLimit = 25;
+  renderAll();
+}
+function applySavedCondition() {
+  var saved = getSavedCondition();
+  if (!saved) return;
+  applyCondToCurrent(saved.cond);
+  showAppToast("저장했던 조건을 화면에 불러왔어요.");
+}
+function buildConditionSummaryBase(cond) {
+  cond = sanitizeCond(cond);
+  var head = (cond.mode === "LIVE" ? "실거주" : "갭투자") + " · " + filterRegionLabel(cond.reg) + (cond.houses >= 2 ? " · " + filterHouseLabel(cond.houses) : "");
+  return head + " | 현금 " + shortCashText(cond.cash) + "·" + shortIncomeText(cond.inc) + " 기준";
+}
+function copyConditionSummary() {
+  var saved = getSavedCondition();
+  var cond = null, parts = [], thrList = null, hasCmp = false, newCnt = 0, dropCnt = 0;
+  if (saved) {
+    try {
+      var cmp = compareSavedCondition();
+      if (cmp) { cond = cmp.cond; newCnt = cmp.newOnes.length; dropCnt = cmp.dropped.length; thrList = cmp.threshold; hasCmp = true; }
+    } catch (e) {}
+  }
+  if (!cond) { cond = currentCond(); thrList = thresholdFor(cond); }
+  if (hasCmp) {
+    parts.push("새로 열린 집 " + newCnt + "곳");
+    parts.push("실부담 하락 " + dropCnt + "곳");
+  } else {
+    parts.push("가능한 집 " + Object.keys(eligibleUnder(cond)).length.toLocaleString() + "곳");
+  }
+  if (thrList && thrList.length > 0) parts.push("문턱 단지 " + thrList.length.toLocaleString() + "곳");
+  var summary = buildConditionSummaryBase(cond) + ", " + parts.join(" · ");
+  var url = buildConditionLinkForCond(cond);
+  return shareOrCopyLink(url, "아파트 레이더 · " + summary, summary + "\n" + url);
+}
+try {
+  if (window && window.addEventListener) {
+    window.addEventListener("storage", function(e) {
+      if (e && e.key === "jikno_saved_condition") {
+        __savedCondLoaded = false;
+        __cmpCache = { savedRef: null, rowsRef: null, key: "", result: null };
+        renderNewOpenBanner();
+      }
+    });
+  }
+} catch (e) {}
 function renderAll() {
   saveFilterState();
   updateFilterSummary();
   renderNewOpenBanner();
+  renderThresholdCard();
+  var subWrap = document.getElementById("subFilterWrap");
+  if (subWrap) subWrap.style.display = (curView === "FILTER") ? "" : "none";
   updateCompareBar();
   var ruleEl = document.getElementById("ruleBanner");
   if (ruleEl) {
@@ -853,18 +1231,7 @@ function renderAll() {
       if (curMode === "GAP" && d[8] <= 0) return false;
       var req = calcRealBurden(d, curMode);
       if (req <= 0 || req > curCash) return false;
-      if (curGoal === "BARGAIN" && d[13] < 70 && d[17] !== "DROP" && d[17] !== "KB_LOW") return false;
-      if (curGoal === "SURGE" && d[17] !== "SURGE" && d[17] !== "KB_TOP") return false;
-      if (curGoal === "SAFE" && (d[8] <= 0 || d[8] > 78 || d[21] === "RED")) return false;
-      if (curGoal === "REBOUND") {
-        var hasDrop = (d[13] >= 72 || d[17] === "DROP" || d[17] === "KB_LOW");
-        var hasSupport = (d[8] >= 58.0 && d[8] <= 78.0 && d[21] !== "RED");
-        if (!hasDrop || !hasSupport) return false;
-      }
-      if (curGoal === "NEWBIG") {
-        var yr = d[27] ? parseInt(String(d[27]).slice(0, 4), 10) : 0;
-        if (Number(d[5]) < 1000 || yr < 2016) return false;
-      }
+      if (!passGoalFilter(d, curGoal)) return false;
       return true;
     });
   }
@@ -890,6 +1257,14 @@ function renderAll() {
     applyBtnEl.innerText = (curView === "FILTER" ? ("✓ 조건 적용하고 단지 목록 보기 (" + list.length.toLocaleString() + "개)") : "✓ 조건 적용하고 단지 목록 보기");
   }
 
+  var savedReasonMap = null;
+  if (curView === "FILTER") {
+    try {
+      var savedCmp = compareSavedCondition();
+      if (savedCmp && savedCmp.reasons && condKey(currentCond()) === condKey(savedCmp.cond)) savedReasonMap = savedCmp.reasons;
+    } catch (e) { savedReasonMap = null; }
+  }
+
   var container = document.getElementById("cardList");
   if (list.length === 0) {
     if (curView === "FAV") {
@@ -908,18 +1283,7 @@ function renderAll() {
           if (curMode === "GAP" && d[8] <= 0) return false;
           var r2 = calcRealBurden(d, curMode);
           if (r2 <= 0 || r2 > (curCash + step)) return false;
-          if (curGoal === "BARGAIN" && d[13] < 70 && d[17] !== "DROP" && d[17] !== "KB_LOW") return false;
-          if (curGoal === "SURGE" && d[17] !== "SURGE" && d[17] !== "KB_TOP") return false;
-          if (curGoal === "SAFE" && (d[8] <= 0 || d[8] > 78 || d[21] === "RED")) return false;
-          if (curGoal === "REBOUND") {
-            var hasDrop = (d[13] >= 72 || d[17] === "DROP" || d[17] === "KB_LOW");
-            var hasSupport = (d[8] >= 58.0 && d[8] <= 78.0 && d[21] !== "RED");
-            if (!hasDrop || !hasSupport) return false;
-          }
-          if (curGoal === "NEWBIG") {
-            var yr = d[27] ? parseInt(String(d[27]).slice(0, 4), 10) : 0;
-            if (Number(d[5]) < 1000 || yr < 2016) return false;
-          }
+          if (!passGoalFilter(d, curGoal)) return false;
           return true;
         }).length;
         if (cnt > 0) {
@@ -979,7 +1343,9 @@ function renderAll() {
     var tag1Cls = (d[17] === "SURGE" || d[17] === "KB_TOP") ? "surge" : (d[17] === "DROP" ? "drop" : "");
     var tag1 = d[18] ? ('<span class="r-tag ' + tag1Cls + '">' + d[18] + '</span>') : "";
     var tag2 = d[19] ? ('<span class="r-tag">' + d[19] + '</span>') : "";
-    var jWarn = Number(d[8]) >= 80 ? '<span class="j-warn-badge">⚠ 역전세 주의</span>' : "";
+    var jWarn = (Number(d[8]) >= 80 && String(d[18] || "").indexOf("역전세") === -1) ? '<span class="j-warn-badge">역전세 주의</span>' : "";
+    var reasonTxt = (savedReasonMap && Object.prototype.hasOwnProperty.call(savedReasonMap, d[0])) ? savedReasonMap[d[0]] : "";
+    var reasonTag = reasonTxt ? ('<span class="r-tag reason">' + escHtml(reasonTxt) + '</span>') : "";
 
     var ymStr = fmtBuiltYear(d[27]);
     var supplyPyTxt = fmtSupplyPyeong(d[25]);
@@ -1010,7 +1376,7 @@ function renderAll() {
         '</div>' +
         '<div class="c-name">' + d[4] + '</div>' +
         '<div class="c-row2"><span class="c-price">' + fmtEok(d[6]) + '</span>' + okHtml + payBadge + '</div>' +
-        '<div class="c-row3"><span class="kb-est-note">' + srcNote + '</span><span>' + jTxt + ' · ' + rtTxt + '</span>' + jWarn + tag1 + tag2 + '</div>' +
+        '<div class="c-row3"><span class="kb-est-note">' + srcNote + '</span><span>' + jTxt + ' · ' + rtTxt + '</span>' + jWarn + reasonTag + tag1 + tag2 + '</div>' +
       '</div>'
     );
   }
@@ -1028,7 +1394,8 @@ function loadMore() {
 function calcPMTMan(loanMan, annualRatePct, years) {
   if (!loanMan || loanMan <= 0) return 0;
   var r = (annualRatePct / 100) / 12;
-  var n = (years || 30) * 12;
+  var yrs = (years && years > 0) ? years : 30;
+  var n = yrs * 12;
   if (r <= 0) return loanMan / n;
   var pow = Math.pow(1 + r, n);
   return loanMan * (r * pow) / (pow - 1);
@@ -1916,6 +2283,25 @@ document.getElementById("cardList").addEventListener("click", function(e) {
   }
 });
 
+var __bannerEl = document.getElementById("newOpenBanner");
+if (__bannerEl && __bannerEl.addEventListener) {
+  __bannerEl.addEventListener("click", function(e) {
+    var target = (e.target && e.target.closest) ? e.target.closest("[data-open-cid]") : null;
+    if (!target) return;
+    var cid = target.getAttribute("data-open-cid");
+    if (cid && ROW_MAP.get(cid)) openSheet(cid);
+  });
+}
+var __thrEl = document.getElementById("thresholdCard");
+if (__thrEl && __thrEl.addEventListener) {
+  __thrEl.addEventListener("click", function(e) {
+    var target = (e.target && e.target.closest) ? e.target.closest("[data-thr-cid]") : null;
+    if (!target) return;
+    var cid = target.getAttribute("data-thr-cid");
+    if (cid && ROW_MAP.get(cid)) openSheet(cid);
+  });
+}
+
 
 // ── 2주 검증 이벤트 기록 (익명 집계 전용) ──
 // 현금·연소득 정확한 금액은 보내지 않는다. 구간(bucket)만 전송한다.
@@ -1967,7 +2353,8 @@ document.getElementById("cardList").addEventListener("click", function(e) {
     }
     function resultCount() {
       var el = document.getElementById("filterApplyBtn");
-      var m = el ? el.innerText.match(/\(([0-9,]+)개\)/) : null;
+      var txt = el ? (el.innerText || el.textContent || "") : "";
+      var m = txt.match(/\(([0-9,]+)개\)/);
       return m ? parseInt(m[1].replace(/,/g, ""), 10) : -1;
     }
     function resultBucket(n) {
@@ -1976,16 +2363,15 @@ document.getElementById("cardList").addEventListener("click", function(e) {
 
     var today = todayStr();
     var lastVisit = LS.getItem("jikno_radar_last_visit");
-    var savedCond = null;
-    try { savedCond = JSON.parse(LS.getItem("jikno_saved_condition") || "null"); } catch (e) {}
+    var savedCond = getSavedCondition();
     var isReturnDay = !!(savedCond && lastVisit && lastVisit !== today);
 
     track("visit", {}, true);
 
     if (isReturnDay) {
-      var baseDate = LS.getItem("jikno_radar_first_complete") || (savedCond.savedAt || "").slice(0, 10);
-      var days = baseDate ? Math.round((new Date(today) - new Date(baseDate)) / 86400000) : -1;
-      var daysBucket = days < 0 ? "unknown" : days <= 1 ? "d1" : days <= 6 ? "d2to6" : days <= 13 ? "d7to13" : "d14plus";
+      var baseDate = LS.getItem("jikno_radar_first_complete") || fmtSavedDate(savedCond.savedAt);
+      var diffDays = baseDate ? Math.round((new Date(today) - new Date(baseDate)) / 86400000) : NaN;
+      var daysBucket = (!isFinite(diffDays) || diffDays < 0) ? "unknown" : diffDays <= 1 ? "d1" : diffDays <= 6 ? "d2to6" : diffDays <= 13 ? "d7to13" : "d14plus";
       track("return_visit", { days_bucket: daysBucket }, true);
     }
     LS.setItem("jikno_radar_last_visit", today);
@@ -2021,7 +2407,7 @@ document.getElementById("cardList").addEventListener("click", function(e) {
     saveMyCondition = function () {
       var r = origSaveCondition.apply(this, arguments);
       try {
-        if (LS.getItem("jikno_saved_condition")) track("save_condition", {});
+        if (r !== false && LS.getItem("jikno_saved_condition")) track("save_condition", {});
       } catch (e) {}
       return r;
     };

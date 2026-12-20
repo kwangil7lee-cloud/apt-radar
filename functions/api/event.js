@@ -41,15 +41,26 @@ async function bump(kv, key) {
 
 export async function onRequestPost({ request, env }) {
   const origin = request.headers.get("origin");
-  if (origin && new URL(origin).host !== new URL(request.url).host) {
-    return json({ stored: false, reason: "bad_origin" }, 403);
+  if (origin) {
+    let sameHost = false;
+    try {
+      sameHost = new URL(origin).host === new URL(request.url).host;
+    } catch (e) {
+      sameHost = false;
+    }
+    if (!sameHost) {
+      return json({ stored: false, reason: "bad_origin" }, 403);
+    }
   }
   let body;
   try {
-    body = await request.json();
+    const raw = await request.text();
+    if (!raw || raw.length > 4096) return json({ stored: false, reason: "bad_size" }, 413);
+    body = JSON.parse(raw);
   } catch (e) {
     return json({ stored: false, reason: "bad_json" }, 400);
   }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return json({ stored: false, reason: "bad_json" }, 400);
   const event = clean(body.event, 32);
   if (!event || !EVENTS.has(event)) return json({ stored: false, reason: "bad_event" }, 400);
   const source = clean(body.source, 24) || "direct";
@@ -63,7 +74,7 @@ export async function onRequestPost({ request, env }) {
     for (const [k, v] of Object.entries(body.props)) {
       const ck = clean(k, 32);
       const cv = clean(v, 32);
-      if (ck && cv && !/^\d{5,}$/.test(cv)) props[ck] = cv;
+      if (ck && cv && !/^\d{4,}$/.test(cv)) props[ck] = cv;
     }
   }
 
