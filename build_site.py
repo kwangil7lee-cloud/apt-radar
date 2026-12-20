@@ -1364,6 +1364,149 @@ function showAppToast(msg) {
   appToastTimer = setTimeout(function() { el.classList.remove("show"); }, 3400);
 }
 
+/* ── 건의하기 모달 · /api/feedback 전송 ── */
+var fbSending = false;
+var fbCategory = "feature";
+
+function setFeedbackCategory(cat) {
+  if (cat !== "feature" && cat !== "data" && cat !== "other") return;
+  fbCategory = cat;
+  syncFeedbackCategory();
+}
+
+function syncFeedbackCategory() {
+  document.querySelectorAll("[data-fb-cat]").forEach(function(el) {
+    var on = el.getAttribute("data-fb-cat") === fbCategory;
+    el.classList.toggle("active", on);
+    el.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+
+function updateFeedbackCount() {
+  var ta = document.getElementById("fbContent");
+  var cnt = document.getElementById("fbCount");
+  if (!ta || !cnt) return;
+  var n = ta.value.length;
+  cnt.textContent = n + " / 500";
+  cnt.classList.toggle("over", n > 500);
+  cnt.classList.toggle("ok", n >= 2 && n <= 500);
+}
+
+function buildFeedbackContext() {
+  var parts = [];
+  try {
+    if (typeof buildFilterSummary === "function") parts.push("조건: " + buildFilterSummary());
+  } catch (e) {}
+  try {
+    var sb = document.getElementById("sheetBackdrop");
+    if (currentSheetRow && sb && sb.classList.contains("open")) {
+      var nm = String(currentSheetRow[4] || "");
+      var loc = [currentSheetRow[2], currentSheetRow[3]].filter(Boolean).join(" ");
+      if (nm) parts.push("단지: " + (loc ? loc + " " : "") + nm);
+    }
+  } catch (e) {}
+  try {
+    var viewName = curView === "SEARCH" ? "단지 검색" : curView === "FAV" ? "관심 단지" : "맞춤 찾기";
+    parts.push("화면: " + viewName);
+  } catch (e) {}
+  return parts.join(" | ").slice(0, 280);
+}
+
+function getFeedbackAnon() {
+  try {
+    var LS = window.localStorage;
+    var a = LS.getItem("jikno_radar_anon") || LS.getItem("jikno_fb_anon");
+    if (!a) {
+      a = (window.crypto && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : (Date.now() + "-" + Math.random().toString(16).slice(2));
+      LS.setItem("jikno_fb_anon", a);
+    }
+    return a;
+  } catch (e) {
+    return "";
+  }
+}
+
+function showFeedbackError(msg) {
+  var el = document.getElementById("fbError");
+  if (!el) return;
+  el.textContent = msg || "";
+  el.style.display = msg ? "block" : "none";
+}
+
+function openFeedback() {
+  var bd = document.getElementById("feedbackBackdrop");
+  if (!bd) return;
+  fbCategory = "feature";
+  syncFeedbackCategory();
+  var ctxEl = document.getElementById("fbContextText");
+  if (ctxEl) ctxEl.textContent = buildFeedbackContext();
+  showFeedbackError("");
+  updateFeedbackCount();
+  bd.classList.add("open");
+  setTimeout(function() {
+    var ta = document.getElementById("fbContent");
+    if (ta) { try { ta.focus(); } catch (e) {} }
+  }, 60);
+}
+
+function closeFeedback() {
+  var bd = document.getElementById("feedbackBackdrop");
+  if (bd) bd.classList.remove("open");
+}
+
+function submitFeedback() {
+  if (fbSending) return;
+  var ta = document.getElementById("fbContent");
+  var btn = document.getElementById("fbSubmitBtn");
+  var content = ta ? String(ta.value || "").trim() : "";
+  if (content.length < 2) {
+    showFeedbackError("건의 내용을 2자 이상 적어 주세요.");
+    if (ta) { try { ta.focus(); } catch (e) {} }
+    return;
+  }
+  if (content.length > 500) {
+    showFeedbackError("500자 이내로 줄여 주세요.");
+    return;
+  }
+  fbSending = true;
+  if (btn) { btn.disabled = true; btn.textContent = "보내는 중..."; }
+  showFeedbackError("");
+  var payload = {
+    category: fbCategory,
+    content: content,
+    context: buildFeedbackContext(),
+    anon: getFeedbackAnon()
+  };
+  fetch("/api/feedback", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload)
+  }).then(function(res) {
+    if (!res || !res.ok) throw new Error("bad_status");
+    return res.json().catch(function() { return {}; });
+  }).then(function() {
+    fbSending = false;
+    if (btn) { btn.disabled = false; btn.textContent = "건의 보내기"; }
+    if (ta) ta.value = "";
+    updateFeedbackCount();
+    closeFeedback();
+    showAppToast("건의가 접수됐어요. 감사합니다");
+  }).catch(function() {
+    fbSending = false;
+    if (btn) { btn.disabled = false; btn.textContent = "건의 보내기"; }
+    showFeedbackError("전송에 실패했어요. 잠시 후 다시 시도해 주세요.");
+  });
+}
+
+document.addEventListener("keydown", function(e) {
+  if (e && (e.key === "Escape" || e.keyCode === 27)) {
+    var bd = document.getElementById("feedbackBackdrop");
+    if (bd && bd.classList.contains("open")) closeFeedback();
+  }
+});
+
 function buildConditionLinkForCond(cond, opts) {
   cond = sanitizeCond(cond);
   var base = "";
@@ -4897,6 +5040,37 @@ def build_rows_and_index(items):
   .app-toast{{position:fixed;left:50%;bottom:74px;transform:translate(-50%,16px);max-width:min(420px,calc(100vw - 28px));background:#0B101E;color:#F8FAFC;border:1px solid rgba(251,191,36,0.6);border-radius:14px;padding:12px 16px;font-size:13.5px;font-weight:800;line-height:1.45;box-shadow:0 10px 30px rgba(0,0,0,0.5);z-index:95;opacity:0;pointer-events:none;transition:opacity .22s ease,transform .22s ease;text-align:center;word-break:keep-all;}}
   .app-toast.show{{opacity:1;transform:translate(-50%,0);}}
 
+  /* 건의하기 모달 (딥 네이비 바텀시트) */
+  .b-tab-fb {{ color:#94A3B8; }}
+  .fb-sheet {{ max-height:90vh; }}
+  .fb-eyebrow {{ font-size:12px; color:#FBBF24; font-weight:800; letter-spacing:0.4px; margin-bottom:2px; }}
+  .fb-title {{ font-size:21px; font-weight:900; color:#FFFFFF; letter-spacing:-0.3px; }}
+  .fb-lead {{ font-size:13px; color:#94A3B8; font-weight:600; line-height:1.55; margin:-2px 0 14px; word-break:keep-all; }}
+  .fb-field {{ margin-bottom:12px; }}
+  .fb-label-row {{ display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:6px; }}
+  .fb-label {{ display:block; font-size:12.5px; font-weight:800; color:#CBD5E1; margin-bottom:6px; }}
+  .fb-label-row .fb-label {{ margin-bottom:0; }}
+  .fb-count {{ font-size:11.5px; font-weight:700; color:#94A3B8; font-variant-numeric:tabular-nums; }}
+  .fb-count.ok {{ color:#34D399; }}
+  .fb-count.over {{ color:#FDA4AF; }}
+  .fb-cats {{ display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }}
+  .fb-cat {{ height:40px; border:1px solid rgba(255,255,255,0.14); border-radius:10px; background:rgba(255,255,255,0.04); color:#CBD5E1; font-size:13px; font-weight:800; cursor:pointer; padding:0 4px; white-space:nowrap; }}
+  .fb-cat.active {{ border-color:#FBBF24; background:rgba(251,191,36,0.16); color:#FBBF24; }}
+  .fb-textarea {{ width:100%; min-height:112px; resize:vertical; background:#070B14; border:1px solid #334155; border-radius:12px; padding:11px 12px; color:#F8FAFC; font-family:inherit; font-size:14px; line-height:1.55; outline:none; }}
+  .fb-textarea:focus {{ border-color:#38BDF8; }}
+  .fb-textarea::placeholder {{ color:#64748B; }}
+  .fb-context {{ background:rgba(7,11,20,0.72); border:1px solid rgba(255,255,255,0.08); border-radius:11px; padding:9px 11px; margin-bottom:10px; }}
+  .fb-context-lbl {{ font-size:11px; font-weight:800; color:#94A3B8; margin-bottom:3px; }}
+  .fb-context-val {{ font-size:11.5px; font-weight:600; color:#CBD5E1; line-height:1.5; word-break:keep-all; }}
+  .fb-error {{ display:none; background:rgba(225,29,72,0.14); border:1px solid rgba(225,29,72,0.45); color:#FDA4AF; font-size:12.5px; font-weight:700; border-radius:10px; padding:9px 11px; margin-bottom:10px; line-height:1.45; }}
+  .fb-submit {{ width:100%; height:50px; border:none; border-radius:14px; background:linear-gradient(135deg,#FBBF24,#38BDF8); color:#070B14; font-size:16px; font-weight:900; cursor:pointer; }}
+  .fb-submit:disabled {{ opacity:0.55; cursor:default; }}
+  .fb-privacy {{ text-align:center; font-size:11px; color:#94A3B8; font-weight:600; margin-top:8px; line-height:1.45; }}
+  @media (max-width:360px) {{
+    .fb-cat {{ font-size:12px; }}
+    .fb-sheet {{ padding-left:14px; padding-right:14px; }}
+  }}
+
 </style>
 </head>
 <body>
@@ -5133,6 +5307,10 @@ def build_rows_and_index(items):
     <svg viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
     <span id="favTabTxt">관심 단지</span>
   </button>
+  <button type="button" class="b-tab b-tab-fb" id="tab-FEEDBACK" onclick="openFeedback()" aria-label="건의하기">
+    <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/></svg>
+    <span>건의하기</span>
+  </button>
 </nav>
 
 
@@ -5266,6 +5444,43 @@ def build_rows_and_index(items):
     </div>
     <div id="compareBody"></div>
     <div style="text-align:center;font-size:11px;color:#94A3B8;margin-top:8px;">✓ 표시는 해당 항목에서 더 유리한 단지입니다 · 취득세·중개보수·대출한도는 추정치</div>
+  </div>
+</div>
+
+<!-- 건의하기 모달 -->
+<div class="sheet-backdrop" id="feedbackBackdrop" onclick="closeFeedback()">
+  <div class="sheet fb-sheet" role="dialog" aria-modal="true" aria-labelledby="fbTitle" onclick="event.stopPropagation()">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div>
+        <div class="fb-eyebrow">FEEDBACK · 의견 보내기</div>
+        <h2 class="fb-title" id="fbTitle">건의하기</h2>
+      </div>
+      <button type="button" class="sheet-close" onclick="closeFeedback()" aria-label="닫기">✕</button>
+    </div>
+    <div class="fb-lead">불편한 점이나 아쉬운 점을 남겨 주세요. 로그인 없이 바로 보낼 수 있어요.</div>
+    <div class="fb-field">
+      <div class="fb-label">건의 유형</div>
+      <div class="fb-cats" role="group" aria-label="건의 유형">
+        <button type="button" class="fb-cat active" data-fb-cat="feature" aria-pressed="true" onclick="setFeedbackCategory('feature')">기능 건의</button>
+        <button type="button" class="fb-cat" data-fb-cat="data" aria-pressed="false" onclick="setFeedbackCategory('data')">데이터 오류</button>
+        <button type="button" class="fb-cat" data-fb-cat="other" aria-pressed="false" onclick="setFeedbackCategory('other')">기타</button>
+      </div>
+    </div>
+    <div class="fb-field">
+      <div class="fb-label-row">
+        <label class="fb-label" for="fbContent">건의 내용</label>
+        <span class="fb-count" id="fbCount">0 / 500</span>
+      </div>
+      <textarea id="fbContent" class="fb-textarea" rows="5" maxlength="500" placeholder="예: 단지 카드에서 실거래가가 오래됐을 때 표시가 있으면 좋겠어요" oninput="updateFeedbackCount()"></textarea>
+    </div>
+    <div class="fb-context">
+      <div class="fb-context-lbl">함께 전달되는 정보</div>
+      <div class="fb-context-val" id="fbContextText">-</div>
+    </div>
+    <div class="fb-error" id="fbError" role="alert"></div>
+    <button type="button" class="fb-submit" id="fbSubmitBtn" onclick="submitFeedback()">건의 보내기</button>
+    <div class="fb-privacy">이름·연락처는 받지 않습니다. 건의 내용과 현재 조건만 저장돼요.</div>
   </div>
 </div>
 

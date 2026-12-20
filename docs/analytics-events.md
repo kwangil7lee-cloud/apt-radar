@@ -58,3 +58,65 @@ curl -H "x-radar-admin: <RADAR_ADMIN_TOKEN>" \
 - KV는 최종 일관성이라 동시 접속이 몰리면 카운트가 조금 누락될 수 있다. 2주 검증 규모에서는 허용한다.
 - Cloudflare KV 무료 한도는 하루 쓰기 1,000회다. 이벤트 1건이 여러 카운터 키를 갱신하므로 방문이 많아지면 쓰기 한도에 먼저 닿을 수 있다. 한도에 닿으면 그 뒤 이벤트는 저장되지 않는다(앱 동작에는 영향 없음).
 - 브라우저를 바꾸거나 저장 공간을 지우면 새 사용자로 센다. 재방문율은 실제보다 낮게 나올 수 있다.
+
+## 건의사항 접수 (`/api/feedback`)
+
+앱 하단 탭의 **건의하기**로 남긴 기능 건의·데이터 오류·기타 의견을 로그인 없이 받는다.
+이벤트 집계와 같은 KV(`RADAR_EVENTS`)와 환경 변수(`RADAR_ADMIN_TOKEN`)를 그대로 쓴다.
+
+### POST /api/feedback
+
+요청 본문(JSON, 8KB 이하):
+
+```json
+{
+  "category": "feature",
+  "content": "단지 카드에서 실거래가가 오래됐을 때 표시가 있으면 좋겠어요",
+  "context": "조건: 실거주 · 전국 · 3억 이하 | 단지: 해운대구 중동 해운대힐스테이트위브 | 화면: 맞춤 찾기",
+  "anon": "브라우저 익명 ID (선택)"
+}
+```
+
+- `category`: `feature`(기능 건의) / `data`(데이터 오류) / `other`(기타)만 허용
+- `content`: 정리 후 2~500자. 제어문자·제로폭 문자·HTML 태그는 서버에서 제거한다.
+- `context`: 현재 조건 요약·열어 둔 단지·화면 이름(선택, 300자까지)
+- 같은 출처(`origin`)에서 온 요청만 받는다.
+
+| 응답 | 의미 |
+|---|---|
+| `202 {stored:true, notified:true\|false, id}` | 저장 완료(텔레그램 설정 시 `notified:true`) |
+| `202 {stored:false, reason:"kv_not_bound", notified}` | KV 바인딩 없음. 텔레그램만 설정돼 있으면 알림은 나간다 |
+| `400 {stored:false, reason:"bad_json\|bad_category\|bad_content"}` | 형식·유형·글자 수 오류 |
+| `403 {stored:false, reason:"bad_origin"}` | 다른 출처 |
+| `413 {stored:false, reason:"bad_size"}` | 본문 8KB 초과 |
+| `429 {stored:false, reason:"rate_limited"}` | 같은 IP·익명 ID로 60초 안에 다시 보냄, 또는 하루 10건 초과 |
+
+저장 키:
+
+- `fb:{KST YYYY-MM-DD}:{epoch_ms}_{rand}` — 건의 1건(JSON), 보관 `180일`
+- `fb_rl:{sha256(IP 또는 익명ID)}` — 60초 쿨다운 표시
+- `fb_cnt:{KST 날짜}:{해시}` — 하루 접수 수(2일 보관, 10건 제한)
+
+원문 IP·익명 ID는 저장하지 않고, 레코드에는 익명 ID 해시 앞 12자만 남긴다.
+
+### 텔레그램 즉시 알림 (선택)
+
+Cloudflare Pages 프로젝트(apt-radar) 설정 → 환경 변수에 아래 둘을 추가하면 새 건의가 들어올 때마다 텔레그램으로 알림이 온다. Production과 Preview 모두.
+
+1. `TELEGRAM_BOT_TOKEN`: 텔레그램 `@BotFather`에서 `/newbot`으로 봇을 만들고 받은 토큰
+2. `TELEGRAM_CHAT_ID`: 알림을 받을 개인 DM 또는 채널의 chat id (봇을 채널 관리자로 추가한 뒤 `https://api.telegram.org/bot<토큰>/getUpdates`에서 확인)
+
+- 알림 문구: 구분(카테고리), 내용, 참고(조건·단지·화면), 접수 시각(KST)
+- 텔레그램 호출이 실패해도 건의 접수 결과에는 영향을 주지 않는다.
+
+### 관리자 조회
+
+```bash
+curl -H "x-radar-admin: <RADAR_ADMIN_TOKEN>" \
+  "https://apt-radar-5gh.pages.dev/api/feedback?days=14&limit=100"
+```
+
+- `days`: 최근 N일(기본 14, 1~90), `limit`: 최대 건수(기본 100, 1~500)
+- 헤더가 `RADAR_ADMIN_TOKEN`과 일치하지 않으면 `401 {error:"unauthorized"}`
+- 응답: `{days, from, to, count, items:[{id, date, ts, category, categoryLabel, content, context, anon}]}` (최신순)
+- `dist/`의 새 번들 크기에는 영향이 없다(정적 파일 추가 없음).
