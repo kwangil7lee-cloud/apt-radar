@@ -1,4 +1,4 @@
-// 아파트 레이더 2주 검증 이벤트 수집 (Cloudflare Pages Functions + KV)
+// 내집컷(구 apt-radar) 2주 검증 이벤트 수집 (Cloudflare Pages Functions + KV)
 //
 // 필요한 설정 (Cloudflare 대시보드, Pages 프로젝트 apt-radar):
 //   1. KV 네임스페이스 생성 후 바인딩 이름을 RADAR_EVENTS 로 연결 (Production + Preview)

@@ -1,8 +1,8 @@
-"""apt-radar PWA 앱 아이콘 생성 스크립트.
+"""내집컷(naejipcut, 구 apt-radar) PWA 앱 아이콘 생성 스크립트.
 
-디자인(v2, 2026-12-20): 직노20퍼센트 브랜드(딥 네이비 #070B14 + 시안→퍼플 네온 리본)를
-apt-radar 하우스·레이더 심볼에 융합한 고해상도 원본(scripts/assets/pwa-icon-master.png)을
-Pillow LANCZOS 로 리사이즈해 pwa/ 에 4종 아이콘을 만든다.
+디자인(v3, 2026-12-21): 직노20퍼센트 브랜드(딥 네이비 #070B14 + 시안→퍼플 네온 리본)를
+내집컷 하우스·골드 체크·컷 라인 심볼로 잇는 고해상도 원본(scripts/assets/pwa-icon-master.png,
+scripts/render_naejipcut_icon.py 로 생성)을 Pillow LANCZOS 로 리사이즈해 pwa/ 에 4종 아이콘을 만든다.
 결과물은 build_site.py 가 dist/ 로 복사한다(빌드 런타임에는 Pillow 불필요).
 
 - icon-512.png / icon-192.png : 모서리 둥근(약 22.5%) 'any' 아이콘

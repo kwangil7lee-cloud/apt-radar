@@ -55,8 +55,8 @@ class PwaManifestTest(unittest.TestCase):
 
     def test_manifest_fields(self):
         m = self.manifest
-        self.assertEqual(m["name"], "아파트 레이더 | 내 돈으로 살 수 있는 집")
-        self.assertEqual(m["short_name"], "아파트레이더")
+        self.assertEqual(m["name"], "내집컷 | 내 예산·월급 컷에 딱 들어오는 집")
+        self.assertEqual(m["short_name"], "내집컷")
         self.assertEqual(m["start_url"], "/")
         self.assertEqual(m["scope"], "/")
         self.assertEqual(m["display"], "standalone")
@@ -106,7 +106,7 @@ class PwaHeadTagsTest(unittest.TestCase):
             '<meta name="theme-color" content="#070B14">',
             '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">',
             '<meta name="apple-mobile-web-app-capable" content="yes">',
-            '<meta name="apple-mobile-web-app-title" content="아파트레이더">',
+            '<meta name="apple-mobile-web-app-title" content="내집컷">',
             '<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">',
         ]:
             self.assertIn(needle, html)
@@ -124,7 +124,7 @@ class PwaHeadTagsTest(unittest.TestCase):
         for needle in [
             "manifest.webmanifest",
             "apple-mobile-web-app-title",
-            "아파트레이더",
+            "내집컷",
             "apple-touch-icon.png",
         ]:
             self.assertIn(needle, self.source)
@@ -160,7 +160,7 @@ class PwaHeadTagsTest(unittest.TestCase):
                 'id="pwaGuideSteps"',
                 'id="pwaGuideConfirm"',
                 'src="/icon-192.png"',
-                "아파트 레이더",
+                "내집컷",
                 "홈 화면에 앱처럼 추가하기",
                 'onclick="closeInstallGuide()"',
             ]:
@@ -417,7 +417,7 @@ class ServiceWorkerTest(unittest.TestCase):
             "/manifest.webmanifest", "/icon-192.png", "/icon-512.png",
             "/icon-512-maskable.png", "/apple-touch-icon.png",
         ]))
-        static = [c for c in out["cachesAfter"] if c["name"] == "apt-radar-static-v1"]
+        static = [c for c in out["cachesAfter"] if c["name"] == "apt-radar-static-v2"]
         self.assertEqual(len(static), 1)
         self.assertEqual(sorted(static[0]["keys"]), sorted([
             "/manifest.webmanifest", "/icon-192.png", "/icon-512.png",
@@ -452,7 +452,7 @@ class ServiceWorkerTest(unittest.TestCase):
 
     def test_static_icon_is_cache_first(self):
         out = run_sw({"type": "fetch", "url": self.ORIGIN + "/icon-192.png",
-                      "seed": {"apt-radar-static-v1": ["/icon-192.png"]}})
+                      "seed": {"apt-radar-static-v2": ["/icon-192.png"]}})
         self.assertTrue(out["responded"])
         self.assertEqual(out["response"]["_id"], "cached:/icon-192.png")
         self.assertEqual(out["fetchCalls"], [])  # 캐시에 있으면 네트워크 안 탐
@@ -461,7 +461,7 @@ class ServiceWorkerTest(unittest.TestCase):
         out = run_sw({"type": "fetch", "url": self.ORIGIN + "/manifest.webmanifest"})
         self.assertTrue(out["responded"])
         self.assertEqual(out["response"]["_id"], "net:/manifest.webmanifest")
-        self.assertEqual(out["putCalls"][0]["cache"], "apt-radar-static-v1")
+        self.assertEqual(out["putCalls"][0]["cache"], "apt-radar-static-v2")
         self.assertEqual(out["putCalls"][0]["key"], "/manifest.webmanifest")
 
     def test_html_is_network_first_and_caches_latest(self):

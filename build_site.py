@@ -19,14 +19,14 @@ ISO_DATE = datetime.now(KST).strftime("%Y-%m-%d")
 YEAR_STR = datetime.now(KST).strftime("%Y")
 
 SITE_BASE_URL = "https://apt-radar-5gh.pages.dev"
-SITE_NAME = "직노20퍼센트 아파트 레이더"
-SITE_TITLE = "아파트 레이더 | 살 수 있고, 버틸 수 있는 집 · 월급·금리 스트레스 판정"
-SITE_DESC = "내 예산으로 어디까지 가능할까? 매수 방식, 지역, 보유 현금, 급매 기준 4단계만 선택하면 실부담금 기준 가능한 단지를 바로 보여줍니다."
+SITE_NAME = "직노20퍼센트 내집컷"
+SITE_TITLE = "내집컷 | 내 예산·월급 컷에 딱 들어오는 집 · 실부담금 판정"
+SITE_DESC = "내집컷 — 내 예산·월급 컷에 딱 들어오는 집. 매수 방식, 지역, 보유 현금, 급매 기준 4단계만 선택하면 실부담금 기준 가능한 단지를 바로 보여줍니다."
 OG_IMAGE_PATH = "/og-cover.png"
 OG_IMAGE_URL = SITE_BASE_URL + OG_IMAGE_PATH
 OG_IMAGE_W = 1200
 OG_IMAGE_H = 630
-OG_IMAGE_ALT = "아파트 레이더 · 실부담금 역산 · 직노20퍼센트 리서치"
+OG_IMAGE_ALT = "내집컷 · 실부담금 역산 · 직노20퍼센트 리서치"
 TELEGRAM_URL = "https://t.me/jikno20_radar"
 CACHE_FILE = "kb_prices_cache.json"
 KB_STRUCT_CACHE_FILE = "kb_struct_cache.json"  # 시세 N 단지의 KB 구조(세대수·준공·전용면적별 세대수)
@@ -49,7 +49,7 @@ def _pwa_head_tags():
         '<meta name="mobile-web-app-capable" content="yes">\n'
         '<meta name="apple-mobile-web-app-capable" content="yes">\n'
         '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n'
-        '<meta name="apple-mobile-web-app-title" content="아파트레이더">\n'
+        '<meta name="apple-mobile-web-app-title" content="내집컷">\n'
         f'<meta name="theme-color" content="{PWA_THEME_COLOR}">\n'
         f'<link rel="manifest" href="/{PWA_MANIFEST_FILE}">\n'
         '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">\n'
@@ -61,8 +61,8 @@ def build_pwa_manifest():
     """dist/manifest.webmanifest 내용."""
     return {
         "id": "/",
-        "name": "아파트 레이더 | 내 돈으로 살 수 있는 집",
-        "short_name": "아파트레이더",
+        "name": "내집컷 | 내 예산·월급 컷에 딱 들어오는 집",
+        "short_name": "내집컷",
         "description": SITE_DESC,
         "lang": "ko",
         "dir": "ltr",
@@ -80,7 +80,7 @@ def build_pwa_manifest():
     }
 
 
-PWA_SW_JS = r'''/* 아파트 레이더(apt-radar) 서비스 워커
+PWA_SW_JS = r'''/* 내집컷(naejipcut · 구 apt-radar) 서비스 워커
  * 원칙
  *  - /api/* (건의사항·이벤트 집계)는 절대 캐시하지 않고 네트워크로 그대로 통과시킨다.
  *  - HTML(/, /index.html, /apt/*.html)은 시세·실거래가 매일 바뀌므로 Network-First.
@@ -88,7 +88,7 @@ PWA_SW_JS = r'''/* 아파트 레이더(apt-radar) 서비스 워커
  *  - 아이콘·매니페스트 같은 정적 파일만 가볍게 캐시한다.
  *  - app.js·data.js 등 나머지 요청은 브라우저 기본 처리(캐시 개입 없음).
  */
-var APT_RADAR_STATIC_CACHE = "apt-radar-static-v1";
+var APT_RADAR_STATIC_CACHE = "apt-radar-static-v2";
 var APT_RADAR_HTML_CACHE = "apt-radar-html-v1";
 var APT_RADAR_PRECACHE_PATHS = [
   "/manifest.webmanifest",
@@ -1160,38 +1160,41 @@ def _make_og_cover_png(w=OG_IMAGE_W, h=OG_IMAGE_H):
         for xx in range(w):
             blend(xx, gy, 148, 163, 184, 0.045)
 
-    # 4) 레이더 엠블럼 (좌측)
-    cx, cy = 286, 315
-    ring(cx, cy, 250, 3, 56, 189, 248, 0.20)
-    ring(cx, cy, 190, 3, 56, 189, 248, 0.25)
-    ring(cx, cy, 130, 4, 56, 189, 248, 0.32)
-    ring(cx, cy, 70, 5, 56, 189, 248, 0.40)
-    line(cx - 300, cy, cx + 300, cy, 2, 56, 189, 248, 0.16)
-    line(cx, cy - 300, cx, cy + 300, 2, 56, 189, 248, 0.16)
+    # 4) 내집컷 엠블럼 (좌측): 하우스 + 골드 체크·컷 라인
     import math as _math
-    ang = _math.radians(-36)
-    line(cx, cy, cx + 246 * _math.cos(ang), cy + 246 * _math.sin(ang), 8, 56, 189, 248, 0.92)
-    ang2 = _math.radians(-20)
-    line(cx, cy, cx + 246 * _math.cos(ang2), cy + 246 * _math.sin(ang2), 3, 56, 189, 248, 0.35)
-    ring(cx, cy, 40, 8, 251, 191, 36, 1.0)
-    disc(cx, cy, 16, 251, 191, 36, 1.0)
-    disc(cx + 170 * _math.cos(_math.radians(24)), cy + 170 * _math.sin(_math.radians(24)), 7, 251, 191, 36, 1.0)
-    disc(cx + 214 * _math.cos(_math.radians(150)), cy + 214 * _math.sin(_math.radians(150)), 6, 56, 189, 248, 1.0)
-    disc(cx + 118 * _math.cos(_math.radians(-78)), cy + 118 * _math.sin(_math.radians(-78)), 5, 248, 250, 252, 0.95)
+    glow(286, 330, 280, 99, 102, 241, 0.22)
+    # 은은한 수평 컷 기준선
+    line(88, 500, 484, 500, 2, 148, 163, 184, 0.16)
+    # 브랜드 리듬 링
+    ring(286, 330, 232, 2, 56, 189, 248, 0.18)
+    ring(286, 330, 190, 2, 168, 85, 247, 0.16)
+    # 하우스 라인 (좌측 시안 → 우측 퍼플)
+    line(136, 456, 136, 318, 14, 56, 189, 248, 0.96)
+    line(136, 318, 286, 172, 14, 96, 165, 250, 0.96)
+    line(286, 172, 436, 318, 14, 168, 85, 247, 0.96)
+    line(436, 318, 436, 456, 14, 192, 132, 252, 0.96)
+    disc(286, 172, 5, 224, 231, 255, 0.95)
+    # 샴페인 골드 체크 라인
+    line(250, 342, 282, 374, 13, 251, 191, 36, 1.0)
+    line(282, 374, 330, 306, 13, 246, 223, 160, 1.0)
+    # 골드 컷 라인 브래킷
+    line(150, 500, 422, 500, 7, 251, 191, 36, 0.98)
+    line(150, 500, 150, 478, 7, 246, 223, 160, 0.98)
+    line(422, 500, 422, 478, 7, 246, 223, 160, 0.98)
 
     # 5) 타이포그래피 (우측 패널)
     tx = 566
     draw_text(tx, 158, "JIKNO20 RESEARCH", 4, 251, 191, 36, 0.95)
-    draw_text(tx, 212, "APT", 11, 248, 250, 252, 1.0)
-    draw_text(tx + 4 * 66, 212, "RADAR", 11, 251, 191, 36, 1.0)
+    draw_text(tx, 212, "NAEJI", 11, 248, 250, 252, 1.0)
+    draw_text(tx + 5 * 66, 212, "CUT", 11, 251, 191, 36, 1.0)
     fill_rect(tx, 306, 1140, 311, 56, 189, 248, 0.9)
     fill_rect(tx, 306, tx + 96, 311, 251, 191, 36, 1.0)
-    draw_text(tx, 336, "REAL CASH · LOAN · TAX", 4, 226, 232, 240, 0.95)
+    draw_text(tx, 336, "BUDGET CUT · REAL CASH", 4, 226, 232, 240, 0.95)
     draw_text(tx, 384, "KB PRICE + REAL TRADE", 4, 148, 163, 184, 0.95)
     draw_text(tx, 432, f"{YEAR_STR} · EVERY 08:30 KST", 4, 56, 189, 248, 0.95)
 
     # 6) 푸터 주소
-    draw_text(60, 566, "APT-RADAR-5GH.PAGES.DEV", 3, 148, 163, 184, 0.85)
+    draw_text(60, 566, "NAEJIPCUT · APT-RADAR-5GH.PAGES.DEV", 3, 148, 163, 184, 0.85)
 
     raw = bytearray()
     stride = w * 3
@@ -1265,7 +1268,7 @@ def render_detail_html(item, title_extra=""):
     hm_sgg = _esc_html(item['sgg'])
     hm_emd = _esc_html(item['emd'])
     extra_txt = f" {title_extra}" if title_extra else ""
-    raw_title = f"{item['nm']} ({item['sgg']} {item['emd']}){extra_txt} 현금 얼마면 살까? {YEAR_STR} 실거래·대출 계산 | 아파트 레이더"
+    raw_title = f"{item['nm']} ({item['sgg']} {item['emd']}){extra_txt} 현금 얼마면 살까? {YEAR_STR} 실거래·대출 계산 | 내집컷"
     title = _esc_html(raw_title)
     hh_txt = f"{item['hh']:,}세대" if item['hh'] > 0 else "세대수 확인중"
     try:
@@ -1341,7 +1344,7 @@ def render_detail_html(item, title_extra=""):
 </head>
 <body>
 <div class="nav">
-  <a href="/">← 아파트 레이더</a>
+  <a href="/">← 내집컷</a>
   <a href="{TELEGRAM_URL}" target="_blank" class="gold">08:30 알람 ›</a>
 </div>
 <div class="wrap">
@@ -1518,7 +1521,7 @@ var PWA_GUIDE_CONTENT = {
     steps: [
       { ico: "browser", title: "주소창 오른쪽 설치 아이콘 탭", desc: "Chrome·Edge 주소창 오른쪽의 설치 아이콘(모니터↓)을 누르세요." },
       { ico: "plus", title: "설치 선택", desc: "열린 창에서 [설치]를 클릭하세요." },
-      { ico: "home", title: "앱처럼 새 창에서 열기", desc: "바탕화면·시작 메뉴에 아파트 레이더 아이콘이 생겨요." }
+      { ico: "home", title: "앱처럼 새 창에서 열기", desc: "바탕화면·시작 메뉴에 내집컷 아이콘이 생겨요." }
     ]
   }
 };
@@ -1919,7 +1922,7 @@ function copyTextToClipboard(text) {
 }
 
 function shareOrCopyLink(url, shareTitle, textToCopy) {
-  var title = shareTitle || "아파트 레이더";
+  var title = shareTitle || "내집컷";
   // 모바일 등 Web Share API 지원 기기에서는 네이티브 공유 시트(카톡·스레드)도 함께 연다
   try {
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
@@ -1943,13 +1946,13 @@ function shareOrCopyLink(url, shareTitle, textToCopy) {
 }
 
 function copyConditionLink() {
-  return shareOrCopyLink(buildConditionLink(), "아파트 레이더 · " + buildFilterSummary());
+  return shareOrCopyLink(buildConditionLink(), "내집컷 · " + buildFilterSummary());
 }
 
 function shareSheetLink() {
   var nm = (currentSheetRow && currentSheetRow[4]) ? String(currentSheetRow[4]) : "";
   var url = buildConditionLink(nm ? { q: nm } : null);
-  return shareOrCopyLink(url, nm ? ("아파트 레이더 · " + nm + " 시세·실부담금") : "아파트 레이더");
+  return shareOrCopyLink(url, nm ? ("내집컷 · " + nm + " 시세·실부담금") : "내집컷");
 }
 
 
@@ -2738,7 +2741,7 @@ function renderNewOpenBanner() {
   var newOnes = cmp.newOnes, dropped = cmp.dropped;
   var dateTxt = fmtSavedDate(cmp.savedAt) || "저장 시점";
   var condTxt = condShortLabel(cmp.cond);
-  var html = '<span class="no-eyebrow">내 조건 레이더</span>';
+  var html = '<span class="no-eyebrow">내 조건 알림</span>';
   if (newOnes.length === 0 && dropped.length === 0) {
     html += '<strong class="no-title">저장한 조건으로 새로 열린 집은 아직 없어요.</strong>';
     html += '<span class="no-desc">' + escHtml(dateTxt) + ' 저장 · ' + escHtml(condTxt) + ' 기준으로 오늘 데이터와 비교했어요. 내일 다시 오면 바뀐 단지를 알려드릴게요.</span>';
@@ -2861,7 +2864,7 @@ function copyConditionSummary() {
   if (thrList && thrList.length > 0) parts.push("문턱 단지 " + thrList.length.toLocaleString() + "곳");
   var summary = buildConditionSummaryBase(cond) + ", " + parts.join(" · ");
   var url = buildConditionLinkForCond(cond);
-  return shareOrCopyLink(url, "아파트 레이더 · " + summary, summary + "\n" + url);
+  return shareOrCopyLink(url, "내집컷 · " + summary, summary + "\n" + url);
 }
 try {
   if (window && window.addEventListener) {
@@ -3455,7 +3458,7 @@ function downloadCardImage() {
 
     ctx.fillStyle = "#FBBF24";
     ctx.font = "800 22px sans-serif";
-    ctx.fillText("APT RADAR · 살 수 있고, 버틸 수 있는 집 판정", 162, 116);
+    ctx.fillText("내집컷 · 내 예산·월급 컷에 딱 들어오는 집", 162, 116);
 
     var todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, ".");
     ctx.save();
@@ -3671,7 +3674,7 @@ function downloadCardImage() {
     ctx.font = "600 20px sans-serif";
     ctx.fillText("매일 08:30 변화 알람 @jikno20_radar  |  표기 가격은 KB·실거래 추정치(실제 호가 아님)", 188, 1331);
 
-    var fileName = "직노20퍼센트_아파트레이더_" + d[2] + "_" + rawName.replace(/\s+/g, "") + ".png";
+    var fileName = "직노20퍼센트_내집컷_" + d[2] + "_" + rawName.replace(/\s+/g, "") + ".png";
     var dataUrl = canvas.toDataURL("image/png");
 
     // 모바일/PC 모두 즉시 다운로드 실행
@@ -5126,7 +5129,7 @@ def build_rows_and_index(items):
   /* 상단 고정 브랜드 바 (딥 네이비) */
   .brand-bar {{ background: #070B14; color: #FFFFFF; height: 48px; padding: 0 16px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 30; border-bottom: 1px solid rgba(255,255,255,0.08); }}
   .brand-bar .logo {{ font-size: 15px; font-weight: 900; letter-spacing: -0.3px; display: flex; align-items: center; gap: 6px; }}
-  .brand-bar .logo-dot {{ width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); }}
+  .brand-bar .logo-mark {{ width: 23px; height: 23px; border-radius: 6px; display: block; flex: 0 0 auto; box-shadow: 0 0 0 1px rgba(255,255,255,0.10); }}
   .brand-actions {{ display: flex; align-items: center; gap: 10px; }}
 
   /* PWA 홈 화면 설치 한 줄 배너 (문서 흐름 안에 두어 헤더·탭바와 겹치지 않음) */
@@ -5196,7 +5199,7 @@ def build_rows_and_index(items):
   /* 상단 브랜드 바: 샴페인 골드 로고 점 + 루비↔에메랄드 연말 헤어라인 */
   body.xmas-season .brand-bar {{ background: linear-gradient(90deg, rgba(165,29,29,0.34) 0%, rgba(246,223,160,0.10) 42%, rgba(246,223,160,0.10) 58%, rgba(5,150,105,0.30) 100%), linear-gradient(180deg, #0B1120 0%, #0A0F1C 100%); border-bottom-color: transparent; box-shadow: 0 1px 0 rgba(232,197,106,0.24), 0 6px 18px rgba(0,0,0,0.35); }}
   body.xmas-season .brand-bar::after {{ content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: linear-gradient(90deg, rgba(190,24,60,0.80) 0%, rgba(246,223,160,0.92) 30%, rgba(255,244,210,0.96) 50%, rgba(246,223,160,0.92) 70%, rgba(16,185,129,0.65) 100%); pointer-events: none; }}
-  body.xmas-season .brand-bar .logo-dot {{ background: radial-gradient(circle at 35% 30%, #FFF6D6 0%, #F3D275 45%, #C08A2E 100%); box-shadow: 0 0 8px rgba(246,223,160,0.80); }}
+  body.xmas-season .brand-bar .logo-mark {{ box-shadow: 0 0 0 1px rgba(246,223,160,0.70), 0 0 8px rgba(246,223,160,0.50); }}
   /* 히어로: 샴페인 골드 + 은은한 루비/에메랄드 연말 오로라 */
   body.xmas-season .dark-hero {{
     background-color: #081020;
@@ -5529,7 +5532,7 @@ def build_rows_and_index(items):
 </head>
 <body>
 <div class="brand-bar">
-  <span class="logo"><span class="logo-dot"></span>아파트 레이더</span>
+  <span class="logo"><img class="logo-mark" src="/icon-192.png" width="23" height="23" alt="">내집컷</span>
   <div class="brand-actions">
     <button class="top-search-btn install-entry" id="topInstallBtn" style="border-color:rgba(251,191,36,0.45);color:#FBBF24;" onclick="openInstallGuide()">+ 홈 화면 추가</button>
     <a href="{TELEGRAM_URL}" target="_blank" class="tg-link">08:30 알람 ›</a>
@@ -5597,10 +5600,10 @@ def build_rows_and_index(items):
   <div class="hero-in">
     <!-- [탭 1] 4단계 원터치 맞춤 찾기 -->
     <div id="viewFilter">
-      <div class="hero-eyebrow hero-eyebrow-xmas"><span class="hero-eyebrow-kr">ACTION PLAN · 직노20퍼센트 RESEARCH</span></div>
+      <div class="hero-eyebrow hero-eyebrow-xmas"><span class="hero-eyebrow-kr">NAEJIPCUT · 직노20퍼센트 RESEARCH</span></div>
       <div class="xmas-badge-row"><span class="xmas-badge"><svg viewBox="0 0 14 16" aria-hidden="true" focusable="false"><defs><linearGradient id="xbGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF8DE"/><stop offset="0.5" stop-color="#F8DA85"/><stop offset="1" stop-color="#C48F2E"/></linearGradient></defs><path d="M7 0.8l1 2.1 2.3.3-1.7 1.6.4 2.3L7 6l-2 1.1.4-2.3L3.7 3.2l2.3-.3z" fill="url(#xbGold)"/><path d="M7 5.2L3.9 9.1h1.7L3.1 12.1h2.5v2.1h2.8v-2.1h2.5L8.4 9.1h1.7L7 5.2z" fill="url(#xbGold)"/><rect x="6.1" y="13.9" width="1.8" height="1.6" rx="0.5" fill="#B98428"/></svg><span>MERRY XMAS · ~12/25</span></span></div>
       <div class="hero-title-wrap"><h1>내 월급으로 <span>버틸 수 있는</span> 집은?</h1></div>
-      <div class="sub-line">전국 {len(items):,}개 단지 · 대출·세금·토허제 반영 · 매일 08:30 업데이트</div>
+      <div class="sub-line">내 현금·월급 컷에 딱 드는 집 · 전국 {len(items):,}개 단지 · 매일 08:30 업데이트</div>
 
       <div class="filter-summary-bar" id="filterSummaryBar">
         <div class="fs-text" id="filterSummaryText">-</div>
@@ -5703,7 +5706,7 @@ def build_rows_and_index(items):
 
     <!-- [탭 2] 분리된 단지 검색 화면 -->
     <div id="viewSearch" style="display:none;">
-      <div class="hero-eyebrow">DIRECT SEARCH · 직노20퍼센트 RESEARCH</div>
+      <div class="hero-eyebrow">DIRECT SEARCH · 내집컷</div>
       <h1>단지명 · 지역 <span>직접 검색</span></h1>
       <div class="sub-line">예산 제한 없이 전국 {len(items):,}개 단지를 바로 조회합니다</div>
       <div class="search-card">
@@ -5720,7 +5723,7 @@ def build_rows_and_index(items):
 
     <!-- [탭 3] 관심 단지 헤더 -->
     <div id="viewFavHead" style="display:none;">
-      <div class="hero-eyebrow">MY WATCHLIST · 직노20퍼센트 RESEARCH</div>
+      <div class="hero-eyebrow">MY WATCHLIST · 내집컷</div>
       <h1>내 <span>관심 단지</span> 보관함</h1>
       <div class="sub-line">기기에 저장된 단지의 실부담금과 급매 점수를 비교하세요</div>
     </div>
@@ -5833,10 +5836,10 @@ def build_rows_and_index(items):
       <button type="button" class="pwa-guide-close" onclick="closeInstallGuide()" aria-label="닫기">✕</button>
     </div>
     <div class="pwa-guide-app">
-      <span class="pwa-guide-icon-wrap"><img class="pwa-guide-icon" src="/icon-192.png" width="56" height="56" alt="아파트 레이더 앱 아이콘"></span>
+      <span class="pwa-guide-icon-wrap"><img class="pwa-guide-icon" src="/icon-192.png" width="56" height="56" alt="내집컷 앱 아이콘"></span>
       <span class="pwa-guide-app-txt">
-        <strong class="pwa-guide-name">아파트 레이더</strong>
-        <span class="pwa-guide-sub">내 돈으로 살 수 있는 집 · 홈 화면 앱</span>
+        <strong class="pwa-guide-name">내집컷</strong>
+        <span class="pwa-guide-sub">내 예산·월급 컷에 딱 들어오는 집 · 홈 화면 앱</span>
       </span>
     </div>
     <h2 class="pwa-guide-title" id="pwaGuideTitle">홈 화면에 앱처럼 추가하기</h2>

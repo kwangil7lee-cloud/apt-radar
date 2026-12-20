@@ -1,4 +1,4 @@
-// 아파트 레이더 건의사항 접수 (Cloudflare Pages Functions + KV + 텔레그램 알림)
+// 내집컷(구 apt-radar) 건의사항 접수 (Cloudflare Pages Functions + KV + 텔레그램 알림)
 //
 // 필요한 설정 (Cloudflare 대시보드, Pages 프로젝트 apt-radar):
 //   1. KV 네임스페이스 바인딩 RADAR_EVENTS (이벤트 집계와 공용). 없으면 저장 없이 202 {stored:false} 로 응답한다.
@@ -96,7 +96,7 @@ function sameOrigin(request) {
 
 function buildTelegramText(record) {
   const lines = [
-    "[아파트 레이더 · 새 건의사항]",
+    "[내집컷 · 새 건의사항]",
     "구분: " + record.categoryLabel,
     "내용: " + record.content,
   ];
