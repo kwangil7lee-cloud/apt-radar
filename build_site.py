@@ -29,6 +29,7 @@ OG_IMAGE_H = 630
 OG_IMAGE_ALT = "아파트 레이더 · 실부담금 역산 · 직노20퍼센트 리서치"
 TELEGRAM_URL = "https://t.me/jikno20_radar"
 CACHE_FILE = "kb_prices_cache.json"
+KB_STRUCT_CACHE_FILE = "kb_struct_cache.json"  # 시세 N 단지의 KB 구조(세대수·준공·전용면적별 세대수)
 # Cloudflare Pages 배포 파일 수 한도(20,000개) 안에 들도록 정적 SEO 상세 페이지는
 # 세대수가 많은 단지부터 상위 15,000개만 생성한다. (dist/data.js에는 전체 단지 유지)
 SEO_PAGE_LIMIT = 15000
@@ -489,6 +490,253 @@ def _apply_rt_clusters_to_item(it):
     it["live_cash_man"] = int(round(rep_c["median"] * 0.30))
     it["pp_pyeong"] = int(round(rep_c["median"] / max(1.0, rep_c["area"] / 3.3058)))
     return True
+
+# ============================================================================
+# KB 구조 캐시 병합 — 시세는 없지만 구조(총세대수·준공·타입별 전용면적)가 있는 단지
+# ----------------------------------------------------------------------------
+# kb_struct_cache.json: {kb_cid: {sgg, emd, nm, hh, ym, bjd, rt_cids, types:[{area, pyeong, households}]}}
+# RT_ 전용 행 및 hh==0 / ym 플레이스홀더 행에 hh·ym·전 타입(전용면적) 뼈대를 병합하고,
+# 각 구조 타입에 실거래(±0.2㎡ 우선, 없으면 ±0.5㎡)를 배정한다.
+# 대표 평형(rep)은 반드시 실거래가 있는(세대수가 가장 많은) 타입으로만 선정해 0원 대표가를 막는다.
+# ============================================================================
+KB_STRUCT_AREA_FALLBACK_TOL = 0.5  # ㎡ — 구조 타입에 ±0.2㎡ 실거래가 없을 때 보조 허용 오차
+
+
+def _load_kb_struct_cache(path=KB_STRUCT_CACHE_FILE):
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8-sig") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception as e:
+        print(f"⚠️ {path} 읽기 실패: {e}", flush=True)
+        return {}
+
+
+def _build_kb_struct_indexes(struct_cache):
+    """kb_struct_cache 를 RT_ cid 링크 + 정규화 단지명 인덱스로 적재한다."""
+    by_rt_cid = {}
+    exact = {}
+    secondary = {}
+    for kb_cid, e in (struct_cache or {}).items():
+        if not isinstance(e, dict) or e.get("skip"):
+            continue
+        if not e.get("types") and not e.get("hh"):
+            continue
+        for rc in (e.get("rt_cids") or []):
+            by_rt_cid.setdefault(str(rc), []).append((str(kb_cid), e))
+        sgg = str(e.get("sgg") or "").strip()
+        emd = str(e.get("emd") or "").strip()
+        nm = e.get("nm")
+        gu = sgg.split()[-1] if sgg else ""
+        dong = _dong_key(emd)
+        p = normalize_apt_name(nm, sgg, emd)
+        s = normalize_apt_name_secondary(nm, sgg, emd)
+        if p:
+            exact.setdefault((gu, dong, p), []).append((str(kb_cid), e))
+        if s:
+            secondary.setdefault((gu, dong, s), []).append((str(kb_cid), e))
+    return by_rt_cid, exact, secondary
+
+
+def _lookup_kb_struct(it, idx):
+    """단지 row → kb_struct_cache 엔트리 (RT_ cid 직접 링크 우선, 없으면 정규화명 1:1 매칭)."""
+    by_rt_cid, exact, secondary = idx
+    cid = str(it.get("cid") or "")
+    cands = by_rt_cid.get(cid)
+    if cands:
+        return max(cands, key=lambda x: (len(x[1].get("types") or []), int(x[1].get("hh") or 0)))[1]
+    gu, dong, p, s = _item_match_keys(it)
+    recs = exact.get((gu, dong, p))
+    if recs and len(recs) == 1:
+        return recs[0][1]
+    if s:
+        cand = secondary.get((gu, dong, s))
+        if cand:
+            uniq = {kc for kc, _ in cand}
+            if len(uniq) == 1:
+                return cand[0][1]
+    return None
+
+
+def _assign_realtrade_to_struct_types(struct_types, rt_rows):
+    """구조 타입(전용면적)별로 실거래를 배정해 가격 타입 정보를 만든다.
+    - 1단계: 각 실거래를 ±RT_TYPE_AREA_TOL(0.2㎡) 이내 가장 가까운 구조 타입 하나에만 배정(1:1)
+    - 2단계: 1단계에서 거래가 없는 타입은 남은 실거래 중 ±KB_STRUCT_AREA_FALLBACK_TOL(0.5㎡) 이내로 보완
+    - 거래가 없는 타입은 sale_avg=0 으로 유지, 거래가 있으면 클러스터 중앙값·최고·최저·건수·최신일
+    반환: [{area, pyeong, sale_avg, sale_high, sale_low, lease_avg, count, latest_ymd}, ...]
+    """
+    rows = []
+    for r in (rt_rows or []):
+        if not isinstance(r, dict):
+            continue
+        a = _rt_row_area(r)
+        try:
+            amt = int(r.get("deal_amt") or 0)
+        except (TypeError, ValueError):
+            amt = 0
+        if a <= 0 or amt <= 0:
+            continue
+        rows.append((a, r))
+    rows.sort(key=lambda x: (x[0], str(x[1].get("deal_ymd") or ""), int(x[1].get("deal_amt") or 0)))
+
+    n_types = len(struct_types)
+    assigned = [[] for _ in range(n_types)]
+    used = [False] * len(rows)
+    type_areas = []
+    for st in struct_types:
+        try:
+            type_areas.append(float(st.get("area") or 0))
+        except (TypeError, ValueError):
+            type_areas.append(0.0)
+
+    # 1단계: ±0.2㎡ — 행마다 가장 가까운 타입 하나에만 배정
+    for ri, (a, r) in enumerate(rows):
+        best = None
+        for ti in range(n_types):
+            ta = type_areas[ti]
+            if ta <= 0:
+                continue
+            d = abs(a - ta)
+            if d <= RT_TYPE_AREA_TOL + 1e-9:
+                if best is None or d < best[0] - 1e-12 or (abs(d - best[0]) <= 1e-12 and ti < best[1]):
+                    best = (d, ti)
+        if best is not None:
+            assigned[best[1]].append(r)
+            used[ri] = True
+
+    # 2단계: 거래가 아직 없는 타입만 남은 행에서 ±0.5㎡ 보완
+    empty_types = [ti for ti in range(n_types) if not assigned[ti] and type_areas[ti] > 0]
+    if empty_types:
+        pairs = []
+        for ri, (a, r) in enumerate(rows):
+            if used[ri]:
+                continue
+            for ti in empty_types:
+                d = abs(a - type_areas[ti])
+                if d <= KB_STRUCT_AREA_FALLBACK_TOL + 1e-9:
+                    pairs.append((d, ti, ri))
+        pairs.sort(key=lambda x: (x[0], x[1], x[2]))
+        for d, ti, ri in pairs:
+            if used[ri] or assigned[ti]:
+                continue
+            assigned[ti].append(rows[ri][1])
+            used[ri] = True
+
+    out = []
+    for ti, st in enumerate(struct_types):
+        area = _round_area1(type_areas[ti])
+        pyeong = st.get("pyeong") or max(1, int(round(area / 3.3058)))
+        recs = assigned[ti]
+        if recs:
+            amts = [int(r.get("deal_amt") or 0) for r in recs]
+            latest = max(recs, key=lambda r: (str(r.get("deal_ymd") or ""), int(r.get("deal_amt") or 0)))
+            out.append({
+                "area": area, "pyeong": pyeong,
+                "sale_avg": _rt_median(amts), "sale_high": max(amts), "sale_low": min(amts),
+                "lease_avg": 0, "count": len(recs), "latest_ymd": str(latest.get("deal_ymd") or ""),
+            })
+        else:
+            out.append({
+                "area": area, "pyeong": pyeong,
+                "sale_avg": 0, "sale_high": 0, "sale_low": 0,
+                "lease_avg": 0, "count": 0, "latest_ymd": "",
+            })
+    return out
+
+
+def _round_area1(v):
+    """전용면적 소수 1자리 표시값 (기존 round(area,1)과 동일한 반올림)."""
+    try:
+        return round(float(v), 1)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _pick_rep_struct_type(types):
+    """구조 타입 중 대표 평형: 반드시 거래가격(sale_avg>0)이 있는 타입만 대상으로
+    거래 건수 최다 → 84㎡ 근접 → 최신 거래 순. 없으면 None(기존 rep 유지 → 대표가 0원 방지)."""
+    priced = [t for t in (types or []) if int(t.get("sale_avg") or 0) > 0]
+    if not priced:
+        return None
+    return max(priced, key=lambda t: (
+        int(t.get("count") or 0),
+        -abs(float(t.get("area") or 0) - 84.0),
+        str(t.get("latest_ymd") or ""),
+    ))
+
+
+def apply_kb_struct(items, struct_cache=None, path=KB_STRUCT_CACHE_FILE):
+    """kb_struct_cache.json 을 RT_ 단지 및 hh==0 / ym 플레이스홀더 단지에 병합.
+    - hh: 비어 있을 때만 KB 총세대수로 채움 (기존 보강값 유지)
+    - ym: 플레이스홀더('신축·실거래' 등)일 때만 KB 준공년월로 채움
+    - types: 구조 전용면적 전체로 교체하고 각 타입에 실거래(±0.2 → ±0.5) 배정,
+             거래 없는 타입은 sale_avg=0 유지
+    - rep: 거래가격이 있는 타입 중 최다 거래 평형으로 선정 (거래가 하나도 없으면 기존 rep 유지)
+    """
+    items = items or []
+    if struct_cache is None:
+        struct_cache = _load_kb_struct_cache(path)
+    if not struct_cache:
+        return items
+    idx = _build_kb_struct_indexes(struct_cache)
+    stats = {"hh": 0, "ym": 0, "types": 0, "rep": 0, "no_price": 0}
+    for it in items:
+        try:
+            is_target = (
+                _is_rt_item(it)
+                or not int(it.get("hh") or 0)
+                or _is_placeholder_ym(it.get("ym") or "")
+            )
+        except (TypeError, ValueError):
+            is_target = True
+        if not is_target:
+            continue
+        entry = _lookup_kb_struct(it, idx)
+        if not entry:
+            continue
+
+        e_hh = 0
+        try:
+            e_hh = int(entry.get("hh") or 0)
+        except (TypeError, ValueError):
+            e_hh = 0
+        e_ym = str(entry.get("ym") or "").strip()
+        if e_hh > 0 and not int(it.get("hh") or 0):
+            it["hh"] = e_hh
+            stats["hh"] += 1
+        if e_ym and _is_placeholder_ym(it.get("ym") or ""):
+            it["ym"] = e_ym
+            stats["ym"] += 1
+
+        stypes = [t for t in (entry.get("types") or [])
+                  if isinstance(t, dict) and float(t.get("area") or 0) > 0]
+        if not stypes:
+            continue
+        new_types = _assign_realtrade_to_struct_types(stypes, it.get("rt_rows") or [])
+        rep = _pick_rep_struct_type(new_types)
+        if rep is None:
+            # 거래가 하나도 없으면 대표가를 0으로 떨어뜨리지 않고 기존 types/rep 유지
+            stats["no_price"] += 1
+            continue
+        it["types"] = [{
+            "area": t["area"], "pyeong": t["pyeong"], "sale_avg": t["sale_avg"],
+            "sale_high": t["sale_high"], "sale_low": t["sale_low"], "lease_avg": 0,
+        } for t in new_types]
+        it["rep"] = {
+            "area": rep["area"], "pyeong": rep["pyeong"], "sale_avg": rep["sale_avg"],
+            "sale_high": rep["sale_high"], "sale_low": rep["sale_low"], "lease_avg": 0,
+        }
+        it["live_cash_man"] = int(round(rep["sale_avg"] * 0.30))
+        it["pp_pyeong"] = int(round(rep["sale_avg"] / max(1.0, rep["area"] / 3.3058)))
+        stats["types"] += 1
+        stats["rep"] += 1
+
+    print(f"🏗️ KB 구조 병합: 세대수 {stats['hh']:,}건 · 준공 {stats['ym']:,}건 · "
+          f"전 타입·대표 평형 {stats['types']:,}건 (거래 없어 유지 {stats['no_price']:,}건)", flush=True)
+    return items
+
 
 def evaluate_decision_metrics(item):
     rep = item["rep"]
@@ -2457,9 +2705,10 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
         if (seenTypeLabels[typeLabel]) continue;
         seenTypeLabels[typeLabel] = true;
         var isAct = ci === curIdx;
+        var noTrade = !(Number(tp[2]) > 0);
         var st = isAct
           ? "background:#FBBF24;color:#0F172A;border:1px solid #FBBF24;"
-          : "background:#1E293B;color:#CBD5E1;border:1px solid #334155;";
+          : "background:#1E293B;color:#CBD5E1;border:1px solid #334155;" + (noTrade ? "opacity:0.62;" : "");
         chipHtml += '<button type="button" onclick="selectSheetType(\'' + cid + '\',' + ci + ')" style="padding:4px 9px;border-radius:999px;font-size:12px;font-weight:800;cursor:pointer;' + st + '">' + typeLabel + '</button>';
       }
       typesWrap.innerHTML = chipHtml;
@@ -2471,14 +2720,15 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   }
 
   var isRtRow = String(d[0]).indexOf("RT_") === 0;
+  var hasSale = Number(d[6]) > 0;
   document.getElementById("shLoc").innerText = d[2] + " " + d[3] + " · " + fmtHhCount(d[5]);
   document.getElementById("shName").innerText = d[4];
   document.getElementById("shArea").innerText = d[25];
   var shPyEl = document.getElementById("shPyeong");
   if (shPyEl) shPyEl.innerText = fmtSupplyPyeong(d[25]) || "-";
-  document.getElementById("shSale").innerText = fmtEok(d[6]);
+  document.getElementById("shSale").innerText = hasSale ? fmtEok(d[6]) : "최근 실거래 없음";
   var shSaleLblEl = document.getElementById("shSaleLbl");
-  if (shSaleLblEl) shSaleLblEl.innerText = isRtRow ? "실거래 기준 추정 (최근 거래 중앙값)" : ("KB 매매 일반가 (" + DATA_DATE + ")");
+  if (shSaleLblEl) shSaleLblEl.innerText = isRtRow ? (hasSale ? "실거래 기준 추정 (최근 거래 중앙값)" : "최근 실거래 없음 · 거래 없는 평형") : ("KB 매매 일반가 (" + DATA_DATE + ")");
 
   var linkQuery = [d[2], d[3], d[4]].filter(Boolean).join(" ");
   var encLinkQuery = encodeURIComponent(linkQuery);
@@ -2506,20 +2756,23 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   } else {
     var regTag = isToheo ? "규제" : "비규제";
     document.getElementById("shDeductLbl").innerText = regTag + " 대출 추정 (" + curHouses + "주택 LTV " + ltvPct + "%" + dsrNote + ")";
-    document.getElementById("shDeduct").innerText = "-" + fmtEok(dynLoan);
+    document.getElementById("shDeduct").innerText = hasSale ? ("-" + fmtEok(dynLoan)) : "-";
   }
 
   var taxLblEl = document.getElementById("shTaxLbl");
   if (taxLblEl) taxLblEl.innerText = "취득세 추정 (" + rcInfo.tax.tag + ")";
-  document.getElementById("shTax").innerText = "+" + fmtEok(dynTax);
-  document.getElementById("shFee").innerText = "+" + fmtEok(rcInfo.fee.total);
+  document.getElementById("shTax").innerText = hasSale ? ("+" + fmtEok(dynTax)) : "-";
+  document.getElementById("shFee").innerText = hasSale ? ("+" + fmtEok(rcInfo.fee.total)) : "-";
   var totalBurden = calcRealBurden(d, curMode);
-  document.getElementById("shTotal").innerText = totalBurden === -1 ? "토허제 갭투자 불가 (실거주 선택)" : (totalBurden > 0 ? fmtEok(totalBurden) : "전세 데이터 없음");
+  document.getElementById("shTotal").innerText = !hasSale ? "최근 실거래 없음" : (totalBurden === -1 ? "토허제 갭투자 불가 (실거주 선택)" : (totalBurden > 0 ? fmtEok(totalBurden) : "전세 데이터 없음"));
 
   // '진짜 필요 현금' = 자기자본(매매가 - 대출한도 / 갭) + 취득세·복비(추정) 상세 분해
   var rcMain = document.getElementById("shRealCash");
   if (rcMain) {
-    if (rcInfo.blocked) {
+    if (!hasSale) {
+      rcMain.innerText = "최근 실거래 없음";
+      document.getElementById("shRealBreak").innerText = "이 평형은 최근 실거래가 없어 시세·자기자본을 추정하지 않습니다";
+    } else if (rcInfo.blocked) {
       rcMain.innerText = "갭투자 불가";
       document.getElementById("shRealBreak").innerText = isToheo ? "토지거래허가구역 · 실거주 2년 의무로 전세 승계 갭투자 불가" : "3주택 이상 갭투자 제한";
     } else if (rcInfo.nodata) {
@@ -2532,13 +2785,13 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
     var eqLblEl = document.getElementById("shRealEquityLbl");
     if (eqLblEl) eqLblEl.innerText = curMode === "GAP" ? "자기자본 (갭 = 매매가 - 전세보증금)" : "자기자본 (매매가 - 대출한도)";
     var eqEl = document.getElementById("shRealEquity");
-    if (eqEl) eqEl.innerText = (rcInfo.blocked || rcInfo.nodata) ? "-" : fmtEok(rcInfo.equity);
+    if (eqEl) eqEl.innerText = (rcInfo.blocked || rcInfo.nodata || !hasSale) ? "-" : fmtEok(rcInfo.equity);
     var rtEl = document.getElementById("shRealTax");
-    if (rtEl) rtEl.innerText = "+" + fmtEok(rcInfo.tax.total) + " (" + (rcInfo.tax.rate * 100).toFixed(2) + "%)";
+    if (rtEl) rtEl.innerText = hasSale ? ("+" + fmtEok(rcInfo.tax.total) + " (" + (rcInfo.tax.rate * 100).toFixed(2) + "%)") : "-";
     var rfEl = document.getElementById("shRealFee");
-    if (rfEl) rfEl.innerText = "+" + fmtEok(rcInfo.fee.total) + " (" + (rcInfo.fee.rate * 100).toFixed(1) + "%+VAT)";
+    if (rfEl) rfEl.innerText = hasSale ? ("+" + fmtEok(rcInfo.fee.total) + " (" + (rcInfo.fee.rate * 100).toFixed(1) + "%+VAT)") : "-";
     var noteEl = document.getElementById("shRealNote");
-    if (noteEl) noteEl.innerText = "추정치 · " + rcInfo.tax.note + " / 중개보수: " + rcInfo.fee.note + " / 실제 세액·요율은 조건과 협의에 따라 달라질 수 있습니다";
+    if (noteEl) noteEl.innerText = hasSale ? ("추정치 · " + rcInfo.tax.note + " / 중개보수: " + rcInfo.fee.note + " / 실제 세액·요율은 조건과 협의에 따라 달라질 수 있습니다") : "최근 실거래가 없어 취득세·중개보수 추정을 생략했습니다";
   }
 
   document.getElementById("shScore").innerText = d[13];
@@ -2573,11 +2826,11 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   var stNetEl = document.getElementById("shStNet");
   if (stNetEl) {
     stNetEl.innerText = netMan > 0 ? ("월 " + netMan.toLocaleString() + "만 원 (" + netSrcLbl + ")") : "연소득 미입력";
-    document.getElementById("shStBase").innerText = loanForStress > 0 ? ("월 " + m4.toLocaleString() + "만 원 (실수령액의 " + p4 + "%)") : "대출 없음 (갭투자/제한)";
+    document.getElementById("shStBase").innerText = !hasSale ? "최근 실거래 없음" : (loanForStress > 0 ? ("월 " + m4.toLocaleString() + "만 원 (실수령액의 " + p4 + "%)") : "대출 없음 (갭투자/제한)");
     document.getElementById("shStP1").innerText = loanForStress > 0 ? ("월 " + m5.toLocaleString() + "만 원 (" + p5 + "% · +" + (m5 - m4).toLocaleString() + "만)") : "-";
     document.getElementById("shStP2").innerText = loanForStress > 0 ? ("월 " + m6.toLocaleString() + "만 원 (" + p6 + "% · +" + (m6 - m4).toLocaleString() + "만)") : "-";
     var stVerdict = document.getElementById("shStVerdict");
-    stVerdict.innerText = loanForStress > 0 ? jd.txt : "전세·현금 중심 거래 (월 원리금 없음)";
+    stVerdict.innerText = !hasSale ? "최근 실거래 없음 (월 원리금 계산 불가)" : (loanForStress > 0 ? jd.txt : "전세·현금 중심 거래 (월 원리금 없음)");
     stVerdict.style.color = loanForStress > 0 ? jd.col : "#94A3B8";
   }
 
@@ -5225,6 +5478,9 @@ def main():
 
     # 단지명 정규화·KB↔실거래 병합·실거래 부착을 전체 단지에 먼저 적용
     results = normalize_and_merge_items(results)
+
+    # Phase 1.5: 시세 N 단지의 KB 구조(세대수·준공·전 타입) 병합 (kb_struct_cache.json)
+    results = apply_kb_struct(results)
 
     # Phase 2: 0세대·준공연식 미상 단지 보강 (complex_meta_cache.json + 국토부 KAPT API)
     results = enrich_missing_meta(results, pool=pool, cached=cached)
