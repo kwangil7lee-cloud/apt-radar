@@ -599,12 +599,17 @@ function matchRegion(d, reg) {
   if (reg === "ALL") return true;
   if (reg === "SEOUL" || reg === "GYEONGGI" || reg === "BUSAN") return d[1] === reg;
   var g = String(d[2] || "");
-  if (reg === "DAEGU") return g.indexOf("대구") !== -1;
-  if (reg === "DAEJEON") return g.indexOf("대전") !== -1;
-  if (reg === "GWANGJU") return g.indexOf("광주") !== -1;
-  if (reg === "ULSAN") return g.indexOf("울산") !== -1;
-  if (reg === "ETC") {
-    return d[1] === "ETC" && g.indexOf("대구") === -1 && g.indexOf("대전") === -1 && g.indexOf("광주") === -1 && g.indexOf("울산") === -1;
+  var cityGu = {
+    DAEGU: ["수성구", "달서구", "달성군", "군위군"],
+    DAEJEON: ["유성구", "대덕구"],
+    GWANGJU: ["광산구"],
+    ULSAN: ["울주군"]
+  };
+  if (cityGu[reg]) return d[1] === reg || cityGu[reg].indexOf(g) !== -1;
+  if (reg === "ETC" || reg === "LOCAL") {
+    if (d[1] !== "LOCAL" && d[1] !== "ETC") return false;
+    for (var k in cityGu) if (cityGu[k].indexOf(g) !== -1) return false;
+    return true;
   }
   return d[1] === reg;
 }
@@ -2136,7 +2141,7 @@ function downloadCardImage() {
     var maxLoan = calcDynamicLoan(Number(d[6]), isToheo, hNow, incNow);
     var reqCash = 0;
     if (modeNow === "GAP") {
-      reqCash = (isToheo || hNow >= 3) ? -1 : (Number(d[6]) - Number(d[14]) + dynTax + dynBroker);
+      reqCash = (isToheo || hNow >= 3) ? -1 : (Number(d[6]) - Number(d[7]) + dynTax + dynBroker);
     } else {
       reqCash = Number(d[6]) - maxLoan + dynTax + dynBroker;
     }
@@ -2166,8 +2171,8 @@ function downloadCardImage() {
     ctx.font = "900 52px sans-serif";
     ctx.fillText(reqCash < 0 ? "갭투자 불가" : fmtCardEok(reqCash), 510, 446);
 
-    var loanMan = modeNow === "GAP" ? Number(d[14]) : maxLoan;
-    var loanDesc = modeNow === "GAP" ? ("전세보증금 -" + fmtCardEok(d[14])) : ("대출차감 -" + fmtCardEok(loanMan));
+    var loanMan = modeNow === "GAP" ? Number(d[7]) : maxLoan;
+    var loanDesc = modeNow === "GAP" ? ("전세보증금 -" + fmtCardEok(d[7])) : ("대출차감 -" + fmtCardEok(loanMan));
     ctx.fillStyle = "#CBD5E1";
     ctx.font = "600 24px sans-serif";
     ctx.fillText(loanDesc + "  |  취득세·중개보수 +" + fmtCardEok(dynTax + dynBroker) + " 포함", 108, 535);
