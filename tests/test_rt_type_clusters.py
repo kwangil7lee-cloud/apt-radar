@@ -228,23 +228,33 @@ class BuiltDistTest(unittest.TestCase):
         cls.rows = json.loads(m.group(1))
         cls.by_cid = {str(r[0]): r for r in cls.rows}
 
-    def test_hillstate_weve_has_14_types(self):
+    def test_hillstate_weve_has_28_struct_types(self):
         row = self.by_cid.get(TARGET_CID)
         self.assertIsNotNone(row, "dist/data.js에 해운대힐스테이트위브 행이 있어야 한다")
         types = row[28]
-        self.assertEqual(len(types), 14)
-        self.assertEqual(len({round(float(t[0]), 1) for t in types}), 14)
+        # KB 구조(mpriByType 전용면적 28종, 세부 평면 VG/VF/VE 등 병합) + 실거래 배정
+        self.assertEqual(len(types), 28)
+        self.assertEqual(len({round(float(t[0]), 1) for t in types}), 28)
+        # KB 구조에서 세대수·준공연월이 채워진다
+        self.assertEqual(row[5], 2369)
+        self.assertEqual(row[27], "2015.02")
         self.assertEqual(row[17], "RT_ONLY")
         self.assertEqual(row[18], "KB 시세 없음")
         self.assertEqual(row[19], "최근 실거래 29건")
         self.assertIn("KB 시세 없음 · 최근 실거래 29건 기준", row[20])
-        # 대표 평형·기본 표시 가격은 최다 거래 클러스터(98.19㎡ 4건)의 중앙값
+        # 대표 평형·기본 표시 가격은 거래가 있는 타입 중 최다 거래 클러스터(98.19㎡ 4건)의 중앙값
         self.assertEqual(row[25], 98.2)
         self.assertEqual(row[6], 72750)
         t982 = [t for t in types if round(float(t[0]), 1) == 98.2][0]
         self.assertEqual(t982[2], 72750)
         t102 = [t for t in types if round(float(t[0]), 1) == 102.3][0]
         self.assertEqual(t102[2], 74250)
+        # 최근 실거래가 없는 타입은 sale_avg=0 유지 (대표가로 선정되지 않음)
+        t446 = [t for t in types if round(float(t[0]), 1) == 44.6][0]
+        self.assertEqual(t446[2], 0)
+        self.assertEqual(t446[5], 0)
+        priced = [t for t in types if t[2] > 0]
+        self.assertEqual(len(priced), 14)
 
     def test_all_rt_rows_are_rt_only_and_no_kb_top(self):
         rt_rows = [r for r in self.rows if str(r[0]).startswith("RT_")]

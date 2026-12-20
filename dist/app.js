@@ -1498,9 +1498,10 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
         if (seenTypeLabels[typeLabel]) continue;
         seenTypeLabels[typeLabel] = true;
         var isAct = ci === curIdx;
+        var noTrade = !(Number(tp[2]) > 0);
         var st = isAct
           ? "background:#FBBF24;color:#0F172A;border:1px solid #FBBF24;"
-          : "background:#1E293B;color:#CBD5E1;border:1px solid #334155;";
+          : "background:#1E293B;color:#CBD5E1;border:1px solid #334155;" + (noTrade ? "opacity:0.62;" : "");
         chipHtml += '<button type="button" onclick="selectSheetType(\'' + cid + '\',' + ci + ')" style="padding:4px 9px;border-radius:999px;font-size:12px;font-weight:800;cursor:pointer;' + st + '">' + typeLabel + '</button>';
       }
       typesWrap.innerHTML = chipHtml;
@@ -1512,14 +1513,15 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   }
 
   var isRtRow = String(d[0]).indexOf("RT_") === 0;
+  var hasSale = Number(d[6]) > 0;
   document.getElementById("shLoc").innerText = d[2] + " " + d[3] + " · " + fmtHhCount(d[5]);
   document.getElementById("shName").innerText = d[4];
   document.getElementById("shArea").innerText = d[25];
   var shPyEl = document.getElementById("shPyeong");
   if (shPyEl) shPyEl.innerText = fmtSupplyPyeong(d[25]) || "-";
-  document.getElementById("shSale").innerText = fmtEok(d[6]);
+  document.getElementById("shSale").innerText = hasSale ? fmtEok(d[6]) : "최근 실거래 없음";
   var shSaleLblEl = document.getElementById("shSaleLbl");
-  if (shSaleLblEl) shSaleLblEl.innerText = isRtRow ? "실거래 기준 추정 (최근 거래 중앙값)" : ("KB 매매 일반가 (" + DATA_DATE + ")");
+  if (shSaleLblEl) shSaleLblEl.innerText = isRtRow ? (hasSale ? "실거래 기준 추정 (최근 거래 중앙값)" : "최근 실거래 없음 · 거래 없는 평형") : ("KB 매매 일반가 (" + DATA_DATE + ")");
 
   var linkQuery = [d[2], d[3], d[4]].filter(Boolean).join(" ");
   var encLinkQuery = encodeURIComponent(linkQuery);
@@ -1547,20 +1549,23 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   } else {
     var regTag = isToheo ? "규제" : "비규제";
     document.getElementById("shDeductLbl").innerText = regTag + " 대출 추정 (" + curHouses + "주택 LTV " + ltvPct + "%" + dsrNote + ")";
-    document.getElementById("shDeduct").innerText = "-" + fmtEok(dynLoan);
+    document.getElementById("shDeduct").innerText = hasSale ? ("-" + fmtEok(dynLoan)) : "-";
   }
 
   var taxLblEl = document.getElementById("shTaxLbl");
   if (taxLblEl) taxLblEl.innerText = "취득세 추정 (" + rcInfo.tax.tag + ")";
-  document.getElementById("shTax").innerText = "+" + fmtEok(dynTax);
-  document.getElementById("shFee").innerText = "+" + fmtEok(rcInfo.fee.total);
+  document.getElementById("shTax").innerText = hasSale ? ("+" + fmtEok(dynTax)) : "-";
+  document.getElementById("shFee").innerText = hasSale ? ("+" + fmtEok(rcInfo.fee.total)) : "-";
   var totalBurden = calcRealBurden(d, curMode);
-  document.getElementById("shTotal").innerText = totalBurden === -1 ? "토허제 갭투자 불가 (실거주 선택)" : (totalBurden > 0 ? fmtEok(totalBurden) : "전세 데이터 없음");
+  document.getElementById("shTotal").innerText = !hasSale ? "최근 실거래 없음" : (totalBurden === -1 ? "토허제 갭투자 불가 (실거주 선택)" : (totalBurden > 0 ? fmtEok(totalBurden) : "전세 데이터 없음"));
 
   // '진짜 필요 현금' = 자기자본(매매가 - 대출한도 / 갭) + 취득세·복비(추정) 상세 분해
   var rcMain = document.getElementById("shRealCash");
   if (rcMain) {
-    if (rcInfo.blocked) {
+    if (!hasSale) {
+      rcMain.innerText = "최근 실거래 없음";
+      document.getElementById("shRealBreak").innerText = "이 평형은 최근 실거래가 없어 시세·자기자본을 추정하지 않습니다";
+    } else if (rcInfo.blocked) {
       rcMain.innerText = "갭투자 불가";
       document.getElementById("shRealBreak").innerText = isToheo ? "토지거래허가구역 · 실거주 2년 의무로 전세 승계 갭투자 불가" : "3주택 이상 갭투자 제한";
     } else if (rcInfo.nodata) {
@@ -1573,13 +1578,13 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
     var eqLblEl = document.getElementById("shRealEquityLbl");
     if (eqLblEl) eqLblEl.innerText = curMode === "GAP" ? "자기자본 (갭 = 매매가 - 전세보증금)" : "자기자본 (매매가 - 대출한도)";
     var eqEl = document.getElementById("shRealEquity");
-    if (eqEl) eqEl.innerText = (rcInfo.blocked || rcInfo.nodata) ? "-" : fmtEok(rcInfo.equity);
+    if (eqEl) eqEl.innerText = (rcInfo.blocked || rcInfo.nodata || !hasSale) ? "-" : fmtEok(rcInfo.equity);
     var rtEl = document.getElementById("shRealTax");
-    if (rtEl) rtEl.innerText = "+" + fmtEok(rcInfo.tax.total) + " (" + (rcInfo.tax.rate * 100).toFixed(2) + "%)";
+    if (rtEl) rtEl.innerText = hasSale ? ("+" + fmtEok(rcInfo.tax.total) + " (" + (rcInfo.tax.rate * 100).toFixed(2) + "%)") : "-";
     var rfEl = document.getElementById("shRealFee");
-    if (rfEl) rfEl.innerText = "+" + fmtEok(rcInfo.fee.total) + " (" + (rcInfo.fee.rate * 100).toFixed(1) + "%+VAT)";
+    if (rfEl) rfEl.innerText = hasSale ? ("+" + fmtEok(rcInfo.fee.total) + " (" + (rcInfo.fee.rate * 100).toFixed(1) + "%+VAT)") : "-";
     var noteEl = document.getElementById("shRealNote");
-    if (noteEl) noteEl.innerText = "추정치 · " + rcInfo.tax.note + " / 중개보수: " + rcInfo.fee.note + " / 실제 세액·요율은 조건과 협의에 따라 달라질 수 있습니다";
+    if (noteEl) noteEl.innerText = hasSale ? ("추정치 · " + rcInfo.tax.note + " / 중개보수: " + rcInfo.fee.note + " / 실제 세액·요율은 조건과 협의에 따라 달라질 수 있습니다") : "최근 실거래가 없어 취득세·중개보수 추정을 생략했습니다";
   }
 
   document.getElementById("shScore").innerText = d[13];
@@ -1614,11 +1619,11 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   var stNetEl = document.getElementById("shStNet");
   if (stNetEl) {
     stNetEl.innerText = netMan > 0 ? ("월 " + netMan.toLocaleString() + "만 원 (" + netSrcLbl + ")") : "연소득 미입력";
-    document.getElementById("shStBase").innerText = loanForStress > 0 ? ("월 " + m4.toLocaleString() + "만 원 (실수령액의 " + p4 + "%)") : "대출 없음 (갭투자/제한)";
+    document.getElementById("shStBase").innerText = !hasSale ? "최근 실거래 없음" : (loanForStress > 0 ? ("월 " + m4.toLocaleString() + "만 원 (실수령액의 " + p4 + "%)") : "대출 없음 (갭투자/제한)");
     document.getElementById("shStP1").innerText = loanForStress > 0 ? ("월 " + m5.toLocaleString() + "만 원 (" + p5 + "% · +" + (m5 - m4).toLocaleString() + "만)") : "-";
     document.getElementById("shStP2").innerText = loanForStress > 0 ? ("월 " + m6.toLocaleString() + "만 원 (" + p6 + "% · +" + (m6 - m4).toLocaleString() + "만)") : "-";
     var stVerdict = document.getElementById("shStVerdict");
-    stVerdict.innerText = loanForStress > 0 ? jd.txt : "전세·현금 중심 거래 (월 원리금 없음)";
+    stVerdict.innerText = !hasSale ? "최근 실거래 없음 (월 원리금 계산 불가)" : (loanForStress > 0 ? jd.txt : "전세·현금 중심 거래 (월 원리금 없음)");
     stVerdict.style.color = loanForStress > 0 ? jd.col : "#94A3B8";
   }
 
