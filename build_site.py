@@ -1324,12 +1324,10 @@ def render_detail_html(item, title_extra=""):
 
   /* 크리스마스 시즌 테마 (2026-12-25까지 JS가 body.xmas-season 부여, 이후 자동 해제) */
   .xmas-badge { display: none; }
-  .xmas-santa { display: none; }
   body.xmas-season .xmas-badge { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: rgba(220,38,38,.16); border: 1px solid rgba(248,113,113,.5); color: #FCA5A5; font-size: 11px; font-weight: 800; letter-spacing: 0; white-space: nowrap; vertical-align: middle; }
   body.xmas-season .dark-hero { background-image: radial-gradient(ellipse 70% 55% at 88% -10%, rgba(220,38,38,.14), transparent 65%), radial-gradient(ellipse 60% 50% at 4% -5%, rgba(22,163,74,.10), transparent 65%), linear-gradient(180deg, #0A1224 0%, var(--navy) 100%); background-size: 100% 100%; }
   body.xmas-season .hero-eyebrow { margin-bottom: 46px; }
   .hero-title-wrap { position: relative; }
-  body.xmas-season .xmas-santa { display: block; position: absolute; right: 6px; bottom: calc(100% - 4px); width: 80px; height: auto; pointer-events: none; filter: drop-shadow(0 3px 6px rgba(0,0,0,.35)); }
 </style>
 </head>
 <body>
@@ -5171,12 +5169,10 @@ def build_rows_and_index(items):
   .dark-hero .sub-line {{ font-size: 12.5px; color: #94A3B8; margin-top: 4px; margin-bottom: 14px; }}
   /* 크리스마스 시즌 테마 (2026-12-25까지 JS가 body.xmas-season 부여, 이후 자동 해제) */
   .xmas-badge {{ display: none; }}
-  .xmas-santa {{ display: none; }}
   body.xmas-season .xmas-badge {{ display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: rgba(220,38,38,.16); border: 1px solid rgba(248,113,113,.5); color: #FCA5A5; font-size: 11px; font-weight: 800; letter-spacing: 0; white-space: nowrap; vertical-align: middle; }}
   body.xmas-season .dark-hero {{ background-image: radial-gradient(ellipse 70% 55% at 88% -10%, rgba(220,38,38,.14), transparent 65%), radial-gradient(ellipse 60% 50% at 4% -5%, rgba(22,163,74,.10), transparent 65%), linear-gradient(180deg, #0A1224 0%, var(--navy) 100%); background-size: 100% 100%; }}
   body.xmas-season .hero-eyebrow {{ margin-bottom: 46px; }}
   .hero-title-wrap {{ position: relative; }}
-  body.xmas-season .xmas-santa {{ display: block; position: absolute; right: 6px; bottom: calc(100% - 4px); width: 80px; height: auto; pointer-events: none; filter: drop-shadow(0 3px 6px rgba(0,0,0,.35)); }}
 
   /* 01~04단계 프리미엄 다크 카드 */
   .step-card {{ background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(56,189,248,0.28); border-radius: 18px; padding: 15px; backdrop-filter: blur(8px); }}
@@ -5479,7 +5475,7 @@ def build_rows_and_index(items):
     <!-- [탭 1] 4단계 원터치 맞춤 찾기 -->
     <div id="viewFilter">
       <div class="hero-eyebrow">ACTION PLAN · 직노20퍼센트 RESEARCH<span class="xmas-badge">🎄 메리 크리스마스</span></div>
-      <div class="hero-title-wrap"><svg class="xmas-santa" viewBox="0 0 96 72" aria-hidden="true" focusable="false"><path d="M22 34C24 16 40 6 56 8c10 1 18 7 21 15l-7 2c-3-6-9-9-16-9-11 0-19 7-21 18z" fill="#DC2626"/><path d="M74 22c6-3 13 0 14 6 1 7-5 11-11 9-5-2-7-11-3-15z" fill="#DC2626"/><circle cx="86" cy="34" r="7" fill="#FFFFFF"/><rect x="18" y="31" width="58" height="11" rx="5.5" fill="#FFFFFF"/><ellipse cx="47" cy="50" rx="24" ry="17" fill="#F6C79B"/><path d="M23 48c2 15 12 23 24 23s22-8 24-23c-5 5-9 6-12 2-2 4-7 6-12 6s-10-2-12-6c-3 4-7 3-12-2z" fill="#FFFFFF"/><circle cx="38" cy="49" r="2.6" fill="#1F2937"/><circle cx="56" cy="49" r="2.6" fill="#1F2937"/><ellipse cx="47" cy="55" rx="4" ry="3" fill="#F0A868"/><circle cx="31" cy="55" r="4" fill="#FCA5A5" opacity=".65"/><circle cx="63" cy="55" r="4" fill="#FCA5A5" opacity=".65"/></svg><h1>내 월급으로 <span>버틸 수 있는</span> 집은?</h1></div>
+      <div class="hero-title-wrap"><h1>내 월급으로 <span>버틸 수 있는</span> 집은?</h1></div>
       <div class="sub-line">전국 {len(items):,}개 단지 · 대출·세금·토허제 반영 · 매일 08:30 업데이트</div>
 
       <div class="filter-summary-bar" id="filterSummaryBar">
