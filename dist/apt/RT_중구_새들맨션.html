@@ -3,12 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="아파트 레이더">
+<meta name="apple-mobile-web-app-title" content="아파트레이더">
 <meta name="theme-color" content="#070B14">
-<link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <title>새들맨션 (중구 대청동4가) 현금 얼마면 살까? 2026 실거래·대출 계산 | 아파트 레이더</title>
 <meta name="description" content="중구 대청동4가 새들맨션 매매 2억 3,000만 · 전세가율 데이터 없음 · 급매 점수 10점 · 실거주 총 실부담 7,245만. 2026 실거래·대출·취득세까지 반영한 내 현금 계산을 바로 확인하세요.">
 <meta name="robots" content="index,follow,max-image-preview:large">
@@ -70,5 +72,6 @@
   </div>
   <a href="/?q=%EC%83%88%EB%93%A4%EB%A7%A8%EC%85%98" class="btn-main">내 예산으로 다른 단지와 비교하기</a>
 </div>
+<script>if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw.js").catch(function () {}); }</script>
 </body>
 </html>

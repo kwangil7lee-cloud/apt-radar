@@ -21,12 +21,14 @@
 <meta name="twitter:title" content="아파트 레이더 | 살 수 있고, 버틸 수 있는 집 · 월급·금리 스트레스 판정">
 <meta name="twitter:description" content="내 예산으로 어디까지 가능할까? 매수 방식, 지역, 보유 현금, 급매 기준 4단계만 선택하면 실부담금 기준 가능한 단지를 바로 보여줍니다.">
 <meta name="twitter:image" content="https://apt-radar-5gh.pages.dev/og-cover.png">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="아파트 레이더">
+<meta name="apple-mobile-web-app-title" content="아파트레이더">
 <meta name="theme-color" content="#070B14">
-<link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <style>
   :root {
     --green: #059669;
@@ -51,6 +53,17 @@
   .brand-bar .logo { font-size: 15px; font-weight: 900; letter-spacing: -0.3px; display: flex; align-items: center; gap: 6px; }
   .brand-bar .logo-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); }
   .brand-actions { display: flex; align-items: center; gap: 10px; }
+
+  /* PWA 홈 화면 설치 한 줄 배너 (문서 흐름 안에 두어 헤더·탭바와 겹치지 않음) */
+  .pwa-install-banner { display: none; background: var(--navy); color: #E2E8F0; border-bottom: 1px solid rgba(56,189,248,0.28); padding: 8px 12px; }
+  .pwa-install-banner.show { display: block; }
+  .pwa-banner-in { max-width: 480px; margin: 0 auto; display: flex; align-items: center; gap: 8px; }
+  .pwa-banner-ico { flex: 0 0 auto; width: 26px; height: 26px; border-radius: 7px; display: block; }
+  .pwa-banner-txt { flex: 1 1 auto; min-width: 0; font-size: 12.5px; font-weight: 700; color: #E2E8F0; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; word-break: keep-all; }
+  .pwa-banner-btn { flex: 0 0 auto; border: none; border-radius: 8px; background: var(--gold); color: #0B101E; font-size: 12px; font-weight: 900; padding: 6px 11px; cursor: pointer; white-space: nowrap; }
+  .pwa-banner-close { flex: 0 0 auto; width: 28px; height: 28px; border: none; background: transparent; color: #94A3B8; font-size: 18px; line-height: 1; cursor: pointer; padding: 0; }
+  body.is-standalone .install-entry, body.is-standalone #pwaInstallBanner { display: none !important; }
+  @media (display-mode: standalone) { .install-entry, #pwaInstallBanner { display: none !important; } }
   .top-search-btn { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.15); color: #F8FAFC; font-size: 12.5px; font-weight: 700; padding: 5px 10px; border-radius: 8px; cursor: pointer; }
   .tg-link { color: var(--gold); text-decoration: none; font-size: 12.5px; font-weight: 800; }
 
@@ -352,8 +365,18 @@
 <div class="brand-bar">
   <span class="logo"><span class="logo-dot"></span>아파트 레이더</span>
   <div class="brand-actions">
-    <button class="top-search-btn" style="border-color:rgba(251,191,36,0.45);color:#FBBF24;" onclick="openInstallGuide()">+ 홈 화면 추가</button>
+    <button class="top-search-btn install-entry" id="topInstallBtn" style="border-color:rgba(251,191,36,0.45);color:#FBBF24;" onclick="openInstallGuide()">+ 홈 화면 추가</button>
     <a href="https://t.me/jikno20_radar" target="_blank" class="tg-link">08:30 알람 ›</a>
+  </div>
+</div>
+
+<!-- 홈 화면 설치 한 줄 배너: standalone이거나 한 번 닫으면 다시 뜨지 않음 -->
+<div class="pwa-install-banner" id="pwaInstallBanner" role="region" aria-label="홈 화면에 앱 설치">
+  <div class="pwa-banner-in">
+    <img class="pwa-banner-ico" src="/icon-192.png" width="26" height="26" alt="">
+    <div class="pwa-banner-txt" id="pwaBannerTxt">홈 화면에 앱처럼 설치</div>
+    <button type="button" class="pwa-banner-btn" id="pwaBannerBtn" onclick="activatePwaBanner()">설치</button>
+    <button type="button" class="pwa-banner-close" id="pwaBannerClose" onclick="dismissPwaBanner()" aria-label="설치 안내 닫기">×</button>
   </div>
 </div>
 
