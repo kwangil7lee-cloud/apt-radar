@@ -389,6 +389,12 @@
     .fb-sheet { padding-left:14px; padding-right:14px; }
   }
 
+
+  /* 크리스마스 시즌 테마 (2026-12-25까지 JS가 body.xmas-season 부여, 이후 자동 해제) */
+  .xmas-badge { display: none; }
+  body.xmas-season .xmas-badge { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: rgba(220,38,38,.16); border: 1px solid rgba(248,113,113,.5); color: #FCA5A5; font-size: 11px; font-weight: 800; letter-spacing: 0; white-space: nowrap; vertical-align: middle; }
+  body.xmas-season .dark-hero { background-image: radial-gradient(ellipse 70% 55% at 88% -10%, rgba(220,38,38,.14), transparent 65%), radial-gradient(ellipse 60% 50% at 4% -5%, rgba(22,163,74,.10), transparent 65%), linear-gradient(180deg, #0A1224 0%, var(--navy) 100%); background-size: 100% 100%; }
+  .hero-title-wrap { position: relative; }
 </style>
 </head>
 <body>
@@ -415,8 +421,8 @@
   <div class="hero-in">
     <!-- [탭 1] 4단계 원터치 맞춤 찾기 -->
     <div id="viewFilter">
-      <div class="hero-eyebrow">ACTION PLAN · 직노20퍼센트 RESEARCH</div>
-      <h1>내 월급으로 <span>버틸 수 있는</span> 집은?</h1>
+      <div class="hero-eyebrow">ACTION PLAN · 직노20퍼센트 RESEARCH<span class="xmas-badge">🎄 메리 크리스마스</span></div>
+      <div class="hero-title-wrap"><h1>내 월급으로 <span>버틸 수 있는</span> 집은?</h1></div>
       <div class="sub-line">전국 34,653개 단지 · 대출·세금·토허제 반영 · 매일 08:30 업데이트</div>
 
       <div class="filter-summary-bar" id="filterSummaryBar">
@@ -477,7 +483,7 @@
           </div>
         </div>
         <div class="step-block" style="margin-top:12px;">
-          <div class="step-lbl"><span class="step-num">04</span>보유 주택 수 (취득세 중과 · LTV 자동반영)</div>
+          <div class="step-lbl"><span class="step-num">04</span>보유 주택 수 (LTV(집값 대비 대출한도) 자동반영)</div>
           <div class="pill-grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
             <button class="bud-btn house-btn active" data-h="1" onclick="setHouses(1)">무주택·1주택</button>
             <button class="bud-btn house-btn" data-h="2" onclick="setHouses(2)">2주택</button>
@@ -487,7 +493,7 @@
         </div>
 
         <div class="step-block" style="margin-top:12px;">
-          <div class="step-lbl"><span class="step-num">05</span>연소득 기준 (DSR 40% 대출한도 반영)</div>
+          <div class="step-lbl"><span class="step-num">05</span>연소득 기준 (DSR(연소득 대비 상환비율) 40% 반영)</div>
           <div class="pill-grid-5">
             <button class="bud-btn inc-btn" data-inc="5000" onclick="setIncome(5000)">5천만</button>
             <button class="bud-btn inc-btn" data-inc="7000" onclick="setIncome(7000)">7천만</button>
