@@ -529,10 +529,8 @@ def evaluate_decision_metrics(item):
         tags.append("KB 시세 없음")
         if rt_count > 0:
             tags.append(f"최근 실거래 {rt_count}건")
-            latest_txt = fmt_eok(sale_avg)
-            if rt and rt.get("deal_date"):
-                latest_txt += f" · 최신 거래 {rt['deal_date']}"
-            reason_line = f"KB 시세 없음 · 최근 실거래 {rt_count}건 기준 ({latest_txt})"
+            # 타입 칩을 바꿔도 문구가 어긋나지 않도록 특정 평형 가격 대신 추정 기준을 적는다
+            reason_line = f"KB 시세 없음 · 최근 실거래 {rt_count}건 기준 (전용면적별 중앙값 추정)"
         else:
             reason_line = "KB 시세 없음 · 실거래 기준 추정가"
     elif rt and rt["sig_type"] == "DROP":
