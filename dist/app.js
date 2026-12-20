@@ -9,6 +9,16 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js").catch(function() {});
 }
 
+
+/* 크리스마스 시즌 테마: 2026-12-25(KST)까지만 켜지고 26일부터 자동 해제 */
+(function() {
+  try {
+    var kst = new Date(Date.now() + 9 * 60 * 60 * 1000);
+    var ymd = kst.getUTCFullYear() * 10000 + (kst.getUTCMonth() + 1) * 100 + kst.getUTCDate();
+    if (ymd <= 20261225) document.body.classList.add("xmas-season");
+  } catch (e) {}
+})();
+
 var deferredPrompt = null;
 var PWA_BANNER_DISMISS_KEY = "apt_pwa_install_dismissed_v1";
 var PWA_NON_SAFARI_RE = /CriOS|FxiOS|EdgiOS|OPiOS|KAKAOTALK|Instagram|FBAN|FBAV|NAVER|Threads|Barcelona/i;
