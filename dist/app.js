@@ -153,7 +153,7 @@ var PWA_GUIDE_CONTENT = {
     steps: [
       { ico: "browser", title: "주소창 오른쪽 설치 아이콘 탭", desc: "Chrome·Edge 주소창 오른쪽의 설치 아이콘(모니터↓)을 누르세요." },
       { ico: "plus", title: "설치 선택", desc: "열린 창에서 [설치]를 클릭하세요." },
-      { ico: "home", title: "앱처럼 새 창에서 열기", desc: "바탕화면·시작 메뉴에 아파트 레이더 아이콘이 생겨요." }
+      { ico: "home", title: "앱처럼 새 창에서 열기", desc: "바탕화면·시작 메뉴에 내집컷 아이콘이 생겨요." }
     ]
   }
 };
@@ -554,7 +554,7 @@ function copyTextToClipboard(text) {
 }
 
 function shareOrCopyLink(url, shareTitle, textToCopy) {
-  var title = shareTitle || "아파트 레이더";
+  var title = shareTitle || "내집컷";
   // 모바일 등 Web Share API 지원 기기에서는 네이티브 공유 시트(카톡·스레드)도 함께 연다
   try {
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
@@ -578,13 +578,13 @@ function shareOrCopyLink(url, shareTitle, textToCopy) {
 }
 
 function copyConditionLink() {
-  return shareOrCopyLink(buildConditionLink(), "아파트 레이더 · " + buildFilterSummary());
+  return shareOrCopyLink(buildConditionLink(), "내집컷 · " + buildFilterSummary());
 }
 
 function shareSheetLink() {
   var nm = (currentSheetRow && currentSheetRow[4]) ? String(currentSheetRow[4]) : "";
   var url = buildConditionLink(nm ? { q: nm } : null);
-  return shareOrCopyLink(url, nm ? ("아파트 레이더 · " + nm + " 시세·실부담금") : "아파트 레이더");
+  return shareOrCopyLink(url, nm ? ("내집컷 · " + nm + " 시세·실부담금") : "내집컷");
 }
 
 
@@ -1373,7 +1373,7 @@ function renderNewOpenBanner() {
   var newOnes = cmp.newOnes, dropped = cmp.dropped;
   var dateTxt = fmtSavedDate(cmp.savedAt) || "저장 시점";
   var condTxt = condShortLabel(cmp.cond);
-  var html = '<span class="no-eyebrow">내 조건 레이더</span>';
+  var html = '<span class="no-eyebrow">내 조건 알림</span>';
   if (newOnes.length === 0 && dropped.length === 0) {
     html += '<strong class="no-title">저장한 조건으로 새로 열린 집은 아직 없어요.</strong>';
     html += '<span class="no-desc">' + escHtml(dateTxt) + ' 저장 · ' + escHtml(condTxt) + ' 기준으로 오늘 데이터와 비교했어요. 내일 다시 오면 바뀐 단지를 알려드릴게요.</span>';
@@ -1496,7 +1496,7 @@ function copyConditionSummary() {
   if (thrList && thrList.length > 0) parts.push("문턱 단지 " + thrList.length.toLocaleString() + "곳");
   var summary = buildConditionSummaryBase(cond) + ", " + parts.join(" · ");
   var url = buildConditionLinkForCond(cond);
-  return shareOrCopyLink(url, "아파트 레이더 · " + summary, summary + "\n" + url);
+  return shareOrCopyLink(url, "내집컷 · " + summary, summary + "\n" + url);
 }
 try {
   if (window && window.addEventListener) {
@@ -2090,7 +2090,7 @@ function downloadCardImage() {
 
     ctx.fillStyle = "#FBBF24";
     ctx.font = "800 22px sans-serif";
-    ctx.fillText("APT RADAR · 살 수 있고, 버틸 수 있는 집 판정", 162, 116);
+    ctx.fillText("내집컷 · 내 예산·월급 컷에 딱 들어오는 집", 162, 116);
 
     var todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, ".");
     ctx.save();
@@ -2306,7 +2306,7 @@ function downloadCardImage() {
     ctx.font = "600 20px sans-serif";
     ctx.fillText("매일 08:30 변화 알람 @jikno20_radar  |  표기 가격은 KB·실거래 추정치(실제 호가 아님)", 188, 1331);
 
-    var fileName = "직노20퍼센트_아파트레이더_" + d[2] + "_" + rawName.replace(/\s+/g, "") + ".png";
+    var fileName = "직노20퍼센트_내집컷_" + d[2] + "_" + rawName.replace(/\s+/g, "") + ".png";
     var dataUrl = canvas.toDataURL("image/png");
 
     // 모바일/PC 모두 즉시 다운로드 실행

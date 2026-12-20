@@ -110,7 +110,7 @@ def main():
         top_drops = sorted([x for x in cur_map.values() if x["score"] >= 85], key=lambda x: x["sale"], reverse=True)[:3]
         top_surges = sorted([x for x in cur_map.values() if x["sig"] == "SURGE"], key=lambda x: x["sale"], reverse=True)[:3]
         lines = [
-            f"📡 <b>[아파트 레이더 · {NOW_STR} 08:30 브리핑]</b>",
+            f"📡 <b>[내집컷 · {NOW_STR} 08:30 브리핑]</b>",
             f"전국 {len(cur_map):,}개 단지 스캔 완료 (기준 스냅샷 저장됨)\n",
             "<b>💎 오늘 주목할 고가 급매 TOP 3</b>"
         ]
@@ -132,7 +132,7 @@ def main():
         warns.sort(key=lambda x: x[0]["j_ratio"], reverse=True)
 
         lines = [
-            f"📡 <b>[아파트 레이더 · {NOW_STR} 08:30 변화 알람]</b>",
+            f"📡 <b>[내집컷 · {NOW_STR} 08:30 변화 알람]</b>",
             f"어제 대비 <b>총 {total_changes}건</b>의 가격·거래 변화가 포착되었습니다.\n"
         ]
         if drops:
