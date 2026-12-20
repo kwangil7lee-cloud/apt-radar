@@ -1321,12 +1321,6 @@ def render_detail_html(item, title_extra=""):
 
 
 
-
-  /* 크리스마스 시즌 테마 (2026-12-25까지 JS가 body.xmas-season 부여, 이후 자동 해제) */
-  .xmas-badge { display: none; }
-  body.xmas-season .xmas-badge { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: rgba(220,38,38,.16); border: 1px solid rgba(248,113,113,.5); color: #FCA5A5; font-size: 11px; font-weight: 800; letter-spacing: 0; white-space: nowrap; vertical-align: middle; }
-  body.xmas-season .dark-hero { background-image: radial-gradient(ellipse 70% 55% at 88% -10%, rgba(220,38,38,.14), transparent 65%), radial-gradient(ellipse 60% 50% at 4% -5%, rgba(22,163,74,.10), transparent 65%), linear-gradient(180deg, #0A1224 0%, var(--navy) 100%); background-size: 100% 100%; }
-  .hero-title-wrap { position: relative; }
 </style>
 </head>
 <body>
@@ -1365,12 +1359,20 @@ if ("serviceWorker" in navigator) {
 }
 
 
-/* 크리스마스 시즌 테마: 2026-12-25(KST)까지만 켜지고 26일부터 자동 해제 */
+/* 크리스마스 시즌 테마: KST 2026-12-01 ~ 2026-12-25 23:59:59까지만 켜지고 12/26 00:00부터 자동 해제 */
+var XMAS_SEASON_START_YMD = 20261201;
+var XMAS_SEASON_END_YMD = 20261225;
+function kstYmd(nowMs) {
+  var kst = new Date((typeof nowMs === "number" ? nowMs : Date.now()) + 9 * 60 * 60 * 1000);
+  return kst.getUTCFullYear() * 10000 + (kst.getUTCMonth() + 1) * 100 + kst.getUTCDate();
+}
+function isXmasSeason(nowMs) {
+  var ymd = kstYmd(nowMs);
+  return ymd >= XMAS_SEASON_START_YMD && ymd <= XMAS_SEASON_END_YMD;
+}
 (function() {
   try {
-    var kst = new Date(Date.now() + 9 * 60 * 60 * 1000);
-    var ymd = kst.getUTCFullYear() * 10000 + (kst.getUTCMonth() + 1) * 100 + kst.getUTCDate();
-    if (ymd <= 20261225) document.body.classList.add("xmas-season");
+    if (isXmasSeason(Date.now())) document.body.classList.add("xmas-season");
   } catch (e) {}
 })();
 
@@ -5166,10 +5168,21 @@ def build_rows_and_index(items):
   .dark-hero h1 {{ font-size: 23px; font-weight: 900; letter-spacing: -0.6px; color: #FFFFFF; line-height: 1.25; }}
   .dark-hero h1 span {{ background: linear-gradient(90deg, #38BDF8, #C084FC); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }}
   .dark-hero .sub-line {{ font-size: 12.5px; color: #94A3B8; margin-top: 4px; margin-bottom: 14px; }}
-  /* 크리스마스 시즌 테마 (2026-12-25까지 JS가 body.xmas-season 부여, 이후 자동 해제) */
+  /* 크리스마스 시즌 테마: KST 2026-12-01 ~ 12-25 23:59:59 한정 (JS가 body.xmas-season 부여, 12/26 자동 해제) */
+  .dark-hero {{ position: relative; overflow: hidden; }}
+  .hero-in {{ position: relative; z-index: 1; }}
   .xmas-badge {{ display: none; }}
-  body.xmas-season .xmas-badge {{ display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: rgba(220,38,38,.16); border: 1px solid rgba(248,113,113,.5); color: #FCA5A5; font-size: 11px; font-weight: 800; letter-spacing: 0; white-space: nowrap; vertical-align: middle; }}
-  body.xmas-season .dark-hero {{ background-image: radial-gradient(ellipse 70% 55% at 88% -10%, rgba(220,38,38,.14), transparent 65%), radial-gradient(ellipse 60% 50% at 4% -5%, rgba(22,163,74,.10), transparent 65%), linear-gradient(180deg, #0A1224 0%, var(--navy) 100%); background-size: 100% 100%; }}
+  .xmas-glow {{ display: none; }}
+  body.xmas-season .xmas-glow {{ display: block; position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: min(100%, 480px); height: 190px; pointer-events: none; z-index: 0; }}
+  body.xmas-season .xmas-glow .tw {{ animation: xmas-twinkle 7s ease-in-out infinite; }}
+  body.xmas-season .xmas-glow .tw-b {{ animation-duration: 9s; animation-delay: -3.2s; }}
+  @keyframes xmas-twinkle {{ 0%, 100% {{ opacity: 0.55; }} 50% {{ opacity: 1; }} }}
+  @media (prefers-reduced-motion: reduce) {{ body.xmas-season .xmas-glow .tw {{ animation: none; }} }}
+  body.xmas-season .hero-eyebrow-xmas {{ display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; white-space: nowrap; }}
+  body.xmas-season .hero-eyebrow-xmas .hero-eyebrow-kr {{ font-size: 10.5px; letter-spacing: 0.35px; min-width: 0; }}
+  body.xmas-season .xmas-badge {{ display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; padding: 2px 7px 2px 6px; border-radius: 999px; background: rgba(229,193,88,0.10); border: 1px solid rgba(229,193,88,0.34); box-shadow: inset 0 1px 0 rgba(255,255,255,0.07); color: #E6D49A; font-size: 9.5px; font-weight: 800; letter-spacing: 0.5px; line-height: 1.45; white-space: nowrap; vertical-align: middle; }}
+  .xmas-badge svg {{ width: 10px; height: 12px; display: block; flex: 0 0 auto; }}
+  body.xmas-season .dark-hero {{ background-image: radial-gradient(ellipse 72% 46% at 88% -8%, rgba(229,193,88,0.13), transparent 62%), radial-gradient(ellipse 58% 38% at 4% 0%, rgba(244,238,220,0.055), transparent 68%), linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px); background-size: 100% 100%, 100% 100%, 26px 26px, 26px 26px; border-bottom: 1px solid rgba(229,193,88,0.26); box-shadow: inset 0 1px 0 rgba(229,193,88,0.12); }}
   .hero-title-wrap {{ position: relative; }}
 
   /* 01~04단계 프리미엄 다크 카드 */
@@ -5469,10 +5482,43 @@ def build_rows_and_index(items):
 
 <!-- 상단 딥 네이비 리서치 콘솔 -->
 <div class="dark-hero">
+  <!-- 크리스마스 시즌 한정: 샴페인 골드·아이보리 미세 빛망울/눈결정 (장식용 · pointer-events: none) -->
+  <svg class="xmas-glow" viewBox="0 0 360 190" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    <defs>
+      <radialGradient id="xgGold" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#F1D98F" stop-opacity="0.55"/><stop offset="100%" stop-color="#E5C158" stop-opacity="0"/></radialGradient>
+      <radialGradient id="xgIvory" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FBF6E6" stop-opacity="0.6"/><stop offset="100%" stop-color="#FBF6E6" stop-opacity="0"/></radialGradient>
+    </defs>
+    <!-- 빛망울·눈결정은 제목·뱃지·본문 글자를 피해 빈 여백(우상단·좌우 가장자리·카드 위 여백)에만 배치 -->
+    <g fill="none" stroke="#E5C158" stroke-linecap="round">
+      <g transform="translate(335 58)" stroke-width="0.8" opacity="0.28">
+        <path d="M0 -9V9M-7.8 -4.5 7.8 4.5M-7.8 4.5 7.8 -4.5"/>
+        <path d="M-2.3 -5.6 0 -3.2 2.3 -5.6M-2.3 5.6 0 3.2 2.3 5.6"/>
+      </g>
+      <g transform="translate(350 102)" stroke-width="0.7" opacity="0.20">
+        <path d="M0 -5V5M-4.3 -2.5 4.3 2.5M-4.3 2.5 4.3 -2.5"/>
+      </g>
+      <g transform="translate(8 46)" stroke-width="0.7" opacity="0.18">
+        <path d="M0 -6V6M-5.2 -3 5.2 3M-5.2 3 5.2 -3"/>
+      </g>
+      <g transform="translate(72 115)" stroke="#F4EEDC" stroke-width="0.6" opacity="0.16">
+        <path d="M0 -4V4M-3.5 -2 3.5 2M-3.5 2 3.5 -2"/>
+      </g>
+    </g>
+    <circle cx="310" cy="6" r="6" fill="url(#xgIvory)" class="tw"/>
+    <circle cx="338" cy="62" r="4.5" fill="url(#xgGold)" class="tw tw-b"/>
+    <circle cx="196" cy="7" r="3.5" fill="url(#xgIvory)" class="tw tw-b"/>
+    <circle cx="334" cy="106" r="5" fill="url(#xgGold)" class="tw"/>
+    <circle cx="9" cy="70" r="4.5" fill="url(#xgGold)" class="tw tw-b"/>
+    <circle cx="112" cy="114" r="5" fill="url(#xgIvory)" class="tw"/>
+    <circle cx="352" cy="34" r="4" fill="url(#xgGold)" class="tw tw-b"/>
+    <circle cx="40" cy="6" r="3.5" fill="url(#xgIvory)" class="tw"/>
+    <path d="M322 110l1.3 3.4 3.4 1.3-3.4 1.3-1.3 3.4-1.3-3.4-3.4-1.3 3.4-1.3z" fill="#F4EEDC" opacity="0.30" class="tw tw-b"/>
+    <path d="M52 110l0.9 2.4 2.4 0.9-2.4 0.9-0.9 2.4-0.9-2.4-2.4-0.9 2.4-0.9z" fill="#E5C158" opacity="0.30" class="tw"/>
+  </svg>
   <div class="hero-in">
     <!-- [탭 1] 4단계 원터치 맞춤 찾기 -->
     <div id="viewFilter">
-      <div class="hero-eyebrow">ACTION PLAN · 직노20퍼센트 RESEARCH<span class="xmas-badge">🎄 메리 크리스마스</span></div>
+      <div class="hero-eyebrow hero-eyebrow-xmas"><span class="hero-eyebrow-kr">ACTION PLAN · 직노20퍼센트 RESEARCH</span><span class="xmas-badge"><svg viewBox="0 0 10 12" aria-hidden="true" focusable="false"><path d="M5 1 2.1 4.8h1.6L1.4 8.4h7.2L6.3 4.8h1.6L5 1Z" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><path d="M5 8.4V11.2" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round"/></svg>HOLIDAY · ~12/25</span></div>
       <div class="hero-title-wrap"><h1>내 월급으로 <span>버틸 수 있는</span> 집은?</h1></div>
       <div class="sub-line">전국 {len(items):,}개 단지 · 대출·세금·토허제 반영 · 매일 08:30 업데이트</div>
 
