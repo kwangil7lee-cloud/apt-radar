@@ -157,6 +157,149 @@ function showAppToast(msg) {
   appToastTimer = setTimeout(function() { el.classList.remove("show"); }, 3400);
 }
 
+/* ── 건의하기 모달 · /api/feedback 전송 ── */
+var fbSending = false;
+var fbCategory = "feature";
+
+function setFeedbackCategory(cat) {
+  if (cat !== "feature" && cat !== "data" && cat !== "other") return;
+  fbCategory = cat;
+  syncFeedbackCategory();
+}
+
+function syncFeedbackCategory() {
+  document.querySelectorAll("[data-fb-cat]").forEach(function(el) {
+    var on = el.getAttribute("data-fb-cat") === fbCategory;
+    el.classList.toggle("active", on);
+    el.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+
+function updateFeedbackCount() {
+  var ta = document.getElementById("fbContent");
+  var cnt = document.getElementById("fbCount");
+  if (!ta || !cnt) return;
+  var n = ta.value.length;
+  cnt.textContent = n + " / 500";
+  cnt.classList.toggle("over", n > 500);
+  cnt.classList.toggle("ok", n >= 2 && n <= 500);
+}
+
+function buildFeedbackContext() {
+  var parts = [];
+  try {
+    if (typeof buildFilterSummary === "function") parts.push("조건: " + buildFilterSummary());
+  } catch (e) {}
+  try {
+    var sb = document.getElementById("sheetBackdrop");
+    if (currentSheetRow && sb && sb.classList.contains("open")) {
+      var nm = String(currentSheetRow[4] || "");
+      var loc = [currentSheetRow[2], currentSheetRow[3]].filter(Boolean).join(" ");
+      if (nm) parts.push("단지: " + (loc ? loc + " " : "") + nm);
+    }
+  } catch (e) {}
+  try {
+    var viewName = curView === "SEARCH" ? "단지 검색" : curView === "FAV" ? "관심 단지" : "맞춤 찾기";
+    parts.push("화면: " + viewName);
+  } catch (e) {}
+  return parts.join(" | ").slice(0, 280);
+}
+
+function getFeedbackAnon() {
+  try {
+    var LS = window.localStorage;
+    var a = LS.getItem("jikno_radar_anon") || LS.getItem("jikno_fb_anon");
+    if (!a) {
+      a = (window.crypto && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : (Date.now() + "-" + Math.random().toString(16).slice(2));
+      LS.setItem("jikno_fb_anon", a);
+    }
+    return a;
+  } catch (e) {
+    return "";
+  }
+}
+
+function showFeedbackError(msg) {
+  var el = document.getElementById("fbError");
+  if (!el) return;
+  el.textContent = msg || "";
+  el.style.display = msg ? "block" : "none";
+}
+
+function openFeedback() {
+  var bd = document.getElementById("feedbackBackdrop");
+  if (!bd) return;
+  fbCategory = "feature";
+  syncFeedbackCategory();
+  var ctxEl = document.getElementById("fbContextText");
+  if (ctxEl) ctxEl.textContent = buildFeedbackContext();
+  showFeedbackError("");
+  updateFeedbackCount();
+  bd.classList.add("open");
+  setTimeout(function() {
+    var ta = document.getElementById("fbContent");
+    if (ta) { try { ta.focus(); } catch (e) {} }
+  }, 60);
+}
+
+function closeFeedback() {
+  var bd = document.getElementById("feedbackBackdrop");
+  if (bd) bd.classList.remove("open");
+}
+
+function submitFeedback() {
+  if (fbSending) return;
+  var ta = document.getElementById("fbContent");
+  var btn = document.getElementById("fbSubmitBtn");
+  var content = ta ? String(ta.value || "").trim() : "";
+  if (content.length < 2) {
+    showFeedbackError("건의 내용을 2자 이상 적어 주세요.");
+    if (ta) { try { ta.focus(); } catch (e) {} }
+    return;
+  }
+  if (content.length > 500) {
+    showFeedbackError("500자 이내로 줄여 주세요.");
+    return;
+  }
+  fbSending = true;
+  if (btn) { btn.disabled = true; btn.textContent = "보내는 중..."; }
+  showFeedbackError("");
+  var payload = {
+    category: fbCategory,
+    content: content,
+    context: buildFeedbackContext(),
+    anon: getFeedbackAnon()
+  };
+  fetch("/api/feedback", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload)
+  }).then(function(res) {
+    if (!res || !res.ok) throw new Error("bad_status");
+    return res.json().catch(function() { return {}; });
+  }).then(function() {
+    fbSending = false;
+    if (btn) { btn.disabled = false; btn.textContent = "건의 보내기"; }
+    if (ta) ta.value = "";
+    updateFeedbackCount();
+    closeFeedback();
+    showAppToast("건의가 접수됐어요. 감사합니다");
+  }).catch(function() {
+    fbSending = false;
+    if (btn) { btn.disabled = false; btn.textContent = "건의 보내기"; }
+    showFeedbackError("전송에 실패했어요. 잠시 후 다시 시도해 주세요.");
+  });
+}
+
+document.addEventListener("keydown", function(e) {
+  if (e && (e.key === "Escape" || e.keyCode === 27)) {
+    var bd = document.getElementById("feedbackBackdrop");
+    if (bd && bd.classList.contains("open")) closeFeedback();
+  }
+});
+
 function buildConditionLinkForCond(cond, opts) {
   cond = sanitizeCond(cond);
   var base = "";
