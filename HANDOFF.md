@@ -19,7 +19,8 @@
   - 집중: **유입 및 조건 입력 시작률 개선**
   - 보류: **신규 대형 기능 개발** (2주 검증 판정 전까지)
 - 서비스명: **내집컷** (구 apt-radar) · https://apt-radar-5gh.pages.dev
-- **2주 검증 지표**: `docs/analytics-events.md` — 익명 이벤트 11개(`visit`, `input_start`, `input_complete` 등)를 Cloudflare Pages Functions `/api/event` + KV `RADAR_EVENTS`에 집계합니다. 현금·연소득은 구간만 저장하고, 본인 브라우저는 `?radar_self=1`로 집계에서 뺍니다.
+- **2주 검증 지표**: `docs/analytics-events.md` — 익명 이벤트 12개(`visit`, `input_start`, `input_complete`, `preset_click` 등)를 Cloudflare Pages Functions `/api/event` + KV `RADAR_EVENTS`에 집계합니다. 현금·연소득은 구간만 저장하고, 본인 브라우저는 `?radar_self=1`로 집계에서 뺍니다.
+- **첫 화면 원클릭 프리셋 3종**(PR #25, 2026-12-21): `현금 2억·연봉 6천` / `3억·8천` / `5억·1억`. 헤드라인 아래 칩을 누르면 값 세팅·필터 접기·결과 표시까지 한 번에 되고 `preset_click`(`preset`: `cash2_inc6` / `cash3_inc8` / `cash5_inc10`)로 집계됩니다.
 - **건의사항**: 앱 하단 **건의하기** → `/api/feedback` (KV 저장 + 텔레그램 즉시 알림 + `RADAR_ADMIN_TOKEN` 기반 `GET /api/feedback`). `직노20 통합 관제` 미니앱이 이 API로 건의사항을 자동 조회합니다.
 - **자동화**
   - `auto_update.yml` (`workflow_dispatch`, 평일은 외부 cron-job.org가 트리거): threads-briefing 실거래 캐시 동기화(`THREADS_REPO_TOKEN`) → `build_site.py` 빌드 → `dist/`·`kb_prices_cache.json`·`realtrade_weekly_cache.json`·`complex_meta_cache.json` 커밋. `mode=weekly`이면 전체 KB시세까지 새로고침.
@@ -78,6 +79,7 @@
 
 | 날짜 | 작성자 | 작업 내용 | 남은 일 |
 |---|---|---|---|
+| 2026-12-21 | 까칠이 | 첫 화면 원클릭 프리셋 3종 + `preset_click` 이벤트(PR #25) | 2주 검증 운영(~2027-01-02), 2027-01-03 판정 |
 | 2026-12-21 | 까칠이 | 내집컷 리브랜딩·아이콘(PR #23), 08:30 변화 알람 cron URL 수정(`apt-seo`→`apt-radar`) | 2주 검증 운영(~2027-01-02), 2027-01-03 판정 |
 | 2026-12-20 | 까칠이 | 건의사항·텔레그램 알림·관제 연동(PR #16), PWA·iOS 설치 가이드(PR #17·#18), 라벨·배지 정리(PR #19), 크리스마스 테마(PR #20·#21), 갭투자 카드 지역 분류(PR #22), 데이터 보강(PR #13~#15) | 2주 검증 시작 |
 | 2026-12-19 | 까칠이 | Cloudflare 파일 한도 대응(PR #6), 단지명 정규화·KB 병합(PR #7), 세대수·연식 보강(PR #8), 평형 표기 '약 34평형'(PR #9), 내 조건 저장·새로 열린 집(PR #10·#11), 2주 검증 이벤트(PR #12) | 검증 이벤트 반영 |
