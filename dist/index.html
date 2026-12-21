@@ -472,6 +472,38 @@
   .fb-submit { width:100%; height:50px; border:none; border-radius:14px; background:linear-gradient(135deg,#FBBF24,#38BDF8); color:#070B14; font-size:16px; font-weight:900; cursor:pointer; }
   .fb-submit:disabled { opacity:0.55; cursor:default; }
   .fb-privacy { text-align:center; font-size:11px; color:#94A3B8; font-weight:600; margin-top:8px; line-height:1.45; }
+
+  /* 1단계 합법적 플렉스 성적표 카드 (다크 네이비 + 샴페인 골드 · 프라이버시 기본 보호) */
+  .flex-card { position: relative; display: none; margin: 0 0 14px; padding: 22px 20px 18px; border-radius: 20px; overflow: hidden; color: #FFFFFF; background: radial-gradient(ellipse 86% 64% at 88% -12%, rgba(232,197,106,0.22), transparent 62%), radial-gradient(ellipse 62% 52% at -8% 112%, rgba(56,189,248,0.10), transparent 62%), linear-gradient(155deg, #111C33 0%, #0B1220 52%, #070C16 100%); border: 1px solid rgba(212,175,55,0.42); box-shadow: 0 14px 34px rgba(8,13,24,0.22), inset 0 1px 0 rgba(255,240,205,0.18); }
+  .flex-card::before { content: ""; position: absolute; top: 0; left: 22px; right: 22px; height: 1px; background: linear-gradient(90deg, rgba(212,175,55,0), rgba(246,223,160,0.78) 50%, rgba(212,175,55,0)); pointer-events: none; }
+  .fc-inner { position: relative; z-index: 1; }
+  .fc-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+  .fc-brand { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.7px; color: #E4C982; line-height: 1.3; }
+  .fc-brand::before { content: ""; flex: 0 0 auto; width: 4px; height: 4px; border-radius: 50%; background: #D4AF37; box-shadow: 0 0 5px rgba(212,175,55,0.85); }
+  .fc-grade { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; font-size: 15px; font-weight: 900; line-height: 1; color: #101A2E; background: linear-gradient(135deg, #F8E8BC 0%, #E8CA7C 48%, #D0A651 100%); box-shadow: 0 0 0 1px rgba(255,240,205,0.55), 0 4px 12px rgba(212,175,55,0.30); }
+  .fc-title { font-size: 34px; font-weight: 900; letter-spacing: -1.2px; line-height: 1.14; color: #F3D98B; background: linear-gradient(100deg, #FFF6DC 0%, #F0D27C 46%, #C99B3F 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; word-break: keep-all; }
+  .fc-reason { margin-top: 9px; font-size: 12px; font-weight: 600; color: #8E9BB0; line-height: 1.5; word-break: keep-all; }
+  .fc-metrics { margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(212,175,55,0.20); display: flex; flex-direction: column; gap: 7px; }
+  .fc-metric-main { font-size: 19px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.4px; line-height: 1.32; word-break: keep-all; }
+  .fc-metric-sub { font-size: 14px; font-weight: 700; color: #C7D2E2; letter-spacing: -0.2px; line-height: 1.4; word-break: keep-all; }
+  .fc-em { color: #F3D98B; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .fc-positives { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+  .fc-pill { display: inline-flex; align-items: center; min-height: 30px; padding: 6px 11px; border-radius: 999px; border: 1px solid rgba(212,175,55,0.38); background: rgba(212,175,55,0.10); color: #F3E7C8; font-size: 12px; font-weight: 800; line-height: 1.35; letter-spacing: -0.1px; word-break: keep-all; }
+  .fc-loc { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; font-weight: 800; color: #DCE5F2; letter-spacing: -0.1px; line-height: 1.4; }
+  .fc-loc::before { content: ""; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #D4AF37; box-shadow: 0 0 0 3px rgba(212,175,55,0.18); }
+  .fc-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.08); }
+  .fc-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px 0 10px; border-radius: 999px; border: 1px solid rgba(212,175,55,0.36); background: rgba(255,255,255,0.05); color: #E6D7B0; font-family: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+  .fc-switch { position: relative; flex: 0 0 auto; width: 30px; height: 18px; border-radius: 999px; background: rgba(255,255,255,0.14); transition: background .15s ease; }
+  .fc-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #CBD5E1; transition: transform .15s ease, background .15s ease; }
+  .fc-toggle[aria-checked="true"] { border-color: rgba(246,223,160,0.85); background: rgba(212,175,55,0.16); color: #FFFFFF; }
+  .fc-toggle[aria-checked="true"] .fc-switch { background: linear-gradient(135deg, #F8E8BC, #D0A651); }
+  .fc-toggle[aria-checked="true"] .fc-switch::after { transform: translateX(12px); background: #101A2E; }
+  .fc-toggle-hint { font-size: 10.5px; font-weight: 600; color: #8794A8; text-align: right; line-height: 1.35; word-break: keep-all; }
+  .fc-amounts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+  .fc-amt { min-width: 0; padding: 10px 11px; border-radius: 12px; background: rgba(255,255,255,0.055); border: 1px solid rgba(255,255,255,0.09); }
+  .fc-amt-lbl { display: block; font-size: 10.5px; font-weight: 700; color: #93A0B5; margin-bottom: 3px; }
+  .fc-amt-val { display: block; font-size: 14px; font-weight: 900; color: #F6E7BE; line-height: 1.3; font-variant-numeric: tabular-nums; word-break: keep-all; }
+  .fc-foot { margin-top: 14px; font-size: 9.5px; font-weight: 600; color: #738096; text-align: right; line-height: 1.4; word-break: keep-all; }
   @media (max-width:360px) {
     .fb-cat { font-size:12px; }
     .fb-sheet { padding-left:14px; padding-right:14px; }
@@ -481,6 +513,12 @@
     .preset-chip .pc-tag::before { width:2.5px; height:2.5px; }
     .preset-chip .pc-main { font-size:13px; }
     .preset-chip .pc-sub { font-size:10.5px; }
+    .flex-card { padding: 18px 16px 15px; }
+    .fc-title { font-size: 30px; }
+    .fc-metric-main { font-size: 17.5px; }
+    .fc-metric-sub { font-size: 13px; }
+    .fc-brand { font-size: 9.5px; letter-spacing: 0.4px; }
+    .fc-toggle-hint { display: none; }
   }
 
 </style>
@@ -696,6 +734,7 @@
 
 <!-- 하단 결과 단지 목록 -->
 <div class="container" id="listSection">
+  <section id="flexCard" class="flex-card" role="region" aria-label="합법적 플렉스 성적표"></section>
   <div class="rule-banner" id="ruleBanner">판정 기준: 실부담금 이하 중 KB일반가 높은 순 · 토허제 반영</div>
   <div class="status-line" id="statusLine">불러오는 중...</div>
   <div id="newOpenBanner" class="new-open-banner"></div>
