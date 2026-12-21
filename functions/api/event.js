@@ -11,6 +11,7 @@ const EVENTS = new Set([
   "visit", "input_start", "input_complete", "result_view", "empty_result",
   "card_click", "save_condition", "save_card", "share_link",
   "return_visit", "new_homes_view", "preset_click",
+  "flex_save", "flex_share", "flex_copy",
 ]);
 
 function json(obj, status) {
