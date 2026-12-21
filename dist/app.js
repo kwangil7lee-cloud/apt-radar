@@ -1037,7 +1037,7 @@ function setIncome(inc) {
   renderAll();
 }
 
-// ── 첫 화면 원클릭 프리셋 ──
+// ── 첫 화면 대표 조건 프리셋 ──
 var QUICK_PRESETS = {
   cash2_inc6: { cash: 20000, inc: 6000 },
   cash3_inc8: { cash: 30000, inc: 8000 },

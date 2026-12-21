@@ -1,4 +1,4 @@
-"""첫 화면 원클릭 프리셋(현금 2억·연봉 6천 / 3억·8천 / 5억·1억) + preset_click 이벤트 검증.
+"""첫 화면 대표 조건 프리셋(사회초년·1인 현금 2억·연봉 6천 / 맞벌이·30대 3억·8천 / 상급지 갈아타기 5억·1억) + preset_click 이벤트 검증.
 
 실행: python3 -m unittest discover -s tests -v  (저장소 루트에서)
 
@@ -34,14 +34,14 @@ EVENT_JS = os.path.join(REPO_ROOT, "functions", "api", "event.js")
 KST = timezone(timedelta(hours=9))
 
 PRESETS = [
-    ("cash2_inc6", 20000, 6000, "현금 2억", "연봉 6천"),
-    ("cash3_inc8", 30000, 8000, "현금 3억", "연봉 8천"),
-    ("cash5_inc10", 50000, 10000, "현금 5억", "연봉 1억"),
+    ("cash2_inc6", 20000, 6000, "현금 2억", "연봉 6천", "사회초년 · 1인"),
+    ("cash3_inc8", 30000, 8000, "현금 3억", "연봉 8천", "맞벌이 · 30대"),
+    ("cash5_inc10", 50000, 10000, "현금 5억", "연봉 1억", "상급지 갈아타기"),
 ]
 
 
 def _extract_preset_block(app_js):
-    start = app_js.index("// ── 첫 화면 원클릭 프리셋 ──")
+    start = app_js.index("// ── 첫 화면 대표 조건 프리셋 ──")
     end = app_js.index("// 진짜 필요 현금", start)
     return app_js[start:end]
 
@@ -62,11 +62,13 @@ class QuickPresetStaticTest(unittest.TestCase):
 
     def test_three_preset_chips_live_in_source_and_built_html(self):
         for html in (self.index, self.source):
-            for pid, cash, inc, main, sub in PRESETS:
+            for pid, cash, inc, main, sub, tag in PRESETS:
                 self.assertIn('class="preset-chip" data-preset="%s" onclick="applyQuickPreset(\'%s\')"' % (pid, pid), html)
-                self.assertIn('<span class="pc-main">%s</span><span class="pc-sub">%s</span>' % (main, sub), html)
+                self.assertIn('<span class="pc-tag">%s</span><span class="pc-main">%s</span><span class="pc-sub">%s</span>' % (tag, main, sub), html)
             self.assertIn('id="presetBox"', html)
             self.assertIn('class="preset-chips" role="group"', html)
+            self.assertIn('<span class="preset-title">대표 조건 바로 보기</span><span class="preset-hint">탭하면 바로 계산</span>', html)
+            self.assertNotIn("원클릭 프리셋", html)
 
     def test_presets_sit_above_form_and_summary_on_first_screen(self):
         # 헤드라인 아래, 접히는 필터 패널(filterPanelWrap) 바깥에 있어야 조건 패널이 접혀도 보인다
@@ -102,15 +104,18 @@ class QuickPresetStaticTest(unittest.TestCase):
 
     def test_preset_css_and_mobile_touch_target(self):
         for needle in [
-            ".preset-chips {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }}",
-            ".preset-chip.active {{ border-color: var(--gold); background: var(--gold);",
+            "grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }}",
+            "border: 1px solid rgba(212,175,55,0.28);",
+            "inset 0 1px 0 rgba(255,244,214,0.16)",
+            ".preset-chip.active {{ border-color: rgba(255,240,205,0.85); background: linear-gradient(135deg, #F8E8BC 0%, #E8CA7C 48%, #D0A651 100%);",
+            ".preset-chip.active .pc-main {{ color: #101A2E; }}",
             "@media (max-width:360px)",
         ]:
             self.assertIn(needle, self.source)
-        # 360px 이하 보정 규칙 안에 프리셋 크기 조정이 들어 있다
+        # 360px 이하 보정 규칙 안에 프리셋 크기 조정이 들어 있다 (터치 타깃 44px 이상 유지)
         m = re.search(r"@media \(max-width:360px\) \{\{(.*?)\}\}\s*</style>", self.source, re.S)
         self.assertIsNotNone(m)
-        self.assertIn(".preset-chip {{ min-height:44px;", m.group(1))
+        self.assertIn(".preset-chip {{ min-height:56px;", m.group(1))
 
 
 @unittest.skipIf(quickjs is None, "quickjs 없음")
