@@ -31,7 +31,7 @@ except Exception:  # pragma: no cover
     esprima = None
 
 DIST = os.path.join(REPO_ROOT, "dist")
-FLEX_MARK = "// ── 1단계 합법적 플렉스 성적표 ──"
+FLEX_MARK = "// ── 1단계 내 조건 등급표 카드 ──"
 FLEX_END_MARK = "function applyTypeToRow"
 GRADE_TITLES = {
     "S": "최상위 컷",
@@ -185,7 +185,9 @@ class FlexCardStaticTest(unittest.TestCase):
 
     def test_flex_card_dom_sits_at_top_of_results(self):
         for html in (self.index, self.source):
-            self.assertIn('<section id="flexCard" class="flex-card" role="region" aria-label="합법적 플렉스 성적표"></section>', html)
+            self.assertIn('<section id="flexCard" class="flex-card" role="region" aria-label="내 조건 등급표"></section>', html)
+            # 기획서 내부 용어('합법적 플렉스 성적표')는 사용자 화면·접근성 라벨에 남기지 않는다
+            self.assertNotIn("합법적 플렉스 성적표", html)
             sec = html.index('<div class="container" id="listSection">')
             flex = html.index('id="flexCard"')
             rule = html.index('id="ruleBanner"')
@@ -198,6 +200,14 @@ class FlexCardStaticTest(unittest.TestCase):
         for needle in [
             "var flexShowAmounts = false;",
             "var FLEX_GRADE_TITLES = { S: \"최상위 컷\", A: \"상위 티어\", B: \"탄탄한 선택권\", C: \"지역 공략형\", D: \"지금부터 쌓는 구간\" };",
+            "NAEJIPCUT · MY TIER REPORT",
+            "fc-seal-tier\">TIER</span>",
+            "fc-seal-letter",
+            "fc-gauge-track",
+            "fc-gauge-pin",
+            "fc-gauge-fill",
+            "TOP <b>",
+            "el.setAttribute(\"data-tier\", r.grade);",
             "function flexGradeForPct(pct)",
             "if (pct <= 5) return \"S\";",
             "if (pct <= 15) return \"A\";",
@@ -229,24 +239,50 @@ class FlexCardStaticTest(unittest.TestCase):
 
     def test_flex_card_css_dark_navy_champagne_gold_and_hierarchy(self):
         for needle in [
-            "/* 1단계 합법적 플렉스 성적표 카드 (다크 네이비 + 샴페인 골드 · 프라이버시 기본 보호) */",
-            ".flex-card {{ position: relative; display: none;",
-            "linear-gradient(155deg, #111C33 0%, #0B1220 52%, #070C16 100%)",
-            "rgba(212,175,55,0.42)",
-            ".fc-grade {{",
+            "/* 1단계 내 조건 등급표 카드 — 등급별 메탈릭 티어 테마 · 프리미엄 카드 질감 · 프라이버시 기본 보호 */",
+            ".flex-card {{ --fc-hi:",
+            "position: relative; display: none; margin: 0 0 14px; padding: 24px 20px 18px;",
+            "border-radius: 22px; overflow: hidden;",
+            # 실물 카드 질감: 이중 프레임(내측 헤어라인)·대각선 sheen·대형 워터마크 티어 문자
+            "inset 0 0 0 4px rgba(0,0,0,0.30), inset 0 0 0 5px var(--fc-line-soft)",
+            ".flex-card::before {{ content: attr(data-tier);",
+            ".flex-card::after {{ content: \"\"; position: absolute; inset: 0;",
+            "linear-gradient(118deg, transparent 10%, var(--fc-sheen) 28%",
+            # 등급별 메탈릭 티어 테마
+            ".flex-card[data-tier=\"S\"] {{ --fc-hi: #FFF7D1; --fc-mid: #F5CE4E; --fc-lo: #B8861B;",
+            "--fc-bg-1: #1A150A; --fc-bg-2: #0C0A06; --fc-bg-3: #020203;",
+            ".flex-card[data-tier=\"A\"] {{ --fc-hi: #FBF1D6; --fc-mid: #E4C990; --fc-lo: #A98A4E;",
+            "--fc-bg-1: #0D2A33; --fc-bg-2: #0A1B2E; --fc-bg-3: #050E18;",
+            ".flex-card[data-tier=\"B\"] {{ --fc-hi: #FFFFFF; --fc-mid: #DCE5F2; --fc-lo: #8FA2BE;",
+            "--fc-bg-1: #12295C; --fc-bg-2: #0C1B40; --fc-bg-3: #060D22;",
+            ".flex-card[data-tier=\"C\"] {{ --fc-hi: #FFE6D6; --fc-mid: #E0A488; --fc-lo: #9E604A;",
+            "--fc-bg-1: #2E2522; --fc-bg-2: #1D1716; --fc-bg-3: #0C0A0A;",
+            ".flex-card[data-tier=\"D\"] {{ --fc-hi: #F7FAFF; --fc-mid: #C6D0DC; --fc-lo: #7F8C9E;",
+            "--fc-bg-1: #232A35; --fc-bg-2: #161B23; --fc-bg-3: #0A0D12;",
+            # 메탈릭 TIER 인장(각진 육각 실드) + 도달 위치 게이지
+            ".fc-seal {{ position: relative; flex: 0 0 auto; width: 48px; height: 52px;",
+            "clip-path: polygon(50% 0%, 94% 24%, 94% 76%, 50% 100%, 6% 76%, 6% 24%);",
+            ".fc-seal-tier {{ position: relative; z-index: 1; font-size: 7px;",
+            ".fc-seal-letter {{",
+            ".fc-gauge {{ margin: 2px 0 4px; }}",
+            ".fc-gauge-track {{",
+            ".fc-gauge-fill {{",
+            ".fc-gauge-pin {{",
+            ".fc-gauge-ends {{",
             ".fc-title {{",
             ".fc-pill {{",
             ".fc-toggle[aria-checked=\"true\"]",
             ".fc-amounts {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));",
         ]:
             self.assertIn(needle, self.source)
-        title_px = int(re.search(r"\.fc-title \{\{ font-size: (\d+)px;", self.source).group(1))
-        grade_px = int(re.search(r"\.fc-grade \{\{[^}]*font-size: (\d+)px;", self.source).group(1))
-        self.assertGreaterEqual(title_px, grade_px * 2, "칭호가 등급 문자보다 확실히 커야 합니다")
+        title_px = int(re.search(r"\.fc-title \{\{ margin-top: 2px; font-size: (\d+)px;", self.source).group(1))
+        letter_px = int(re.search(r"\.fc-seal-letter \{\{[^}]*font-size: (\d+)px;", self.source).group(1))
+        self.assertGreaterEqual(title_px, letter_px * 2, "칭호가 인장 등급 문자보다 확실히 커야 합니다")
         m = re.search(r"@media \(max-width:360px\) \{\{(.*?)\}\}\s*</style>", self.source, re.S)
         self.assertIsNotNone(m)
         self.assertIn(".preset-chip {{ min-height:56px;", m.group(1))
-        self.assertIn(".flex-card {{ padding: 18px 16px 15px; }}", m.group(1))
+        self.assertIn(".flex-card {{ padding: 20px 16px 15px; }}", m.group(1))
+        self.assertIn(".fc-seal {{ width: 42px; height: 46px; }}", m.group(1))
 
 
 @unittest.skipIf(quickjs is None, "quickjs 없음")
@@ -475,6 +511,7 @@ class FlexCardRenderPrivacyTest(unittest.TestCase):
         __out.defaultHtml = __ids.flexCard.innerHTML;
         __out.defaultDisplay = __ids.flexCard.style.display;
         __out.defaultGradeAttr = __ids.flexCard.getAttribute("data-flex-grade");
+        __out.defaultTierAttr = __ids.flexCard.getAttribute("data-tier");
         __out.report = computeFlexReport(currentCond());
         toggleFlexAmounts();
         __out.onHtml = __ids.flexCard.innerHTML;
@@ -496,12 +533,20 @@ class FlexCardRenderPrivacyTest(unittest.TestCase):
         html = res["defaultHtml"]
         self.assertEqual(res["defaultDisplay"], "block")
         self.assertEqual(res["defaultGradeAttr"], "B")
-        # 칭호·근거·지표·긍정 타이틀·지역·주소가 들어간다
+        self.assertEqual(res["defaultTierAttr"], "B")
+        # 칭호·근거·지표·게이지·긍정 타이틀·지역·주소가 들어간다
         for needle in [
+            '<span class="fc-brand">NAEJIPCUT · MY TIER REPORT</span>',
+            '<span class="fc-grade fc-seal" aria-label="등급 B"><span class="fc-seal-tier">TIER</span><span class="fc-seal-letter">B</span></span>',
             '<div class="fc-title">탄탄한 선택권</div>',
-            '<span class="fc-grade" aria-label="등급 B">B</span>',
             REASON,
             '상위 <span class="fc-em">30%</span> 가격대까지 도달',
+            # 전국 가격 스펙트럼 게이지 위 내 도달 위치 마커(TOP N%)
+            'class="fc-gauge" role="img" aria-label="전국 가격 분포에서 내 도달 위치 상위 30%"',
+            '<span class="fc-gauge-top">TOP <b>30%</b></span>',
+            '<span class="fc-gauge-fill" style="width:30.0%"></span>',
+            '<span class="fc-gauge-pin" style="left:30.0%"></span>',
+            '<span>최상위 0%</span><span>하위 100%</span>',
             '전국 10단지 중 <span class="fc-em">70%</span> 선택 가능',
             '<span class="fc-pill">경기·인천 단지 중 70% 선택 가능</span>',
             '<span class="fc-pill">월급으로 버티는 집</span>',
@@ -548,6 +593,43 @@ class FlexCardRenderPrivacyTest(unittest.TestCase):
         res = self._render()
         self.assertEqual(res["searchDisplay"], "none")
         self.assertEqual(res["loadingDisplay"], "none")
+
+    def test_tier_attribute_follows_grade_and_gauge_pin_clamps(self):
+        # 1) D등급: 전국 20곳 중 1곳만 선택 가능(하위 95% 지점)
+        rows = [mk_row("LOW", "LOCAL", "중구", 20000, req=10000, jr=60)]
+        for i in range(19):
+            rows.append(mk_row("HI%02d" % i, "LOCAL", "중구", 100000 + i * 1000, req=90000, jr=60))
+        body = "var __rows = " + json.dumps(rows, ensure_ascii=False) + ";\n" + r'''
+        __resetFx(__rows, {});
+        curMode = "LIVE"; curRegion = "ALL"; curCash = 10000; curIncome = 0; curHouses = 1; curHh300 = true; curView = "FILTER";
+        renderFlexCard();
+        __out.tier = __ids.flexCard.getAttribute("data-tier");
+        __out.gradeAttr = __ids.flexCard.getAttribute("data-flex-grade");
+        __out.html = __ids.flexCard.innerHTML;
+        '''
+        res = _run_js(body)
+        self.assertEqual(res["tier"], "D")
+        self.assertEqual(res["gradeAttr"], "D")
+        self.assertIn('<span class="fc-seal-letter">D</span>', res["html"])
+        self.assertIn('<span class="fc-gauge-top">TOP <b>95%</b></span>', res["html"])
+        self.assertIn('style="left:95.0%"', res["html"])
+        self.assertIn('style="width:95.0%"', res["html"])
+
+        # 2) S등급 0% 지점: 마커가 트랙 밖으로 나가지 않게 4%로 고정, 채움은 최소 1.5%
+        rows_s = [mk_row("TOP1", "SEOUL", "구로구", 20000, req=10000, jr=60)]
+        body_s = "var __rows = " + json.dumps(rows_s, ensure_ascii=False) + ";\n" + r'''
+        __resetFx(__rows, {});
+        curMode = "LIVE"; curRegion = "ALL"; curCash = 20000; curIncome = 0; curHouses = 1; curHh300 = true; curView = "FILTER";
+        renderFlexCard();
+        __out.tier = __ids.flexCard.getAttribute("data-tier");
+        __out.html = __ids.flexCard.innerHTML;
+        '''
+        res_s = _run_js(body_s)
+        self.assertEqual(res_s["tier"], "S")
+        self.assertIn('<span class="fc-seal-letter">S</span>', res_s["html"])
+        self.assertIn('<span class="fc-gauge-top">TOP <b>1% 이내</b></span>', res_s["html"])
+        self.assertIn('style="left:4.0%"', res_s["html"])
+        self.assertIn('style="width:1.5%"', res_s["html"])
 
 
 if __name__ == "__main__":

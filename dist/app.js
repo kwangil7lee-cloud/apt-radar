@@ -1830,8 +1830,8 @@ function calcStressInfo(d) {
   return { hasLoan: true, hasNet: true, m4: m4, pct: p4, cls: cls, shortTxt: shortTxt, fullTxt: jd.txt };
 }
 
-// ── 1단계 합법적 플렉스 성적표 ──
-// 내 현금·월급 컷 기준, 실부담이 닿는 최고가 단지가 전체 가격 분포에서 어디쯤인지 보여 주는 성적표 카드.
+// ── 1단계 내 조건 등급표 카드 ──
+// 내 현금·월급 컷 기준, 실부담이 닿는 최고가 단지가 전체 가격 분포에서 어디쯤인지 보여 주는 등급 카드.
 // 기본은 프라이버시 보호(금액·구체 단지명 비노출, 지역까지만 표기)이고
 // '금액 보여주기' 토글을 사용자가 직접 켤 때만 요약 금액을 표시한다.
 // 2단계(이미지 저장·공유)에서 캡처하기 좋게 모든 내용을 #flexCard 한 덩어리(.fc-inner)로 그린다.
@@ -1987,11 +1987,18 @@ function computeFlexReport(cond) {
 }
 function buildFlexCardHtml(r) {
   var html = '<div class="fc-inner">';
-  html += '<div class="fc-top"><span class="fc-brand">내집컷 · 합법적 플렉스 성적표</span><span class="fc-grade" aria-label="등급 ' + escHtml(r.grade) + '">' + escHtml(r.grade) + '</span></div>';
+  html += '<div class="fc-top"><span class="fc-brand">NAEJIPCUT · MY TIER REPORT</span><span class="fc-grade fc-seal" aria-label="등급 ' + escHtml(r.grade) + '"><span class="fc-seal-tier">TIER</span><span class="fc-seal-letter">' + escHtml(r.grade) + '</span></span></div>';
   html += '<div class="fc-title">' + escHtml(r.title) + '</div>';
   html += '<div class="fc-reason">내 현금·월급 컷 기준, 실부담 닿는 최고가 단지 가격 위치</div>';
   html += '<div class="fc-metrics">';
   html += '<div class="fc-metric-main">상위 <span class="fc-em">' + escHtml(r.reachEm) + '</span> 가격대까지 도달</div>';
+  var pinPos = Math.max(4, Math.min(96, Number(r.topPct) || 0));
+  var fillPct = Math.max(1.5, Math.min(100, Number(r.topPct) || 0));
+  html += '<div class="fc-gauge" role="img" aria-label="전국 가격 분포에서 내 도달 위치 상위 ' + escHtml(r.reachEm) + '">' +
+    '<div class="fc-gauge-head"><span class="fc-gauge-cap">전국 가격 스펙트럼 · 내 도달 위치</span><span class="fc-gauge-top">TOP <b>' + escHtml(r.reachEm) + '</b></span></div>' +
+    '<div class="fc-gauge-track"><span class="fc-gauge-fill" style="width:' + fillPct.toFixed(1) + '%"></span><span class="fc-gauge-pin" style="left:' + pinPos.toFixed(1) + '%"></span></div>' +
+    '<div class="fc-gauge-ends"><span>최상위 0%</span><span>하위 100%</span></div>' +
+    '</div>';
   html += '<div class="fc-metric-sub">전국 ' + r.total.toLocaleString() + '단지 중 <span class="fc-em">' + escHtml(flexPctText(r.nationalPct)) + '</span> 선택 가능</div>';
   html += '</div>';
   html += '<div class="fc-positives">';
@@ -2026,7 +2033,10 @@ function renderFlexCard() {
   if (!isFullLoaded && ROWS.length < 1000) { el.style.display = "none"; el.innerHTML = ""; return; }
   var r = computeFlexReport(currentCond());
   if (!r) { el.style.display = "none"; el.innerHTML = ""; return; }
-  if (el.setAttribute) el.setAttribute("data-flex-grade", r.grade);
+  if (el.setAttribute) {
+    el.setAttribute("data-tier", r.grade);
+    el.setAttribute("data-flex-grade", r.grade);
+  }
   el.innerHTML = buildFlexCardHtml(r);
   el.style.display = "block";
 }
