@@ -1969,6 +1969,7 @@ function computeFlexReport(cond) {
       topPct: topPct, reachEm: reachEm, reachText: reachText,
       nationalPct: nationalPct, nationalText: nationalText,
       regionPct: regionPct, regionText: regionText, scopeLabel: scopeLabel,
+      scopePct: (cond.reg === "ALL") ? nationalPct : regionPct,
       positives: positives,
       location: flexRegionLabel(topRow[2], topRow[1]),
       eligibleCount: eligibleCount, total: total, regionTotal: regionTotal,
@@ -2029,20 +2030,580 @@ function buildFlexCardHtml(r) {
 function renderFlexCard() {
   var el = document.getElementById("flexCard");
   if (!el) return;
-  if (curView !== "FILTER") { el.style.display = "none"; return; }
-  if (!isFullLoaded && ROWS.length < 1000) { el.style.display = "none"; el.innerHTML = ""; return; }
+  if (curView !== "FILTER") { el.style.display = "none"; flexSyncShareBar(false); return; }
+  if (!isFullLoaded && ROWS.length < 1000) { el.style.display = "none"; el.innerHTML = ""; flexSyncShareBar(false); return; }
   var r = computeFlexReport(currentCond());
-  if (!r) { el.style.display = "none"; el.innerHTML = ""; return; }
+  if (!r) { el.style.display = "none"; el.innerHTML = ""; flexSyncShareBar(false); return; }
   if (el.setAttribute) {
     el.setAttribute("data-tier", r.grade);
     el.setAttribute("data-flex-grade", r.grade);
   }
   el.innerHTML = buildFlexCardHtml(r);
   el.style.display = "block";
+  flexSyncShareBar(true);
 }
 function toggleFlexAmounts() {
   flexShowAmounts = !flexShowAmounts;
   renderFlexCard();
+}
+
+// ── 2단계 성적표 이미지 저장·공유 + 공유 문구 ──
+// 외부 라이브러리 없이 클라이언트 Canvas로 1080×1350 메탈릭 등급 카드를 직접 그린다.
+// 금액은 '금액 보여주기' 토글을 켰을 때만 그리고, 구체 단지명은 이미지·문구 어디에도 넣지 않는다.
+var FLEX_SHARE_URL = "https://apt-radar-5gh.pages.dev/?utm_source=share&utm_campaign=max_card";
+var FLEX_NEXT_TARGET = { D: 60, C: 35, B: 15, A: 5 };
+var FLEX_CANVAS_W = 1080;
+var FLEX_CANVAS_H = 1350;
+var FLEX_CARD_FOOTER = "내집컷 apt-radar-5gh.pages.dev · 매일 08:30 업데이트";
+var FLEX_THEMES = {
+  S: { hi: "#FFF7D1", mid: "#F5CE4E", lo: "#B8861B", ink: "#1A1304", line: "rgba(245,205,90,0.62)", lineSoft: "rgba(245,205,90,0.26)", glow1: "rgba(250,205,70,0.30)", glow2: "rgba(255,222,140,0.10)", bg1: "#1A150A", bg2: "#0C0A06", bg3: "#020203", sub: "#AB9E80", text2: "#E8DDC2", pillBg: "rgba(245,205,90,0.13)", pillText: "#FCF0CC", pillLine: "rgba(245,205,90,0.50)", sheen: "rgba(255,240,180,0.16)", mark: "rgba(245,205,90,0.075)", track: "rgba(245,205,90,0.16)", pinInk: "#12161F" },
+  A: { hi: "#FBF1D6", mid: "#E4C990", lo: "#A98A4E", ink: "#16130A", line: "rgba(214,196,146,0.52)", lineSoft: "rgba(214,196,146,0.22)", glow1: "rgba(28,170,140,0.30)", glow2: "rgba(230,200,140,0.22)", bg1: "#0D2A33", bg2: "#0A1B2E", bg3: "#050E18", sub: "#8DA3AB", text2: "#D3DEE2", pillBg: "rgba(228,201,144,0.11)", pillText: "#F5EBD3", pillLine: "rgba(228,201,144,0.42)", sheen: "rgba(228,240,230,0.13)", mark: "rgba(228,201,144,0.07)", track: "rgba(228,201,144,0.16)", pinInk: "#12161F" },
+  B: { hi: "#FFFFFF", mid: "#DCE5F2", lo: "#8FA2BE", ink: "#0D1526", line: "rgba(190,206,230,0.50)", lineSoft: "rgba(190,206,230,0.22)", glow1: "rgba(78,130,240,0.30)", glow2: "rgba(190,205,230,0.14)", bg1: "#12295C", bg2: "#0C1B40", bg3: "#060D22", sub: "#8E9FBC", text2: "#D6DFEF", pillBg: "rgba(206,218,238,0.10)", pillText: "#EFF4FB", pillLine: "rgba(206,218,238,0.40)", sheen: "rgba(220,235,255,0.14)", mark: "rgba(206,218,238,0.07)", track: "rgba(206,218,238,0.16)", pinInk: "#12161F" },
+  C: { hi: "#FFE6D6", mid: "#E0A488", lo: "#9E604A", ink: "#1F110B", line: "rgba(220,155,128,0.50)", lineSoft: "rgba(220,155,128,0.22)", glow1: "rgba(215,135,105,0.28)", glow2: "rgba(160,100,80,0.12)", bg1: "#2E2522", bg2: "#1D1716", bg3: "#0C0A0A", sub: "#A89489", text2: "#E6D8D0", pillBg: "rgba(224,164,136,0.12)", pillText: "#FBEAE0", pillLine: "rgba(224,164,136,0.42)", sheen: "rgba(255,225,205,0.13)", mark: "rgba(224,164,136,0.07)", track: "rgba(224,164,136,0.16)", pinInk: "#0B1018" },
+  D: { hi: "#F7FAFF", mid: "#C6D0DC", lo: "#7F8C9E", ink: "#0B1018", line: "rgba(175,190,206,0.45)", lineSoft: "rgba(175,190,206,0.20)", glow1: "rgba(160,180,205,0.24)", glow2: "rgba(110,130,155,0.12)", bg1: "#232A35", bg2: "#161B23", bg3: "#0A0D12", sub: "#929BAA", text2: "#D9DFE7", pillBg: "rgba(198,208,220,0.10)", pillText: "#EEF2F7", pillLine: "rgba(198,208,220,0.38)", sheen: "rgba(225,235,250,0.12)", mark: "rgba(198,208,220,0.065)", track: "rgba(198,208,220,0.15)", pinInk: "#0B1018" }
+};
+function flexThemeFor(grade) {
+  return FLEX_THEMES[grade] || FLEX_THEMES.D;
+}
+function flexTrack(ev, props) {
+  try {
+    if (typeof window !== "undefined" && typeof window.radarTrack === "function") window.radarTrack(ev, props || {});
+  } catch (e) {}
+}
+function flexSyncShareBar(show) {
+  var bar = document.getElementById("flexShareBar");
+  if (!bar) return;
+  if (bar.classList && typeof bar.classList.toggle === "function") bar.classList.toggle("show", !!show);
+  else bar.style.display = show ? "block" : "none";
+}
+function flexScopePct(r) {
+  if (!r) return 0;
+  return (r.scopePct === undefined || r.scopePct === null) ? (Number(r.nationalPct) || 0) : (Number(r.scopePct) || 0);
+}
+function buildFlexShareText(r) {
+  if (!r) return "";
+  var scopeLine = (r.scopeLabel || "전국") + " 단지 중 " + flexPctText(flexScopePct(r)) + " 선택 가능";
+  if (r.grade === "D" || r.grade === "C") {
+    var target = FLEX_NEXT_TARGET[r.grade];
+    return "지금 내 컷은 " + scopeLine + ".\n다음 목표는 상위 " + target + "% 가격대.";
+  }
+  return "내집컷 등급 " + r.grade + " · " + r.title + "\n상위 " + r.reachEm + " 가격대까지 도달 · " + scopeLine + ".";
+}
+function buildFlexSharePayload(r, withLink) {
+  var text = buildFlexShareText(r);
+  return withLink ? (text + "\n" + FLEX_SHARE_URL) : text;
+}
+function flexReportFileName(r) {
+  return "내집컷_등급표_" + ((r && r.grade) || "card") + ".png";
+}
+function flexCanvasFont(weight, px) {
+  return weight + " " + px + "px -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif";
+}
+function flexCanvasSpacedText(ctx, text, x, y, spacing) {
+  var cur = x;
+  for (var i = 0; i < text.length; i++) {
+    var ch = text.charAt(i);
+    ctx.fillText(ch, cur, y);
+    cur += ctx.measureText(ch).width + spacing;
+  }
+  return cur;
+}
+function flexGoldGradient(ctx, th, x0, x1) {
+  var g = ctx.createLinearGradient(x0, 0, x1, 0);
+  g.addColorStop(0, th.hi);
+  g.addColorStop(0.46, th.mid);
+  g.addColorStop(1, th.lo);
+  return g;
+}
+function flexFitFont(ctx, text, maxW, weight, px, minPx) {
+  var size = px;
+  ctx.font = flexCanvasFont(weight, size);
+  while (size > minPx && ctx.measureText(text).width > maxW) {
+    size -= 2;
+    ctx.font = flexCanvasFont(weight, size);
+  }
+  return size;
+}
+function flexHexPath(ctx, x, y, w, h) {
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.5, y);
+  ctx.lineTo(x + w * 0.94, y + h * 0.24);
+  ctx.lineTo(x + w * 0.94, y + h * 0.76);
+  ctx.lineTo(x + w * 0.5, y + h);
+  ctx.lineTo(x + w * 0.06, y + h * 0.76);
+  ctx.lineTo(x + w * 0.06, y + h * 0.24);
+  ctx.closePath();
+}
+function flexDrawDiamond(ctx, cx, cy, size, fillA, fillB, halo) {
+  ctx.save();
+  if (halo) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(Math.PI / 4);
+    ctx.strokeStyle = halo;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(-size * 0.9, -size * 0.9, size * 1.8, size * 1.8);
+    ctx.restore();
+  }
+  ctx.translate(cx, cy);
+  ctx.rotate(Math.PI / 4);
+  var g = ctx.createLinearGradient(-size, -size, size, size);
+  g.addColorStop(0, fillA);
+  g.addColorStop(1, fillB);
+  ctx.fillStyle = g;
+  ctx.fillRect(-size, -size, size * 2, size * 2);
+  ctx.restore();
+}
+function flexDrawMainMetric(ctx, th, r, PAD, y) {
+  var mainSize = 56;
+  ctx.font = flexCanvasFont(800, mainSize);
+  var mPre = "상위 ";
+  var mReach = String(r.reachEm);
+  var mPost = " 가격대까지 도달";
+  var wPre = ctx.measureText(mPre).width;
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillText(mPre, PAD, y);
+  ctx.font = flexCanvasFont(900, mainSize + 4);
+  ctx.fillStyle = th.hi;
+  var wReach = ctx.measureText(mReach).width;
+  ctx.fillText(mReach, PAD + wPre, y);
+  ctx.font = flexCanvasFont(800, mainSize);
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillText(mPost, PAD + wPre + wReach, y);
+}
+function flexDrawGauge(ctx, th, r, PAD, CW, X2, y) {
+  var yHead = y + 26;
+  ctx.font = flexCanvasFont(700, 25);
+  ctx.fillStyle = th.sub;
+  ctx.fillText("전국 가격 스펙트럼 · 내 도달 위치", PAD, yHead);
+  var topEm = String(r.reachEm);
+  ctx.save();
+  ctx.textAlign = "right";
+  ctx.font = flexCanvasFont(900, 33);
+  var wTopEm = ctx.measureText(topEm).width;
+  ctx.fillStyle = th.hi;
+  ctx.fillText(topEm, X2, yHead + 2);
+  ctx.font = flexCanvasFont(900, 25);
+  ctx.fillStyle = th.mid;
+  ctx.fillText("TOP", X2 - wTopEm - 16, yHead);
+  ctx.restore();
+
+  var trackY = y + 40, trackH = 24;
+  roundRectPath(ctx, PAD, trackY, CW, trackH, trackH / 2);
+  var trBg = ctx.createLinearGradient(PAD, 0, X2, 0);
+  trBg.addColorStop(0, th.lineSoft);
+  trBg.addColorStop(0.46, th.track);
+  trBg.addColorStop(1, "rgba(255,255,255,0.05)");
+  ctx.fillStyle = trBg;
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.10)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  var topPct = Number(r.topPct) || 0;
+  var fillPct = Math.max(1.5, Math.min(100, topPct));
+  var pinPct = Math.max(4, Math.min(96, topPct));
+  ctx.save();
+  roundRectPath(ctx, PAD, trackY, CW, trackH, trackH / 2);
+  ctx.clip();
+  var fillW = Math.max(trackH, CW * fillPct / 100);
+  var fg = ctx.createLinearGradient(PAD, 0, PAD + fillW, 0);
+  fg.addColorStop(0, th.lo);
+  fg.addColorStop(0.55, th.mid);
+  fg.addColorStop(1, th.hi);
+  ctx.fillStyle = fg;
+  ctx.fillRect(PAD, trackY, fillW, trackH);
+  ctx.restore();
+
+  var pinX = PAD + CW * pinPct / 100;
+  var pinY = trackY + trackH / 2;
+  ctx.save();
+  ctx.shadowColor = th.mid;
+  ctx.shadowBlur = 18;
+  ctx.translate(pinX, pinY);
+  ctx.rotate(Math.PI / 4);
+  var pg = ctx.createLinearGradient(-14, -14, 14, 14);
+  pg.addColorStop(0, th.hi);
+  pg.addColorStop(1, th.mid);
+  ctx.fillStyle = pg;
+  ctx.fillRect(-14, -14, 28, 28);
+  ctx.shadowColor = "transparent";
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = th.pinInk;
+  ctx.strokeRect(-14, -14, 28, 28);
+  ctx.restore();
+
+  ctx.font = flexCanvasFont(700, 21);
+  ctx.fillStyle = th.sub;
+  var yEnds = y + 106;
+  ctx.fillText("최상위 0%", PAD, yEnds);
+  ctx.save();
+  ctx.textAlign = "right";
+  ctx.fillText("하위 100%", X2, yEnds);
+  ctx.restore();
+}
+function flexDrawSelectionLine(ctx, th, r, PAD, y) {
+  var subPre = "전국 " + r.total.toLocaleString() + "단지 중 ";
+  var subPct = flexPctText(r.nationalPct);
+  var subPost = " 선택 가능";
+  ctx.font = flexCanvasFont(700, 37);
+  ctx.fillStyle = th.text2;
+  ctx.fillText(subPre, PAD, y);
+  var wSubPre = ctx.measureText(subPre).width;
+  ctx.font = flexCanvasFont(900, 41);
+  ctx.fillStyle = th.hi;
+  ctx.fillText(subPct, PAD + wSubPre, y);
+  var wSubPct = ctx.measureText(subPct).width;
+  ctx.font = flexCanvasFont(700, 37);
+  ctx.fillStyle = th.text2;
+  ctx.fillText(subPost, PAD + wSubPre + wSubPct, y);
+}
+function flexDrawAmountsGrid(ctx, th, r, PAD, CW, y) {
+  var X2 = PAD + CW;
+  ctx.strokeStyle = "rgba(255,255,255,0.10)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(PAD, y + 8);
+  ctx.lineTo(X2, y + 8);
+  ctx.stroke();
+  var a = r.amounts || {};
+  var cells = [
+    ["보유 현금", a.cash], ["연소득", a.income], ["도달 최고가", a.maxSale],
+    ["실부담", a.burden], ["월 원리금", a.monthly], ["선택 가능 단지", a.eligible]
+  ];
+  var gap = 12;
+  var cw = (CW - gap) / 2;
+  var ch = 92;
+  var top = y + 28;
+  for (var c = 0; c < cells.length; c++) {
+    var col = c % 2, row = Math.floor(c / 2);
+    var cx = PAD + col * (cw + gap);
+    var cy = top + row * (ch + gap);
+    roundRectPath(ctx, cx, cy, cw, ch, 18);
+    ctx.fillStyle = "rgba(255,255,255,0.055)";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(255,255,255,0.09)";
+    ctx.stroke();
+    ctx.font = flexCanvasFont(700, 21);
+    ctx.fillStyle = th.sub;
+    ctx.fillText(cells[c][0], cx + 22, cy + 32);
+    var vtxt = String(cells[c][1] == null ? "–" : cells[c][1]);
+    flexFitFont(ctx, vtxt, cw - 40, 900, 31, 22);
+    ctx.fillStyle = th.hi;
+    ctx.fillText(vtxt, cx + 22, cy + ch - 20);
+  }
+}
+
+function drawFlexReportCanvas(r, showAmounts) {
+  var W = FLEX_CANVAS_W, H = FLEX_CANVAS_H;
+  var cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  var ctx = cv.getContext("2d");
+  var th = flexThemeFor(r.grade);
+  var PAD = 68;
+  var CW = W - PAD * 2;
+  var X2 = W - PAD;
+
+  // 1) 등급별 딥 메탈릭 배경 + 라디얼 글로우 + 대각선 sheen
+  var bg = ctx.createLinearGradient(0, 0, W * 0.35, H);
+  bg.addColorStop(0, th.bg1);
+  bg.addColorStop(0.52, th.bg2);
+  bg.addColorStop(1, th.bg3);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+  var glow1 = ctx.createRadialGradient(W * 0.88, -H * 0.10, 0, W * 0.88, -H * 0.10, W * 0.82);
+  glow1.addColorStop(0, th.glow1);
+  glow1.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = glow1;
+  ctx.fillRect(0, 0, W, H);
+  var glow2 = ctx.createRadialGradient(-W * 0.06, H * 1.10, 0, -W * 0.06, H * 1.10, W * 0.66);
+  glow2.addColorStop(0, th.glow2);
+  glow2.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = glow2;
+  ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.fillStyle = th.sheen;
+  ctx.globalAlpha = 0.42;
+  ctx.beginPath();
+  ctx.moveTo(W * 0.30, 0); ctx.lineTo(W * 0.44, 0); ctx.lineTo(W * 0.06, H); ctx.lineTo(-W * 0.08, H);
+  ctx.closePath(); ctx.fill();
+  ctx.globalAlpha = 0.16;
+  ctx.beginPath();
+  ctx.moveTo(W * 0.70, 0); ctx.lineTo(W * 0.78, 0); ctx.lineTo(W * 0.40, H); ctx.lineTo(W * 0.32, H);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+
+  // 2) 대형 워터마크 티어 문자
+  ctx.save();
+  ctx.font = "900 640px Georgia, 'Times New Roman', serif";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = th.mark;
+  ctx.fillText(r.grade, W - 4, 820);
+  ctx.strokeStyle = th.lineSoft;
+  ctx.lineWidth = 2;
+  ctx.strokeText(r.grade, W - 4, 820);
+  ctx.restore();
+
+  // 3) 이중 헤어라인 프레임
+  ctx.save();
+  roundRectPath(ctx, 12, 12, W - 24, H - 24, 46);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = th.line;
+  ctx.stroke();
+  roundRectPath(ctx, 26, 26, W - 52, H - 52, 38);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = th.lineSoft;
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.textBaseline = "alphabetic";
+
+  // 4) 상단 브랜드 + TIER 인장
+  flexDrawDiamond(ctx, PAD + 12, 92, 9, th.hi, th.lo, null);
+  ctx.save();
+  ctx.font = flexCanvasFont(800, 25);
+  ctx.fillStyle = flexGoldGradient(ctx, th, PAD, PAD + 520);
+  flexCanvasSpacedText(ctx, "NAEJIPCUT · MY TIER REPORT", PAD + 36, 102, 4);
+  ctx.restore();
+
+  var sealX = X2 - 118, sealY = 46, sealW = 118, sealH = 130;
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.45)";
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 8;
+  flexHexPath(ctx, sealX, sealY, sealW, sealH);
+  ctx.fillStyle = flexGoldGradient(ctx, th, sealX, sealX + sealW);
+  ctx.fill();
+  ctx.restore();
+  flexHexPath(ctx, sealX + 7, sealY + 8, sealW - 14, sealH - 16);
+  var sealBg = ctx.createLinearGradient(sealX, sealY, sealX + sealW, sealY + sealH);
+  sealBg.addColorStop(0, "#14181F");
+  sealBg.addColorStop(1, "#07090D");
+  ctx.fillStyle = sealBg;
+  ctx.fill();
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.fillStyle = th.mid;
+  ctx.font = flexCanvasFont(900, 16);
+  ctx.fillText("TIER", sealX + sealW / 2, sealY + 47);
+  ctx.font = flexCanvasFont(900, 54);
+  ctx.fillStyle = flexGoldGradient(ctx, th, sealX, sealX + sealW);
+  ctx.fillText(r.grade, sealX + sealW / 2, sealY + 100);
+  ctx.restore();
+
+  // 5) 칭호·근거
+  var titleSize = flexFitFont(ctx, r.title, CW - 140, 900, 104, 64);
+  ctx.save();
+  ctx.font = flexCanvasFont(900, titleSize);
+  ctx.fillStyle = flexGoldGradient(ctx, th, PAD, PAD + 620);
+  ctx.shadowColor = "rgba(0,0,0,0.35)";
+  ctx.shadowBlur = 6;
+  ctx.shadowOffsetY = 4;
+  ctx.fillText(r.title, PAD, 300);
+  ctx.restore();
+
+  ctx.fillStyle = th.sub;
+  ctx.font = flexCanvasFont(600, 29);
+  ctx.fillText("내 현금·월급 컷 기준, 실부담 닿는 최고가 단지 가격 위치", PAD, 356);
+
+  ctx.strokeStyle = th.lineSoft;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(PAD, 398);
+  ctx.lineTo(X2, 398);
+  ctx.stroke();
+
+  // 6~11) 본문 블록: 가용 높이에 맞춰 블록 사이 간격을 균등 배분한다 (금액 ON/OFF 모두 자연스럽게 채움)
+  var pills = (r.positives && r.positives.length) ? r.positives : [];
+  var pillFont = 29, pillH = 58, pillPadX = 26, pillGapX = 10, pillGapY = 10;
+  ctx.font = flexCanvasFont(800, pillFont);
+  var pillRows = [];
+  var curRow = [], curW = 0;
+  for (var pi = 0; pi < pills.length; pi++) {
+    var ptxt = String(pills[pi]);
+    var pw = Math.min(CW, ctx.measureText(ptxt).width + pillPadX * 2);
+    if (curRow.length && curW + pillGapX + pw > CW) {
+      pillRows.push({ items: curRow, w: curW });
+      curRow = [];
+      curW = 0;
+    }
+    curRow.push({ text: ptxt, w: pw });
+    curW += (curRow.length > 1 ? pillGapX : 0) + pw;
+  }
+  if (curRow.length) pillRows.push({ items: curRow, w: curW });
+  var pillsH = pillRows.length ? (pillRows.length * pillH + (pillRows.length - 1) * pillGapY) : 0;
+
+  var blocks = [];
+  blocks.push({
+    h: 76,
+    draw: function (y) { flexDrawMainMetric(ctx, th, r, PAD, y + 58); }
+  });
+  blocks.push({
+    h: 114,
+    draw: function (y) { flexDrawGauge(ctx, th, r, PAD, CW, X2, y); }
+  });
+  blocks.push({
+    h: 54,
+    draw: function (y) { flexDrawSelectionLine(ctx, th, r, PAD, y + 42); }
+  });
+  if (pillsH > 0) {
+    blocks.push({
+      h: pillsH,
+      draw: function (y) {
+        for (var ri = 0; ri < pillRows.length; ri++) {
+          var row = pillRows[ri];
+          var rx = PAD, ry = y + ri * (pillH + pillGapY);
+          for (var k = 0; k < row.items.length; k++) {
+            var it = row.items[k];
+            roundRectPath(ctx, rx, ry, it.w, pillH, pillH / 2);
+            ctx.fillStyle = th.pillBg;
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = th.pillLine;
+            ctx.stroke();
+            ctx.font = flexCanvasFont(800, pillFont);
+            ctx.fillStyle = th.pillText;
+            ctx.fillText(it.text, rx + pillPadX, ry + 39);
+            rx += it.w + pillGapX;
+          }
+        }
+      }
+    });
+  }
+  blocks.push({
+    h: 42,
+    draw: function (y) {
+      var by = y + 32;
+      flexDrawDiamond(ctx, PAD + 10, by - 11, 8, th.hi, th.lo, th.lineSoft);
+      ctx.font = flexCanvasFont(800, 33);
+      ctx.fillStyle = th.text2;
+      ctx.fillText(r.location || "", PAD + 34, by);
+    }
+  });
+  if (showAmounts) {
+    blocks.push({
+      h: 28 + 92 * 3 + 12 * 2,
+      draw: function (y) { flexDrawAmountsGrid(ctx, th, r, PAD, CW, y); }
+    });
+  }
+
+  var Y0 = 398, BOTTOM = 1240;
+  var totalH = 0;
+  for (var bi = 0; bi < blocks.length; bi++) totalH += blocks[bi].h;
+  var gapY = Math.floor((BOTTOM - Y0 - totalH) / (blocks.length + 1));
+  if (gapY < 8) gapY = 8;
+  var blockY = Y0 + gapY;
+  for (bi = 0; bi < blocks.length; bi++) {
+    blocks[bi].draw(blockY);
+    blockY += blocks[bi].h + gapY;
+  }
+  // 12) 구석 작은 주소
+  ctx.save();
+  ctx.textAlign = "right";
+  ctx.globalAlpha = 0.82;
+  ctx.font = flexCanvasFont(600, 22);
+  ctx.fillStyle = th.sub;
+  ctx.fillText(FLEX_CARD_FOOTER, X2, H - 52);
+  ctx.restore();
+
+  return cv;
+}
+function flexDataUrlToBlob(dataUrl) {
+  try {
+    var parts = String(dataUrl).split(",");
+    if (parts.length < 2) return null;
+    var bin = atob(parts[1]);
+    var len = bin.length;
+    var arr = new Uint8Array(len);
+    for (var i = 0; i < len; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: "image/png" });
+  } catch (e) {
+    return null;
+  }
+}
+function flexDownloadDataUrl(dataUrl, fileName) {
+  var link = document.createElement("a");
+  link.download = fileName;
+  link.href = dataUrl;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+function saveFlexReportImage() {
+  try {
+    var r = computeFlexReport(currentCond());
+    if (!r) { showAppToast("성적표를 준비 중이에요. 잠시 후 다시 눌러 주세요"); return; }
+    var cv = drawFlexReportCanvas(r, !!flexShowAmounts);
+    var dataUrl = cv.toDataURL("image/png");
+    flexDownloadDataUrl(dataUrl, flexReportFileName(r));
+    flexTrack("flex_save", { grade: r.grade, amounts: flexShowAmounts ? "on" : "off" });
+    showAppToast("성적표 이미지를 저장했어요");
+  } catch (err) {
+    try { showAppToast("이미지를 저장하지 못했어요. 잠시 후 다시 시도해 주세요"); } catch (e2) {}
+  }
+}
+function shareFlexReport() {
+  try {
+    var r = computeFlexReport(currentCond());
+    if (!r) { showAppToast("성적표를 준비 중이에요. 잠시 후 다시 눌러 주세요"); return; }
+    var grade = r.grade;
+    var cv = drawFlexReportCanvas(r, !!flexShowAmounts);
+    var dataUrl = cv.toDataURL("image/png");
+    var fileName = flexReportFileName(r);
+    var fallback = function() {
+      try { flexDownloadDataUrl(dataUrl, fileName); } catch (e) {}
+      flexTrack("flex_share", { grade: grade, mode: "download" });
+      showAppToast("공유 시트를 쓸 수 없어 성적표 이미지를 저장했어요");
+    };
+    if (typeof navigator === "undefined" || typeof navigator.share !== "function" || typeof File !== "function") {
+      fallback();
+      return;
+    }
+    var blob = flexDataUrlToBlob(dataUrl);
+    var file = blob ? new File([blob], fileName, { type: "image/png" }) : null;
+    if (!file || (typeof navigator.canShare === "function" && !navigator.canShare({ files: [file] }))) {
+      fallback();
+      return;
+    }
+    var pd;
+    try {
+      pd = navigator.share({ files: [file], title: "내집컷 · 내 조건 등급표", text: buildFlexShareText(r) });
+    } catch (errSync) {
+      fallback();
+      return;
+    }
+    if (pd && typeof pd.then === "function") {
+      pd.then(function() {
+        flexTrack("flex_share", { grade: grade, mode: "native" });
+      }).catch(function(err) {
+        if (err && (err.name === "AbortError" || err.name === "NotAllowedError")) return;
+        fallback();
+      });
+    } else {
+      flexTrack("flex_share", { grade: grade, mode: "native" });
+    }
+  } catch (err) {
+    try { showAppToast("성적표 이미지를 만들지 못했어요. 잠시 후 다시 시도해 주세요"); } catch (e2) {}
+  }
+}
+function copyFlexReportText(withLink) {
+  try {
+    var r = computeFlexReport(currentCond());
+    if (!r) { showAppToast("성적표를 준비 중이에요. 잠시 후 다시 눌러 주세요"); return; }
+    var payload = buildFlexSharePayload(r, !!withLink);
+    flexTrack("flex_copy", { grade: r.grade, mode: withLink ? "link" : "text" });
+    var handle = function(ok) {
+      if (ok) showAppToast(withLink ? "공유 문구와 링크를 복사했어요" : "공유 문구를 복사했어요");
+      else showAppToast("문구를 복사하지 못했어요. 성적표 이미지를 공유해 보세요");
+    };
+    var pr = copyTextToClipboard(payload);
+    if (pr && typeof pr.then === "function") pr.then(handle);
+    else handle(true);
+  } catch (err) {
+    try { showAppToast("공유 문구를 복사하지 못했어요"); } catch (e2) {}
+  }
 }
 
 function applyTypeToRow(d, idx) {

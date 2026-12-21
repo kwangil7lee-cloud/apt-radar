@@ -12,7 +12,7 @@
 - 익명 ID는 브라우저 localStorage에만 두고, 서버에는 해시값만 저장해 일별 고유 사용자 수를 센다.
 - 내 조건(현금·연소득 등)은 지금처럼 브라우저에만 저장된다.
 
-## 이벤트 12개
+## 이벤트 15개
 
 | 이벤트 | 발생 지점 |
 |---|---|
@@ -28,9 +28,14 @@
 | `share_link` | 링크 복사·공유 클릭 |
 | `return_visit` | 저장 조건이 있는 브라우저가 다른 날 재방문 (경과일 구간 포함) |
 | `new_homes_view` | 재방문 시 새로 열린 집 배너 확인 |
+| `flex_save` | 내 조건 등급표 `성적표 이미지 저장` 클릭 (`grade`, `amounts`: `on`/`off`) |
+| `flex_share` | 내 조건 등급표 `성적표 이미지 공유` 클릭 (`grade`, `mode`: `native` 공유 시트 / `download` 폴백 저장) |
+| `flex_copy` | 내 조건 등급표 공유 문구 복사 (`grade`, `mode`: `text` 문구만 / `link` 링크 포함) |
 
 - 원클릭 프리셋은 고정된 3개 조합(현금 2억·연봉 6천 / 3억·8천 / 5억·1억)의 이름만 보내고, 사용자가 직접 입력한 금액은 보내지 않는다.
 - 내 조건 레이더의 '요약 + 링크 복사' 버튼은 기존 `shareOrCopyLink`를 거쳐 `share_link`로 집계된다(새 이벤트 없음).
+- `flex_*` 이벤트 props는 `grade`(등급 한 글자 `s`/`a`/`b`/`c`/`d`)와 선택 항목만 보낸다. 현금·연소득·실부담 금액과 단지명은 이미지·문구·이벤트 어디에도 넣지 않는다(서버가 소문자화).
+- 등급표 공유 문구의 링크(`https://apt-radar-5gh.pages.dev/?utm_source=share&utm_campaign=max_card`)로 들어온 방문은 기존 `visit` 이벤트의 `source` 값(`share`)으로 그대로 집계된다 — `cnt:YYYY-MM-DD:visit:src:share`, `ucnt:YYYY-MM-DD:visit`에 포함. 별도 출처 목록 없이 `utm_source` 값을 그대로 쓰므로 추가 설정은 없다.
 
 ## 한 번만 필요한 Cloudflare 설정
 
