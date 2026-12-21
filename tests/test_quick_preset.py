@@ -1,0 +1,323 @@
+"""첫 화면 원클릭 프리셋(현금 2억·연봉 6천 / 3억·8천 / 5억·1억) + preset_click 이벤트 검증.
+
+실행: python3 -m unittest discover -s tests -v  (저장소 루트에서)
+
+- build_site.py·dist/index.html·dist/app.js에 프리셋 칩·함수·이벤트 호출이 들어갔는지
+- quickjs로 applyQuickPreset을 실행해 입력값 세팅·활성 칩 강조·트래킹·결과 접기 호출을 확인
+- functions/api/event.js가 preset_click을 받아 프리셋별로 집계하는지 quickjs로 확인
+"""
+import json
+import os
+import re
+import sys
+import unittest
+from datetime import datetime, timedelta, timezone
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
+import build_site as bs  # noqa: E402
+
+try:
+    import quickjs  # type: ignore
+except Exception:  # pragma: no cover - 환경에 따라 없을 수 있음
+    quickjs = None
+
+try:
+    import esprima  # type: ignore
+except Exception:  # pragma: no cover
+    esprima = None
+
+DIST = os.path.join(REPO_ROOT, "dist")
+EVENT_JS = os.path.join(REPO_ROOT, "functions", "api", "event.js")
+KST = timezone(timedelta(hours=9))
+
+PRESETS = [
+    ("cash2_inc6", 20000, 6000, "현금 2억", "연봉 6천"),
+    ("cash3_inc8", 30000, 8000, "현금 3억", "연봉 8천"),
+    ("cash5_inc10", 50000, 10000, "현금 5억", "연봉 1억"),
+]
+
+
+def _extract_preset_block(app_js):
+    start = app_js.index("// ── 첫 화면 원클릭 프리셋 ──")
+    end = app_js.index("// 진짜 필요 현금", start)
+    return app_js[start:end]
+
+
+class QuickPresetStaticTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(DIST, "index.html"), encoding="utf-8") as f:
+            cls.index = f.read()
+        with open(os.path.join(DIST, "app.js"), encoding="utf-8") as f:
+            cls.app = f.read()
+        with open(os.path.join(REPO_ROOT, "build_site.py"), encoding="utf-8-sig") as f:
+            cls.source = f.read()
+        with open(EVENT_JS, encoding="utf-8") as f:
+            cls.event_js = f.read()
+        with open(os.path.join(REPO_ROOT, "docs", "analytics-events.md"), encoding="utf-8") as f:
+            cls.doc = f.read()
+
+    def test_three_preset_chips_live_in_source_and_built_html(self):
+        for html in (self.index, self.source):
+            for pid, cash, inc, main, sub in PRESETS:
+                self.assertIn('class="preset-chip" data-preset="%s" onclick="applyQuickPreset(\'%s\')"' % (pid, pid), html)
+                self.assertIn('<span class="pc-main">%s</span><span class="pc-sub">%s</span>' % (main, sub), html)
+            self.assertIn('id="presetBox"', html)
+            self.assertIn('class="preset-chips" role="group"', html)
+
+    def test_presets_sit_above_form_and_summary_on_first_screen(self):
+        # 헤드라인 아래, 접히는 필터 패널(filterPanelWrap) 바깥에 있어야 조건 패널이 접혀도 보인다
+        sub_idx = self.index.index('class="sub-line">내 현금·월급 컷에 딱 드는 집')
+        preset_idx = self.index.index('id="presetBox"')
+        summary_idx = self.index.index('id="filterSummaryBar"')
+        panel_idx = self.index.index('id="filterPanelWrap"')
+        self.assertTrue(sub_idx < preset_idx < summary_idx < panel_idx)
+
+    def test_app_js_matches_dist_and_preset_logic_present(self):
+        self.assertEqual(self.app, bs.APP_JS_CODE)
+        for needle in [
+            "var QUICK_PRESETS = {",
+            "function syncQuickPresets()",
+            "function applyQuickPreset(id)",
+            "cash2_inc6: { cash: 20000, inc: 6000 }",
+            "cash3_inc8: { cash: 30000, inc: 8000 }",
+            "cash5_inc10: { cash: 50000, inc: 10000 }",
+            'window.radarTrack("preset_click", { preset: id });',
+            'window.radarTrack("input_start", {}, true);',
+            "syncQuickPresets();",
+        ]:
+            self.assertIn(needle, self.app)
+        if esprima is not None:
+            esprima.parseScript(self.app)
+
+    def test_event_api_and_docs_allow_preset_click(self):
+        self.assertIn('"preset_click"', self.event_js)
+        self.assertIn("`preset_click`", self.doc)
+        self.assertIn("이벤트 12개", self.doc)
+        for pid, *_ in PRESETS:
+            self.assertIn(pid, self.doc)
+
+    def test_preset_css_and_mobile_touch_target(self):
+        for needle in [
+            ".preset-chips {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }}",
+            ".preset-chip.active {{ border-color: var(--gold); background: var(--gold);",
+            "@media (max-width:360px)",
+        ]:
+            self.assertIn(needle, self.source)
+        # 360px 이하 보정 규칙 안에 프리셋 크기 조정이 들어 있다
+        m = re.search(r"@media \(max-width:360px\) \{\{(.*?)\}\}\s*</style>", self.source, re.S)
+        self.assertIsNotNone(m)
+        self.assertIn(".preset-chip {{ min-height:44px;", m.group(1))
+
+
+@unittest.skipIf(quickjs is None, "quickjs 없음")
+class QuickPresetBehaviorTest(unittest.TestCase):
+    HARNESS = r'''
+var __renders = 0, __collapses = 0, __tracked = [];
+function __El(attrs) {
+  this.attrs = attrs || {};
+  this.style = {};
+  this.value = "";
+  this.innerText = "";
+  this.classes = {};
+  var self = this;
+  this.classList = {
+    toggle: function (c, on) { self.classes[c] = !!on; },
+    add: function (c) { self.classes[c] = true; },
+    remove: function (c) { self.classes[c] = false; },
+    contains: function (c) { return !!self.classes[c]; }
+  };
+}
+__El.prototype.getAttribute = function (k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; };
+__El.prototype.setAttribute = function (k, v) { this.attrs[k] = String(v); };
+
+var __chips = [
+  new __El({ "data-preset": "cash2_inc6" }),
+  new __El({ "data-preset": "cash3_inc8" }),
+  new __El({ "data-preset": "cash5_inc10" })
+];
+var __budBtns = [10000, 20000, 30000, 50000, 100000].map(function (v) { return new __El({ "data-v": String(v) }); });
+var __customBtn = new __El({});
+__budBtns.push(__customBtn);
+var __incBtns = [5000, 7000, 10000, 15000, 0].map(function (v) { return new __El({ "data-inc": String(v) }); });
+var __ids = {};
+["btnCustomCash", "customCashWrap", "cashNum", "cashRange", "customCashLabel"].forEach(function (id) { __ids[id] = new __El({}); });
+
+var document = {
+  querySelectorAll: function (sel) {
+    if (sel === ".preset-chip") return __chips;
+    if (sel === ".bud-btn" || sel === ".house-btn" || sel === ".goal-btn") return __budBtns;
+    if (sel === ".inc-btn") return __incBtns;
+    return [];
+  },
+  getElementById: function (id) { return __ids[id] || null; }
+};
+var window = { radarTrack: function (ev, props, once) { __tracked.push([ev, props, once === true]); } };
+var curCash = 30000, curIncome = 10000, showLimit = 25;
+function fmtEok(m) { return String(m); }
+// 실제 renderAll()도 updateFilterSummary() 다음에 syncQuickPresets()를 호출한다
+function renderAll() { __renders++; syncQuickPresets(); }
+function collapseFilterPanel() { __collapses++; }
+''' + _extract_preset_block(bs.APP_JS_CODE) + r'''
+var __out = {};
+function __snapshot() {
+  return {
+    cash: curCash, inc: curIncome, renders: __renders, collapses: __collapses, showLimit: showLimit,
+    tracked: __tracked.slice(),
+    chips: __chips.map(function (c) { return { cls: !!c.classes.active, pressed: c.getAttribute("aria-pressed") }; }),
+    cashNum: __ids.cashNum.value, cashRange: __ids.cashRange.value, cashLabel: __ids.customCashLabel.innerText,
+    customWrap: __ids.customCashWrap.style.display, customActive: !!__customBtn.classes.active,
+    budActive: __budBtns.slice(0, 5).map(function (b) { return !!b.classes.active; }),
+    incActive: __incBtns.map(function (b) { return !!b.classes.active; })
+  };
+}
+__out.initial = __snapshot();
+applyQuickPreset("cash2_inc6");
+__out.cash2 = __snapshot();
+applyQuickPreset("cash3_inc8");
+__out.cash3 = __snapshot();
+applyQuickPreset("cash5_inc10");
+__out.cash5 = __snapshot();
+applyQuickPreset("unknown_id");
+__out.unknown = __snapshot();
+// 프리셋이 아닌 값(직접 입력)으로 바꾸면 강조가 풀린다
+curCash = 42000; curIncome = 6000; syncQuickPresets();
+__out.custom = __snapshot();
+JSON.stringify(__out);
+'''
+
+
+    def test_apply_preset_sets_values_syncs_ui_tracks_and_collapses(self):
+        ctx = quickjs.Context()
+        ctx.eval(self.HARNESS)
+        res = json.loads(ctx.eval("JSON.stringify(__out)"))
+
+        # 처음에는 어느 칩도 활성 아님 (기본값 3억·1억은 프리셋과 다름)
+        self.assertEqual([c["cls"] for c in res["initial"]["chips"]], [False, False, False])
+
+        expect = {
+            "cash2": (20000, 6000, 0, 1, "cash2_inc6"),
+            "cash3": (30000, 8000, 1, 2, "cash3_inc8"),
+            "cash5": (50000, 10000, 2, 3, "cash5_inc10"),
+        }
+        for key, (cash, inc, chip_idx, bud_idx, pid) in expect.items():
+            s = res[key]
+            self.assertEqual(s["cash"], cash)
+            self.assertEqual(s["inc"], inc)
+            self.assertEqual(s["cashNum"], cash)
+            self.assertEqual(s["cashLabel"], str(cash))
+            self.assertEqual(s["customWrap"], "none")
+            self.assertFalse(s["customActive"])
+            self.assertEqual([i == bud_idx for i in range(5)], s["budActive"])
+            self.assertEqual([c["cls"] for c in s["chips"]], [i == chip_idx for i in range(3)])
+            self.assertEqual(s["chips"][chip_idx]["pressed"], "true")
+            self.assertEqual(s["renders"], chip_idx + 1)
+            self.assertEqual(s["collapses"], chip_idx + 1)
+            self.assertEqual(s["tracked"][-1], ["preset_click", {"preset": pid}, False])
+            self.assertEqual(s["tracked"][-2], ["input_start", {}, True])
+
+        # 5억·1억은 기존 연소득 '1억' 버튼과도 일치한다
+        self.assertEqual(res["cash5"]["incActive"], [False, False, True, False, False])
+        # 6천·8천은 기존 버튼(5천/7천/1억/1.5억/제한없음)에 없어 아무 버튼도 켜지지 않는다
+        self.assertEqual(res["cash2"]["incActive"], [False, False, False, False, False])
+        self.assertEqual(res["cash3"]["incActive"], [False, False, False, False, False])
+
+        # 알 수 없는 id는 아무것도 바꾸지 않는다
+        self.assertEqual(res["unknown"]["cash"], 50000)
+        self.assertEqual(res["unknown"]["renders"], 3)
+        self.assertEqual(res["unknown"]["collapses"], 3)
+
+        # 직접 입력한 현금이면 프리셋 강조 해제
+        self.assertEqual([c["cls"] for c in res["custom"]["chips"]], [False, False, False])
+
+
+EVENT_SHIM_JS = r'''
+function Response(body, init) {
+  this._body = typeof body === "string" ? body : String(body);
+  this.status = (init && init.status) || 200;
+  this.headers = (init && init.headers) || {};
+}
+function TextEncoder() {}
+TextEncoder.prototype.encode = function (str) {
+  var out = [];
+  for (var i = 0; i < str.length; i++) {
+    var c = str.charCodeAt(i);
+    if (c < 0x80) out.push(c);
+    else if (c < 0x800) out.push(0xC0 | (c >> 6), 0x80 | (c & 63));
+    else out.push(0xE0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+  }
+  return new Uint8Array(out);
+};
+var crypto = {
+  subtle: { digest: function () { return Promise.resolve(new Uint8Array(12).fill(7)); } }
+};
+function makeKV() {
+  var store = {};
+  return {
+    get: function (k) { return Promise.resolve(Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null); },
+    put: function (k, v) { store[k] = String(v); return Promise.resolve(); },
+    _store: store
+  };
+}
+var __env = { RADAR_EVENTS: makeKV() };
+var __req = null;
+var __out = null;
+'''
+
+
+@unittest.skipIf(quickjs is None, "quickjs 없음")
+class EventApiPresetClickTest(unittest.TestCase):
+    def _run_post(self, payload):
+        with open(EVENT_JS, encoding="utf-8") as f:
+            src = re.sub(r"^\s*export\s+", "", f.read(), flags=re.M)
+        ctx = quickjs.Context()
+        ctx.eval(EVENT_SHIM_JS)
+        ctx.eval(src)
+        ctx.eval("var __payload = " + json.dumps(payload, ensure_ascii=False) + ";")
+        ctx.eval(
+            r'''
+            var __req = {
+              url: "https://apt-radar-5gh.pages.dev/api/event",
+              headers: { get: function () { return null; } },
+              text: function () { return Promise.resolve(JSON.stringify(__payload)); }
+            };
+            onRequestPost({ request: __req, env: __env }).then(function (res) {
+              __out = JSON.stringify({ status: res.status, body: JSON.parse(res._body), store: __env.RADAR_EVENTS._store });
+            }).catch(function (e) { __out = JSON.stringify({ error: String(e) }); });
+            '''
+        )
+        for _ in range(200):
+            if ctx.eval("__out !== null"):
+                break
+            if not ctx.execute_pending_job():
+                break
+        out = ctx.eval("__out")
+        self.assertTrue(out, "event.js 핸들러가 끝나지 않았습니다")
+        return json.loads(out)
+
+    def test_preset_click_is_stored_with_preset_counter(self):
+        res = self._run_post({
+            "event": "preset_click", "source": "threads", "device": "mobile", "anon": "anon-1",
+            "props": {"preset": "cash2_inc6"},
+        })
+        self.assertEqual(res["status"], 202)
+        self.assertTrue(res["body"]["stored"])
+        today = datetime.now(KST).strftime("%Y-%m-%d")
+        store = res["store"]
+        self.assertEqual(store[f"cnt:{today}:preset_click"], "1")
+        self.assertEqual(store[f"cnt:{today}:preset_click:preset:cash2_inc6"], "1")
+        self.assertEqual(store[f"cnt:{today}:preset_click:src:threads"], "1")
+        self.assertEqual(store[f"cnt:{today}:preset_click:device:mobile"], "1")
+        self.assertEqual(store[f"ucnt:{today}:preset_click"], "1")
+
+    def test_unknown_event_still_rejected(self):
+        res = self._run_post({"event": "not_an_event", "source": "direct", "device": "mobile", "anon": "anon-1", "props": {}})
+        self.assertEqual(res["status"], 400)
+        self.assertEqual(res["body"]["reason"], "bad_event")
+
+
+if __name__ == "__main__":
+    unittest.main()

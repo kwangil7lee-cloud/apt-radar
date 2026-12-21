@@ -12,13 +12,14 @@
 - 익명 ID는 브라우저 localStorage에만 두고, 서버에는 해시값만 저장해 일별 고유 사용자 수를 센다.
 - 내 조건(현금·연소득 등)은 지금처럼 브라우저에만 저장된다.
 
-## 이벤트 11개
+## 이벤트 12개
 
 | 이벤트 | 발생 지점 |
 |---|---|
 | `visit` | 앱 진입 (utm_source·기기 구분) |
-| `input_start` | 조건 패널 첫 조작 |
-| `input_complete` | "조건 적용하고 단지 목록 보기" 클릭 (금액 구간 포함) |
+| `input_start` | 조건 패널 첫 조작 또는 첫 화면 원클릭 프리셋 클릭 |
+| `preset_click` | 첫 화면 원클릭 프리셋 클릭 (`preset`: `cash2_inc6` / `cash3_inc8` / `cash5_inc10`) |
+| `input_complete` | "조건 적용하고 단지 목록 보기" 클릭 · 원클릭 프리셋 클릭 (금액 구간 포함) |
 | `result_view` | 같은 클릭 시 결과 수 구간 |
 | `empty_result` | 결과가 0개일 때 |
 | `card_click` | 단지 카드 클릭 |
@@ -28,6 +29,7 @@
 | `return_visit` | 저장 조건이 있는 브라우저가 다른 날 재방문 (경과일 구간 포함) |
 | `new_homes_view` | 재방문 시 새로 열린 집 배너 확인 |
 
+- 원클릭 프리셋은 고정된 3개 조합(현금 2억·연봉 6천 / 3억·8천 / 5억·1억)의 이름만 보내고, 사용자가 직접 입력한 금액은 보내지 않는다.
 - 내 조건 레이더의 '요약 + 링크 복사' 버튼은 기존 `shareOrCopyLink`를 거쳐 `share_link`로 집계된다(새 이벤트 없음).
 
 ## 한 번만 필요한 Cloudflare 설정
@@ -51,7 +53,7 @@ curl -H "x-radar-admin: <RADAR_ADMIN_TOKEN>" \
 ```
 
 응답 키 예: `ucnt:2026-12-20:visit`(그날 고유 방문자), `cnt:2026-12-20:visit:src:threads`(출처별 방문),
-`ucnt:2026-12-20:input_complete`(그날 고유 입력 완료자).
+`ucnt:2026-12-20:input_complete`(그날 고유 입력 완료자), `cnt:2026-12-20:preset_click:preset:cash2_inc6`(프리셋별 클릭 수).
 
 ## 한계
 
