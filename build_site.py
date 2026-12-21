@@ -2930,6 +2930,7 @@ function renderAll() {
   syncQuickPresets();
   renderNewOpenBanner();
   renderThresholdCard();
+  renderFlexCard();
   var subWrap = document.getElementById("subFilterWrap");
   if (subWrap) subWrap.style.display = (curView === "FILTER") ? "" : "none";
   updateCompareBar();
@@ -3195,6 +3196,221 @@ function calcStressInfo(d) {
   else if (p4 <= 42) { cls = "pay-press"; shortTxt = "월 상환 압박"; }
   else { cls = "pay-risk"; shortTxt = "월 상환 위험"; }
   return { hasLoan: true, hasNet: true, m4: m4, pct: p4, cls: cls, shortTxt: shortTxt, fullTxt: jd.txt };
+}
+
+// ── 1단계 내 조건 등급표 카드 ──
+// 내 현금·월급 컷 기준, 실부담이 닿는 최고가 단지가 전체 가격 분포에서 어디쯤인지 보여 주는 등급 카드.
+// 기본은 프라이버시 보호(금액·구체 단지명 비노출, 지역까지만 표기)이고
+// '금액 보여주기' 토글을 사용자가 직접 켤 때만 요약 금액을 표시한다.
+// 2단계(이미지 저장·공유)에서 캡처하기 좋게 모든 내용을 #flexCard 한 덩어리(.fc-inner)로 그린다.
+var flexShowAmounts = false;
+var __flexCache = { rowsRef: null, key: "", report: null };
+var FLEX_GRADE_TITLES = { S: "최상위 컷", A: "상위 티어", B: "탄탄한 선택권", C: "지역 공략형", D: "지금부터 쌓는 구간" };
+var FLEX_GYEONGGI_PREFIXES = ["수원시","용인시","성남시","화성시","하남시","고양시","안양시","안산시","광명시","부천시","평택시","남양주시","김포시","파주시","시흥시","의정부시","구리시","군포시","의왕시","광주시","오산시","이천시","안성시","양주시","포천시","여주시","동두천시","과천시","가평군","양평군","연천군"];
+var FLEX_INCHEON_PREFIXES = ["연수구","남동구","부평구","계양구","미추홀구","강화군","옹진군","검단구","영종구","제물포구","서해구","서구","중구","동구"];
+var FLEX_SEOUL_GU = ["강남구","서초구","송파구","강동구","용산구","성동구","광진구","마포구","서대문구","은평구","종로구","성북구","강북구","도봉구","노원구","동대문구","중랑구","영등포구","동작구","관악구","양천구","구로구","금천구"];
+
+function flexGradeForPct(pct) {
+  pct = Number(pct);
+  if (!isFinite(pct) || pct < 0) pct = 100;
+  if (pct <= 5) return "S";
+  if (pct <= 15) return "A";
+  if (pct <= 35) return "B";
+  if (pct <= 60) return "C";
+  return "D";
+}
+function flexGradeTitle(grade) {
+  return FLEX_GRADE_TITLES[grade] || FLEX_GRADE_TITLES.D;
+}
+function flexPctText(pct) {
+  pct = Number(pct);
+  if (!isFinite(pct) || pct <= 0) return "0%";
+  if (pct < 0.1) return "<0.1%";
+  var r = Math.round(pct * 10) / 10;
+  if (r >= 100) return "100%";
+  return (r % 1 === 0 ? String(r) : r.toFixed(1)) + "%";
+}
+function flexRegionLabel(sgg, grp) {
+  var raw = String(sgg || "").trim();
+  var shortNm = raw.split(" ")[0];
+  function startsWithAny(list) {
+    for (var i = 0; i < list.length; i++) {
+      if (raw === list[i] || raw.indexOf(list[i]) === 0) return true;
+    }
+    return false;
+  }
+  if (grp === "SEOUL") return "서울 " + shortNm;
+  if (grp === "BUSAN") return "부산 " + shortNm;
+  if (grp === "DAEGU") return "대구 " + shortNm;
+  if (grp === "DAEJEON") return "대전 " + shortNm;
+  if (grp === "GWANGJU") return "광주 " + shortNm;
+  if (grp === "ULSAN") return "울산 " + shortNm;
+  if (grp === "METRO") {
+    if (FLEX_SEOUL_GU.indexOf(shortNm) !== -1) return "서울 " + shortNm;
+    if (startsWithAny(FLEX_INCHEON_PREFIXES)) return "인천 " + shortNm;
+    if (startsWithAny(FLEX_GYEONGGI_PREFIXES)) return "경기 " + shortNm;
+    return shortNm;
+  }
+  return shortNm;
+}
+function flexUniverseOk(d, cond) {
+  if (!d) return false;
+  if (!(Number(d[6]) > 0)) return false;
+  if (cond.mode === "GAP") {
+    if (Number(d[26]) === 1) return false;
+    if (cond.houses >= 3) return false;
+    if (!(Number(d[9]) > 0)) return false;
+    if (!(Number(d[8]) > 0)) return false;
+  }
+  return true;
+}
+function computeFlexReport(cond) {
+  cond = sanitizeCond(cond);
+  var key = condKey(cond);
+  if (__flexCache.rowsRef === ROWS && __flexCache.key === key) return __flexCache.report;
+  var rows = ROWS || [];
+  var mode = cond.mode;
+  var report = null;
+  withCond(cond, function() {
+    var total = 0, regionTotal = 0, i, d;
+    for (i = 0; i < rows.length; i++) {
+      d = rows[i];
+      if (!flexUniverseOk(d, cond)) continue;
+      total++;
+      if (cond.reg === "ALL" || matchRegion(d, cond.reg)) regionTotal++;
+    }
+    if (total <= 0) return;
+    var eligibleCount = 0, maxSale = 0, topRow = null, maxReq = 0, bargainCount = 0;
+    for (i = 0; i < rows.length; i++) {
+      d = rows[i];
+      if (!passCoreFilters(d, cond)) continue;
+      var req = calcRealBurden(d, mode);
+      if (!(req > 0) || req > cond.cash) continue;
+      eligibleCount++;
+      var sale = Number(d[6]) || 0;
+      if (sale > maxSale) { maxSale = sale; topRow = d; maxReq = req; }
+      if (Number(d[13]) >= 70 || d[17] === "DROP" || d[17] === "KB_LOW") bargainCount++;
+    }
+    if (eligibleCount <= 0 || !topRow) return;
+    var higherCount = 0;
+    for (i = 0; i < rows.length; i++) {
+      d = rows[i];
+      if (!flexUniverseOk(d, cond)) continue;
+      if ((Number(d[6]) || 0) > maxSale) higherCount++;
+    }
+    var topPct = (higherCount / total) * 100;
+    var grade = flexGradeForPct(topPct);
+    var nationalPct = (eligibleCount / total) * 100;
+    var regionPct = regionTotal > 0 ? (eligibleCount / regionTotal) * 100 : 0;
+    var scopeLabel = (cond.reg === "ALL") ? "전국" : filterRegionLabel(cond.reg);
+    var reachEm = (topPct < 1) ? "1% 이내" : (Math.max(1, Math.round(topPct)) + "%");
+    var reachText = "상위 " + reachEm + " 가격대까지 도달";
+    var nationalText = "전국 " + total.toLocaleString() + "단지 중 " + flexPctText(nationalPct) + " 선택 가능";
+    var regionText = (cond.reg === "ALL") ? "" : (scopeLabel + " 단지 중 " + flexPctText(regionPct) + " 선택 가능");
+    // 긍정 타이틀: 지역 내 선택권 % → 월 상환 여유 → 전세가율 안전 → 급매 발견. 불안·감점 표현은 넣지 않는다.
+    // 지역을 고르면 '지역 단지 중 OO% 선택 가능'을 항상 첫 타이틀로 보장하고,
+    // 전국이면 다른 긍정 신호가 하나도 없을 때 선택권 타이틀을 최소 보장으로 넣는다(전국 선택률 문장 중복 방지).
+    var positives = [];
+    var scopeTitle = (cond.reg === "ALL") ? ("전국 단지 중 " + flexPctText(nationalPct) + " 선택 가능") : regionText;
+    if (cond.reg !== "ALL") positives.push(scopeTitle);
+    var psi = null;
+    if (mode === "LIVE") { try { psi = calcStressInfo(topRow); } catch (e) { psi = null; } }
+    if (psi) {
+      if (!psi.hasLoan) positives.push("현금 매수 · 월 원리금 없음");
+      else if (psi.cls === "pay-safe") positives.push("월급으로 버티는 집");
+    }
+    var jr = Number(topRow[8] || 0);
+    var warnLv = String(topRow[21] || "");
+    if (jr > 0 && jr <= 78 && warnLv !== "RED") positives.push("전세가율 " + jr + "% · 하방 지지");
+    if (bargainCount > 0) positives.push("급매 " + bargainCount.toLocaleString() + "곳 발견");
+    if (positives.length === 0) positives.push(scopeTitle);
+    positives = positives.slice(0, 3);
+    var monthlyTxt = "–";
+    if (mode === "LIVE") {
+      if (psi && psi.hasLoan && psi.m4 > 0) monthlyTxt = "월 " + psi.m4.toLocaleString() + "만 원";
+      else if (psi && !psi.hasLoan) monthlyTxt = "없음 (현금 매수)";
+    } else {
+      monthlyTxt = "없음 (전세 낀 갭)";
+    }
+    report = {
+      grade: grade, title: flexGradeTitle(grade),
+      topPct: topPct, reachEm: reachEm, reachText: reachText,
+      nationalPct: nationalPct, nationalText: nationalText,
+      regionPct: regionPct, regionText: regionText, scopeLabel: scopeLabel,
+      positives: positives,
+      location: flexRegionLabel(topRow[2], topRow[1]),
+      eligibleCount: eligibleCount, total: total, regionTotal: regionTotal,
+      amounts: {
+        cash: fmtEok(cond.cash),
+        income: cond.inc > 0 ? shortIncomeText(cond.inc) : "제한 없음",
+        maxSale: fmtEok(maxSale),
+        burden: fmtEok(maxReq),
+        monthly: monthlyTxt,
+        eligible: eligibleCount.toLocaleString() + "곳"
+      }
+    };
+  });
+  __flexCache = { rowsRef: ROWS, key: key, report: report };
+  return report;
+}
+function buildFlexCardHtml(r) {
+  var html = '<div class="fc-inner">';
+  html += '<div class="fc-top"><span class="fc-brand">NAEJIPCUT · MY TIER REPORT</span><span class="fc-grade fc-seal" aria-label="등급 ' + escHtml(r.grade) + '"><span class="fc-seal-tier">TIER</span><span class="fc-seal-letter">' + escHtml(r.grade) + '</span></span></div>';
+  html += '<div class="fc-title">' + escHtml(r.title) + '</div>';
+  html += '<div class="fc-reason">내 현금·월급 컷 기준, 실부담 닿는 최고가 단지 가격 위치</div>';
+  html += '<div class="fc-metrics">';
+  html += '<div class="fc-metric-main">상위 <span class="fc-em">' + escHtml(r.reachEm) + '</span> 가격대까지 도달</div>';
+  var pinPos = Math.max(4, Math.min(96, Number(r.topPct) || 0));
+  var fillPct = Math.max(1.5, Math.min(100, Number(r.topPct) || 0));
+  html += '<div class="fc-gauge" role="img" aria-label="전국 가격 분포에서 내 도달 위치 상위 ' + escHtml(r.reachEm) + '">' +
+    '<div class="fc-gauge-head"><span class="fc-gauge-cap">전국 가격 스펙트럼 · 내 도달 위치</span><span class="fc-gauge-top">TOP <b>' + escHtml(r.reachEm) + '</b></span></div>' +
+    '<div class="fc-gauge-track"><span class="fc-gauge-fill" style="width:' + fillPct.toFixed(1) + '%"></span><span class="fc-gauge-pin" style="left:' + pinPos.toFixed(1) + '%"></span></div>' +
+    '<div class="fc-gauge-ends"><span>최상위 0%</span><span>하위 100%</span></div>' +
+    '</div>';
+  html += '<div class="fc-metric-sub">전국 ' + r.total.toLocaleString() + '단지 중 <span class="fc-em">' + escHtml(flexPctText(r.nationalPct)) + '</span> 선택 가능</div>';
+  html += '</div>';
+  html += '<div class="fc-positives">';
+  for (var i = 0; i < r.positives.length; i++) {
+    html += '<span class="fc-pill">' + escHtml(r.positives[i]) + '</span>';
+  }
+  html += '</div>';
+  html += '<div class="fc-loc">' + escHtml(r.location) + '</div>';
+  var on = !!flexShowAmounts;
+  html += '<div class="fc-toggle-row">' +
+    '<button type="button" class="fc-toggle" id="flexToggleBtn" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" onclick="toggleFlexAmounts()"><span class="fc-switch" aria-hidden="true"></span>' + (on ? '금액 숨기기' : '금액 보여주기') + '</button>' +
+    '<span class="fc-toggle-hint">현금·연소득·실부담은 기본 비공개</span></div>';
+  if (on) {
+    var a = r.amounts;
+    html += '<div class="fc-amounts" id="flexAmounts">' +
+      '<div class="fc-amt"><span class="fc-amt-lbl">보유 현금</span><span class="fc-amt-val">' + escHtml(a.cash) + '</span></div>' +
+      '<div class="fc-amt"><span class="fc-amt-lbl">연소득</span><span class="fc-amt-val">' + escHtml(a.income) + '</span></div>' +
+      '<div class="fc-amt"><span class="fc-amt-lbl">도달 최고가</span><span class="fc-amt-val">' + escHtml(a.maxSale) + '</span></div>' +
+      '<div class="fc-amt"><span class="fc-amt-lbl">실부담</span><span class="fc-amt-val">' + escHtml(a.burden) + '</span></div>' +
+      '<div class="fc-amt"><span class="fc-amt-lbl">월 원리금</span><span class="fc-amt-val">' + escHtml(a.monthly) + '</span></div>' +
+      '<div class="fc-amt"><span class="fc-amt-lbl">선택 가능 단지</span><span class="fc-amt-val">' + escHtml(a.eligible) + '</span></div>' +
+      '</div>';
+  }
+  html += '<div class="fc-foot">내집컷 apt-radar-5gh.pages.dev · 매일 08:30 업데이트</div>';
+  html += '</div>';
+  return html;
+}
+function renderFlexCard() {
+  var el = document.getElementById("flexCard");
+  if (!el) return;
+  if (curView !== "FILTER") { el.style.display = "none"; return; }
+  if (!isFullLoaded && ROWS.length < 1000) { el.style.display = "none"; el.innerHTML = ""; return; }
+  var r = computeFlexReport(currentCond());
+  if (!r) { el.style.display = "none"; el.innerHTML = ""; return; }
+  if (el.setAttribute) {
+    el.setAttribute("data-tier", r.grade);
+    el.setAttribute("data-flex-grade", r.grade);
+  }
+  el.innerHTML = buildFlexCardHtml(r);
+  el.style.display = "block";
+}
+function toggleFlexAmounts() {
+  flexShowAmounts = !flexShowAmounts;
+  renderFlexCard();
 }
 
 function applyTypeToRow(d, idx) {
@@ -5598,6 +5814,56 @@ def build_rows_and_index(items):
   .fb-submit {{ width:100%; height:50px; border:none; border-radius:14px; background:linear-gradient(135deg,#FBBF24,#38BDF8); color:#070B14; font-size:16px; font-weight:900; cursor:pointer; }}
   .fb-submit:disabled {{ opacity:0.55; cursor:default; }}
   .fb-privacy {{ text-align:center; font-size:11px; color:#94A3B8; font-weight:600; margin-top:8px; line-height:1.45; }}
+
+  /* 1단계 내 조건 등급표 카드 — 등급별 메탈릭 티어 테마 · 프리미엄 카드 질감 · 프라이버시 기본 보호 */
+  .flex-card {{ --fc-hi: #FFF6DC; --fc-mid: #F0D27C; --fc-lo: #C99B3F; --fc-ink: #101A2E; --fc-line: rgba(212,175,55,0.42); --fc-line-soft: rgba(212,175,55,0.20); --fc-glow-1: rgba(232,197,106,0.22); --fc-glow-2: rgba(56,189,248,0.10); --fc-bg-1: #111C33; --fc-bg-2: #0B1220; --fc-bg-3: #070C16; --fc-sub: #8E9BB0; --fc-text-2: #C7D2E2; --fc-pill-bg: rgba(212,175,55,0.10); --fc-pill-text: #F3E7C8; --fc-pill-line: rgba(212,175,55,0.38); --fc-sheen: rgba(255,246,214,0.14); --fc-mark: rgba(255,246,214,0.06); --fc-track: rgba(212,175,55,0.14); --fc-pin-ink: #12161F; position: relative; display: none; margin: 0 0 14px; padding: 24px 20px 18px; border-radius: 22px; overflow: hidden; color: #FFFFFF; background: radial-gradient(ellipse 86% 64% at 88% -12%, var(--fc-glow-1), transparent 62%), radial-gradient(ellipse 62% 52% at -8% 112%, var(--fc-glow-2), transparent 62%), linear-gradient(155deg, var(--fc-bg-1) 0%, var(--fc-bg-2) 52%, var(--fc-bg-3) 100%); border: 1px solid var(--fc-line); box-shadow: 0 18px 40px rgba(6,10,20,0.30), inset 0 0 0 4px rgba(0,0,0,0.30), inset 0 0 0 5px var(--fc-line-soft), inset 0 1px 0 rgba(255,255,255,0.16); }}
+  .flex-card[data-tier="S"] {{ --fc-hi: #FFF7D1; --fc-mid: #F5CE4E; --fc-lo: #B8861B; --fc-ink: #1A1304; --fc-line: rgba(245,205,90,0.62); --fc-line-soft: rgba(245,205,90,0.26); --fc-glow-1: rgba(250,205,70,0.30); --fc-glow-2: rgba(255,222,140,0.10); --fc-bg-1: #1A150A; --fc-bg-2: #0C0A06; --fc-bg-3: #020203; --fc-sub: #AB9E80; --fc-text-2: #E8DDC2; --fc-pill-bg: rgba(245,205,90,0.13); --fc-pill-text: #FCF0CC; --fc-pill-line: rgba(245,205,90,0.50); --fc-sheen: rgba(255,240,180,0.16); --fc-mark: rgba(245,205,90,0.075); --fc-track: rgba(245,205,90,0.16); }}
+  .flex-card[data-tier="A"] {{ --fc-hi: #FBF1D6; --fc-mid: #E4C990; --fc-lo: #A98A4E; --fc-ink: #16130A; --fc-line: rgba(214,196,146,0.52); --fc-line-soft: rgba(214,196,146,0.22); --fc-glow-1: rgba(28,170,140,0.30); --fc-glow-2: rgba(230,200,140,0.22); --fc-bg-1: #0D2A33; --fc-bg-2: #0A1B2E; --fc-bg-3: #050E18; --fc-sub: #8DA3AB; --fc-text-2: #D3DEE2; --fc-pill-bg: rgba(228,201,144,0.11); --fc-pill-text: #F5EBD3; --fc-pill-line: rgba(228,201,144,0.42); --fc-sheen: rgba(228,240,230,0.13); --fc-mark: rgba(228,201,144,0.07); --fc-track: rgba(228,201,144,0.16); }}
+  .flex-card[data-tier="B"] {{ --fc-hi: #FFFFFF; --fc-mid: #DCE5F2; --fc-lo: #8FA2BE; --fc-ink: #0D1526; --fc-line: rgba(190,206,230,0.50); --fc-line-soft: rgba(190,206,230,0.22); --fc-glow-1: rgba(78,130,240,0.30); --fc-glow-2: rgba(190,205,230,0.14); --fc-bg-1: #12295C; --fc-bg-2: #0C1B40; --fc-bg-3: #060D22; --fc-sub: #8E9FBC; --fc-text-2: #D6DFEF; --fc-pill-bg: rgba(206,218,238,0.10); --fc-pill-text: #EFF4FB; --fc-pill-line: rgba(206,218,238,0.40); --fc-sheen: rgba(220,235,255,0.14); --fc-mark: rgba(206,218,238,0.07); --fc-track: rgba(206,218,238,0.16); }}
+  .flex-card[data-tier="C"] {{ --fc-hi: #FFE6D6; --fc-mid: #E0A488; --fc-lo: #9E604A; --fc-ink: #1F110B; --fc-line: rgba(220,155,128,0.50); --fc-line-soft: rgba(220,155,128,0.22); --fc-glow-1: rgba(215,135,105,0.28); --fc-glow-2: rgba(160,100,80,0.12); --fc-bg-1: #2E2522; --fc-bg-2: #1D1716; --fc-bg-3: #0C0A0A; --fc-sub: #A89489; --fc-text-2: #E6D8D0; --fc-pill-bg: rgba(224,164,136,0.12); --fc-pill-text: #FBEAE0; --fc-pill-line: rgba(224,164,136,0.42); --fc-sheen: rgba(255,225,205,0.13); --fc-mark: rgba(224,164,136,0.07); --fc-track: rgba(224,164,136,0.16); }}
+  .flex-card[data-tier="D"] {{ --fc-hi: #F7FAFF; --fc-mid: #C6D0DC; --fc-lo: #7F8C9E; --fc-ink: #0B1018; --fc-line: rgba(175,190,206,0.45); --fc-line-soft: rgba(175,190,206,0.20); --fc-glow-1: rgba(160,180,205,0.24); --fc-glow-2: rgba(110,130,155,0.12); --fc-bg-1: #232A35; --fc-bg-2: #161B23; --fc-bg-3: #0A0D12; --fc-sub: #929BAA; --fc-text-2: #D9DFE7; --fc-pill-bg: rgba(198,208,220,0.10); --fc-pill-text: #EEF2F7; --fc-pill-line: rgba(198,208,220,0.38); --fc-sheen: rgba(225,235,250,0.12); --fc-mark: rgba(198,208,220,0.065); --fc-track: rgba(198,208,220,0.15); }}
+  .flex-card::before {{ content: attr(data-tier); position: absolute; right: -10px; top: 70px; z-index: 0; font-family: Georgia, "Times New Roman", serif; font-size: 190px; font-weight: 900; line-height: 0.8; letter-spacing: -4px; color: var(--fc-mark); -webkit-text-stroke: 1px var(--fc-line-soft); pointer-events: none; user-select: none; }}
+  .flex-card::after {{ content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: linear-gradient(118deg, transparent 10%, var(--fc-sheen) 28%, rgba(255,255,255,0.03) 38%, transparent 48%, transparent 64%, rgba(255,255,255,0.05) 76%, transparent 86%); mix-blend-mode: screen; }}
+  .fc-inner {{ position: relative; z-index: 1; }}
+  .fc-top {{ display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }}
+  .fc-brand {{ display: inline-flex; align-items: center; gap: 7px; font-size: 10px; font-weight: 800; letter-spacing: 1.6px; line-height: 1.3; white-space: nowrap; color: var(--fc-mid); background: linear-gradient(90deg, var(--fc-hi) 0%, var(--fc-mid) 55%, var(--fc-lo) 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }}
+  .fc-brand::before {{ content: ""; flex: 0 0 auto; width: 5px; height: 5px; border-radius: 1px; transform: rotate(45deg); background: linear-gradient(135deg, var(--fc-hi), var(--fc-lo)); box-shadow: 0 0 6px var(--fc-mid); }}
+  .fc-seal {{ position: relative; flex: 0 0 auto; width: 48px; height: 52px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; clip-path: polygon(50% 0%, 94% 24%, 94% 76%, 50% 100%, 6% 76%, 6% 24%); background: linear-gradient(150deg, var(--fc-hi) 0%, var(--fc-mid) 46%, var(--fc-lo) 100%); filter: drop-shadow(0 4px 8px rgba(0,0,0,0.38)); }}
+  .fc-seal::before {{ content: ""; position: absolute; inset: 2px; clip-path: polygon(50% 0%, 94% 24%, 94% 76%, 50% 100%, 6% 76%, 6% 24%); background: linear-gradient(160deg, #14181F 0%, #07090D 100%); }}
+  .fc-seal-tier {{ position: relative; z-index: 1; font-size: 7px; font-weight: 900; letter-spacing: 1.2px; text-indent: 1.2px; line-height: 1; color: var(--fc-mid); }}
+  .fc-seal-letter {{ position: relative; z-index: 1; font-size: 17px; font-weight: 900; line-height: 1; background: linear-gradient(160deg, var(--fc-hi) 0%, var(--fc-mid) 55%, var(--fc-lo) 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }}
+  .fc-title {{ margin-top: 2px; font-size: 34px; font-weight: 900; letter-spacing: -1.2px; line-height: 1.14; color: var(--fc-mid); background: linear-gradient(100deg, var(--fc-hi) 0%, var(--fc-mid) 46%, var(--fc-lo) 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 2px 1px rgba(0,0,0,0.35)); word-break: keep-all; }}
+  .fc-reason {{ margin-top: 9px; font-size: 12px; font-weight: 600; color: var(--fc-sub); line-height: 1.5; word-break: keep-all; }}
+  .fc-metrics {{ margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--fc-line-soft); display: flex; flex-direction: column; gap: 7px; }}
+  .fc-metric-main {{ font-size: 19px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.4px; line-height: 1.32; word-break: keep-all; }}
+  .fc-metric-sub {{ font-size: 14px; font-weight: 700; color: var(--fc-text-2); letter-spacing: -0.2px; line-height: 1.4; word-break: keep-all; }}
+  .fc-em {{ color: var(--fc-hi); font-weight: 900; font-variant-numeric: tabular-nums; }}
+  .fc-gauge {{ margin: 2px 0 4px; }}
+  .fc-gauge-head {{ display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }}
+  .fc-gauge-cap {{ font-size: 10.5px; font-weight: 700; color: var(--fc-sub); line-height: 1.3; letter-spacing: 0.1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }}
+  .fc-gauge-top {{ flex: 0 0 auto; font-size: 11px; font-weight: 900; letter-spacing: 0.6px; color: var(--fc-mid); font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.2; }}
+  .fc-gauge-top b {{ font-size: 13.5px; font-weight: 900; color: var(--fc-hi); margin-left: 3px; }}
+  .fc-gauge-track {{ position: relative; height: 10px; border-radius: 999px; background: linear-gradient(90deg, var(--fc-line-soft) 0%, var(--fc-track) 46%, rgba(255,255,255,0.05) 100%); border: 1px solid rgba(255,255,255,0.09); box-shadow: inset 0 1px 2px rgba(0,0,0,0.5); }}
+  .fc-gauge-fill {{ position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: linear-gradient(90deg, var(--fc-lo) 0%, var(--fc-mid) 55%, var(--fc-hi) 100%); box-shadow: 0 0 10px var(--fc-line); }}
+  .fc-gauge-pin {{ position: absolute; top: 50%; width: 13px; height: 13px; margin-top: -6.5px; margin-left: -6.5px; border-radius: 2px; transform: rotate(45deg); background: linear-gradient(135deg, var(--fc-hi), var(--fc-mid)); border: 1px solid var(--fc-pin-ink); box-shadow: 0 0 0 2px var(--fc-line-soft), 0 0 12px var(--fc-mid); }}
+  .fc-gauge-ends {{ display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 9px; font-weight: 700; letter-spacing: 0.2px; color: var(--fc-sub); line-height: 1.2; opacity: 0.9; }}
+  .fc-positives {{ display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }}
+  .fc-pill {{ display: inline-flex; align-items: center; min-height: 30px; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--fc-pill-line); background: var(--fc-pill-bg); color: var(--fc-pill-text); font-size: 12px; font-weight: 800; line-height: 1.35; letter-spacing: -0.1px; word-break: keep-all; }}
+  .fc-loc {{ display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; font-weight: 800; color: var(--fc-text-2); letter-spacing: -0.1px; line-height: 1.4; }}
+  .fc-loc::before {{ content: ""; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 1px; transform: rotate(45deg); background: linear-gradient(135deg, var(--fc-hi), var(--fc-lo)); box-shadow: 0 0 0 3px var(--fc-line-soft); }}
+  .fc-toggle-row {{ display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.08); }}
+  .fc-toggle {{ display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px 0 10px; border-radius: 999px; border: 1px solid var(--fc-pill-line); background: rgba(255,255,255,0.05); color: var(--fc-pill-text); font-family: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent; }}
+  .fc-switch {{ position: relative; flex: 0 0 auto; width: 30px; height: 18px; border-radius: 999px; background: rgba(255,255,255,0.14); transition: background .15s ease; }}
+  .fc-switch::after {{ content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #CBD5E1; transition: transform .15s ease, background .15s ease; }}
+  .fc-toggle[aria-checked="true"] {{ border-color: var(--fc-hi); background: var(--fc-pill-bg); color: #FFFFFF; }}
+  .fc-toggle[aria-checked="true"] .fc-switch {{ background: linear-gradient(135deg, var(--fc-hi), var(--fc-lo)); }}
+  .fc-toggle[aria-checked="true"] .fc-switch::after {{ transform: translateX(12px); background: var(--fc-pin-ink); }}
+  .fc-toggle-hint {{ font-size: 10.5px; font-weight: 600; color: var(--fc-sub); text-align: right; line-height: 1.35; word-break: keep-all; }}
+  .fc-amounts {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }}
+  .fc-amt {{ min-width: 0; padding: 10px 11px; border-radius: 12px; background: rgba(255,255,255,0.055); border: 1px solid rgba(255,255,255,0.09); }}
+  .fc-amt-lbl {{ display: block; font-size: 10.5px; font-weight: 700; color: var(--fc-sub); margin-bottom: 3px; }}
+  .fc-amt-val {{ display: block; font-size: 14px; font-weight: 900; color: var(--fc-hi); line-height: 1.3; font-variant-numeric: tabular-nums; word-break: keep-all; }}
+  .fc-foot {{ margin-top: 14px; font-size: 9.5px; font-weight: 600; color: var(--fc-sub); opacity: 0.82; text-align: right; line-height: 1.4; word-break: keep-all; }}
   @media (max-width:360px) {{
     .fb-cat {{ font-size:12px; }}
     .fb-sheet {{ padding-left:14px; padding-right:14px; }}
@@ -5607,6 +5873,16 @@ def build_rows_and_index(items):
     .preset-chip .pc-tag::before {{ width:2.5px; height:2.5px; }}
     .preset-chip .pc-main {{ font-size:13px; }}
     .preset-chip .pc-sub {{ font-size:10.5px; }}
+    .flex-card {{ padding: 20px 16px 15px; }}
+    .fc-title {{ font-size: 30px; }}
+    .fc-metric-main {{ font-size: 17.5px; }}
+    .fc-metric-sub {{ font-size: 13px; }}
+    .fc-brand {{ font-size: 8.5px; letter-spacing: 0.9px; gap: 5px; }}
+    .fc-seal {{ width: 42px; height: 46px; }}
+    .fc-seal-letter {{ font-size: 15px; }}
+    .fc-seal-tier {{ font-size: 6.5px; letter-spacing: 1px; text-indent: 1px; }}
+    .fc-gauge-cap {{ font-size: 10px; }}
+    .fc-toggle-hint {{ display: none; }}
   }}
 
 </style>
@@ -5822,6 +6098,7 @@ def build_rows_and_index(items):
 
 <!-- 하단 결과 단지 목록 -->
 <div class="container" id="listSection">
+  <section id="flexCard" class="flex-card" role="region" aria-label="내 조건 등급표"></section>
   <div class="rule-banner" id="ruleBanner">판정 기준: 실부담금 이하 중 KB일반가 높은 순 · 토허제 반영</div>
   <div class="status-line" id="statusLine">불러오는 중...</div>
   <div id="newOpenBanner" class="new-open-banner"></div>
