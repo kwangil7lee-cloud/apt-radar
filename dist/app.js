@@ -1037,6 +1037,53 @@ function setIncome(inc) {
   renderAll();
 }
 
+// ── 첫 화면 대표 조건 프리셋 ──
+var QUICK_PRESETS = {
+  cash2_inc6: { cash: 20000, inc: 6000 },
+  cash3_inc8: { cash: 30000, inc: 8000 },
+  cash5_inc10: { cash: 50000, inc: 10000 }
+};
+function syncQuickPresets() {
+  document.querySelectorAll(".preset-chip").forEach(function(el) {
+    var p = QUICK_PRESETS[el.getAttribute("data-preset")];
+    var on = !!p && Number(curCash) === p.cash && Number(curIncome) === p.inc;
+    el.classList.toggle("active", on);
+    el.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+function applyQuickPreset(id) {
+  var p = QUICK_PRESETS[id];
+  if (!p) return;
+  curCash = p.cash;
+  curIncome = p.inc;
+  var cashPresets = [10000, 20000, 30000, 50000, 100000];
+  var inCashPreset = cashPresets.indexOf(curCash) !== -1;
+  document.querySelectorAll(".bud-btn").forEach(function(el) {
+    if (el.getAttribute("data-v") == null) return;
+    el.classList.toggle("active", parseInt(el.getAttribute("data-v"), 10) === curCash);
+  });
+  var customBtn = document.getElementById("btnCustomCash");
+  if (customBtn) customBtn.classList.toggle("active", !inCashPreset);
+  var customWrap = document.getElementById("customCashWrap");
+  if (customWrap) customWrap.style.display = inCashPreset ? "none" : "block";
+  var cashNum = document.getElementById("cashNum");
+  if (cashNum) cashNum.value = curCash;
+  var cashRange = document.getElementById("cashRange");
+  if (cashRange) cashRange.value = Math.min(150000, Math.max(5000, curCash));
+  var cashLbl = document.getElementById("customCashLabel");
+  if (cashLbl) cashLbl.innerText = fmtEok(curCash);
+  document.querySelectorAll(".inc-btn").forEach(function(el) {
+    el.classList.toggle("active", parseInt(el.getAttribute("data-inc"), 10) === curIncome);
+  });
+  showLimit = 25;
+  renderAll();
+  if (window && typeof window.radarTrack === "function") {
+    window.radarTrack("input_start", {}, true);
+    window.radarTrack("preset_click", { preset: id });
+  }
+  collapseFilterPanel();
+}
+
 // 진짜 필요 현금 = 자기자본(매매가 - 대출한도, 갭투자는 갭) + 취득세·부대비용(취득세+교육세+농특세 + 중개보수+VAT) 추정
 function calcRealCashInfo(d, mode) {
   var isToheo = d[26] === 1;
@@ -1512,6 +1559,7 @@ try {
 function renderAll() {
   saveFilterState();
   updateFilterSummary();
+  syncQuickPresets();
   renderNewOpenBanner();
   renderThresholdCard();
   var subWrap = document.getElementById("subFilterWrap");

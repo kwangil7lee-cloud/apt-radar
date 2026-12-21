@@ -2405,6 +2405,53 @@ function setIncome(inc) {
   renderAll();
 }
 
+// ── 첫 화면 대표 조건 프리셋 ──
+var QUICK_PRESETS = {
+  cash2_inc6: { cash: 20000, inc: 6000 },
+  cash3_inc8: { cash: 30000, inc: 8000 },
+  cash5_inc10: { cash: 50000, inc: 10000 }
+};
+function syncQuickPresets() {
+  document.querySelectorAll(".preset-chip").forEach(function(el) {
+    var p = QUICK_PRESETS[el.getAttribute("data-preset")];
+    var on = !!p && Number(curCash) === p.cash && Number(curIncome) === p.inc;
+    el.classList.toggle("active", on);
+    el.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+function applyQuickPreset(id) {
+  var p = QUICK_PRESETS[id];
+  if (!p) return;
+  curCash = p.cash;
+  curIncome = p.inc;
+  var cashPresets = [10000, 20000, 30000, 50000, 100000];
+  var inCashPreset = cashPresets.indexOf(curCash) !== -1;
+  document.querySelectorAll(".bud-btn").forEach(function(el) {
+    if (el.getAttribute("data-v") == null) return;
+    el.classList.toggle("active", parseInt(el.getAttribute("data-v"), 10) === curCash);
+  });
+  var customBtn = document.getElementById("btnCustomCash");
+  if (customBtn) customBtn.classList.toggle("active", !inCashPreset);
+  var customWrap = document.getElementById("customCashWrap");
+  if (customWrap) customWrap.style.display = inCashPreset ? "none" : "block";
+  var cashNum = document.getElementById("cashNum");
+  if (cashNum) cashNum.value = curCash;
+  var cashRange = document.getElementById("cashRange");
+  if (cashRange) cashRange.value = Math.min(150000, Math.max(5000, curCash));
+  var cashLbl = document.getElementById("customCashLabel");
+  if (cashLbl) cashLbl.innerText = fmtEok(curCash);
+  document.querySelectorAll(".inc-btn").forEach(function(el) {
+    el.classList.toggle("active", parseInt(el.getAttribute("data-inc"), 10) === curIncome);
+  });
+  showLimit = 25;
+  renderAll();
+  if (window && typeof window.radarTrack === "function") {
+    window.radarTrack("input_start", {}, true);
+    window.radarTrack("preset_click", { preset: id });
+  }
+  collapseFilterPanel();
+}
+
 // 진짜 필요 현금 = 자기자본(매매가 - 대출한도, 갭투자는 갭) + 취득세·부대비용(취득세+교육세+농특세 + 중개보수+VAT) 추정
 function calcRealCashInfo(d, mode) {
   var isToheo = d[26] === 1;
@@ -2880,6 +2927,7 @@ try {
 function renderAll() {
   saveFilterState();
   updateFilterSummary();
+  syncQuickPresets();
   renderNewOpenBanner();
   renderThresholdCard();
   var subWrap = document.getElementById("subFilterWrap");
@@ -5192,6 +5240,28 @@ def build_rows_and_index(items):
   .dark-hero h1 {{ font-size: 23px; font-weight: 900; letter-spacing: -0.6px; color: #FFFFFF; line-height: 1.25; }}
   .dark-hero h1 span {{ background: linear-gradient(90deg, #38BDF8, #C084FC); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }}
   .dark-hero .sub-line {{ font-size: 12.5px; color: #94A3B8; margin-top: 4px; margin-bottom: 14px; }}
+  /* 첫 화면 대표 조건 프리셋: 다크 글래스 프레임 + 샴페인 골드 헤어라인 */
+  .preset-box {{ position: relative; margin: 0 0 12px; padding: 10px 9px 9px; border-radius: 16px; border: 1px solid rgba(212,175,55,0.28); background: linear-gradient(180deg, rgba(19,26,45,0.72) 0%, rgba(9,14,27,0.82) 100%); box-shadow: 0 10px 26px rgba(3,7,18,0.34), 0 0 22px rgba(212,175,55,0.06), inset 0 1px 0 rgba(255,240,200,0.14); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); overflow: hidden; }}
+  .preset-box::before {{ content: ""; position: absolute; top: 0; left: 18px; right: 18px; height: 1px; background: linear-gradient(90deg, rgba(212,175,55,0) 0%, rgba(246,223,160,0.55) 50%, rgba(212,175,55,0) 100%); pointer-events: none; }}
+  .preset-box::after {{ content: ""; position: absolute; top: -36px; left: 50%; width: 62%; height: 72px; transform: translateX(-50%); background: radial-gradient(ellipse at center, rgba(232,197,106,0.14) 0%, rgba(232,197,106,0) 70%); pointer-events: none; }}
+  .preset-head {{ position: relative; z-index: 1; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; padding: 0 3px; }}
+  .preset-title {{ font-size: 12px; font-weight: 800; color: #F3E6C4; letter-spacing: -0.1px; }}
+  .preset-hint {{ font-size: 10.5px; font-weight: 600; color: #93A0B5; }}
+  .preset-chips {{ position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }}
+  .preset-chip {{ position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 62px; padding: 8px 4px 7px; border-radius: 12px; border: 1px solid rgba(212,175,55,0.28); background: linear-gradient(180deg, rgba(255,255,255,0.075) 0%, rgba(255,255,255,0.022) 46%, rgba(255,255,255,0.012) 100%); color: #E2E8F0; cursor: pointer; font-family: inherit; line-height: 1.2; white-space: nowrap; -webkit-tap-highlight-color: transparent; box-shadow: inset 0 1px 0 rgba(255,244,214,0.16), 0 1px 0 rgba(0,0,0,0.25); transition: border-color .15s ease, background .15s ease, transform .12s ease, box-shadow .15s ease; }}
+  .preset-chip .pc-tag {{ display: inline-flex; align-items: center; gap: 3.5px; margin-bottom: 3px; font-size: 9.5px; font-weight: 700; letter-spacing: 0.2px; color: #E4C982; line-height: 1.15; }}
+  .preset-chip .pc-tag::before {{ content: ""; flex: 0 0 auto; width: 3px; height: 3px; border-radius: 50%; background: #D4AF37; box-shadow: 0 0 4px rgba(212,175,55,0.8); }}
+  .preset-chip .pc-main {{ font-size: 14px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.25px; }}
+  .preset-chip .pc-sub {{ font-size: 11.5px; font-weight: 600; color: #9FB0C7; letter-spacing: -0.1px; }}
+  .preset-chip:active {{ transform: scale(0.98); }}
+  .preset-chip.active {{ border-color: rgba(255,240,205,0.85); background: linear-gradient(135deg, #F8E8BC 0%, #E8CA7C 48%, #D0A651 100%); box-shadow: 0 4px 16px rgba(212,175,55,0.30), inset 0 1px 0 rgba(255,255,255,0.55), inset 0 -1px 0 rgba(120,85,20,0.28); }}
+  .preset-chip.active .pc-tag {{ color: #6A4C12; }}
+  .preset-chip.active .pc-tag::before {{ background: #5C3F0C; box-shadow: none; }}
+  .preset-chip.active .pc-main {{ color: #101A2E; }}
+  .preset-chip.active .pc-sub {{ color: #3E3218; }}
+  @media (hover: hover) {{
+    .preset-chip:hover {{ border-color: rgba(232,197,106,0.55); }}
+  }}
   /* 크리스마스 시즌 테마: KST 2026-12-01 ~ 12-25 23:59:59 한정 (JS가 body.xmas-season 부여, 12/26 자동 해제) */
   .dark-hero {{ position: relative; overflow: hidden; }}
   .hero-in {{ position: relative; z-index: 1; }}
@@ -5248,6 +5318,11 @@ def build_rows_and_index(items):
   body.xmas-season .step-num {{ background: linear-gradient(135deg, #A51D1D, #7F1D1D); color: #FFE9B0; border-color: rgba(246,223,160,0.62); box-shadow: 0 0 8px rgba(153,27,27,0.45); }}
   body.xmas-season .seg-btn.active {{ border-color: rgba(246,223,160,0.72); background: linear-gradient(180deg, rgba(246,223,160,0.20), rgba(232,197,106,0.08)); color: #FFF8E7; box-shadow: 0 0 14px rgba(232,197,106,0.20), inset 0 1px 0 rgba(255,240,200,0.22); }}
   body.xmas-season .reg-btn.active, body.xmas-season .bud-btn.active {{ background: linear-gradient(135deg, #FBE7AC 0%, #E8C56A 100%); border-color: #FBE7AC; color: #241707; box-shadow: 0 2px 10px rgba(232,197,106,0.28); }}
+  body.xmas-season .preset-box {{ border-color: rgba(232,197,106,0.36); box-shadow: 0 10px 26px rgba(0,0,0,0.40), 0 0 24px rgba(232,197,106,0.10), inset 0 1px 0 rgba(255,238,190,0.18); }}
+  body.xmas-season .preset-chip.active {{ background: linear-gradient(135deg, #F9E9BE 0%, #EACD7E 48%, #D2A853 100%); border-color: rgba(255,244,214,0.90); box-shadow: 0 4px 16px rgba(232,197,106,0.30), inset 0 1px 0 rgba(255,255,255,0.55); }}
+  body.xmas-season .preset-chip.active .pc-tag {{ color: #6A4C12; }}
+  body.xmas-season .preset-chip.active .pc-main {{ color: #101A2E; }}
+  body.xmas-season .preset-chip.active .pc-sub {{ color: #3E3218; }}
   @media (prefers-reduced-motion: reduce) {{
     body.xmas-season .xmas-snow .xs {{ animation: none; top: var(--t, 12%); opacity: var(--o, 0.6); }}
     body.xmas-season .xmas-ornament .tw {{ animation: none; }}
@@ -5526,6 +5601,12 @@ def build_rows_and_index(items):
   @media (max-width:360px) {{
     .fb-cat {{ font-size:12px; }}
     .fb-sheet {{ padding-left:14px; padding-right:14px; }}
+    .preset-box {{ padding:8px 7px 7px; }}
+    .preset-chip {{ min-height:56px; padding:7px 2px 6px; }}
+    .preset-chip .pc-tag {{ font-size:9px; letter-spacing:0.1px; margin-bottom:2px; }}
+    .preset-chip .pc-tag::before {{ width:2.5px; height:2.5px; }}
+    .preset-chip .pc-main {{ font-size:13px; }}
+    .preset-chip .pc-sub {{ font-size:10.5px; }}
   }}
 
 </style>
@@ -5604,6 +5685,15 @@ def build_rows_and_index(items):
       <div class="xmas-badge-row"><span class="xmas-badge"><svg viewBox="0 0 14 16" aria-hidden="true" focusable="false"><defs><linearGradient id="xbGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF8DE"/><stop offset="0.5" stop-color="#F8DA85"/><stop offset="1" stop-color="#C48F2E"/></linearGradient></defs><path d="M7 0.8l1 2.1 2.3.3-1.7 1.6.4 2.3L7 6l-2 1.1.4-2.3L3.7 3.2l2.3-.3z" fill="url(#xbGold)"/><path d="M7 5.2L3.9 9.1h1.7L3.1 12.1h2.5v2.1h2.8v-2.1h2.5L8.4 9.1h1.7L7 5.2z" fill="url(#xbGold)"/><rect x="6.1" y="13.9" width="1.8" height="1.6" rx="0.5" fill="#B98428"/></svg><span>MERRY XMAS · ~12/25</span></span></div>
       <div class="hero-title-wrap"><h1>내 월급으로 <span>버틸 수 있는</span> 집은?</h1></div>
       <div class="sub-line">내 현금·월급 컷에 딱 드는 집 · 전국 {len(items):,}개 단지 · 매일 08:30 업데이트</div>
+
+      <div class="preset-box" id="presetBox">
+        <div class="preset-head"><span class="preset-title">대표 조건 바로 보기</span><span class="preset-hint">탭하면 바로 계산</span></div>
+        <div class="preset-chips" role="group" aria-label="대표 조건 바로 보기">
+          <button type="button" class="preset-chip" data-preset="cash2_inc6" onclick="applyQuickPreset('cash2_inc6')" aria-pressed="false"><span class="pc-tag">사회초년 · 1인</span><span class="pc-main">현금 2억</span><span class="pc-sub">연봉 6천</span></button>
+          <button type="button" class="preset-chip" data-preset="cash3_inc8" onclick="applyQuickPreset('cash3_inc8')" aria-pressed="false"><span class="pc-tag">맞벌이 · 30대</span><span class="pc-main">현금 3억</span><span class="pc-sub">연봉 8천</span></button>
+          <button type="button" class="preset-chip" data-preset="cash5_inc10" onclick="applyQuickPreset('cash5_inc10')" aria-pressed="false"><span class="pc-tag">상급지 갈아타기</span><span class="pc-main">현금 5억</span><span class="pc-sub">연봉 1억</span></button>
+        </div>
+      </div>
 
       <div class="filter-summary-bar" id="filterSummaryBar">
         <div class="fs-text" id="filterSummaryText">-</div>
