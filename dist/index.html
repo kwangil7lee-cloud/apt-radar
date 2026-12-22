@@ -532,6 +532,10 @@
   .fc-share-secondary { flex: 1 1 0; min-width: 0; height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; border: 1px solid rgba(212,175,55,0.34); border-radius: 12px; background: rgba(255,255,255,0.045); color: #F3E7C8; font-family: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
   .fc-share-secondary:active { background: rgba(255,255,255,0.10); }
   .fc-share-secondary svg { width: 14px; height: 14px; display: block; flex: 0 0 auto; color: #E4C982; }
+  .fc-share-compare { width: 100%; min-height: 44px; margin-top: 8px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 10px; border: 1px solid rgba(251,191,36,0.48); border-radius: 12px; background: linear-gradient(135deg, rgba(251,191,36,0.14) 0%, rgba(255,255,255,0.035) 52%, rgba(56,189,248,0.07) 100%); color: #FBE7AC; font-family: inherit; font-size: 12.5px; font-weight: 900; letter-spacing: -0.1px; cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+  .fc-share-compare:active { background: rgba(251,191,36,0.18); }
+  .fc-share-compare svg { width: 15px; height: 15px; display: block; flex: 0 0 auto; color: #FBBF24; }
+  .fc-share-compare-hint { margin-top: 5px; text-align: center; font-size: 10.5px; font-weight: 600; color: #8A96AA; line-height: 1.4; word-break: keep-all; }
   .fc-share-links { display: flex; align-items: center; justify-content: center; margin-top: 4px; }
   .fc-share-link { border: none; background: transparent; color: #A9B4C6; font-family: inherit; font-size: 11.5px; font-weight: 700; padding: 7px 4px; cursor: pointer; text-decoration: underline; text-decoration-color: rgba(169,180,198,0.45); text-underline-offset: 3px; -webkit-tap-highlight-color: transparent; white-space: nowrap; }
   @media (max-width:360px) {
@@ -556,6 +560,8 @@
     .fc-share-bar { padding: 10px 10px 6px; border-radius: 16px; }
     .fc-share-primary { height: 48px; font-size: 14px; }
     .fc-share-secondary { height: 40px; font-size: 12px; gap: 5px; }
+    .fc-share-compare { min-height: 42px; font-size: 12px; gap: 6px; }
+    .fc-share-compare-hint { font-size: 10px; }
     .fc-share-link { font-size: 11px; }
   }
 
@@ -779,6 +785,8 @@
       <button type="button" class="fc-share-secondary" id="flexSaveBtn" onclick="saveFlexReportImage()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg><span>성적표 이미지 저장</span></button>
       <button type="button" class="fc-share-secondary" id="flexCopyBtn" onclick="copyFlexReportText(false)"><span>공유 문구 복사</span></button>
     </div>
+    <button type="button" class="fc-share-compare" id="flexCompareBtn" onclick="copyFlexCompareLink()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3l4 4-4 4"/><path d="M20 7H8a4 4 0 0 0-4 4"/><path d="M8 21l-4-4 4-4"/><path d="M4 17h12a4 4 0 0 0 4-4"/></svg><span>배우자·친구와 조건 비교하기</span></button>
+    <div class="fc-share-compare-hint">현금·연봉 금액은 담지 않고, 지역·조건만 링크에 담아요</div>
     <div class="fc-share-links">
       <button type="button" class="fc-share-link" id="flexCopyLinkBtn" onclick="copyFlexReportText(true)">링크 포함해 복사 (Threads · 카톡용)</button>
     </div>

@@ -2051,6 +2051,7 @@ function toggleFlexAmounts() {
 // 외부 라이브러리 없이 클라이언트 Canvas로 1080×1350 메탈릭 등급 카드를 직접 그린다.
 // 금액은 '금액 보여주기' 토글을 켰을 때만 그리고, 구체 단지명은 이미지·문구 어디에도 넣지 않는다.
 var FLEX_SHARE_URL = "https://apt-radar-5gh.pages.dev/?utm_source=share&utm_campaign=max_card";
+var FLEX_COMPARE_URL_BASE = "https://apt-radar-5gh.pages.dev/";
 var FLEX_NEXT_TARGET = { D: 60, C: 35, B: 15, A: 5 };
 var FLEX_CANVAS_W = 1080;
 var FLEX_CANVAS_H = 1350;
@@ -2603,6 +2604,45 @@ function copyFlexReportText(withLink) {
     else handle(true);
   } catch (err) {
     try { showAppToast("공유 문구를 복사하지 못했어요"); } catch (e2) {}
+  }
+}
+// ── 배우자·친구와 조건 비교하기 — 금액은 절대 넣지 않고 맥락(지역·모드·목표·hh300)만 링크로 ──
+function buildFlexCompareLink(cond) {
+  var c = sanitizeCond(cond || currentCond());
+  var parts = [
+    "mode=" + encodeURIComponent(c.mode),
+    "reg=" + encodeURIComponent(c.reg),
+    "goal=" + encodeURIComponent(c.goal),
+    "hh300=" + (c.hh300 ? "1" : "0"),
+    "utm_source=share",
+    "utm_campaign=compare_link"
+  ];
+  return FLEX_COMPARE_URL_BASE + "?" + parts.join("&");
+}
+function buildFlexCompareText(r, cond, link) {
+  if (!r) return "";
+  var c = sanitizeCond(cond || currentCond());
+  var scope = filterRegionLabel(c.reg);
+  var linkTxt = link || buildFlexCompareLink(c);
+  return "나 내집컷에서 " + r.grade + "등급(" + r.title + ", 전국 상위 " + r.reachEm + ") 나왔어!\n" +
+    scope + " 기준 네 조건(현금·연봉)도 넣어 보고 몇 등급 나오는지 비교해 보자.\n" + linkTxt;
+}
+function copyFlexCompareLink() {
+  try {
+    var cond = currentCond();
+    var r = computeFlexReport(cond);
+    if (!r) { showAppToast("성적표를 준비 중이에요. 잠시 후 다시 눌러 주세요"); return; }
+    var payload = buildFlexCompareText(r, cond, buildFlexCompareLink(cond));
+    flexTrack("flex_copy", { grade: r.grade, mode: "compare" });
+    var handle = function(ok) {
+      if (ok) showAppToast("비교 링크와 문구를 복사했어요");
+      else showAppToast("문구를 복사하지 못했어요. 성적표 이미지를 공유해 보세요");
+    };
+    var pr = copyTextToClipboard(payload);
+    if (pr && typeof pr.then === "function") pr.then(handle);
+    else handle(true);
+  } catch (err) {
+    try { showAppToast("비교 링크를 복사하지 못했어요"); } catch (e2) {}
   }
 }
 
@@ -3502,6 +3542,8 @@ if (__thrEl && __thrEl.addEventListener) {
     }
     var src = (params.get("utm_source") || "direct").toLowerCase();
     if (!/^[a-z0-9_-]{1,24}$/.test(src)) src = "direct";
+    var camp = (params.get("utm_campaign") || "").toLowerCase();
+    if (!/^[a-z0-9_-]{1,32}$/.test(camp)) camp = "";
     var device = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? "mobile" : "desktop";
     var sentOnce = {};
 
@@ -3545,7 +3587,7 @@ if (__thrEl && __thrEl.addEventListener) {
     var savedCond = getSavedCondition();
     var isReturnDay = !!(savedCond && lastVisit && lastVisit !== today);
 
-    track("visit", {}, true);
+    track("visit", camp ? { campaign: camp } : {}, true);
 
     if (isReturnDay) {
       var baseDate = LS.getItem("jikno_radar_first_complete") || fmtSavedDate(savedCond.savedAt);
