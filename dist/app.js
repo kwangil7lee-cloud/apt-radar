@@ -242,6 +242,7 @@ var curMode = "LIVE";
 var curRegion = "ALL";
 var curCash = 30000;
 var curHouses = 1;
+var curFirstHome = 0; // 1이면 생애최초 무주택 구입 (houses는 1로 고정)
 var curIncome = 10000;
 var curNetMonthly = 0;
 var curGoal = "MAX";
@@ -255,7 +256,7 @@ var compareList = [];
 
 function saveFilterState() {
   try {
-    var st = { mode: curMode, reg: curRegion, cash: curCash, goal: curGoal, inc: curIncome, net: curNetMonthly, houses: curHouses, hh300: curHh300 ? 1 : 0 };
+    var st = { mode: curMode, reg: curRegion, cash: curCash, goal: curGoal, inc: curIncome, net: curNetMonthly, houses: curHouses, first: curFirstHome ? 1 : 0, hh300: curHh300 ? 1 : 0 };
     localStorage.setItem("jikno_filter_state", JSON.stringify(st));
     var params = new URLSearchParams(location.search);
     params.set("mode", curMode);
@@ -263,6 +264,7 @@ function saveFilterState() {
     params.set("cash", String(curCash));
     params.set("goal", curGoal);
     params.set("houses", String(curHouses));
+    if (curFirstHome) params.set("first", "1"); else params.delete("first");
     params.set("hh300", curHh300 ? "1" : "0");
     if (curIncome > 0) params.set("inc", String(curIncome));
     if (curNetMonthly > 0) params.set("net", String(curNetMonthly));
@@ -295,6 +297,10 @@ function restoreFilterState() {
     var pHouses = parseInt(params.get("houses") || saved.houses || "1", 10) || 1;
     if (pHouses < 1 || pHouses > 4) pHouses = 1;
     curHouses = pHouses;
+    var pFirst = params.get("first");
+    if (pFirst === null || pFirst === undefined) pFirst = saved.first;
+    curFirstHome = (pFirst === 1 || pFirst === true || pFirst === "1" || pFirst === "true") ? 1 : 0;
+    if (curFirstHome) curHouses = 1;
     var pHh300 = params.get("hh300");
     if (pHh300 === null) pHh300 = saved.hh300;
     curHh300 = (pHh300 === null || pHh300 === undefined || pHh300 === "") ? true : (String(pHh300) !== "0" && String(pHh300) !== "false");
@@ -310,6 +316,7 @@ function restoreFilterState() {
     document.querySelectorAll(".house-btn").forEach(function(el) {
       el.classList.toggle("active", parseInt(el.getAttribute("data-h"), 10) === curHouses);
     });
+    syncFirstHomeBtn();
     document.querySelectorAll(".inc-btn").forEach(function(el) {
       el.classList.toggle("active", parseInt(el.getAttribute("data-inc"), 10) === curIncome);
     });
@@ -504,6 +511,7 @@ function buildConditionLinkForCond(cond, opts) {
   params.set("goal", cond.goal);
   params.set("inc", String(cond.inc));
   params.set("houses", String(cond.houses));
+  if (cond.first) params.set("first", "1");
   params.set("hh300", cond.hh300 ? "1" : "0");
   if (cond.net > 0) params.set("net", String(cond.net));
   if (opts && opts.q) params.set("q", String(opts.q));
@@ -664,6 +672,9 @@ function filterHouseLabel(h) {
   if (h >= 4) return "4주택+";
   return "무주택·1주택";
 }
+function houseCondLabel(h, firstHome) {
+  return firstHome ? "생애최초" : filterHouseLabel(h);
+}
 function filterCashLabel(v) {
   v = Math.round(Number(v) || 0);
   if (v >= 10000) return (Math.round((v / 10000) * 10) / 10) + "억 이하";
@@ -686,7 +697,7 @@ function buildFilterSummary() {
   if (curSgg && curSgg !== "ALL") regTxt += " " + curSgg;
   parts.push(regTxt);
   parts.push(filterCashLabel(curCash));
-  parts.push(filterHouseLabel(curHouses));
+  parts.push(houseCondLabel(curHouses, curFirstHome));
   parts.push(filterIncomeLabel(curIncome));
   if (curGoal !== "MAX") parts.push(filterGoalLabel(curGoal));
   parts.push(curHh300 ? "300세대+" : "300세대 미만 포함");
@@ -783,8 +794,11 @@ window.onFullRowsLoaded = function() {
     ROWS = window.FULL_ROWS;
     rebuildMap();
     isFullLoaded = true;
-        updateSggOptions();
+    if (typeof __flexCache !== "undefined") { __flexCache = { rowsRef: null, key: "", report: null }; }
+    updateSggOptions();
     renderAll();
+    // 등급 카드(로딩 스켈레톤 → 실제 카드)는 데이터 로딩이 끝난 즉시 다시 그린다
+    if (typeof renderFlexCard === "function") renderFlexCard();
   }
 };
 
@@ -936,11 +950,50 @@ function quickSearch(word) {
   renderAll();
 }
 
+// ── 주택 보유·구입 조건별 LTV·한도 정책 (2026년 12월 금융위 기준) ──
+// 무주택·처분조건부 1주택: 비규제 70% / 규제지역(토허제) 40% · 시가별 상한(15억↓ 6억 · 15~25억 4억 · 25억↑ 2억)
+// 2주택 이상: 비규제 60% / 규제지역 0%
+// 생애최초(무주택): 지방(수도권 밖 비규제) 80%·최대 6억 / 수도권·규제지역 70%·시가별 상한(6/4/2억) · 6개월 내 전입 의무
+function isSudogwonGroup(group) {
+  var g = String(group || "").toUpperCase();
+  return g === "SEOUL" || g === "METRO" || g === "GYEONGGI";
+}
+function loanPriceCapMan(priceMan) {
+  var p = Number(priceMan) || 0;
+  return p <= 150000 ? 60000 : (p <= 250000 ? 40000 : 20000);
+}
+function getLoanRule(isToheo, houses, firstHome, group, priceMan) {
+  var h = Number(houses || 1);
+  var price = Number(priceMan) || 0;
+  if (firstHome) {
+    if (!isSudogwonGroup(group) && !isToheo) {
+      return { firstHome: true, local: true, ltvPct: 80, ltv: 0.8, capKind: "local6", capMan: 60000,
+        label: "생애최초 · 지방 비규제 LTV 80% (최대 6억)",
+        note: "지방(수도권 밖 비규제지역) 생애최초 무주택 구입은 LTV 80% · 최대 6억 원까지 대출 가능해요. 생애최초 우대가 유리할 때 자동 적용 (불리한 구간은 일반 기준)" };
+    }
+    return { firstHome: true, local: false, ltvPct: 70, ltv: 0.7, capKind: "tier", capMan: price > 0 ? loanPriceCapMan(price) : 0,
+      label: "생애최초 · 수도권·규제지역 LTV 70% (시가별 6/4/2억)",
+      note: "수도권·규제지역 생애최초는 LTV 70% · 시가별 상한(15억↓ 6억 / 15~25억 4억 / 25억↑ 2억)이며, 취득 후 6개월 내 전입 의무가 있어요. 생애최초 우대가 유리할 때 자동 적용 (불리한 구간은 일반 기준)" };
+  }
+  if (h === 1) {
+    if (isToheo) {
+      return { firstHome: false, local: false, ltvPct: 40, ltv: 0.4, capKind: "tier", capMan: price > 0 ? loanPriceCapMan(price) : 0,
+        label: "규제지역 무주택·처분조건부 1주택 LTV 40% (시가별 6/4/2억 상한)",
+        note: "규제지역(토허제)은 무주택·처분조건부 1주택 LTV 40% · 시가별 상한(15억↓ 6억 / 15~25억 4억 / 25억↑ 2억)이에요. 미처분 1주택·2주택 이상은 LTV 0%예요." };
+    }
+    return { firstHome: false, local: false, ltvPct: 70, ltv: 0.7, capKind: "none", capMan: 0,
+      label: "비규제 무주택·1주택 LTV 70%", note: "" };
+  }
+  if (isToheo) {
+    return { firstHome: false, local: false, ltvPct: 0, ltv: 0, capKind: "none", capMan: 0,
+      label: "규제지역 다주택 대출 제한 (LTV 0%)",
+      note: "규제지역(토허제)은 2주택 이상 LTV 0%예요. (무주택·처분조건부 1주택만 40%)" };
+  }
+  return { firstHome: false, local: false, ltvPct: 60, ltv: 0.6, capKind: "none", capMan: 0,
+    label: "비규제 " + h + "주택 LTV 60%", note: "" };
+}
 function getMaxLoanMan(saleMan, isToheo) {
-  if (!isToheo) return Math.round(saleMan * 0.70);
-  var ltv50 = Math.round(saleMan * 0.50);
-  var cap = saleMan <= 150000 ? 60000 : (saleMan <= 250000 ? 40000 : 20000);
-  return Math.min(ltv50, cap);
+  return calcDynamicLoan(saleMan, isToheo, 1, 0, 0, "SEOUL");
 }
 
 // 취득세 + 지방교육세 + 농어촌특별세 추정 (가격 구간·보유 주택 수·전용면적 85㎡ 초과 여부 반영)
@@ -1005,25 +1058,76 @@ function calcBrokerageFeeDetail(priceMan) {
   };
 }
 
-function calcDynamicLoan(priceMan, isToheo, houses, incomeMan) {
-  var ltv = 0.7;
-  if (isToheo) {
-    ltv = houses === 1 ? 0.5 : 0.0;
-  } else {
-    ltv = houses === 1 ? 0.7 : 0.6;
-  }
-  if (ltv <= 0) return 0;
-  var ltvCap = Math.floor(priceMan * ltv);
-  var regCap = isToheo ? 40000 : 999999;
+function loanAmountForRule(priceMan, incomeMan, rule) {
+  if (!rule || !(rule.ltv > 0)) return 0;
+  var price = Number(priceMan) || 0;
+  var ltvCap = Math.floor(price * rule.ltv);
+  var regCap = 999999;
+  if (rule.capKind === "local6") regCap = 60000;
+  else if (rule.capKind === "tier") regCap = loanPriceCapMan(price);
   var dsrCap = (incomeMan && incomeMan > 0) ? Math.floor(incomeMan * 6.0) : 999999;
   return Math.max(0, Math.min(ltvCap, regCap, dsrCap));
 }
+function calcDynamicLoan(priceMan, isToheo, houses, incomeMan, firstHome, group) {
+  var price = Number(priceMan) || 0;
+  if (!firstHome) {
+    return loanAmountForRule(price, incomeMan, getLoanRule(isToheo, houses, 0, group, price));
+  }
+  // 생애최초는 무주택 기준. 생애최초 우대가 유리할 때만 자동 적용하고,
+  // 불리한 구간(고가·수도권 비규제 등)은 일반 무주택 70% 한도를 그대로 쓴다 (같은 DSR 상한 적용).
+  var generalLoan = loanAmountForRule(price, incomeMan, getLoanRule(isToheo, 1, 0, group, price));
+  var firstLoan = loanAmountForRule(price, incomeMan, getLoanRule(isToheo, 1, 1, group, price));
+  return Math.max(generalLoan, firstLoan);
+}
+function getEffectiveLoanRule(isToheo, houses, firstHome, group, priceMan, incomeMan) {
+  var price = Number(priceMan) || 0;
+  if (!firstHome) return getLoanRule(isToheo, houses, 0, group, price);
+  var fr = getLoanRule(isToheo, 1, 1, group, price);
+  var gr = getLoanRule(isToheo, 1, 0, group, price);
+  var fl = loanAmountForRule(price, incomeMan, fr);
+  var gl = loanAmountForRule(price, incomeMan, gr);
+  if (gl >= fl) {
+    return { firstHome: true, appliedGeneral: true, local: gr.local, ltvPct: gr.ltvPct, ltv: gr.ltv,
+      capKind: gr.capKind, capMan: gr.capMan, label: gr.label, note: gr.note || "" };
+  }
+  return { firstHome: fr.firstHome, appliedGeneral: false, local: fr.local, ltvPct: fr.ltvPct, ltv: fr.ltv,
+    capKind: fr.capKind, capMan: fr.capMan, label: fr.label, note: fr.note };
+}
 
+function syncFirstHomeBtn() {
+  var fb = document.getElementById("firstHomeBtn");
+  if (!fb) return;
+  fb.classList.toggle("active", !!curFirstHome);
+  fb.setAttribute("aria-pressed", curFirstHome ? "true" : "false");
+}
+function syncLoanRuleHint() {
+  var el = document.getElementById("loanRuleHint");
+  if (!el) return;
+  if (curFirstHome) {
+    el.innerText = "생애최초(무주택) LTV · 지방 비규제 80%(최대 6억) / 수도권·규제지역 70%(15억↓ 6억 · 15~25억 4억 · 25억↑ 2억) · 수도권·규제지역은 6개월 내 전입 의무 · 생애최초 우대가 유리할 때 자동 적용 (불리한 구간은 일반 기준)";
+  } else if (curHouses === 1) {
+    el.innerText = "LTV · 비규제 70% / 규제지역(토허제) 무주택·처분조건부 1주택 40%(시가별 6·4·2억 상한) · 규제지역 2주택 이상 0%";
+  } else {
+    el.innerText = "LTV · 비규제 " + curHouses + "주택 60% / 규제지역(토허제) " + curHouses + "주택 0%";
+  }
+}
 function setHouses(h) {
   curHouses = h;
+  if (h >= 2) curFirstHome = 0;
   document.querySelectorAll(".house-btn").forEach(function(el) {
     el.classList.toggle("active", parseInt(el.getAttribute("data-h"), 10) === h);
   });
+  syncFirstHomeBtn();
+  showLimit = 25;
+  renderAll();
+}
+function toggleFirstHome() {
+  curFirstHome = curFirstHome ? 0 : 1;
+  if (curFirstHome) curHouses = 1;
+  document.querySelectorAll(".house-btn").forEach(function(el) {
+    el.classList.toggle("active", parseInt(el.getAttribute("data-h"), 10) === curHouses);
+  });
+  syncFirstHomeBtn();
   showLimit = 25;
   renderAll();
 }
@@ -1105,7 +1209,7 @@ function calcRealCashInfo(d, mode) {
     info.equity = info.gap;
     info.realCash = info.gap + extra;
   } else {
-    info.loan = calcDynamicLoan(sale, isToheo, curHouses, curIncome);
+    info.loan = calcDynamicLoan(sale, isToheo, curHouses, curIncome, curFirstHome, d[1]);
     info.equity = sale - info.loan;
     info.realCash = info.equity + extra;
   }
@@ -1159,6 +1263,8 @@ function sanitizeCond(c) {
   cash = Math.round(cash);
   var houses = parseInt(c.houses, 10);
   if (!(houses >= 1 && houses <= 4)) houses = 1;
+  var first = (c.first === 1 || c.first === true || c.first === "1" || c.first === "true") ? 1 : 0;
+  if (first) houses = 1; // 생애최초는 무주택 구입 기준
   var inc = Number(c.inc);
   if (!isFinite(inc) || inc < 0) inc = 0;
   var goal = String(c.goal || "MAX").toUpperCase();
@@ -1166,14 +1272,14 @@ function sanitizeCond(c) {
   var hh300 = (c.hh300 === undefined || c.hh300 === null) ? true : !(c.hh300 === 0 || c.hh300 === "0" || c.hh300 === false || c.hh300 === "false");
   var net = Number(c.net);
   if (!isFinite(net) || net < 0) net = 0;
-  return { mode: mode, reg: reg, cash: cash, houses: houses, inc: inc, goal: goal, hh300: hh300, net: Math.round(net) };
+  return { mode: mode, reg: reg, cash: cash, houses: houses, first: first, inc: inc, goal: goal, hh300: hh300, net: Math.round(net) };
 }
 function currentCond() {
-  return sanitizeCond({ mode: curMode, reg: curRegion, cash: curCash, houses: curHouses, inc: curIncome, goal: curGoal, hh300: curHh300, net: curNetMonthly });
+  return sanitizeCond({ mode: curMode, reg: curRegion, cash: curCash, houses: curHouses, first: curFirstHome, inc: curIncome, goal: curGoal, hh300: curHh300, net: curNetMonthly });
 }
 function condKey(c) {
   c = sanitizeCond(c);
-  return [c.mode, c.reg, c.cash, c.houses, c.inc, c.goal, c.hh300 ? 1 : 0, c.net].join("|");
+  return [c.mode, c.reg, c.cash, c.houses, c.first ? 1 : 0, c.inc, c.goal, c.hh300 ? 1 : 0, c.net].join("|");
 }
 function shortCashText(v) {
   v = Math.round(Number(v) || 0);
@@ -1189,15 +1295,16 @@ function shortIncomeText(v) {
 function condShortLabel(c) {
   c = sanitizeCond(c);
   var parts = [c.mode === "LIVE" ? "실거주" : "갭투자", filterRegionLabel(c.reg), "현금 " + shortCashText(c.cash), shortIncomeText(c.inc)];
-  if (c.houses >= 2) parts.push(filterHouseLabel(c.houses));
+  if (c.first) parts.push("생애최초");
+  else if (c.houses >= 2) parts.push(filterHouseLabel(c.houses));
   if (c.goal && c.goal !== "MAX") parts.push(filterGoalLabel(c.goal));
   return parts.join(" · ");
 }
 function withCond(cond, fn) {
-  var keepMode = curMode, keepHouses = curHouses, keepInc = curIncome;
-  curMode = cond.mode; curHouses = cond.houses; curIncome = cond.inc;
+  var keepMode = curMode, keepHouses = curHouses, keepInc = curIncome, keepFirst = curFirstHome;
+  curMode = cond.mode; curHouses = cond.first ? 1 : cond.houses; curIncome = cond.inc; curFirstHome = cond.first ? 1 : 0;
   try { return fn(); }
-  finally { curMode = keepMode; curHouses = keepHouses; curIncome = keepInc; }
+  finally { curMode = keepMode; curHouses = keepHouses; curIncome = keepInc; curFirstHome = keepFirst; }
 }
 function passGoalFilter(d, goal) {
   if (goal === "BARGAIN" && d[13] < 70 && d[17] !== "DROP" && d[17] !== "KB_LOW") return false;
@@ -1486,13 +1593,14 @@ function renderThresholdCard() {
 }
 function applyCondToCurrent(c) {
   c = sanitizeCond(c);
-  curMode = c.mode; curRegion = c.reg; curCash = c.cash; curHouses = c.houses; curIncome = c.inc; curGoal = c.goal; curNetMonthly = c.net; curHh300 = c.hh300;
+  curMode = c.mode; curRegion = c.reg; curCash = c.cash; curHouses = c.houses; curFirstHome = c.first ? 1 : 0; curIncome = c.inc; curGoal = c.goal; curNetMonthly = c.net; curHh300 = c.hh300;
   curSgg = "ALL"; curAreaF = "ALL"; curAgeF = "ALL"; curHhF = 0; curPriceF = "ALL"; curSortF = "DEFAULT";
   var elM = document.getElementById("m-LIVE"); if (elM) elM.classList.toggle("active", curMode === "LIVE");
   var elG = document.getElementById("m-GAP"); if (elG) elG.classList.toggle("active", curMode === "GAP");
   document.querySelectorAll(".reg-btn").forEach(function(el) { el.classList.toggle("active", el.getAttribute("data-r") === curRegion); });
   document.querySelectorAll(".goal-btn").forEach(function(el) { el.classList.toggle("active", el.getAttribute("data-g") === curGoal); });
   document.querySelectorAll(".house-btn").forEach(function(el) { el.classList.toggle("active", parseInt(el.getAttribute("data-h"), 10) === curHouses); });
+  syncFirstHomeBtn();
   document.querySelectorAll(".inc-btn").forEach(function(el) { el.classList.toggle("active", parseInt(el.getAttribute("data-inc"), 10) === curIncome); });
   syncHh300Btn();
   var presets = [10000, 20000, 30000, 50000, 100000];
@@ -1521,7 +1629,7 @@ function applySavedCondition() {
 }
 function buildConditionSummaryBase(cond) {
   cond = sanitizeCond(cond);
-  var head = (cond.mode === "LIVE" ? "실거주" : "갭투자") + " · " + filterRegionLabel(cond.reg) + (cond.houses >= 2 ? " · " + filterHouseLabel(cond.houses) : "");
+  var head = (cond.mode === "LIVE" ? "실거주" : "갭투자") + " · " + filterRegionLabel(cond.reg) + (cond.first ? " · 생애최초" : (cond.houses >= 2 ? " · " + filterHouseLabel(cond.houses) : ""));
   return head + " | 현금 " + shortCashText(cond.cash) + "·" + shortIncomeText(cond.inc) + " 기준";
 }
 function copyConditionSummary() {
@@ -1559,6 +1667,7 @@ try {
 function renderAll() {
   saveFilterState();
   updateFilterSummary();
+  syncLoanRuleHint();
   syncQuickPresets();
   renderNewOpenBanner();
   renderThresholdCard();
@@ -1811,9 +1920,11 @@ function judgeStress(pctBase, pctPlus2) {
 function calcStressInfo(d) {
   if (curMode !== "LIVE") return null;
   var isToheo = d[26] === 1;
-  var ltvPct = isToheo ? (curHouses === 1 ? 50 : 0) : (curHouses === 1 ? 70 : 60);
-  if (ltvPct <= 0) return { hasLoan: false, hasNet: false, m4: 0, pct: 0, cls: "pay-none", shortTxt: "대출 제한", fullTxt: "규제지역 다주택 대출 제한 (LTV 0%)" };
-  var loan = calcDynamicLoan(Number(d[6]), isToheo, curHouses, curIncome);
+  var firstNow = (typeof curFirstHome !== "undefined") ? curFirstHome : 0;
+  var rule = getEffectiveLoanRule(isToheo, curHouses, firstNow, d[1], Number(d[6]), curIncome);
+  var ltvPct = rule.ltvPct;
+  if (ltvPct <= 0) return { hasLoan: false, hasNet: false, m4: 0, pct: 0, cls: "pay-none", shortTxt: "대출 제한", fullTxt: rule.label };
+  var loan = calcDynamicLoan(Number(d[6]), isToheo, curHouses, curIncome, firstNow, d[1]);
   var netMan = curNetMonthly > 0 ? curNetMonthly : estimateNetMonthlyMan(curIncome);
   if (!loan || loan <= 0) return { hasLoan: false, hasNet: netMan > 0, m4: 0, pct: 0, cls: "pay-none", shortTxt: "대출 없음", fullTxt: "대출 없음 · 현금 매수" };
   var m4 = Math.round(calcPMTMan(loan, 4.0, 30));
@@ -2027,11 +2138,27 @@ function buildFlexCardHtml(r) {
   html += '</div>';
   return html;
 }
+var FLEX_SKELETON_HTML = '<div class="fc-inner fc-skel" role="status" aria-live="polite" aria-busy="true">' +
+  '<div class="fc-top"><span class="fc-brand">NAEJIPCUT · MY TIER REPORT</span><span class="fc-skel-seal" aria-hidden="true"></span></div>' +
+  '<div class="fc-skel-title">전국 35,000여 단지 기준으로 내 등급을 계산하고 있어요…</div>' +
+  '<div class="fc-skel-sub">보유 현금·월급 컷에 닿는 단지 데이터를 불러오는 중이에요.</div>' +
+  '<div class="fc-skel-gauge" aria-hidden="true"><span class="fc-skel-shimmer"></span></div>' +
+  '<div class="fc-skel-pills" aria-hidden="true"><span></span><span></span><span></span></div>' +
+  '<div class="fc-skel-foot">잠시만요 · 곧 내 등급 카드가 열려요</div>' +
+  '</div>';
 function renderFlexCard() {
   var el = document.getElementById("flexCard");
   if (!el) return;
   if (curView !== "FILTER") { el.style.display = "none"; flexSyncShareBar(false); return; }
-  if (!isFullLoaded && ROWS.length < 1000) { el.style.display = "none"; el.innerHTML = ""; flexSyncShareBar(false); return; }
+  if (!isFullLoaded && ROWS.length < 1000) {
+    // 데이터 로딩 전에도 같은 자리에 다크 글래스 로딩 카드를 먼저 보여 주고,
+    // data.js 로딩 완료(onFullRowsLoaded) 즉시 실제 등급 카드로 바꾼다.
+    if (typeof el.removeAttribute === "function") el.removeAttribute("data-tier");
+    el.innerHTML = FLEX_SKELETON_HTML;
+    el.style.display = "block";
+    flexSyncShareBar(false);
+    return;
+  }
   var r = computeFlexReport(currentCond());
   if (!r) { el.style.display = "none"; el.innerHTML = ""; flexSyncShareBar(false); return; }
   if (el.setAttribute) {
@@ -2041,6 +2168,21 @@ function renderFlexCard() {
   el.innerHTML = buildFlexCardHtml(r);
   el.style.display = "block";
   flexSyncShareBar(true);
+}
+if (typeof window !== "undefined") {
+  window.onFullRowsFailed = function() {
+    var el = document.getElementById("flexCard");
+    if (!el || curView !== "FILTER") return;
+    if (typeof el.removeAttribute === "function") el.removeAttribute("data-tier");
+    el.innerHTML = '<div class="fc-inner fc-skel" role="alert">' +
+      '<div class="fc-top"><span class="fc-brand">NAEJIPCUT · MY TIER REPORT</span></div>' +
+      '<div class="fc-skel-title">단지 데이터를 불러오지 못했어요</div>' +
+      '<div class="fc-skel-sub">네트워크 상태를 확인한 뒤 다시 불러와 주세요.</div>' +
+      '<button type="button" class="fc-skel-retry" onclick="window.location.reload()">다시 불러오기</button>' +
+      '</div>';
+    el.style.display = "block";
+    flexSyncShareBar(false);
+  };
 }
 function toggleFlexAmounts() {
   flexShowAmounts = !flexShowAmounts;
@@ -2741,10 +2883,11 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   if (kakaoLink) kakaoLink.href = "https://map.kakao.com/?q=" + encLinkQuery;
 
   var isToheo = d[26] === 1;
-  var dynLoan = calcDynamicLoan(Number(d[6]), isToheo, curHouses, curIncome);
+  var loanRule = getEffectiveLoanRule(isToheo, curHouses, curFirstHome, d[1], Number(d[6]), curIncome);
+  var dynLoan = calcDynamicLoan(Number(d[6]), isToheo, curHouses, curIncome, curFirstHome, d[1]);
   var rcInfo = calcRealCashInfo(d, curMode);
   var dynTax = rcInfo.tax.total;
-  var ltvPct = isToheo ? (curHouses === 1 ? 50 : 0) : (curHouses === 1 ? 70 : 60);
+  var ltvPct = loanRule.ltvPct;
   var dsrNote = curIncome > 0 ? (" · DSR " + fmtEok(curIncome)) : "";
 
   if (curMode === "GAP") {
@@ -2752,12 +2895,19 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
     document.getElementById("shDeductLbl").innerText = isToheo ? "토지거래허가구역 (갭투자 불가)" : (curHouses >= 3 ? "다주택(3주택+) 갭투자 제한" : (isRtRow ? "전세 보증금 차감 (KB 전세 없음)" : "전세 보증금 차감 (KB 전세)"));
     document.getElementById("shDeduct").innerText = gapBlocked ? "매수 제한" : (d[7] > 0 ? ("-" + fmtEok(d[7])) : "데이터 없음");
   } else if (ltvPct <= 0) {
-    document.getElementById("shDeductLbl").innerText = "규제지역 다주택 대출 제한 (LTV 0%)";
+    document.getElementById("shDeductLbl").innerText = loanRule.label;
     document.getElementById("shDeduct").innerText = "-0만 원";
   } else {
-    var regTag = isToheo ? "규제" : "비규제";
-    document.getElementById("shDeductLbl").innerText = regTag + " 대출 추정 (" + curHouses + "주택 LTV " + ltvPct + "%" + dsrNote + ")";
+    document.getElementById("shDeductLbl").innerText = loanRule.label + " 대출 추정" + dsrNote;
     document.getElementById("shDeduct").innerText = hasSale ? ("-" + fmtEok(dynLoan)) : "-";
+  }
+  var shLoanNoteEl = document.getElementById("shLoanNote");
+  if (shLoanNoteEl) {
+    var loanNoteTxt = (curMode === "GAP") ? "" : (loanRule.note || "");
+    if (curMode === "LIVE" && loanRule.appliedGeneral) loanNoteTxt = "생애최초 우대가 유리할 때 자동 적용 (불리한 구간은 일반 기준) — 이 단지·소득에서는 일반 무주택 기준이 더 유리해 일반 기준을 적용했어요.";
+    else if (curMode === "LIVE" && loanRule.capKind !== "none" && hasSale) loanNoteTxt = "이 단지 시가 " + fmtEok(Number(d[6])) + " 기준 금액 상한 " + fmtEok(loanRule.capMan) + " · " + loanNoteTxt;
+    shLoanNoteEl.innerText = loanNoteTxt;
+    shLoanNoteEl.style.display = loanNoteTxt ? "block" : "none";
   }
 
   var taxLblEl = document.getElementById("shTaxLbl");
@@ -3000,20 +3150,23 @@ function downloadCardImage() {
     var modeNow = (typeof curMode !== "undefined") ? curMode : "LIVE";
     var hNow = (typeof curHouses !== "undefined") ? curHouses : 1;
     var incNow = (typeof curIncome !== "undefined") ? curIncome : 10000;
+    var firstNow = (typeof curFirstHome !== "undefined") ? curFirstHome : 0;
     var isToheo = Number(d[26]) === 1;
     var dynTax = calcAcqTaxDetail(Number(d[6]), Number(d[25] || 84), hNow, isToheo).total;
     var dynBroker = calcBrokerageFeeDetail(Number(d[6])).total;
-    var maxLoan = calcDynamicLoan(Number(d[6]), isToheo, hNow, incNow);
+    var maxLoan = calcDynamicLoan(Number(d[6]), isToheo, hNow, incNow, firstNow, d[1]);
     var reqCash = 0;
     if (modeNow === "GAP") {
       reqCash = (isToheo || hNow >= 3) ? -1 : (Number(d[6]) - Number(d[7]) + dynTax + dynBroker);
     } else {
       reqCash = Number(d[6]) - maxLoan + dynTax + dynBroker;
     }
-    var ltvPct = isToheo ? (hNow === 1 ? 50 : 0) : (hNow === 1 ? 70 : 60);
+    var effLoanRule = getEffectiveLoanRule(isToheo, hNow, firstNow, d[1], Number(d[6]), incNow);
+    var ltvPct = effLoanRule.ltvPct;
+    var houseLabel = firstNow ? (effLoanRule.appliedGeneral ? "생애최초(일반 기준)" : "생애최초") : (hNow + "주택");
     var modeLabel = modeNow === "GAP"
       ? ("갭투자 · " + hNow + "주택")
-      : (hNow + "주택 · LTV " + ltvPct + "%" + (incNow > 0 ? (" · 연소득 " + fmtCardEok(incNow)) : ""));
+      : (houseLabel + " · LTV " + ltvPct + "%" + (incNow > 0 ? (" · 연소득 " + fmtCardEok(incNow)) : ""));
 
     var isRtRowCard = String(d[0]).indexOf("RT_") === 0;
     ctx.fillStyle = "#94A3B8";
@@ -3386,13 +3539,13 @@ function compareMetrics(d) {
   var sale = Number(d[6]) || 0;
   var area = Number(d[25] || 84);
   var rc = calcRealCashInfo(d, curMode);
-  var loan = calcDynamicLoan(sale, isToheo, curHouses, curIncome);
+  var loan = calcDynamicLoan(sale, isToheo, curHouses, curIncome, curFirstHome, d[1]);
   var netMan = curNetMonthly > 0 ? curNetMonthly : estimateNetMonthlyMan(curIncome);
   var m4 = loan > 0 ? Math.round(calcPMTMan(loan, 4.0, 30)) : 0;
   var m6 = loan > 0 ? Math.round(calcPMTMan(loan, 6.0, 30)) : 0;
   var dsr = (netMan > 0 && m4 > 0) ? Math.round(m4 / netMan * 100) : 0;
   var dsr6 = (netMan > 0 && m6 > 0) ? Math.round(m6 / netMan * 100) : 0;
-  var ltvPct = isToheo ? (curHouses === 1 ? 50 : 0) : (curHouses === 1 ? 70 : 60);
+  var ltvPct = getEffectiveLoanRule(isToheo, curHouses, curFirstHome, d[1], sale, curIncome).ltvPct;
   return {
     d: d, isToheo: isToheo, sale: sale, area: area, rc: rc, loan: loan, ltvPct: ltvPct,
     netMan: netMan, m4: m4, m6: m6, dsr: dsr, dsr6: dsr6,
@@ -3435,7 +3588,8 @@ function renderCompare() {
   function loanSub(m) {
     var reg = m.isToheo ? "토허제" : "비규제";
     var inc = curIncome > 0 ? (" · 연소득 " + fmtEok(curIncome)) : " · 소득 제한 없음";
-    return reg + " · " + curHouses + "주택 LTV " + m.ltvPct + "%" + inc;
+    var houseTxt = curFirstHome ? "생애최초" : (curHouses + "주택");
+    return reg + " · " + houseTxt + " LTV " + m.ltvPct + "%" + inc;
   }
   function monthSub(m) {
     var pre = curMode === "GAP" ? "실거주 전환 기준 · " : "";
@@ -3478,7 +3632,7 @@ function renderCompare() {
   var sumHtml = '<div class="vs-summary">' +
     '<div>항목 우세: <strong style="color:#38BDF8;">A ' + winA + '개</strong> · <strong style="color:#FBBF24;">B ' + winB + '개</strong></div>' +
     (verdict ? '<div style="margin-top:4px;">' + verdict + '</div>' : '') +
-    '<div style="margin-top:4px;font-size:11px;color:#94A3B8;font-weight:600;">현재 조건(' + curHouses + '주택 · ' + (curMode === "LIVE" ? "실거주" : "갭투자") + (curIncome > 0 ? " · 연소득 " + fmtEok(curIncome) : "") + ') 기준 추정치이며 실제 세액·대출·요율과 다를 수 있습니다.</div>' +
+    '<div style="margin-top:4px;font-size:11px;color:#94A3B8;font-weight:600;">현재 조건(' + houseCondLabel(curHouses, curFirstHome) + ' · ' + (curMode === "LIVE" ? "실거주" : "갭투자") + (curIncome > 0 ? " · 연소득 " + fmtEok(curIncome) : "") + ') 기준 추정치이며 실제 세액·대출·요율과 다를 수 있습니다.</div>' +
     '</div>';
   var btnHtml = '<div class="vs-detail-row">' +
     '<button type="button" class="sheet-save-btn" style="margin-top:0;background:#1E293B;color:#38BDF8;border:1px solid rgba(56,189,248,0.5);font-size:13.5px;height:44px;" onclick="openCompareDetail(0)">A 상세 보기</button>' +
@@ -3667,7 +3821,7 @@ if (__thrEl && __thrEl.addEventListener) {
 
 var initQ = new URLSearchParams(location.search).get("q");
 var initParams = new URLSearchParams(location.search);
-var hasFilterQuery = ["mode", "reg", "cash", "goal", "inc", "net", "houses", "hh300"].some(function(k) { return initParams.has(k); });
+var hasFilterQuery = ["mode", "reg", "cash", "goal", "inc", "net", "houses", "first", "hh300"].some(function(k) { return initParams.has(k); });
 restoreFilterState();
 compareList = loadCompareList();
 rebuildMap();

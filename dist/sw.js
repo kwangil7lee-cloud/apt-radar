@@ -6,8 +6,8 @@
  *  - 아이콘·매니페스트 같은 정적 파일만 가볍게 캐시한다.
  *  - app.js·data.js 등 나머지 요청은 브라우저 기본 처리(캐시 개입 없음).
  */
-var APT_RADAR_STATIC_CACHE = "apt-radar-static-v2";
-var APT_RADAR_HTML_CACHE = "apt-radar-html-v1";
+var APT_RADAR_STATIC_CACHE = "apt-radar-static-v3";
+var APT_RADAR_HTML_CACHE = "apt-radar-html-v2";
 var APT_RADAR_PRECACHE_PATHS = [
   "/manifest.webmanifest",
   "/icon-192.png",
