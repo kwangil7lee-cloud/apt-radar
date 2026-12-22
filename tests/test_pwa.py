@@ -417,7 +417,7 @@ class ServiceWorkerTest(unittest.TestCase):
             "/manifest.webmanifest", "/icon-192.png", "/icon-512.png",
             "/icon-512-maskable.png", "/apple-touch-icon.png",
         ]))
-        static = [c for c in out["cachesAfter"] if c["name"] == "apt-radar-static-v2"]
+        static = [c for c in out["cachesAfter"] if c["name"] == "apt-radar-static-v3"]
         self.assertEqual(len(static), 1)
         self.assertEqual(sorted(static[0]["keys"]), sorted([
             "/manifest.webmanifest", "/icon-192.png", "/icon-512.png",
@@ -452,7 +452,7 @@ class ServiceWorkerTest(unittest.TestCase):
 
     def test_static_icon_is_cache_first(self):
         out = run_sw({"type": "fetch", "url": self.ORIGIN + "/icon-192.png",
-                      "seed": {"apt-radar-static-v2": ["/icon-192.png"]}})
+                      "seed": {"apt-radar-static-v3": ["/icon-192.png"]}})
         self.assertTrue(out["responded"])
         self.assertEqual(out["response"]["_id"], "cached:/icon-192.png")
         self.assertEqual(out["fetchCalls"], [])  # 캐시에 있으면 네트워크 안 탐
@@ -461,36 +461,36 @@ class ServiceWorkerTest(unittest.TestCase):
         out = run_sw({"type": "fetch", "url": self.ORIGIN + "/manifest.webmanifest"})
         self.assertTrue(out["responded"])
         self.assertEqual(out["response"]["_id"], "net:/manifest.webmanifest")
-        self.assertEqual(out["putCalls"][0]["cache"], "apt-radar-static-v2")
+        self.assertEqual(out["putCalls"][0]["cache"], "apt-radar-static-v3")
         self.assertEqual(out["putCalls"][0]["key"], "/manifest.webmanifest")
 
     def test_html_is_network_first_and_caches_latest(self):
         out = run_sw({"type": "fetch", "url": self.ORIGIN + "/?mode=LIVE&reg=ALL", "mode": "navigate",
-                      "seed": {"apt-radar-html-v1": ["/"]}})
+                      "seed": {"apt-radar-html-v2": ["/"]}})
         self.assertTrue(out["responded"])
         # 캐시가 있어도 먼저 네트워크에서 받는다
         self.assertEqual(out["fetchCalls"], [self.ORIGIN + "/?mode=LIVE&reg=ALL"])
         self.assertEqual(out["response"]["_id"], "net:/")
-        self.assertEqual(out["putCalls"][0]["cache"], "apt-radar-html-v1")
+        self.assertEqual(out["putCalls"][0]["cache"], "apt-radar-html-v2")
         self.assertEqual(out["putCalls"][0]["key"], "/")  # 쿼리스트링 제거한 경로로 최신 HTML 저장
 
     def test_detail_page_is_network_first(self):
         url = self.ORIGIN + "/apt/32148.html"
         out = run_sw({"type": "fetch", "url": url, "mode": "navigate",
-                      "seed": {"apt-radar-html-v1": ["/apt/32148.html"]}})
+                      "seed": {"apt-radar-html-v2": ["/apt/32148.html"]}})
         self.assertEqual(out["fetchCalls"], [url])
         self.assertEqual(out["response"]["_id"], "net:/apt/32148.html")
         self.assertEqual(out["putCalls"][0]["key"], "/apt/32148.html")
 
     def test_html_offline_falls_back_to_cache(self):
         out = run_sw({"type": "fetch", "url": self.ORIGIN + "/", "mode": "navigate", "offline": True,
-                      "seed": {"apt-radar-html-v1": ["/"]}})
+                      "seed": {"apt-radar-html-v2": ["/"]}})
         self.assertEqual(out["response"]["_id"], "cached:/")
         self.assertEqual(out["putCalls"], [])  # 실패한 응답은 저장하지 않음
 
     def test_offline_unvisited_detail_falls_back_to_cached_home(self):
         out = run_sw({"type": "fetch", "url": self.ORIGIN + "/apt/99999.html", "mode": "navigate", "offline": True,
-                      "seed": {"apt-radar-html-v1": ["/"]}})
+                      "seed": {"apt-radar-html-v2": ["/"]}})
         self.assertEqual(out["response"]["_id"], "cached:/")
 
     def test_offline_without_any_cache_returns_error_response(self):

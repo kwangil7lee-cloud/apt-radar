@@ -120,7 +120,7 @@ class RebrandCopyTest(unittest.TestCase):
         self.assertEqual(bs.TELEGRAM_URL, "https://t.me/jikno20_radar")
         self.assertIn('"/api/event"', self.source)
         self.assertIn('"/api/feedback"', self.source)
-        self.assertIn('var APT_RADAR_STATIC_CACHE = "apt-radar-static-v2";', self.source)
+        self.assertIn('var APT_RADAR_STATIC_CACHE = "apt-radar-static-v3";', self.source)
         self.assertIn("var APT_RADAR_PRECACHE_PATHS", self.source)
         for rel in ("functions/api/event.js", "functions/api/feedback.js"):
             with open(os.path.join(REPO_ROOT, rel), encoding="utf-8") as f:

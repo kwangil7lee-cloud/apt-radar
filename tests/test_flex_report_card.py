@@ -525,6 +525,13 @@ class FlexCardRenderPrivacyTest(unittest.TestCase):
         ROWS = __rows.slice(0, 5);
         renderFlexCard();
         __out.loadingDisplay = __ids.flexCard.style.display;
+        __out.loadingHtml = __ids.flexCard.innerHTML;
+        isFullLoaded = true;
+        ROWS = __rows;
+        renderFlexCard();
+        __out.loadedDisplay = __ids.flexCard.style.display;
+        __out.loadedHtml = __ids.flexCard.innerHTML;
+        __out.loadedTierAttr = __ids.flexCard.getAttribute("data-tier");
         ''' + extra
         return _run_js(body)
 
@@ -589,10 +596,20 @@ class FlexCardRenderPrivacyTest(unittest.TestCase):
         self.assertNotIn("3억 원", off)
         self.assertNotIn("월 132만", off)
 
-    def test_card_hides_in_search_tab_and_before_full_data_loads(self):
+    def test_card_hides_in_search_tab_and_shows_loading_skeleton_then_grade_card(self):
         res = self._render()
         self.assertEqual(res["searchDisplay"], "none")
-        self.assertEqual(res["loadingDisplay"], "none")
+        # 로딩 전에도 빈 자리가 아니라 다크 글래스 로딩 카드(스켈레톤)를 보여 준다
+        self.assertEqual(res["loadingDisplay"], "block")
+        self.assertIn("fc-skel", res["loadingHtml"])
+        self.assertIn("전국 35,000여 단지 기준으로 내 등급을 계산하고 있어요", res["loadingHtml"])
+        self.assertIn("fc-skel-gauge", res["loadingHtml"])
+        self.assertNotIn("fc-seal-letter", res["loadingHtml"])
+        # 데이터 로딩이 끝나면 즉시 실제 등급 카드로 바뀐다
+        self.assertEqual(res["loadedDisplay"], "block")
+        self.assertEqual(res["loadedTierAttr"], "B")
+        self.assertIn('<span class="fc-seal-letter">B</span>', res["loadedHtml"])
+        self.assertNotIn("fc-skel", res["loadedHtml"])
 
     def test_tier_attribute_follows_grade_and_gauge_pin_clamps(self):
         # 1) D등급: 전국 20곳 중 1곳만 선택 가능(하위 95% 지점)
