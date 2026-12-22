@@ -39,6 +39,8 @@
 - `utm_campaign`이 붙은 방문은 `visit` 이벤트의 `campaign` prop으로도 함께 집계된다 — `cnt:YYYY-MM-DD:visit:campaign:max_card` / `compare_link` / `detail_to_tier`.
 - **배우자·친구와 조건 비교하기**는 `flex_copy`(`mode: compare`)로 집계한다. 복사되는 링크는 `mode`·`reg`·`goal`·`hh300` 맥락과 `utm_source=share&utm_campaign=compare_link`만 담고, **현금·연소득·실부담 금액과 단지명은 링크·문구 어디에도 넣지 않는다**(금액 비공개 기본).
 - 상세 페이지(`/apt/{cid}.html`)의 **등급 체크 CTA**는 `?mode=LIVE&reg={지역}&cash={이 단지 필요 실부담}&goal=MAX&hh300={0|1}&utm_source=apt_detail&utm_campaign=detail_to_tier`로 메인 화면을 연다. `cash`는 사용자의 입력 금액이 아니라 그 단지의 공개된 필요 실부담을 미리 채우는 값이며, 유입은 `visit`의 `source=apt_detail`·`campaign=detail_to_tier`로 집계된다.
+- **예산×지역 SEO 랜딩 페이지**(`/list/{slug}`, 예: `/list/seoul-3eok`)의 `내 정확한 등급·성적표 계산하기` CTA는 `?mode=LIVE&reg={지역}&cash={예산}&goal=MAX&houses=1&hh300=1&inc=0&first={0|1}&utm_source=seo_list&utm_campaign=budget_region_landing`로 메인 화면을 연다. 유입은 `visit`의 `source=seo_list`·`campaign=budget_region_landing`으로 자동 집계된다(새 이벤트 없음).
+- **배우자·친구와 조건 비교하기** 링크는 조건·등급별 정적 공유 페이지(`/compare/{reg}-{mode}[-{grade}]`)를 가리킨다. 링크 미리보기(OG)는 그 페이지의 `og:title`/`og:description`/`og:image`(`/og/compare-{grade|default}.png`)가 담당하고, 브라우저에서 열면 같은 쿼리(`utm_source=share&utm_campaign=compare_link`)를 그대로 들고 메인 앱으로 이동한다. 공유 페이지는 `noindex`이며 사이트맵에는 넣지 않는다.
 
 ## 한 번만 필요한 Cloudflare 설정
 

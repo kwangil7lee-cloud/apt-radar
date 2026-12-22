@@ -3,6 +3,8 @@ import os
 import re
 import json
 import time
+import math
+import bisect
 import hashlib
 import html as _html
 import zlib as _zlib
@@ -40,6 +42,65 @@ KB_STRUCT_CACHE_FILE = "kb_struct_cache.json"  # 시세 N 단지의 KB 구조(�
 # 세대수가 많은 단지부터 상위 15,000개만 생성한다. (dist/data.js에는 전체 단지 유지)
 SEO_PAGE_LIMIT = 15000
 CF_PAGES_FILE_LIMIT = 20000
+
+# ── 예산×지역 SEO 랜딩 페이지 (/list/{slug}) ──
+# 메인 앱의 실거주 조건(무주택·처분조건부 1주택, 300세대+, 연소득 제한 없음)과
+# 완전히 같은 LTV·취득세·중개보수 계산식으로 매칭 단지를 계산한다.
+LANDING_UTM_SOURCE = "seo_list"
+LANDING_UTM_CAMPAIGN = "budget_region_landing"
+LANDING_CTA_TEXT = "내 정확한 등급·성적표 계산하기"
+LANDING_BUDGETS = [(10000, "1eok", "1억"), (20000, "2eok", "2억"), (30000, "3eok", "3억"),
+                   (50000, "5eok", "5억"), (70000, "7eok", "7억")]
+LANDING_BUDGET_LABEL = {b: lbl for b, _s, lbl in LANDING_BUDGETS}
+LANDING_BUDGET_SLUG = {b: s for b, s, _l in LANDING_BUDGETS}
+LANDING_REGIONS = {
+    "seoul": {"label": "서울", "app_reg": "SEOUL"},
+    "gyeonggi": {"label": "경기", "app_reg": "GYEONGGI"},
+    "incheon": {"label": "인천", "app_reg": "INCHEON"},
+    "busan": {"label": "부산", "app_reg": "BUSAN"},
+    "daegu": {"label": "대구", "app_reg": "DAEGU"},
+    "all": {"label": "전국", "app_reg": "ALL"},
+}
+# 지역별로 매칭 단지가 실제로 달라지는 예산 구간만 페이지를 만든다(같은 목록이 반복되는 얇은 중복 페이지 방지).
+LANDING_MATRIX = {
+    "seoul": [10000, 20000, 30000, 50000, 70000],
+    "gyeonggi": [10000, 20000, 30000, 50000, 70000],
+    "incheon": [10000, 20000, 30000],
+    "busan": [10000, 20000, 30000, 50000],
+    "daegu": [10000, 20000, 30000],
+    "all": [10000, 20000, 30000, 50000, 70000],
+}
+# 생애최초 우대(LTV 지방 80%·수도권/규제 70%) 대표 조합
+LANDING_FIRST_COMBOS = [("seoul", 30000), ("gyeonggi", 30000), ("busan", 20000), ("all", 30000)]
+# 메인 index.html 하단 푸터에 노출할 대표 랜딩 링크
+LANDING_FOOTER_SLUGS = ["seoul-3eok", "seoul-5eok", "gyeonggi-3eok", "incheon-2eok",
+                        "busan-2eok", "daegu-2eok", "all-3eok", "seoul-3eok-first"]
+# 메인 앱 matchRegion()의 경기도·인천 판별 접두사(JS와 같은 목록을 공유)
+LANDING_GYEONGGI_PREFIXES = (
+    "수원시", "용인시", "성남시", "화성시", "하남시", "고양시", "안양시", "안산시", "광명시", "부천시",
+    "평택시", "남양주시", "김포시", "파주시", "시흥시", "의정부시", "구리시", "군포시", "의왕시", "광주시",
+    "오산시", "이천시", "안성시", "양주시", "포천시", "여주시", "동두천시", "과천시", "가평군", "양평군", "연천군",
+)
+LANDING_INCHEON_PREFIXES = (
+    "연수구", "남동구", "부평구", "계양구", "미추홀구", "강화군", "옹진군", "검단구", "영종구", "제물포구",
+    "서해구", "서구", "중구", "동구",
+)
+LANDING_DAEGU_GU = ("수성구", "달서구", "달성군", "군위군")
+
+# ── 배우자·친구와 조건 비교하기(/compare/{reg}-{mode}[-{grade}]) 공유 미리보기 ──
+# Cloudflare Pages 정적 호스팅에서는 /?mode=... 같은 쿼리로 index.html의 OG 태그를 바꿀 수 없다.
+# 그래서 조건·등급별 정적 페이지(고유 og:title/og:description)와 등급별 정적 OG 카드 PNG를 만들고,
+# 공유 링크는 그 정적 페이지를 가리킨 뒤 브라우저에서만 /?쿼리 로 즉시 이동시킨다.
+COMPARE_REGIONS = [("ALL", "전국"), ("SEOUL", "서울"), ("METRO", "경기·인천"), ("BUSAN", "부산"),
+                   ("DAEGU", "대구"), ("DAEJEON", "대전"), ("GWANGJU", "광주"), ("ULSAN", "울산"),
+                   ("LOCAL", "기타 지방"), ("GYEONGGI", "경기"), ("INCHEON", "인천")]
+COMPARE_REGION_LABEL = dict(COMPARE_REGIONS)
+COMPARE_MODES = [("LIVE", "실거주"), ("GAP", "갭투자")]
+COMPARE_GRADES = [("S", "최상위 컷"), ("A", "상위 티어"), ("B", "탄탄한 선택권"),
+                  ("C", "지역 공략형"), ("D", "지금부터 쌓는 구간")]
+COMPARE_GRADE_TITLE = dict(COMPARE_GRADES)
+OG_COMPARE_DIR = "og"
+LIST_OG_IMAGE_PATH = "/og/list-cover.png"
 
 # PWA(홈 화면에 앱처럼 설치) 설정
 PWA_THEME_COLOR = "#070B14"
@@ -1023,54 +1084,57 @@ def evaluate_decision_metrics(item):
         "extra_cost_man": extra_cost_man,
     }
 
+_OG_FONT_5X7 = {
+    "A": (".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
+    "B": ("####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."),
+    "C": (".####", "#....", "#....", "#....", "#....", "#....", ".####"),
+    "D": ("####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."),
+    "E": ("#####", "#....", "#....", "####.", "#....", "#....", "#####"),
+    "F": ("#####", "#....", "#....", "####.", "#....", "#....", "#...."),
+    "G": (".####", "#....", "#....", "#.###", "#...#", "#...#", ".###."),
+    "H": ("#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
+    "I": ("#####", "..#..", "..#..", "..#..", "..#..", "..#..", "#####"),
+    "J": ("..###", "...#.", "...#.", "...#.", "...#.", "#..#.", ".##.."),
+    "K": ("#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"),
+    "L": ("#....", "#....", "#....", "#....", "#....", "#....", "#####"),
+    "M": ("#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"),
+    "N": ("#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"),
+    "O": (".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
+    "P": ("####.", "#...#", "#...#", "####.", "#....", "#....", "#...."),
+    "Q": (".###.", "#...#", "#...#", "#...#", "#.#.#", "#..#.", ".##.#"),
+    "R": ("####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"),
+    "S": (".####", "#....", "#....", ".###.", "....#", "....#", "####."),
+    "T": ("#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."),
+    "U": ("#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
+    "V": ("#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.."),
+    "W": ("#...#", "#...#", "#...#", "#.#.#", "#.#.#", "#.#.#", ".#.#."),
+    "X": ("#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#"),
+    "Y": ("#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."),
+    "Z": ("#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"),
+    "0": (".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."),
+    "1": ("..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."),
+    "2": (".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"),
+    "3": ("####.", "....#", "....#", ".###.", "....#", "....#", "####."),
+    "4": ("...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."),
+    "5": ("#####", "#....", "####.", "....#", "....#", "#...#", ".###."),
+    "6": (".###.", "#....", "#....", "####.", "#...#", "#...#", ".###."),
+    "7": ("#####", "....#", "...#.", "..#..", "..#..", "..#..", "..#.."),
+    "8": (".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."),
+    "9": (".###.", "#...#", "#...#", ".####", "....#", "....#", ".###."),
+    ".": (".....", ".....", ".....", ".....", ".....", ".##..", ".##.."),
+    "-": (".....", ".....", ".....", "#####", ".....", ".....", "....."),
+    "/": ("....#", "....#", "...#.", "..#..", ".#...", "#....", "#...."),
+    ":": (".....", ".##..", ".##..", ".....", ".##..", ".##..", "....."),
+    "+": (".....", "..#..", "..#..", "#####", "..#..", "..#..", "....."),
+    "·": (".....", ".....", "..#..", "..#..", "..#..", ".....", "....."),
+    " ": (".....", ".....", ".....", ".....", ".....", ".....", "....."),
+}
+
+
 def _make_og_cover_png(w=OG_IMAGE_W, h=OG_IMAGE_H):
     """1200x630 OG 공유 카드(og-cover.png)를 표준 라이브러리(zlib/struct)만으로 생성.
     외부 라이브러리(Pillow 등) 없이 CI에서도 동일한 결과를 재현한다."""
-    font = {
-        "A": (".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
-        "B": ("####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."),
-        "C": (".####", "#....", "#....", "#....", "#....", "#....", ".####"),
-        "D": ("####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."),
-        "E": ("#####", "#....", "#....", "####.", "#....", "#....", "#####"),
-        "F": ("#####", "#....", "#....", "####.", "#....", "#....", "#...."),
-        "G": (".####", "#....", "#....", "#.###", "#...#", "#...#", ".###."),
-        "H": ("#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
-        "I": ("#####", "..#..", "..#..", "..#..", "..#..", "..#..", "#####"),
-        "J": ("..###", "...#.", "...#.", "...#.", "...#.", "#..#.", ".##.."),
-        "K": ("#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"),
-        "L": ("#....", "#....", "#....", "#....", "#....", "#....", "#####"),
-        "M": ("#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"),
-        "N": ("#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"),
-        "O": (".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
-        "P": ("####.", "#...#", "#...#", "####.", "#....", "#....", "#...."),
-        "Q": (".###.", "#...#", "#...#", "#...#", "#.#.#", "#..#.", ".##.#"),
-        "R": ("####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"),
-        "S": (".####", "#....", "#....", ".###.", "....#", "....#", "####."),
-        "T": ("#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."),
-        "U": ("#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
-        "V": ("#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.."),
-        "W": ("#...#", "#...#", "#...#", "#.#.#", "#.#.#", "#.#.#", ".#.#."),
-        "X": ("#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#"),
-        "Y": ("#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."),
-        "Z": ("#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"),
-        "0": (".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."),
-        "1": ("..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."),
-        "2": (".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"),
-        "3": ("####.", "....#", "....#", ".###.", "....#", "....#", "####."),
-        "4": ("...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."),
-        "5": ("#####", "#....", "####.", "....#", "....#", "#...#", ".###."),
-        "6": (".###.", "#....", "#....", "####.", "#...#", "#...#", ".###."),
-        "7": ("#####", "....#", "...#.", "..#..", "..#..", "..#..", "..#.."),
-        "8": (".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."),
-        "9": (".###.", "#...#", "#...#", ".####", "....#", "....#", ".###."),
-        ".": (".....", ".....", ".....", ".....", ".....", ".##..", ".##.."),
-        "-": (".....", ".....", ".....", "#####", ".....", ".....", "....."),
-        "/": ("....#", "....#", "...#.", "..#..", ".#...", "#....", "#...."),
-        ":": (".....", ".##..", ".##..", ".....", ".##..", ".##..", "....."),
-        "+": (".....", "..#..", "..#..", "#####", "..#..", "..#..", "....."),
-        "·": (".....", ".....", "..#..", "..#..", "..#..", ".....", "....."),
-        " ": (".....", ".....", ".....", ".....", ".....", ".....", "....."),
-    }
+    font = _OG_FONT_5X7
     px = bytearray(w * h * 3)
 
     def blend(x, y, r, g, b, a=1.0):
@@ -1215,6 +1279,235 @@ def _make_og_cover_png(w=OG_IMAGE_W, h=OG_IMAGE_H):
     return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", _zlib.compress(bytes(raw), 6)) + _chunk(b"IEND", b"")
 
 
+class _OgPngCanvas:
+    """표준 라이브러리(zlib/struct)만으로 1200x630 OG 카드를 그리는 작은 픽셀 캔버스.
+    CI에 Pillow가 없어도 build_site.py가 항상 같은 결과를 만든다."""
+
+    def __init__(self, w=OG_IMAGE_W, h=OG_IMAGE_H):
+        self.w = w
+        self.h = h
+        self.px = bytearray(w * h * 3)
+
+    def blend(self, x, y, r, g, b, a=1.0):
+        if 0 <= x < self.w and 0 <= y < self.h:
+            i = (y * self.w + x) * 3
+            p = self.px
+            if a >= 1.0:
+                p[i] = r; p[i + 1] = g; p[i + 2] = b
+            else:
+                ia = 1.0 - a
+                p[i] = int(p[i] * ia + r * a + 0.5)
+                p[i + 1] = int(p[i + 1] * ia + g * a + 0.5)
+                p[i + 2] = int(p[i + 2] * ia + b * a + 0.5)
+
+    def fill_rect(self, x0, y0, x1, y1, r, g, b, a=1.0):
+        x0 = max(0, int(x0)); y0 = max(0, int(y0)); x1 = min(self.w, int(x1)); y1 = min(self.h, int(y1))
+        for yy in range(y0, y1):
+            for xx in range(x0, x1):
+                self.blend(xx, yy, r, g, b, a)
+
+    def disc(self, cx, cy, rad, r, g, b, a=1.0):
+        rr = rad * rad
+        w = self.w; h = self.h
+        for yy in range(max(0, int(cy - rad)), min(h, int(cy + rad) + 1)):
+            dy = yy - cy
+            for xx in range(max(0, int(cx - rad)), min(w, int(cx + rad) + 1)):
+                dx = xx - cx
+                if dx * dx + dy * dy <= rr:
+                    self.blend(xx, yy, r, g, b, a)
+
+    def ring(self, cx, cy, rad, thick, r, g, b, a=1.0):
+        r_out = rad + thick * 0.5
+        r_in = rad - thick * 0.5
+        w = self.w; h = self.h
+        lo = max(0, int(cx - r_out) - 1); hi = min(w, int(cx + r_out) + 2)
+        ly = max(0, int(cy - r_out) - 1); hy = min(h, int(cy + r_out) + 2)
+        for yy in range(ly, hy):
+            for xx in range(lo, hi):
+                d2 = (xx - cx) ** 2 + (yy - cy) ** 2
+                if r_in * r_in <= d2 <= r_out * r_out:
+                    self.blend(xx, yy, r, g, b, a)
+
+    def line(self, x0, y0, x1, y1, thick, r, g, b, a=1.0):
+        dist = max(1, int(math.hypot(x1 - x0, y1 - y0) * 1.5))
+        rad = thick * 0.5
+        for i in range(dist + 1):
+            t = i / dist
+            cx = x0 + (x1 - x0) * t
+            cy = y0 + (y1 - y0) * t
+            lo_x = max(0, int(cx - rad) - 1); hi_x = min(self.w, int(cx + rad) + 2)
+            lo_y = max(0, int(cy - rad) - 1); hi_y = min(self.h, int(cy + rad) + 2)
+            for yy in range(lo_y, hi_y):
+                for xx in range(lo_x, hi_x):
+                    if (xx - cx) ** 2 + (yy - cy) ** 2 <= rad * rad:
+                        self.blend(xx, yy, r, g, b, a)
+
+    def glow(self, cx, cy, rad, r, g, b, strength):
+        w = self.w; h = self.h
+        for yy in range(max(0, int(cy - rad)), min(h, int(cy + rad) + 1)):
+            dy = yy - cy
+            for xx in range(max(0, int(cx - rad)), min(w, int(cx + rad) + 1)):
+                dx = xx - cx
+                d = (dx * dx + dy * dy) ** 0.5
+                if d < rad:
+                    f = 1.0 - d / rad
+                    self.blend(xx, yy, r, g, b, f * f * strength)
+
+    def draw_text(self, x, y, text, scale, r, g, b, a=1.0, tracking=1):
+        cx = x
+        for ch in str(text).upper():
+            glyph = _OG_FONT_5X7.get(ch) or _OG_FONT_5X7[" "]
+            for row_i, row in enumerate(glyph):
+                for col_i, c in enumerate(row):
+                    if c == "#":
+                        self.fill_rect(cx + col_i * scale, y + row_i * scale,
+                                       cx + (col_i + 1) * scale, y + (row_i + 1) * scale, r, g, b, a)
+            cx += (5 + tracking) * scale
+
+    def text_width(self, text, scale, tracking=1):
+        return len(str(text)) * (5 + tracking) * scale
+
+    def vertical_gradient(self, top_rgb, bottom_rgb):
+        w = self.w; h = self.h
+        tr, tg, tb = top_rgb
+        br, bg_, bb = bottom_rgb
+        for yy in range(h):
+            t = yy / float(h - 1)
+            rr = int(tr + (br - tr) * t)
+            gg = int(tg + (bg_ - tg) * t)
+            bb2 = int(tb + (bb - tb) * t)
+            self.px[yy * w * 3:(yy + 1) * w * 3] = bytes((rr, gg, bb2)) * w
+
+    def grid(self, step=42, alpha=0.045):
+        w = self.w; h = self.h
+        for gx in range(0, w, step):
+            for yy in range(h):
+                self.blend(gx, yy, 148, 163, 184, alpha)
+        for gy in range(0, h, step):
+            for xx in range(w):
+                self.blend(xx, gy, 148, 163, 184, alpha)
+
+    def to_png(self):
+        raw = bytearray()
+        stride = self.w * 3
+        for yy in range(self.h):
+            raw.append(0)
+            raw.extend(self.px[yy * stride:(yy + 1) * stride])
+
+        def _chunk(tag, data):
+            return _struct.pack("!I", len(data)) + tag + data + _struct.pack("!I", _zlib.crc32(tag + data) & 0xffffffff)
+
+        ihdr = _struct.pack("!IIBBBBB", self.w, self.h, 8, 2, 0, 0, 0)
+        return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", _zlib.compress(bytes(raw), 6)) + _chunk(b"IEND", b"")
+
+
+# 등급별 메탈릭 팔레트 — 앱 성적표 카드(FLEX_THEMES)와 같은 색 계열
+_OG_COMPARE_THEMES = {
+    "S": {"bg1": (26, 21, 10), "bg2": (7, 6, 4), "accent": (245, 206, 78), "soft": (255, 247, 209),
+          "glow1": (250, 205, 70, 0.30), "glow2": (255, 222, 140, 0.12), "line": (245, 205, 90)},
+    "A": {"bg1": (13, 42, 51), "bg2": (5, 14, 24), "accent": (228, 201, 144), "soft": (251, 241, 214),
+          "glow1": (28, 170, 140, 0.30), "glow2": (230, 200, 140, 0.18), "line": (214, 196, 146)},
+    "B": {"bg1": (18, 41, 92), "bg2": (6, 13, 34), "accent": (206, 220, 242), "soft": (255, 255, 255),
+          "glow1": (78, 130, 240, 0.30), "glow2": (190, 205, 230, 0.12), "line": (190, 206, 230)},
+    "C": {"bg1": (46, 37, 34), "bg2": (12, 10, 10), "accent": (224, 164, 136), "soft": (255, 230, 214),
+          "glow1": (215, 135, 105, 0.28), "glow2": (160, 100, 80, 0.10), "line": (220, 155, 128)},
+    "D": {"bg1": (35, 42, 53), "bg2": (10, 13, 18), "accent": (198, 208, 220), "soft": (247, 250, 255),
+          "glow1": (160, 180, 205, 0.24), "glow2": (110, 130, 155, 0.10), "line": (175, 190, 206)},
+    "": {"bg1": (16, 26, 62), "bg2": (7, 11, 20), "accent": (56, 189, 248), "soft": (248, 250, 252),
+         "glow1": (56, 189, 248, 0.26), "glow2": (168, 85, 247, 0.22), "line": (251, 191, 36)},
+}
+_OG_COMPARE_TAGLINES = {
+    "S": "CAN YOU BEAT S TIER",
+    "A": "CAN YOU BEAT A TIER",
+    "B": "SOLID B TIER. BEAT IT",
+    "C": "C TIER TODAY. NEXT B",
+    "D": "D TIER TODAY. CLIMB UP",
+    "": "COMPARE YOUR CUT",
+}
+
+
+def _make_compare_og_png(grade=""):
+    """compare_link 공유용 등급별 OG 카드(1200x630, 정적 PNG). grade가 ''이면 기본 카드."""
+    g = str(grade or "").upper()
+    if g not in _OG_COMPARE_THEMES:
+        g = ""
+    th = _OG_COMPARE_THEMES[g]
+    cv = _OgPngCanvas(OG_IMAGE_W, OG_IMAGE_H)
+    cv.vertical_gradient(th["bg1"], th["bg2"])
+    cv.glow(170, 500, 420, *th["glow1"])
+    cv.glow(1040, 90, 420, *th["glow2"])
+    cv.grid(42, 0.04)
+    # 좌측 등급 인장
+    ac = th["accent"]
+    soft = th["soft"]
+    cx, cy = 286, 315
+    cv.glow(cx, cy, 260, ac[0], ac[1], ac[2], 0.18)
+    cv.ring(cx, cy, 218, 5, ac[0], ac[1], ac[2], 0.85)
+    cv.ring(cx, cy, 198, 2, ac[0], ac[1], ac[2], 0.35)
+    cv.ring(cx, cy, 168, 2, 148, 163, 184, 0.22)
+    if g:
+        sc = 24
+        gw = cv.text_width(g, sc) - sc
+        cv.draw_text(cx - gw // 2, cy - (7 * sc) // 2 - 14, g, sc, soft[0], soft[1], soft[2], 1.0)
+        tw = cv.text_width("TIER", 4) - 4
+        cv.draw_text(cx - tw // 2, cy + 118, "TIER", 4, ac[0], ac[1], ac[2], 0.95)
+    else:
+        sc = 15
+        gw = cv.text_width("VS", sc) - sc
+        cv.draw_text(cx - gw // 2, cy - (7 * sc) // 2, "VS", sc, soft[0], soft[1], soft[2], 1.0)
+        tw = cv.text_width("TIER", 4) - 4
+        cv.draw_text(cx - tw // 2, cy + 94, "TIER", 4, ac[0], ac[1], ac[2], 0.95)
+    # 우측 패널
+    tx = 566
+    cv.draw_text(tx, 158, "COMPARE CHALLENGE", 4, ac[0], ac[1], ac[2], 0.95)
+    if g:
+        cv.draw_text(tx, 200, g, 12, soft[0], soft[1], soft[2], 1.0)
+        cv.draw_text(tx + cv.text_width(g, 12) + 16, 200, "TIER", 12, ac[0], ac[1], ac[2], 1.0)
+    else:
+        cv.draw_text(tx, 200, "YOUR", 11, soft[0], soft[1], soft[2], 1.0)
+        cv.draw_text(tx + cv.text_width("YOUR", 11) + 14, 200, "CUT", 11, ac[0], ac[1], ac[2], 1.0)
+    cv.fill_rect(tx, 320, 1140, 325, th["line"][0], th["line"][1], th["line"][2], 0.75)
+    cv.fill_rect(tx, 320, tx + 120, 325, ac[0], ac[1], ac[2], 1.0)
+    cv.draw_text(tx, 348, _OG_COMPARE_TAGLINES[g], 4, 226, 232, 240, 0.95)
+    cv.draw_text(tx, 402, "TIER CHECK IN 10 SEC", 4, ac[0], ac[1], ac[2], 0.92)
+    cv.draw_text(60, 566, "NAEJIPCUT · APT-RADAR-5GH.PAGES.DEV", 3, 148, 163, 184, 0.85)
+    return cv.to_png()
+
+
+def _make_list_og_png():
+    """예산×지역 랜딩 페이지(/list/*) 공유용 정적 OG 카드(1200x630)."""
+    cv = _OgPngCanvas(OG_IMAGE_W, OG_IMAGE_H)
+    cv.vertical_gradient((7, 11, 20), (16, 26, 52))
+    cv.glow(150, 520, 420, 56, 189, 248, 0.20)
+    cv.glow(1060, 80, 420, 168, 85, 247, 0.20)
+    cv.grid(42, 0.045)
+    cv.glow(286, 330, 280, 99, 102, 241, 0.22)
+    cv.line(88, 500, 484, 500, 2, 148, 163, 184, 0.16)
+    cv.ring(286, 330, 232, 2, 56, 189, 248, 0.18)
+    cv.ring(286, 330, 190, 2, 168, 85, 247, 0.16)
+    cv.line(136, 456, 136, 318, 14, 56, 189, 248, 0.96)
+    cv.line(136, 318, 286, 172, 14, 96, 165, 250, 0.96)
+    cv.line(286, 172, 436, 318, 14, 168, 85, 247, 0.96)
+    cv.line(436, 318, 436, 456, 14, 192, 132, 252, 0.96)
+    cv.disc(286, 172, 5, 224, 231, 255, 0.95)
+    cv.line(250, 342, 282, 374, 13, 251, 191, 36, 1.0)
+    cv.line(282, 374, 330, 306, 13, 246, 223, 160, 1.0)
+    cv.line(150, 500, 422, 500, 7, 251, 191, 36, 0.98)
+    cv.line(150, 500, 150, 478, 7, 246, 223, 160, 0.98)
+    cv.line(422, 500, 422, 478, 7, 246, 223, 160, 0.98)
+    tx = 566
+    cv.draw_text(tx, 158, "BUDGET X REGION", 4, 251, 191, 36, 0.95)
+    cv.draw_text(tx, 200, "FIND", 9, 248, 250, 252, 1.0)
+    cv.draw_text(tx + cv.text_width("FIND", 9) + 14, 200, "MY CUT", 9, 251, 191, 36, 1.0)
+    cv.fill_rect(tx, 290, 1140, 295, 56, 189, 248, 0.9)
+    cv.fill_rect(tx, 290, tx + 110, 295, 251, 191, 36, 1.0)
+    cv.draw_text(tx, 322, "SEOUL · GYEONGGI · INCHEON", 3, 226, 232, 240, 0.95)
+    cv.draw_text(tx, 356, "BUSAN · DAEGU · ALL KOREA", 3, 226, 232, 240, 0.95)
+    cv.draw_text(tx, 402, "LIVE BUDGET LANDING", 4, 56, 189, 248, 0.95)
+    cv.draw_text(60, 566, "NAEJIPCUT · APT-RADAR-5GH.PAGES.DEV", 3, 148, 163, 184, 0.85)
+    return cv.to_png()
+
+
 def write_sitemap_files(out_dir, entries, iso_date):
     """sitemap.xml을 URL 인코딩·XML 이스케이프해 생성한다.
     URL이 50,000개(또는 45MB)를 넘으면 sitemap-index.xml + sitemap-1.xml…로 분할하고
@@ -1264,7 +1557,7 @@ def write_sitemap_files(out_dir, entries, iso_date):
 
 DETAIL_CTA_UTM_SOURCE = "apt_detail"
 DETAIL_CTA_UTM_CAMPAIGN = "detail_to_tier"
-_DETAIL_REG_CODES = ("ALL", "SEOUL", "METRO", "BUSAN", "DAEGU", "DAEJEON", "GWANGJU", "ULSAN", "LOCAL", "GYEONGGI")
+_DETAIL_REG_CODES = ("ALL", "SEOUL", "METRO", "BUSAN", "DAEGU", "DAEJEON", "GWANGJU", "ULSAN", "LOCAL", "GYEONGGI", "INCHEON")
 
 
 def _calc_pmt_man(loan_man, annual_rate_pct=4.0, years=30):
@@ -1283,6 +1576,758 @@ def _calc_pmt_man(loan_man, annual_rate_pct=4.0, years=30):
         return int(round(loan / n))
     pow_v = (1.0 + r) ** n
     return int(round(loan * (r * pow_v) / (pow_v - 1.0)))
+
+
+# ── 메인 앱(app.js) LTV·취득세·중개보수 공식의 Python 미러 (랜딩 페이지 숫자 일치용) ──
+def _js_round(v):
+    return int(math.floor(float(v) + 0.5))
+
+
+def _js_floor(v):
+    return int(math.floor(float(v)))
+
+
+def is_sudogwon_group(group):
+    return str(group or "").upper() in ("SEOUL", "METRO", "GYEONGGI")
+
+
+def loan_price_cap_man(price_man):
+    p = float(price_man or 0)
+    return 60000 if p <= 150000 else (40000 if p <= 250000 else 20000)
+
+
+def get_loan_rule(is_toheo, houses, first_home, group, price_man):
+    """app.js getLoanRule() 미러 — 2026-12 금융위 기준(생애최초 지방 80%·수도권/규제 70%, 일반 규제지역 40% 등)."""
+    h = int(houses or 1)
+    price = float(price_man or 0)
+    if first_home:
+        if not is_sudogwon_group(group) and not is_toheo:
+            return {"ltv": 0.8, "cap_kind": "local6", "cap_man": 60000, "ltv_pct": 80}
+        return {"ltv": 0.7, "cap_kind": "tier", "cap_man": loan_price_cap_man(price) if price > 0 else 0, "ltv_pct": 70}
+    if h == 1:
+        if is_toheo:
+            return {"ltv": 0.4, "cap_kind": "tier", "cap_man": loan_price_cap_man(price) if price > 0 else 0, "ltv_pct": 40}
+        return {"ltv": 0.7, "cap_kind": "none", "cap_man": 0, "ltv_pct": 70}
+    if is_toheo:
+        return {"ltv": 0.0, "cap_kind": "none", "cap_man": 0, "ltv_pct": 0}
+    return {"ltv": 0.6, "cap_kind": "none", "cap_man": 0, "ltv_pct": 60}
+
+
+def loan_amount_for_rule(price_man, income_man, rule):
+    if not rule or not (rule.get("ltv", 0) > 0):
+        return 0
+    price = float(price_man or 0)
+    ltv_cap = _js_floor(price * rule["ltv"])
+    reg_cap = 999999
+    if rule.get("cap_kind") == "local6":
+        reg_cap = 60000
+    elif rule.get("cap_kind") == "tier":
+        reg_cap = loan_price_cap_man(price)
+    inc = float(income_man or 0)
+    dsr_cap = _js_floor(inc * 6.0) if inc > 0 else 999999
+    return max(0, min(ltv_cap, reg_cap, dsr_cap))
+
+
+def calc_dynamic_loan_man(price_man, is_toheo, houses, income_man, first_home, group):
+    price = float(price_man or 0)
+    if not first_home:
+        return loan_amount_for_rule(price, income_man, get_loan_rule(is_toheo, houses, 0, group, price))
+    general_loan = loan_amount_for_rule(price, income_man, get_loan_rule(is_toheo, 1, 0, group, price))
+    first_loan = loan_amount_for_rule(price, income_man, get_loan_rule(is_toheo, 1, 1, group, price))
+    return max(general_loan, first_loan)
+
+
+def get_effective_loan_rule(is_toheo, houses, first_home, group, price_man, income_man):
+    price = float(price_man or 0)
+    if not first_home:
+        return get_loan_rule(is_toheo, houses, 0, group, price)
+    fr = get_loan_rule(is_toheo, 1, 1, group, price)
+    gr = get_loan_rule(is_toheo, 1, 0, group, price)
+    fl = loan_amount_for_rule(price, income_man, fr)
+    gl = loan_amount_for_rule(price, income_man, gr)
+    if gl >= fl:
+        return dict(gr, first_home=True, applied_general=True)
+    return dict(fr, first_home=True, applied_general=False)
+
+
+def calc_acq_tax_detail_man(price_man, area_m2, houses=1, is_toheo=False):
+    """app.js calcAcqTaxDetail() 미러 — 취득세 + 지방교육세 + 농어촌특별세 추정."""
+    price = float(price_man or 0)
+    area = float(area_m2 or 84)  # app.js: Number(d[25] || 84)
+    h = int(houses or 1)
+    over85 = area > 85
+    if h >= 4:
+        acq_rate, edu_rate, nong_rate = 0.12, 0.004, (0.006 if over85 else 0.0)
+    elif h == 3 or (h == 2 and is_toheo):
+        acq_rate, edu_rate, nong_rate = 0.08, 0.004, (0.006 if over85 else 0.0)
+    else:
+        if price <= 60000:
+            base_rate = 0.01
+        elif price <= 90000:
+            base_rate = ((price / 10000.0) * 2.0 / 3.0 - 3.0) / 100.0
+        else:
+            base_rate = 0.03
+        acq_rate = base_rate
+        edu_rate = base_rate * 0.1
+        nong_rate = 0.002 if over85 else 0.0
+    acq = _js_round(price * acq_rate)
+    edu = _js_round(price * edu_rate)
+    nong = _js_round(price * nong_rate)
+    return {"acq": acq, "edu": edu, "nong": nong, "total": acq + edu + nong,
+            "rate": acq_rate + edu_rate + nong_rate}
+
+
+def calc_brokerage_fee_detail_man(price_man):
+    """app.js calcBrokerageFeeDetail() 미러 — 중개보수 상한요율 + 부가세 10%."""
+    price = float(price_man or 0)
+    if price >= 150000:
+        rate = 0.007
+    elif price >= 120000:
+        rate = 0.006
+    elif price >= 90000:
+        rate = 0.005
+    elif price >= 20000:
+        rate = 0.004
+    else:
+        rate = 0.005
+    fee = _js_round(price * rate)
+    vat = _js_round(fee * 0.10)
+    return {"fee": fee, "vat": vat, "total": fee + vat, "rate": rate}
+
+
+def calc_real_cash_info_man(sale_man, area_m2, is_toheo, group, houses=1, first_home=0,
+                            income_man=0, mode="LIVE", gap_man=0):
+    """app.js calcRealCashInfo() 미러 — 실거주 실부담(필요 현금)·갭투자 실부담."""
+    sale = float(sale_man or 0)
+    area = float(area_m2 or 84)  # app.js: Number(d[25] || 84)
+    tax = calc_acq_tax_detail_man(sale, area, houses, is_toheo)
+    fee = calc_brokerage_fee_detail_man(sale)
+    extra = tax["total"] + fee["total"]
+    if mode == "GAP":
+        if is_toheo or int(houses or 1) >= 3:
+            return {"blocked": True, "nodata": False, "real_cash": -1, "extra": extra, "tax": tax, "fee": fee, "loan": 0}
+        gap = float(gap_man or 0)
+        if gap <= 0:
+            return {"blocked": False, "nodata": True, "real_cash": 0, "extra": extra, "tax": tax, "fee": fee, "loan": 0}
+        return {"blocked": False, "nodata": False, "real_cash": gap + extra, "extra": extra, "tax": tax, "fee": fee, "loan": 0}
+    loan = calc_dynamic_loan_man(sale, is_toheo, houses, income_man, first_home, group)
+    real_cash = (sale - loan) + extra
+    return {"blocked": False, "nodata": False, "real_cash": real_cash, "extra": extra, "tax": tax, "fee": fee, "loan": loan}
+
+
+def calc_real_burden_man(sale_man, area_m2, is_toheo, group, houses=1, first_home=0,
+                         income_man=0, mode="LIVE", gap_man=0):
+    info = calc_real_cash_info_man(sale_man, area_m2, is_toheo, group, houses, first_home, income_man, mode, gap_man)
+    if info["blocked"]:
+        return -1
+    if info["nodata"]:
+        return 0
+    return info["real_cash"]
+
+
+# ── 예산×지역 SEO 랜딩 페이지 도우미 ──
+def _sgg_has_prefix(sgg, prefixes):
+    s = str(sgg or "")
+    return any(s.startswith(p) or (" " + p) in s for p in prefixes)
+
+
+def landing_region_match(group, sgg, region_key):
+    """app.js matchRegion(reg)와 같은 지역 판별(경기·인천·대구 포함)."""
+    g = str(group or "")
+    s = str(sgg or "")
+    if region_key == "all":
+        return True
+    if region_key == "seoul":
+        return g == "SEOUL"
+    if region_key == "busan":
+        return g == "BUSAN"
+    if region_key == "daegu":
+        return g == "DAEGU" or s in LANDING_DAEGU_GU
+    if region_key == "gyeonggi":
+        return g == "METRO" and _sgg_has_prefix(s, LANDING_GYEONGGI_PREFIXES)
+    if region_key == "incheon":
+        return (g == "METRO" and not _sgg_has_prefix(s, LANDING_GYEONGGI_PREFIXES)
+                and _sgg_has_prefix(s, LANDING_INCHEON_PREFIXES))
+    return False
+
+
+def landing_slug(region_key, budget_man, first=False):
+    base = f"{region_key}-{LANDING_BUDGET_SLUG[budget_man]}"
+    return base + "-first" if first else base
+
+
+def landing_page_url(slug):
+    return f"{SITE_BASE_URL}/list/{_url_quote(str(slug), safe='')}"
+
+
+def build_landing_cta_url(region_key, budget_man, first=False):
+    reg = LANDING_REGIONS[region_key]["app_reg"]
+    params = [("mode", "LIVE"), ("reg", reg), ("cash", str(int(budget_man))), ("goal", "MAX"),
+              ("houses", "1"), ("hh300", "1"), ("inc", "0"), ("first", "1" if first else "0")]
+    params.extend([("utm_source", LANDING_UTM_SOURCE), ("utm_campaign", LANDING_UTM_CAMPAIGN)])
+    return "/?" + "&".join(f"{k}={_url_quote(str(v), safe='')}" for k, v in params)
+
+
+def build_landing_combos():
+    combos = []
+    for rk, budgets in LANDING_MATRIX.items():
+        for b in budgets:
+            combos.append({"region": rk, "budget": b, "first": False})
+    for rk, b in LANDING_FIRST_COMBOS:
+        combos.append({"region": rk, "budget": b, "first": True})
+    return combos
+
+
+LANDING_CSS = """
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; background: #0B101E; color: #F8FAFC; font-size: 16px; line-height: 1.5; background-image: linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px); background-size: 28px 28px; }
+  .nav { background: #070B14; border-bottom: 1px solid #1E293B; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }
+  .nav a { color: #F8FAFC; text-decoration: none; font-weight: 800; font-size: 14px; }
+  .nav .gold { color: #FBBF24; }
+  .wrap { max-width: 480px; margin: 16px auto; padding: 0 16px 72px; }
+  .card { background: rgba(17, 24, 39, 0.9); border-radius: 18px; padding: 20px; margin-bottom: 12px; border: 1px solid rgba(56,189,248,0.28); }
+  .card.gold-b { border-color: rgba(251,191,36,0.4); }
+  .eyebrow { font-size: 11.5px; font-weight: 800; color: #FBBF24; letter-spacing: 0.4px; margin-bottom: 4px; }
+  h1 { font-size: 22px; font-weight: 900; margin-bottom: 5px; color: #FFFFFF; letter-spacing: -0.4px; line-height: 1.3; word-break: keep-all; }
+  .sub { font-size: 12.5px; color: #94A3B8; line-height: 1.5; word-break: keep-all; }
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+  .stat { padding: 11px 10px; border-radius: 13px; background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.08); min-width: 0; }
+  .stat span { display: block; font-size: 10.5px; font-weight: 700; color: #94A3B8; margin-bottom: 3px; }
+  .stat strong { display: block; font-size: 15.5px; font-weight: 900; color: #FBBF24; line-height: 1.28; word-break: keep-all; }
+  .stat.cyan strong { color: #38BDF8; }
+  .stat.white strong { color: #F8FAFC; }
+  .cta-card { background: linear-gradient(135deg, rgba(251,191,36,0.15) 0%, rgba(17,24,39,0.94) 48%, rgba(11,16,30,0.96) 100%); border: 1px solid rgba(251,191,36,0.45); border-radius: 18px; padding: 16px; margin-bottom: 12px; box-shadow: 0 12px 26px rgba(6,10,20,0.28), inset 0 1px 0 rgba(255,244,214,0.12); }
+  .cta-eyebrow { font-size: 11px; font-weight: 900; color: #FBBF24; letter-spacing: 0.7px; margin-bottom: 6px; }
+  .cta-copy { font-size: 13px; color: #CBD5E1; line-height: 1.55; margin-bottom: 12px; word-break: keep-all; }
+  .cta-copy strong { color: #FBE7AC; font-weight: 900; }
+  .btn-cta { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; text-align: center; background: linear-gradient(135deg, #F8E8BC 0%, #E8CA7C 48%, #D0A651 100%); color: #101A2E; font-weight: 900; font-size: 15px; line-height: 1.35; padding: 13px 12px; border-radius: 14px; text-decoration: none; box-shadow: inset 0 1px 0 rgba(255,255,255,0.55), 0 6px 16px rgba(208,166,81,0.28); word-break: keep-all; }
+  .btn-cta .arrow { flex: 0 0 auto; font-size: 16px; line-height: 1; }
+  .cta-note { margin-top: 8px; text-align: center; font-size: 10.5px; color: #8A96AA; line-height: 1.4; word-break: keep-all; }
+  .sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+  .sec-head h2, .sec-title { font-size: 17px; font-weight: 900; color: #FFFFFF; }
+  .sec-head span { font-size: 11px; font-weight: 800; color: #FBBF24; letter-spacing: 0.4px; }
+  .sec-desc { font-size: 11.5px; color: #8A96AA; line-height: 1.5; margin-bottom: 10px; word-break: keep-all; }
+  .apt-list { display: flex; flex-direction: column; gap: 8px; }
+  .apt { display: block; padding: 12px 12px 11px; border-radius: 13px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); text-decoration: none; }
+  .apt:active { background: rgba(255,255,255,0.08); }
+  .apt-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .apt-top strong { font-size: 14.5px; font-weight: 800; color: #F8FAFC; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .apt-price { flex: 0 0 auto; font-size: 14px; font-weight: 900; color: #38BDF8; white-space: nowrap; }
+  .apt-meta { margin-top: 4px; font-size: 11.5px; color: #94A3B8; line-height: 1.45; word-break: keep-all; }
+  .apt-foot { margin-top: 7px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .apt-pill { display: inline-block; padding: 3px 8px; border-radius: 999px; background: rgba(251,191,36,0.14); border: 1px solid rgba(251,191,36,0.38); color: #FBBF24; font-size: 11px; font-weight: 800; white-space: nowrap; }
+  .apt-diff { display: inline-block; padding: 3px 8px; border-radius: 999px; background: rgba(56,189,248,0.10); border: 1px solid rgba(56,189,248,0.28); color: #7DD3FC; font-size: 11px; font-weight: 800; white-space: nowrap; }
+  .apt-more { margin-left: auto; font-size: 11px; font-weight: 800; color: #94A3B8; white-space: nowrap; }
+  .apt-rank { display: inline-block; min-width: 20px; margin-right: 4px; font-size: 11px; font-weight: 900; color: #FBBF24; }
+  .more-note { margin-top: 10px; font-size: 11px; color: #8A96AA; line-height: 1.5; text-align: center; word-break: keep-all; }
+  .empty { padding: 14px 4px 6px; text-align: center; font-size: 13px; color: #CBD5E1; line-height: 1.55; word-break: keep-all; }
+  .criteria { list-style: none; display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+  .criteria li { position: relative; padding-left: 13px; font-size: 12px; color: #CBD5E1; line-height: 1.55; word-break: keep-all; }
+  .criteria li::before { content: ""; position: absolute; left: 2px; top: 7px; width: 4px; height: 4px; border-radius: 50%; background: #FBBF24; }
+  .criteria strong { color: #FBE7AC; font-weight: 800; }
+  .first-box { background: linear-gradient(135deg, rgba(56,189,248,0.10) 0%, rgba(17,24,39,0.94) 60%); border: 1px solid rgba(56,189,248,0.32); }
+  .first-box .sec-title { color: #7DD3FC; }
+  .first-num { margin: 8px 0 10px; font-size: 13px; color: #CBD5E1; line-height: 1.55; word-break: keep-all; }
+  .first-num strong { color: #FFFFFF; font-weight: 900; font-size: 16px; }
+  .link-btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(56,189,248,0.42); background: rgba(56,189,248,0.10); color: #7DD3FC; font-size: 13px; font-weight: 800; text-decoration: none; word-break: keep-all; }
+  .link-btn.gold { border-color: rgba(251,191,36,0.42); background: rgba(251,191,36,0.10); color: #FBE7AC; }
+  .chip-label { display: block; margin: 10px 0 6px; font-size: 11px; font-weight: 800; color: #94A3B8; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-block; padding: 7px 11px; border-radius: 999px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.14); color: #E2E8F0; font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+  .chip.on { background: linear-gradient(135deg, #F8E8BC 0%, #E8CA7C 48%, #D0A651 100%); color: #101A2E; border-color: rgba(255,240,205,0.85); }
+  .foot { margin-top: 18px; text-align: center; font-size: 11px; color: #64748B; line-height: 1.6; word-break: keep-all; }
+  .foot a { color: #94A3B8; }
+  @media (max-width: 380px) { .btn-cta { font-size: 14px; padding: 12px 10px; } .cta-card { padding: 14px; } .stat strong { font-size: 14px; } }
+"""
+
+
+def _landing_budget_diff_text(budget_man, burden_man):
+    diff = int(round(float(budget_man) - float(burden_man)))
+    if diff <= 0:
+        return "예산 꽉 맞음"
+    return "예산 여유 " + fmt_eok(diff)
+
+
+def _landing_top_item_html(idx, m, budget_man, first):
+    area = float(m.get("area") or 0)
+    py = to_supply_pyeong(area)
+    py_txt = f" (약 {py}평형)" if py > 0 else ""
+    ym = str(m.get("ym") or "")
+    ym_txt = f" · {ym[:4]}년 준공" if re.match(r"^\d{4}", ym) else ""
+    area_txt = f"전용 {area:g}㎡{py_txt}" if area > 0 else "전용면적 정보 없음"
+    burden = m["bf"] if first else m["bg"]
+    return (
+        f'<a class="apt" href="/apt/{_url_quote(str(m["cid"]), safe="")}.html">'
+        f'<div class="apt-top"><strong><span class="apt-rank">{idx}</span>{_esc_html(m["nm"])}</strong>'
+        f'<span class="apt-price">{fmt_eok(m["sale"])}</span></div>'
+        f'<div class="apt-meta">{_esc_html(m["sgg"])} {_esc_html(m["emd"])} · {m["hh"]:,}세대 · {_esc_html(area_txt + ym_txt)}</div>'
+        f'<div class="apt-foot"><span class="apt-pill">필요 현금 {fmt_eok(burden)}</span>'
+        f'<span class="apt-diff">{_esc_html(_landing_budget_diff_text(budget_man, burden))}</span>'
+        f'<span class="apt-more">상세 분석 →</span></div>'
+        f'</a>'
+    )
+
+
+def render_landing_html(p, other_budgets, other_regions, counterpart):
+    """예산×지역 랜딩 페이지 1장 HTML. p: build_landing_pages가 만든 페이지 레코드."""
+    rk = p["region"]
+    budget = p["budget"]
+    first = p["first"]
+    reg_label = LANDING_REGIONS[rk]["label"]
+    budget_label = LANDING_BUDGET_LABEL[budget]
+    count = p["count"]
+    count_all = p["count_all"]
+    count_other = p["count_other"]
+    slug = p["slug"]
+    canonical = landing_page_url(slug)
+    cta_url = build_landing_cta_url(rk, budget, first)
+    heading = (f"생애최초 {reg_label} {budget_label} 이하 실거주 가능 아파트" if first
+               else f"{reg_label} {budget_label} 이하 실거주 가능 아파트")
+    title = (f"생애최초 {reg_label} {budget_label} 이하 실거주 아파트 {count:,}곳 | 내집컷" if first
+             else f"{reg_label} {budget_label} 이하 실거주 아파트 {count:,}곳 | 내집컷")
+    desc = (f"현금 {budget_label}으로 {reg_label}에서 실거주 가능한 300세대 이상 아파트 {count:,}곳. "
+            f"{'생애최초 LTV 우대 적용, ' if first else ''}대출·취득세·중개보수 포함 실부담 기준 대표 단지와 "
+            f"내 조건 등급 성적표를 10초 만에 확인하세요.")
+    og_title = title
+    og_desc = desc
+    og_image = SITE_BASE_URL + LIST_OG_IMAGE_PATH
+    og_alt = f"내집컷 · {reg_label} {budget_label} 실거주 가능 단지 {count:,}곳"
+
+    # 대표 단지 리스트
+    if p["top"]:
+        items_html = "\n".join(
+            _landing_top_item_html(i + 1, m, budget, first) for i, m in enumerate(p["top"])
+        )
+        top_sale = max(m["sale"] for m in p["top"])
+        list_card = (
+            f'  <div class="card">\n'
+            f'    <div class="sec-head"><h2>{_esc_html(reg_label)} {_esc_html(budget_label)} 대표 단지</h2><span>TOP {len(p["top"])}</span></div>\n'
+            f'    <div class="sec-desc">실거주 필요 현금(매매가 − LTV 대출 + 취득세·중개보수)이 예산 안에 들어오는 300세대 이상 단지를 '
+            f'매매가 높은 순으로 보여드려요.</div>\n'
+            f'    <div class="apt-list">\n{items_html}\n    </div>\n'
+            f'    <div class="more-note">조건에 맞는 단지 {count:,}곳 중 매매가 높은 대표 {len(p["top"])}곳이에요.</div>\n'
+            f'  </div>'
+        )
+    else:
+        top_sale = 0
+        list_card = (
+            f'  <div class="card">\n'
+            f'    <div class="sec-head"><h2>{_esc_html(reg_label)} {_esc_html(budget_label)} 대표 단지</h2></div>\n'
+            f'    <div class="empty">이 예산·조건에 맞는 300세대 이상 단지가 아직 없어요.<br>예산을 넓히거나 다른 지역을 확인해 보세요.</div>\n'
+            f'  </div>'
+        )
+
+    max_sale_txt = fmt_eok(top_sale) if top_sale > 0 else "데이터 없음"
+    sgg_line = ""
+    if p["sgg_top"]:
+        sgg_line = " · ".join(f"{_esc_html(g)} {n:,}곳" for g, n in p["sgg_top"])
+        sgg_card = (f'    <div class="sec-desc" style="margin:8px 0 0;">매칭 단지가 많은 지역: {sgg_line}</div>\n')
+    else:
+        sgg_card = ""
+
+    # 생애최초 / 일반 기준 안내 박스
+    if first:
+        reg_slug = landing_slug(rk, budget, False)
+        cp_link = f"/list/{_url_quote(reg_slug, safe='')}" if (counterpart and counterpart["slug"] == reg_slug) else build_landing_cta_url(rk, budget, False)
+        first_box = (
+            f'  <div class="card first-box">\n'
+            f'    <h2 class="sec-title">생애최초 무주택 기준</h2>\n'
+            f'    <div class="first-num">생애최초 LTV 우대(지방 비규제 80%·최대 6억, 수도권·규제지역 70%·시가별 6/4/2억, 유리할 때 자동 적용)로 '
+            f'<strong>{count:,}곳</strong>이 예산 안에 들어와요. 일반 무주택·처분조건부 1주택 기준으로는 <strong>{count_other:,}곳</strong>이에요.</div>\n'
+            f'    <a class="link-btn gold" href="{_esc_html(cp_link)}">일반 무주택·처분조건부 1주택 기준으로 보기 →</a>\n'
+            f'  </div>'
+        )
+    else:
+        if counterpart:
+            flink = f"/list/{_url_quote(counterpart['slug'], safe='')}"
+            flabel = "생애최초 기준 페이지로 보기 →"
+        else:
+            flink = build_landing_cta_url(rk, budget, True)
+            flabel = "생애최초 조건으로 내 등급 확인하기 →"
+        first_box = (
+            f'  <div class="card first-box">\n'
+            f'    <h2 class="sec-title">생애최초 무주택이라면?</h2>\n'
+            f'    <div class="first-num">생애최초 LTV 우대(지방 비규제 80%·최대 6억 · 수도권·규제지역 70%·시가별 6/4/2억, 6개월 내 전입 의무)를 적용하면 '
+            f'같은 예산 {_esc_html(budget_label)}으로 <strong>{count_other:,}곳</strong>까지 가능해요.</div>\n'
+            f'    <a class="link-btn" href="{_esc_html(flink)}">{flabel}</a>\n'
+            f'  </div>'
+        )
+
+    # 다른 예산·지역 교차 링크
+    chip_rows = ""
+    if other_budgets:
+        chips = "".join(
+            f'<a class="chip" href="/list/{_url_quote(ob["slug"], safe="")}">{_esc_html(ob["label"])}</a>'
+            for ob in other_budgets
+        )
+        chip_rows += f'    <span class="chip-label">{_esc_html(reg_label)} 다른 예산</span>\n    <div class="chips">{chips}</div>\n'
+    if other_regions:
+        chips = "".join(
+            f'<a class="chip" href="/list/{_url_quote(or_["slug"], safe="")}">{_esc_html(or_["label"])}</a>'
+            for or_ in other_regions
+        )
+        chip_rows += f'    <span class="chip-label">{_esc_html(budget_label)} 다른 지역</span>\n    <div class="chips">{chips}</div>\n'
+    cross_card = ""
+    if chip_rows:
+        cross_card = f'  <div class="card">\n    <h2 class="sec-title">다른 예산·지역으로 찾기</h2>\n{chip_rows}  </div>'
+
+    criteria_html = (
+        '    <li><strong>예산 ' + _esc_html(budget_label) + '</strong> = 매매가에서 LTV 대출을 뺀 자기자본에 취득세·지방교육세·농어촌특별세와 '
+        '중개보수(부가세 포함)를 더한 <strong>실거주 필요 현금</strong>이 들어오는 범위예요.</li>\n'
+        '    <li><strong>LTV(일반)</strong>: 무주택·처분조건부 1주택 비규제 70% · 규제지역(토허제) 40%(시가별 상한 15억↓ 6억 · 15~25억 4억 · 25억↑ 2억). '
+        '2주택 비규제 60% · 규제지역 2주택 이상 0%(대출 제한).</li>\n'
+        '    <li><strong>생애최초(무주택)</strong>: 지방 비규제 80%(최대 6억) · 수도권·규제지역 70%(시가별 6/4/2억 · 6개월 내 전입 의무). '
+        '생애최초 우대가 유리할 때 자동 적용돼요(불리한 구간은 일반 기준).</li>\n'
+        '    <li><strong>연소득 제한 없음</strong>(DSR 미적용) 기준이에요. 연소득을 입력하면 대출한도에 DSR 상한(연소득×6)이 반영돼요.</li>\n'
+        '    <li><strong>300세대 이상</strong> 환금성 기준이에요. 300세대 미만까지 포함하면 <strong>' + f"{count_all:,}곳</strong>이에요.</li>\n"
+        '    <li>시세는 KB 매매 일반가(또는 실거래 추정) · ' + _esc_html(NOW_STR) + ' 기준이며 실제 매물 호가와 다를 수 있어요.</li>'
+    )
+
+    return f"""<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+{_pwa_head_tags()}<title>{_esc_html(title)}</title>
+<meta name="description" content="{_esc_html(desc)}">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="{_esc_html(canonical)}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{_esc_html(SITE_NAME)}">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:title" content="{_esc_html(og_title)}">
+<meta property="og:description" content="{_esc_html(og_desc)}">
+<meta property="og:url" content="{_esc_html(canonical)}">
+<meta property="og:image" content="{_esc_html(og_image)}">
+<meta property="og:image:width" content="{OG_IMAGE_W}">
+<meta property="og:image:height" content="{OG_IMAGE_H}">
+<meta property="og:image:alt" content="{_esc_html(og_alt)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{_esc_html(og_title)}">
+<meta name="twitter:description" content="{_esc_html(og_desc)}">
+<meta name="twitter:image" content="{_esc_html(og_image)}">
+<style>{LANDING_CSS}</style>
+</head>
+<body>
+<div class="nav">
+  <a href="/">← 내집컷</a>
+  <a href="{TELEGRAM_URL}" target="_blank" class="gold">08:30 알람 ›</a>
+</div>
+<div class="wrap">
+  <div class="card gold-b">
+    <div class="eyebrow">BUDGET × REGION · {'생애최초 ' if first else ''}실거주 가능 단지</div>
+    <h1>{_esc_html(heading)}</h1>
+    <div class="sub">무주택·처분조건부 1주택 · 300세대 이상 · 연소득 제한 없음 기준 · {NOW_STR} KB시세/실거래</div>
+    <div class="stats">
+      <div class="stat"><span>매칭 단지</span><strong>{count:,}곳</strong></div>
+      <div class="stat cyan"><span>대표 최고 매매가</span><strong>{max_sale_txt}</strong></div>
+      <div class="stat white"><span>{'생애최초 ' if first else ''}보유 현금 예산</span><strong>{budget_label}</strong></div>
+    </div>
+{sgg_card}  </div>
+  <div class="cta-card">
+    <div class="cta-eyebrow">TIER CHECK · 10초</div>
+    <div class="cta-copy">같은 예산이라도 내 연소득·주택 수·생애최초 여부에 따라 <strong>대출한도와 등급</strong>이 달라져요.</div>
+    <a class="btn-cta" id="listTierCta" href="{_esc_html(cta_url)}"><span>{LANDING_CTA_TEXT}</span><span class="arrow" aria-hidden="true">→</span></a>
+    <div class="cta-note">지역·예산 자동 입력 · 현금·연봉은 기기에만 저장</div>
+  </div>
+{list_card}
+  <div class="card">
+    <h2 class="sec-title">예산·소득·LTV 기준 안내</h2>
+    <ul class="criteria">
+{criteria_html}
+    </ul>
+  </div>
+{first_box}
+{cross_card}
+  <div class="foot">내집컷 · 직노20퍼센트 리서치 · 매일 08:30 업데이트<br><a href="/">메인 계산기로 가기</a></div>
+</div>
+<script>if ("serviceWorker" in navigator) {{ navigator.serviceWorker.register("/sw.js").catch(function () {{}}); }}</script>
+</body>
+</html>"""
+
+
+def build_landing_pages(rows_data, seo_ids, out_dir="dist"):
+    """예산×지역 랜딩 페이지(/list/{slug}.html)를 생성하고 페이지 레코드 목록을 돌려준다."""
+    list_dir = os.path.join(out_dir, "list")
+    os.makedirs(list_dir, exist_ok=True)
+    seo_ids = {str(c) for c in (seo_ids or [])}
+
+    # 1) 단지별 실거주 필요 현금(일반·생애최초)을 메인 앱과 같은 공식으로 한 번만 계산
+    metrics = []
+    for r in rows_data:
+        cid = str(r[0])
+        try:
+            sale = float(r[6] or 0)
+        except (TypeError, ValueError):
+            sale = 0.0
+        if sale <= 0:
+            continue
+        grp = str(r[1] or "")
+        sgg = str(r[2] or "")
+        emd = str(r[3] or "")
+        nm = str(r[4] or "")
+        try:
+            hh = int(r[5] or 0)
+        except (TypeError, ValueError):
+            hh = 0
+        try:
+            area = float(r[25] or 0)
+        except (TypeError, ValueError):
+            area = 0.0
+        is_toheo = int(r[26] or 0) == 1
+        ym = str(r[27] or "")
+        area_arg = area if area > 0 else 84
+        bg = calc_real_burden_man(sale, area_arg, is_toheo, grp, houses=1, first_home=0, income_man=0, mode="LIVE")
+        bf = calc_real_burden_man(sale, area_arg, is_toheo, grp, houses=1, first_home=1, income_man=0, mode="LIVE")
+        metrics.append({"cid": cid, "grp": grp, "sgg": sgg, "emd": emd, "nm": nm, "hh": hh,
+                        "sale": sale, "area": area, "ym": ym, "toheo": is_toheo, "bg": bg, "bf": bf})
+
+    reg_metrics = {}
+    for rk in LANDING_REGIONS:
+        if rk == "all":
+            reg_metrics[rk] = metrics
+        else:
+            reg_metrics[rk] = [m for m in metrics if landing_region_match(m["grp"], m["sgg"], rk)]
+
+    combos = build_landing_combos()
+    pages = {}
+    for c in combos:
+        rk, budget, first = c["region"], c["budget"], c["first"]
+        pool = reg_metrics[rk]
+        key = "bf" if first else "bg"
+        other_key = "bg" if first else "bf"
+        matched = [m for m in pool if m["hh"] >= 300 and m[key] > 0 and m[key] <= budget]
+        count_all = sum(1 for m in pool if m[key] > 0 and m[key] <= budget)
+        count_other = sum(1 for m in pool if m["hh"] >= 300 and m[other_key] > 0 and m[other_key] <= budget)
+        top = [m for m in matched if m["cid"] in seo_ids][:20]
+        sgg_count = {}
+        for m in matched:
+            sgg_count[m["sgg"]] = sgg_count.get(m["sgg"], 0) + 1
+        sgg_top = sorted(sgg_count.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
+        slug = landing_slug(rk, budget, first)
+        reg_label = LANDING_REGIONS[rk]["label"]
+        budget_label = LANDING_BUDGET_LABEL[budget]
+        pages[slug] = {
+            "slug": slug, "region": rk, "budget": budget, "first": first,
+            "count": len(matched), "count_all": count_all, "count_other": count_other,
+            "top": top, "sgg_top": sgg_top,
+            "label": f"{reg_label} {budget_label}",
+            "short_label": (f"생애최초 {reg_label} {budget_label}" if first else f"{reg_label} {budget_label}"),
+        }
+
+    # 2) 교차 링크 계산 후 HTML 생성
+    all_pages = list(pages.values())
+    for p in all_pages:
+        rk, budget, first = p["region"], p["budget"], p["first"]
+        other_budgets = []
+        if not first:
+            for bb in sorted(LANDING_MATRIX[rk]):
+                s = landing_slug(rk, bb, False)
+                if bb != budget and s in pages:
+                    other_budgets.append({"slug": s, "label": LANDING_BUDGET_LABEL[bb]})
+        other_regions = []
+        for op in all_pages:
+            if op["slug"] == p["slug"] or op["first"] != first:
+                continue
+            if op["budget"] == budget and op["region"] != rk:
+                other_regions.append({"slug": op["slug"], "label": LANDING_REGIONS[op["region"]]["label"]})
+            elif first and op["region"] != rk and op["budget"] != budget:
+                other_regions.append({"slug": op["slug"], "label": op["short_label"]})
+        counterpart = None
+        cp_slug = landing_slug(rk, budget, not first)
+        if cp_slug in pages:
+            counterpart = pages[cp_slug]
+        html = render_landing_html(p, other_budgets, other_regions, counterpart)
+        with open(os.path.join(list_dir, p["slug"] + ".html"), "w", encoding="utf-8") as f:
+            f.write(html)
+        p["url"] = landing_page_url(p["slug"])
+    return all_pages
+
+
+def landing_footer_links(pages):
+    """메인 index.html 하단 푸터에 노출할 대표 랜딩 링크 [(href, label), ...]."""
+    by_slug = {p["slug"]: p for p in pages}
+    out = []
+    for slug in LANDING_FOOTER_SLUGS:
+        p = by_slug.get(slug)
+        if p:
+            out.append((f"/list/{_url_quote(slug, safe='')}", p["short_label"]))
+    return out
+
+
+# ── 단지 상세 '같은 예산 주변 TOP 3' ──
+def build_nearby_index(seo_items):
+    """상세 페이지 주변 TOP 3 계산용 인덱스: 시/도(group)·시군구(sgg)별 매매가 정렬 목록."""
+    by_group = {}
+    by_sgg = {}
+    by_all = []
+    for it in seo_items:
+        try:
+            sale = float((it.get("rep") or {}).get("sale_avg") or 0)
+        except (TypeError, ValueError):
+            sale = 0.0
+        if sale <= 0:
+            continue
+        cid = str(it["cid"])
+        grp = str(it.get("group") or "")
+        sgg = str(it.get("sgg") or "")
+        by_group.setdefault(grp, []).append((sale, cid, it))
+        by_sgg.setdefault((grp, sgg), []).append((sale, cid, it))
+        by_all.append((sale, cid, it))
+
+    def _pack(entries):
+        entries.sort(key=lambda e: (e[0], e[1]))
+        return ([e[0] for e in entries], entries)
+
+    return {
+        "by_group": {k: _pack(v) for k, v in by_group.items()},
+        "by_sgg": {k: _pack(v) for k, v in by_sgg.items()},
+        "by_all": _pack(by_all),
+    }
+
+
+def find_nearby_top3(item, index, tol=0.20, limit=3):
+    """같은 시/도(같은 구/군 우선)에서 매매가가 비슷한(±20% 우선) 단지 TOP 3. 자신 제외."""
+    cid = str(item.get("cid"))
+    try:
+        sale = float((item.get("rep") or {}).get("sale_avg") or 0)
+    except (TypeError, ValueError):
+        sale = 0.0
+    if sale <= 0 or not index:
+        return []
+    grp = str(item.get("group") or "")
+    sgg = str(item.get("sgg") or "")
+    chosen = []
+    chosen_ids = {cid}
+
+    def _pick(packed, tol_ratio, cap=limit):
+        if not packed or len(chosen) >= cap:
+            return
+        sales, entries = packed
+        lo = bisect.bisect_left(sales, sale * (1.0 - tol_ratio))
+        hi = bisect.bisect_right(sales, sale * (1.0 + tol_ratio))
+        cand = []
+        for k in range(lo, hi):
+            sc, kcid, kit = entries[k]
+            if kcid in chosen_ids:
+                continue
+            cand.append((abs(sc - sale) / sale, sc, kcid, kit))
+        cand.sort(key=lambda x: (x[0], x[2]))
+        for ratio, sc, kcid, kit in cand:
+            if len(chosen) >= cap:
+                break
+            chosen_ids.add(kcid)
+            chosen.append({"item": kit, "sale": sc, "diff_ratio": (sc - sale) / sale,
+                           "same_sgg": str(kit.get("sgg") or "") == sgg})
+
+    sgg_key = (grp, sgg)
+    grp_packed = index["by_group"].get(grp)
+    # 1) 같은 구/군에서 ±20% → 2) 같은 시/도에서 ±20% → 3) 같은 시/도 ±35% → 4) 같은 시/도 최근접 → 5) 전국 최근접
+    _pick(index["by_sgg"].get(sgg_key), tol)
+    _pick(grp_packed, tol)
+    _pick(grp_packed, 0.35)
+    if len(chosen) < limit and grp_packed:
+        sales, entries = grp_packed
+        pos = bisect.bisect_left(sales, sale)
+        left, right = pos - 1, pos
+        while len(chosen) < limit and (left >= 0 or right < len(entries)):
+            cands = []
+            if left >= 0:
+                cands.append(entries[left]); left -= 1
+            if right < len(entries):
+                cands.append(entries[right]); right += 1
+            cands.sort(key=lambda e: (abs(e[0] - sale), e[1]))
+            for sc, kcid, kit in cands:
+                if len(chosen) >= limit:
+                    break
+                if kcid in chosen_ids:
+                    continue
+                chosen_ids.add(kcid)
+                chosen.append({"item": kit, "sale": sc, "diff_ratio": (sc - sale) / sale,
+                               "same_sgg": str(kit.get("sgg") or "") == sgg})
+    if len(chosen) < limit:
+        _pick(index["by_all"], 0.20)
+    if len(chosen) < limit and index.get("by_all"):
+        sales, entries = index["by_all"]
+        pos = bisect.bisect_left(sales, sale)
+        left, right = pos - 1, pos
+        while len(chosen) < limit and (left >= 0 or right < len(entries)):
+            cands = []
+            if left >= 0:
+                cands.append(entries[left]); left -= 1
+            if right < len(entries):
+                cands.append(entries[right]); right += 1
+            cands.sort(key=lambda e: (abs(e[0] - sale), e[1]))
+            for sc, kcid, kit in cands:
+                if len(chosen) >= limit:
+                    break
+                if kcid in chosen_ids:
+                    continue
+                chosen_ids.add(kcid)
+                chosen.append({"item": kit, "sale": sc, "diff_ratio": (sc - sale) / sale,
+                               "same_sgg": str(kit.get("sgg") or "") == sgg})
+    return chosen[:limit]
+
+
+DETAIL_NEARBY_CSS = """
+  .nearby-card { border-color: rgba(56,189,248,0.26); }
+  .nb-eyebrow { font-size: 10.5px; font-weight: 900; color: #FBBF24; letter-spacing: 0.6px; margin-bottom: 3px; }
+  .nb-head h2 { font-size: 17px; font-weight: 900; color: #FFFFFF; }
+  .nb-sub { margin-top: 5px; font-size: 11.5px; color: #8A96AA; line-height: 1.5; word-break: keep-all; }
+  .nb-list { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .nb-item { display: block; padding: 11px 12px; border-radius: 12px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); text-decoration: none; }
+  .nb-item:active { background: rgba(255,255,255,0.08); }
+  .nb-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .nb-top strong { font-size: 14px; font-weight: 800; color: #F8FAFC; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nb-diff { flex: 0 0 auto; font-size: 11px; font-weight: 800; color: #38BDF8; white-space: nowrap; }
+  .nb-meta { margin-top: 4px; font-size: 11.5px; color: #94A3B8; line-height: 1.45; word-break: keep-all; }
+  .nb-tag { display: inline-block; padding: 1px 6px; border-radius: 999px; background: rgba(251,191,36,0.14); border: 1px solid rgba(251,191,36,0.35); color: #FBBF24; font-size: 10px; font-weight: 800; }
+"""
+
+
+def render_nearby_section(item, nearby):
+    """상세 페이지 '같은 예산 주변 TOP 3' 카드 HTML. nearby 없으면 빈 문자열."""
+    if not nearby:
+        return ""
+    try:
+        self_sale = float((item.get("rep") or {}).get("sale_avg") or 0)
+    except (TypeError, ValueError):
+        self_sale = 0.0
+    target_sgg = str(item.get("sgg") or "")
+    rows = []
+    for nb in nearby:
+        it = nb.get("item") or {}
+        sc = float(nb.get("sale") or 0)
+        ratio = float(nb.get("diff_ratio") or 0) * 100.0
+        if abs(ratio) < 0.05:
+            diff_txt = "매매가 비슷"
+        elif ratio > 0:
+            diff_txt = f"+{ratio:.1f}% · {fmt_eok(sc - self_sale)} 높음"
+        else:
+            diff_txt = f"{ratio:.1f}% · {fmt_eok(self_sale - sc)} 낮음"
+        try:
+            area = float((it.get("rep") or {}).get("area") or 0)
+        except (TypeError, ValueError):
+            area = 0.0
+        py = to_supply_pyeong(area)
+        area_txt = f"전용 {area:g}㎡" + (f" (약 {py}평형)" if py > 0 else "") if area > 0 else "전용면적 정보 없음"
+        same = bool(nb.get("same_sgg")) or (str(it.get("sgg") or "") == target_sgg)
+        reg_badge = '<span class="nb-tag">같은 구</span>' if same else '<span class="nb-tag">같은 시·도</span>'
+        rows.append(
+            f'    <a class="nb-item" href="/apt/{_url_quote(str(it.get("cid", "")), safe="")}.html">\n'
+            f'      <div class="nb-top"><strong>{_esc_html(it.get("nm", ""))}</strong><span class="nb-diff">{_esc_html(diff_txt)}</span></div>\n'
+            f'      <div class="nb-meta">{_esc_html(it.get("sgg", ""))} {_esc_html(it.get("emd", ""))} · {reg_badge} · '
+            f'{_esc_html(area_txt)} · 매매 {fmt_eok(sc)}</div>\n'
+            f'    </a>'
+        )
+    return (
+        '  <div class="card nearby-card" id="nearbyTop3">\n'
+        '    <div class="nb-head"><div class="nb-eyebrow">NEARBY · SAME BUDGET</div><h2>같은 예산 주변 TOP 3</h2></div>\n'
+        '    <div class="nb-sub">이 단지와 같은 시·도(가능하면 같은 구·군)에서 매매가가 비슷한(±20% 우선) 단지예요. '
+        '같은 예산으로 함께 비교해 보세요.</div>\n'
+        '    <div class="nb-list">\n' + "\n".join(rows) + "\n    </div>\n"
+        '  </div>\n'
+    )
 
 
 def detail_region_code(item):
@@ -1321,7 +2366,7 @@ def build_detail_tier_cta_url(item, live_total_man):
     return "/?" + "&".join(f"{k}={_url_quote(str(v), safe='')}" for k, v in params)
 
 
-def render_detail_html(item, title_extra=""):
+def render_detail_html(item, title_extra="", nearby=None):
     """개별 단지 상세 페이지도 딥 네이비 + 골드·시안 프리미엄 리서치 카드 테마 적용"""
     rep = item["rep"]
     rt = item.get("rt")
@@ -1372,6 +2417,7 @@ def render_detail_html(item, title_extra=""):
     og_desc = desc
     og_img = _esc_html(OG_IMAGE_URL)
     og_img_alt = _esc_html(f"{item['nm']} {item['sgg']} {item['emd']} 필요 현금·실부담 분석 · 내집컷")
+    nearby_html = render_nearby_section(item, nearby) if nearby else ""
 
     return f"""<!DOCTYPE html>
 <html lang="ko">
@@ -1424,8 +2470,7 @@ def render_detail_html(item, title_extra=""):
   .cta-note {{ margin-top: 8px; text-align: center; font-size: 10.5px; color: #8A96AA; line-height: 1.4; word-break: keep-all; }}
   .ltv-note {{ margin: -2px 2px 12px; font-size: 11px; color: #8A96AA; line-height: 1.55; word-break: keep-all; }}
   @media (max-width: 380px) {{ .btn-cta {{ font-size: 14px; padding: 12px 10px; }} .cta-card {{ padding: 14px; }} }}
-
-
+{DETAIL_NEARBY_CSS}
 
 </style>
 </head>
@@ -1455,7 +2500,7 @@ def render_detail_html(item, title_extra=""):
     <div class="row"><span>최근 실거래</span><strong>{f"{fmt_eok(rt['deal_amt'])} ({rt['deal_date']})" if (rt and rt.get('deal_amt')) else "최근 실거래 없음"}</strong></div>
   </div>
   <div class="ltv-note">LTV는 무주택·처분조건부 1주택 기준(수도권·규제지역 40%, 비규제 70%) 추정이에요. 생애최초는 지방 비규제 80%(최대 6억) · 수도권·규제지역 70%(시가별 6·4·2억 · 6개월 내 전입 의무)이고, 생애최초 우대가 유리할 때 자동 적용돼요(불리한 구간은 일반 기준). 내 조건으로 바꾸면 등급·대출한도가 바로 다시 계산됩니다.</div>
-  <a href="/?q={_esc_html(_url_quote(str(item['nm']), safe=''))}" class="btn-main">내 예산으로 다른 단지와 비교하기</a>
+{nearby_html}  <a href="/?q={_esc_html(_url_quote(str(item['nm']), safe=''))}" class="btn-main">내 예산으로 다른 단지와 비교하기</a>
 </div>
 <script>if ("serviceWorker" in navigator) {{ navigator.serviceWorker.register("/sw.js").catch(function () {{}}); }}</script>
 </body>
@@ -1466,6 +2511,7 @@ var ROWS = window.SEED_ROWS || [];
 var ROW_MAP = new Map();
 var DATA_DATE = window.DATA_DATE || "";
 var isFullLoaded = false;
+var isLiteLoaded = false;
 
 
 if ("serviceWorker" in navigator) {
@@ -1927,7 +2973,7 @@ function restoreFilterState() {
     var rawMode = params.get("mode") || saved.mode || "LIVE";
     curMode = rawMode === "GAP" ? "GAP" : "LIVE";
     var rawReg = params.get("reg") || saved.reg || "ALL";
-    if (["ALL", "SEOUL", "METRO", "BUSAN", "DAEGU", "DAEJEON", "GWANGJU", "ULSAN", "LOCAL", "GYEONGGI"].indexOf(rawReg) === -1) rawReg = "ALL";
+    if (["ALL", "SEOUL", "METRO", "BUSAN", "DAEGU", "DAEJEON", "GWANGJU", "ULSAN", "LOCAL", "GYEONGGI", "INCHEON"].indexOf(rawReg) === -1) rawReg = "ALL";
     curRegion = rawReg;
     curCash = parseInt(params.get("cash") || saved.cash || "30000", 10) || 30000;
     var rawGoal = params.get("goal") || saved.goal || "MAX";
@@ -2247,9 +3293,21 @@ var curHhF = 0;
 var curPriceF = "ALL";
 var curSortF = "DEFAULT";
 
+var REGION_GYEONGGI_PREFIXES = ["수원시","용인시","성남시","화성시","하남시","고양시","안양시","안산시","광명시","부천시","평택시","남양주시","김포시","파주시","시흥시","의정부시","구리시","군포시","의왕시","광주시","오산시","이천시","안성시","양주시","포천시","여주시","동두천시","과천시","가평군","양평군","연천군"];
+var REGION_INCHEON_PREFIXES = ["연수구","남동구","부평구","계양구","미추홀구","강화군","옹진군","검단구","영종구","제물포구","서해구","서구","중구","동구"];
+function regionHasPrefix(sgg, prefixes) {
+  var s = String(sgg || "");
+  for (var i = 0; i < prefixes.length; i++) {
+    var p = prefixes[i];
+    if (s.indexOf(p) === 0 || s.indexOf(" " + p) !== -1) return true;
+  }
+  return false;
+}
 function matchRegion(d, reg) {
   if (reg === "ALL") return true;
-  if (reg === "SEOUL" || reg === "GYEONGGI" || reg === "BUSAN") return d[1] === reg;
+  if (reg === "SEOUL" || reg === "BUSAN") return d[1] === reg;
+  if (reg === "GYEONGGI") return d[1] === "METRO" && regionHasPrefix(d[2], REGION_GYEONGGI_PREFIXES);
+  if (reg === "INCHEON") return d[1] === "METRO" && !regionHasPrefix(d[2], REGION_GYEONGGI_PREFIXES) && regionHasPrefix(d[2], REGION_INCHEON_PREFIXES);
   var g = String(d[2] || "");
   var cityGu = {
     DAEGU: ["수성구", "달서구", "달성군", "군위군"],
@@ -2303,7 +3361,7 @@ function toggleHh300() {
 }
 
 function filterRegionLabel(r) {
-  var m = { ALL: "전국", SEOUL: "서울", METRO: "경기·인천", BUSAN: "부산", DAEGU: "대구", DAEJEON: "대전", GWANGJU: "광주", ULSAN: "울산", LOCAL: "기타 지방", GYEONGGI: "경기" };
+  var m = { ALL: "전국", SEOUL: "서울", METRO: "경기·인천", BUSAN: "부산", DAEGU: "대구", DAEJEON: "대전", GWANGJU: "광주", ULSAN: "울산", LOCAL: "기타 지방", GYEONGGI: "경기", INCHEON: "인천" };
   return m[r] || r;
 }
 function filterGoalLabel(g) {
@@ -2445,6 +3503,55 @@ window.onFullRowsLoaded = function() {
     if (typeof renderFlexCard === "function") renderFlexCard();
   }
 };
+
+// ── data-lite.js: 첫 화면 등급표·건수·목록 카드용 열 기반 경량 인덱스 ──
+// 29칸 ROWS 행과 같은 모양으로 펼쳐서 기존 계산·렌더 함수를 그대로 쓰고,
+// data.js(FULL_ROWS)가 도착하면 onFullRowsLoaded가 통째로 교체한다.
+function expandLiteRows() {
+  var L = window.LITE_DATA;
+  if (!L || !L.n || !L.col || !L.dict) return [];
+  var C = L.col, D = L.dict, n = L.n, out = new Array(n), i;
+  for (i = 0; i < n; i++) {
+    out[i] = [
+      String(C.cid[i]), D.g[C.g[i]], D.s[C.s[i]], D.e[C.e[i]], C.nm[i], C.hh[i], C.sale[i], C.lease[i], C.j[i], C.gap[i],
+      null, null, null, C.score[i], null, null, null, D.sig[C.sig[i]], D.t1[C.t1[i]], D.t2[C.t2[i]], null, D.warn[C.warn[i]], null,
+      D.rtd[C.rtd[i]], C.rta[i], C.area[i], C.to[i], D.ym[C.ym[i]], null
+    ];
+  }
+  return out;
+}
+window.onLiteRowsLoaded = function() {
+  if (isFullLoaded) return;
+  try {
+    var lite = expandLiteRows();
+    if (!lite || !lite.length) { loadFullDataScript(); return; }
+    ROWS = lite;
+    isLiteLoaded = true;
+    rebuildMap();
+    if (typeof __flexCache !== "undefined") { __flexCache = { rowsRef: null, key: "", report: null }; }
+    updateSggOptions();
+    renderAll();
+    if (typeof renderFlexCard === "function") renderFlexCard();
+  } catch (e) {}
+  // 경량 인덱스로 첫 화면을 그린 뒤 상세 데이터(data.js)를 비동기로 이어 받는다
+  loadFullDataScript();
+};
+window.onLiteRowsFailed = function() { loadFullDataScript(); };
+function loadFullDataScript() {
+  if (isFullLoaded || window.__fullDataLoading) return;
+  var el = document.getElementById("fullDataLazy");
+  if (!el) return;
+  window.__fullDataLoading = true;
+  var s = document.createElement("script");
+  s.src = el.getAttribute("src");
+  s.async = true;
+  s.onerror = function() { window.__fullDataLoading = false; if (window.onFullRowsFailed) window.onFullRowsFailed(); };
+  (document.body || document.head || document.documentElement).appendChild(s);
+}
+setTimeout(function() {
+  // data-lite.js 로딩이 비정상적으로 늦거나 실행되지 않은 경우의 최후 폴백
+  if (!isFullLoaded && !window.__fullDataLoading) loadFullDataScript();
+}, 15000);
 
 function cleanStr(s) {
   return String(s || "").toLowerCase().split(" ").join("");
@@ -2901,7 +4008,7 @@ function sanitizeCond(c) {
   c = (c && typeof c === "object") ? c : {};
   var mode = (c.mode === "GAP") ? "GAP" : "LIVE";
   var reg = String(c.reg == null ? "ALL" : c.reg).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 20) || "ALL";
-  if (["ALL", "SEOUL", "METRO", "BUSAN", "DAEGU", "DAEJEON", "GWANGJU", "ULSAN", "LOCAL", "GYEONGGI"].indexOf(reg) === -1) reg = "ALL";
+  if (["ALL", "SEOUL", "METRO", "BUSAN", "DAEGU", "DAEJEON", "GWANGJU", "ULSAN", "LOCAL", "GYEONGGI", "INCHEON"].indexOf(reg) === -1) reg = "ALL";
   var cash = Number(c.cash);
   if (!isFinite(cash) || cash < 0) cash = 0;
   cash = Math.round(cash);
@@ -3052,7 +4159,7 @@ function buildConditionSnapshot(cond) {
   return snap;
 }
 function saveMyCondition() {
-  if (!isFullLoaded && ROWS.length < 1000) {
+  if (!isFullLoaded) {
     showAppToast("단지 데이터를 아직 불러오는 중이에요. 잠시 후 다시 저장해 주세요.");
     return false;
   }
@@ -3164,7 +4271,7 @@ function renderNewOpenBanner() {
   var el = document.getElementById("newOpenBanner");
   if (!el) return;
   if (curView !== "FILTER") { el.style.display = "none"; return; }
-  if (!isFullLoaded && ROWS.length < 1000) { el.style.display = "none"; return; }
+  if (!isFullLoaded) { el.style.display = "none"; return; }
   var cmp = null;
   try { cmp = compareSavedCondition(); } catch (e) { cmp = null; }
   if (!cmp) { el.style.display = "none"; el.innerHTML = ""; return; }
@@ -3212,7 +4319,7 @@ function renderThresholdCard() {
   var el = document.getElementById("thresholdCard");
   if (!el) return;
   if (curView !== "FILTER") { el.style.display = "none"; return; }
-  if (!isFullLoaded && ROWS.length < 1000) { el.style.display = "none"; return; }
+  if (!isFullLoaded) { el.style.display = "none"; return; }
   var cond = currentCond();
   var list = thresholdForCurrent();
   if (!list || list.length === 0) { el.style.display = "none"; el.innerHTML = ""; return; }
@@ -3393,7 +4500,7 @@ function renderAll() {
   } else {
     var modeTxt = (curMode === "LIVE") ? "실거주" : "전세 낀 갭";
     var maxPrcTxt = list.length > 0 ? (" · 최대 " + fmtEok(list[0][6]) + " 가능") : "";
-    statText = modeTxt + " " + fmtEok(curCash) + " 이하" + maxPrcTxt + " (" + list.length.toLocaleString() + "개)" + (isFullLoaded ? "" : " · 로딩중");
+    statText = modeTxt + " " + fmtEok(curCash) + " 이하" + maxPrcTxt + " (" + list.length.toLocaleString() + "개)" + ((isFullLoaded || (typeof isLiteLoaded !== "undefined" && isLiteLoaded)) ? "" : " · 로딩중");
   }
   document.getElementById("statusLine").innerText = statText;
   var applyBtnEl = document.getElementById("filterApplyBtn");
@@ -3794,9 +4901,9 @@ function renderFlexCard() {
   var el = document.getElementById("flexCard");
   if (!el) return;
   if (curView !== "FILTER") { el.style.display = "none"; flexSyncShareBar(false); return; }
-  if (!isFullLoaded && ROWS.length < 1000) {
+  if (!isFullLoaded && !(typeof isLiteLoaded !== "undefined" && isLiteLoaded) && ROWS.length < 1000) {
     // 데이터 로딩 전에도 같은 자리에 다크 글래스 로딩 카드를 먼저 보여 주고,
-    // data.js 로딩 완료(onFullRowsLoaded) 즉시 실제 등급 카드로 바꾼다.
+    // data-lite.js / data.js 로딩 완료 즉시 실제 등급 카드로 바꾼다.
     if (typeof el.removeAttribute === "function") el.removeAttribute("data-tier");
     el.innerHTML = FLEX_SKELETON_HTML;
     el.style.display = "block";
@@ -3815,6 +4922,11 @@ function renderFlexCard() {
 }
 if (typeof window !== "undefined") {
   window.onFullRowsFailed = function() {
+    if (typeof isLiteLoaded !== "undefined" && isLiteLoaded) {
+      // 경량 인덱스(data-lite.js)로 이미 등급표·목록을 보여 주고 있으므로 화면을 유지한다
+      try { showAppToast("상세 단지 데이터를 불러오지 못했어요. 요약 정보로 계속 볼 수 있어요"); } catch (e) {}
+      return;
+    }
     var el = document.getElementById("flexCard");
     if (!el || curView !== "FILTER") return;
     if (typeof el.removeAttribute === "function") el.removeAttribute("data-tier");
@@ -4395,6 +5507,7 @@ function copyFlexReportText(withLink) {
 // ── 배우자·친구와 조건 비교하기 — 금액은 절대 넣지 않고 맥락(지역·모드·목표·hh300)만 링크로 ──
 function buildFlexCompareLink(cond) {
   var c = sanitizeCond(cond || currentCond());
+  var g = (arguments.length > 1 && arguments[1]) ? String(arguments[1]).toUpperCase().replace(/[^SABCD]/g, "") : "";
   var parts = [
     "mode=" + encodeURIComponent(c.mode),
     "reg=" + encodeURIComponent(c.reg),
@@ -4403,7 +5516,8 @@ function buildFlexCompareLink(cond) {
     "utm_source=share",
     "utm_campaign=compare_link"
   ];
-  return FLEX_COMPARE_URL_BASE + "?" + parts.join("&");
+  var slug = String(c.reg).toLowerCase() + "-" + String(c.mode).toLowerCase() + (g ? "-" + g.toLowerCase() : "");
+  return FLEX_COMPARE_URL_BASE + "compare/" + slug + "?" + parts.join("&");
 }
 function buildFlexCompareText(r, cond, link) {
   if (!r) return "";
@@ -4418,7 +5532,7 @@ function copyFlexCompareLink() {
     var cond = currentCond();
     var r = computeFlexReport(cond);
     if (!r) { showAppToast("성적표를 준비 중이에요. 잠시 후 다시 눌러 주세요"); return; }
-    var payload = buildFlexCompareText(r, cond, buildFlexCompareLink(cond));
+    var payload = buildFlexCompareText(r, cond, buildFlexCompareLink(cond, r.grade));
     flexTrack("flex_copy", { grade: r.grade, mode: "compare" });
     var handle = function(ok) {
       if (ok) showAppToast("비교 링크와 문구를 복사했어요");
@@ -4466,6 +5580,11 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   var base = ROW_MAP.get(cid);
   var d = overrideRow || base;
   if (!d) return;
+  if (!isFullLoaded && d[28] === null) {
+    // data-lite.js 경량 행에는 상세 점수·사유·평형 타입이 아직 없어 data.js 로딩을 기다린다
+    try { showAppToast("단지 상세 정보를 불러오는 중이에요. 잠시 후 다시 열어 주세요"); } catch (e) {}
+    return;
+  }
   currentSheetCid = cid;
   currentSheetRow = d;
 
@@ -6328,7 +7447,8 @@ def rt_rows_by_complex(x):
     gu, dong, p, s = _item_match_keys(x)
     return _lookup_realtrade_recs(gu, dong, p, s)
 
-def build_rows_and_index(items):
+def build_rows_data(items):
+    """단지 목록을 app.js/data.js가 쓰는 29칸 행 배열로 변환하고 매매가 높은 순으로 정렬한다."""
     rows_data = []
     for x in items:
         rt = x.get("rt")
@@ -6369,6 +7489,12 @@ def build_rows_and_index(items):
         ])
 
     rows_data.sort(key=lambda r: (r[6], r[13], r[5]), reverse=True)
+    return rows_data
+
+
+def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=None):
+    if rows_data is None:
+        rows_data = build_rows_data(items)
     def _py_burden(r):
         if r[26] == 1:
             cap = 60000 if r[6] <= 150000 else (40000 if r[6] <= 250000 else 20000)
@@ -6382,6 +7508,22 @@ def build_rows_and_index(items):
     full_js = "window.FULL_ROWS=" + json.dumps(rows_data, ensure_ascii=False, separators=(",", ":")) + ";if(window.onFullRowsLoaded)window.onFullRowsLoaded();"
     app_js_ver = asset_version(APP_JS_CODE)
     data_js_ver = asset_version(full_js)
+    lite_tag = (f'<script src="data-lite.js?v={lite_js_ver}" defer fetchpriority="high" onerror="window.onLiteRowsFailed&&window.onLiteRowsFailed()"></script>\n'
+                if lite_js_ver else "")
+    landing_footer_html = ""
+    if landing_links:
+        chips = "".join(
+            f'<a class="seo-link" href="{_esc_html(href)}">{_esc_html(label)}</a>' for href, label in landing_links
+        )
+        landing_footer_html = (
+            '<footer class="seo-links" aria-label="예산별 실거주 가능 단지">\n'
+            '  <div class="seo-links-in">\n'
+            '    <div class="seo-links-title">예산 × 지역으로 먼저 찾아보기</div>\n'
+            f'    <div class="seo-links-grid">{chips}</div>\n'
+            '    <div class="seo-links-note">실거주 필요 현금 기준 · 매일 08:30 KB시세·실거래 갱신</div>\n'
+            '  </div>\n'
+            '</footer>\n'
+        )
 
     html = f"""<!DOCTYPE html>
 <html lang="ko">
@@ -6960,6 +8102,14 @@ def build_rows_and_index(items):
   .fc-share-compare-hint {{ margin-top: 5px; text-align: center; font-size: 10.5px; font-weight: 600; color: #8A96AA; line-height: 1.4; word-break: keep-all; }}
   .fc-share-links {{ display: flex; align-items: center; justify-content: center; margin-top: 4px; }}
   .fc-share-link {{ border: none; background: transparent; color: #A9B4C6; font-family: inherit; font-size: 11.5px; font-weight: 700; padding: 7px 4px; cursor: pointer; text-decoration: underline; text-decoration-color: rgba(169,180,198,0.45); text-underline-offset: 3px; -webkit-tap-highlight-color: transparent; white-space: nowrap; }}
+  /* 예산×지역 SEO 랜딩 링크 (하단 푸터) */
+  .seo-links {{ max-width: 480px; margin: 2px auto 86px; padding: 0 16px; }}
+  .seo-links-in {{ background: #FFFFFF; border: 1px solid var(--line); border-radius: 16px; padding: 14px 14px 12px; }}
+  .seo-links-title {{ font-size: 12.5px; font-weight: 800; color: var(--text); margin-bottom: 8px; }}
+  .seo-links-grid {{ display: flex; flex-wrap: wrap; gap: 6px; }}
+  .seo-link {{ display: inline-block; padding: 7px 11px; border-radius: 999px; background: var(--navy); color: #F3E7C8; font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; }}
+  .seo-link:active {{ opacity: 0.85; }}
+  .seo-links-note {{ margin-top: 9px; font-size: 10.5px; color: var(--muted); font-weight: 600; }}
   @media (max-width:360px) {{
     .fb-cat {{ font-size:12px; }}
     .fb-sheet {{ padding-left:14px; padding-right:14px; }}
@@ -7297,6 +8447,7 @@ def build_rows_and_index(items):
   <button class="more-btn" id="moreBtn" onclick="loadMore()" style="display:none;">단지 더 보기</button>
 </div>
 
+{landing_footer_html}
 <!-- 2개 단지 VS 비교 플로팅 바 -->
 <div class="compare-bar" id="compareBar">
   <div class="cmp-bar-info">
@@ -7495,10 +8646,164 @@ window.DATA_DATE = "{NOW_STR}";
 window.SEED_ROWS = {seed_json};
 </script>
 <script src="app.js?v={app_js_ver}"></script>
-<script src="data.js?v={data_js_ver}" defer onerror="window.onFullRowsFailed&&window.onFullRowsFailed()"></script>
+{lite_tag}<script src="data.js?v={data_js_ver}" defer onerror="window.onFullRowsFailed&&window.onFullRowsFailed()" type="text/plain" id="fullDataLazy" data-lazy="full-rows"></script>
 </body>
 </html>"""
     return full_js, html
+
+def build_lite_data_js(rows_data):
+    """첫 화면 등급표·건수·목록 카드에 필요한 20개 필드만 담은 열(column) 기반 경량 인덱스(data-lite.js).
+
+    - data.js(window.FULL_ROWS, 29칸 행 그대로)는 100% 호환 유지하고, 이 파일은 먼저 로드해
+      app.js의 expandLiteRows()가 같은 29칸 모양으로 펼쳐 기존 계산·렌더 함수를 그대로 쓴다.
+    - 반복 문자열(지역·시군구·태그·상태)과 날짜·준공연월은 사전(dict) 인덱스로, 숫자는 숫자 그대로 담는다.
+    """
+    n = len(rows_data)
+    dict_specs = [("g", 1), ("s", 2), ("e", 3), ("sig", 17), ("t1", 18), ("t2", 19),
+                  ("warn", 21), ("rtd", 23), ("ym", 27)]
+    num_specs = [("hh", 5, "i"), ("sale", 6, "i"), ("lease", 7, "i"), ("j", 8, "f1"),
+                 ("gap", 9, "i"), ("score", 13, "i"), ("rta", 24, "i"), ("area", 25, "f1"),
+                 ("to", 26, "i")]
+    dict_vals = {name: [] for name, _ci in dict_specs}
+    dict_map = {name: {} for name, _ci in dict_specs}
+    col = {name: [] for name, _ci in dict_specs}
+    col["cid"] = []
+    col["nm"] = []
+    for name, _ci, _kind in num_specs:
+        col[name] = []
+    for r in rows_data:
+        cid_raw = str(r[0])
+        try:
+            iv = int(cid_raw)
+            col["cid"].append(iv if str(iv) == cid_raw else cid_raw)
+        except (TypeError, ValueError):
+            col["cid"].append(cid_raw)
+        col["nm"].append(str(r[4] or ""))
+        for name, ci in dict_specs:
+            v = str(r[ci] if r[ci] is not None else "")
+            mp = dict_map[name]
+            idx = mp.get(v)
+            if idx is None:
+                idx = len(dict_vals[name])
+                mp[v] = idx
+                dict_vals[name].append(v)
+            col[name].append(idx)
+        for name, ci, kind in num_specs:
+            raw = r[ci]
+            try:
+                if kind == "i":
+                    val = int(round(float(raw or 0)))
+                else:
+                    val = round(float(raw or 0), 1)
+            except (TypeError, ValueError):
+                val = 0
+            col[name].append(val)
+    payload = {"v": 1, "n": n, "date": NOW_STR, "dict": dict_vals, "col": col}
+    return ("window.LITE_DATA=" + json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+            + ";if(window.onLiteRowsLoaded)window.onLiteRowsLoaded();")
+
+
+# ── 배우자·친구와 조건 비교하기(compare_link) 정적 공유 미리보기 페이지 ──
+COMPARE_CSS = """
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; background: #070B14; color: #F8FAFC; font-size: 16px; line-height: 1.55; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px 16px; background-image: radial-gradient(circle at 86% 0%, rgba(56,189,248,0.18), transparent 46%), radial-gradient(circle at 0% 100%, rgba(251,191,36,0.12), transparent 44%); }
+  .box { width: 100%; max-width: 440px; padding: 26px 22px 22px; border-radius: 22px; background: rgba(11,16,30,0.92); border: 1px solid rgba(251,191,36,0.38); box-shadow: 0 24px 60px rgba(0,0,0,0.5); }
+  .eyebrow { font-size: 10.5px; font-weight: 900; letter-spacing: 0.8px; color: #FBBF24; margin-bottom: 10px; }
+  .tier { display: inline-flex; align-items: center; justify-content: center; width: 62px; height: 66px; border-radius: 14px; margin-bottom: 12px; font-size: 30px; font-weight: 900; color: #101A2E; background: linear-gradient(135deg, #F8E8BC 0%, #E8CA7C 48%, #D0A651 100%); box-shadow: 0 8px 20px rgba(208,166,81,0.30); }
+  h1 { font-size: 23px; font-weight: 900; line-height: 1.3; letter-spacing: -0.4px; margin-bottom: 8px; word-break: keep-all; }
+  .desc { font-size: 13.5px; color: #CBD5E1; line-height: 1.6; margin-bottom: 18px; word-break: keep-all; }
+  .btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; border-radius: 14px; background: linear-gradient(135deg, #F8E8BC 0%, #E8CA7C 48%, #D0A651 100%); color: #101A2E; font-size: 15px; font-weight: 900; text-decoration: none; box-shadow: inset 0 1px 0 rgba(255,255,255,0.55), 0 6px 16px rgba(208,166,81,0.28); }
+  .foot { margin-top: 12px; text-align: center; font-size: 11px; color: #8A96AA; line-height: 1.5; word-break: keep-all; }
+"""
+
+
+def _compare_share_slug(reg, mode, grade=""):
+    base = f"{str(reg).lower()}-{str(mode).lower()}"
+    return base + (f"-{str(grade).lower()}" if grade else "")
+
+
+def render_compare_share_html(reg, mode, grade=None):
+    rlabel = COMPARE_REGION_LABEL.get(reg, reg)
+    mlabel = dict(COMPARE_MODES).get(mode, mode)
+    g = (grade or "").upper()
+    gtitle = COMPARE_GRADE_TITLE.get(g, "")
+    if g:
+        og_title = f"내집컷 {g}등급 도전장 · {rlabel} {mlabel}"
+        desc = (f"나는 내집컷에서 {g}등급({gtitle}) 나왔어. {rlabel} {mlabel} 기준 너의 현금·연봉 컷으로는 "
+                f"몇 등급인지 10초 만에 비교해 보자. 금액은 공유되지 않아.")
+    else:
+        og_title = f"{rlabel} {mlabel} 조건 비교 · 내집컷 등급 대결"
+        desc = (f"{rlabel} {mlabel} 기준 내집컷 등급을 비교해 보자. 네 현금·연봉 컷으로 몇 등급인지 "
+                f"10초 만에 확인할 수 있어. 금액은 공유되지 않아.")
+    slug = _compare_share_slug(reg, mode, g)
+    canonical = f"{SITE_BASE_URL}/compare/{slug}"
+    img_slug = g.lower() if g else "default"
+    og_img = f"{SITE_BASE_URL}/{OG_COMPARE_DIR}/compare-{img_slug}.png"
+    og_alt = f"내집컷 {g + '등급' if g else ''} 조건 비교 카드 · {rlabel} {mlabel}"
+    fb_query = f"?mode={mode}&reg={reg}&goal=MAX&hh300=1&utm_source=share&utm_campaign=compare_link"
+    tier_html = f'<div class="tier">{_esc_html(g)}</div>\n  ' if g else ""
+    return f"""<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{_esc_html(og_title)}</title>
+<meta name="description" content="{_esc_html(desc)}">
+<meta name="robots" content="noindex,follow">
+<link rel="canonical" href="{_esc_html(canonical)}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{_esc_html(SITE_NAME)}">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:title" content="{_esc_html(og_title)}">
+<meta property="og:description" content="{_esc_html(desc)}">
+<meta property="og:url" content="{_esc_html(canonical)}">
+<meta property="og:image" content="{_esc_html(og_img)}">
+<meta property="og:image:width" content="{OG_IMAGE_W}">
+<meta property="og:image:height" content="{OG_IMAGE_H}">
+<meta property="og:image:alt" content="{_esc_html(og_alt)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{_esc_html(og_title)}">
+<meta name="twitter:description" content="{_esc_html(desc)}">
+<meta name="twitter:image" content="{_esc_html(og_img)}">
+<meta name="theme-color" content="{PWA_THEME_COLOR}">
+<style>{COMPARE_CSS}</style>
+<script>
+(function() {{
+  try {{
+    var fb = "{fb_query}";
+    var q = (location.search && location.search.length > 1) ? location.search : fb;
+    location.replace("/" + q + (location.hash || ""));
+  }} catch (e) {{}}
+}})();
+</script>
+</head>
+<body>
+<div class="box">
+  <div class="eyebrow">COMPARE CHALLENGE · 내집컷</div>
+  {tier_html}<h1>{_esc_html(og_title)}</h1>
+  <div class="desc">{_esc_html(desc)}</div>
+  <a class="btn" id="goApp" href="/{_esc_html(fb_query)}">내 등급 확인하러 가기 →</a>
+  <div class="foot">잠시 후 내집컷으로 이동합니다 · 금액·단지명은 공유되지 않아요</div>
+</div>
+</body>
+</html>"""
+
+
+def build_compare_share_pages(out_dir="dist"):
+    """compare_link 공유용 정적 페이지(/compare/{reg}-{mode}[-{grade}].html)를 모두 생성한다."""
+    cmp_dir = os.path.join(out_dir, "compare")
+    os.makedirs(cmp_dir, exist_ok=True)
+    slugs = []
+    for reg, _rlabel in COMPARE_REGIONS:
+        for mode, _mlabel in COMPARE_MODES:
+            for grade in [None] + [g for g, _t in COMPARE_GRADES]:
+                slug = _compare_share_slug(reg, mode, grade or "")
+                html = render_compare_share_html(reg, mode, grade)
+                with open(os.path.join(cmp_dir, slug + ".html"), "w", encoding="utf-8") as f:
+                    f.write(html)
+                slugs.append(slug)
+    return slugs
+
 
 def sync_daily_new_complexes(pool, cached):
     """매일 업데이트 시 실거래·KB에서 포착된 신규 단지를 kb_pool과 캐시에 자동 편입"""
@@ -7714,6 +9019,8 @@ def main():
         return (-hh, cid_key)
 
     seo_items = sorted(results, key=_seo_sort_key)[:SEO_PAGE_LIMIT]
+    seo_ids = {str(it["cid"]) for it in seo_items}
+    rows_data = build_rows_data(results)
 
     if os.path.exists("dist"):
         shutil.rmtree("dist")
@@ -7722,12 +9029,22 @@ def main():
     os.makedirs("dist/apt", exist_ok=True)
 
     sitemap_entries = [(SITE_BASE_URL + "/", 1.0, "daily")]
+
+    # ── 예산×지역 SEO 랜딩 페이지 (/list/{slug}.html) ──
+    landing_pages = build_landing_pages(rows_data, seo_ids, out_dir="dist")
+    for _page in landing_pages:
+        sitemap_entries.append((_page["url"], 0.8, "weekly"))
+    print(f"📄 예산×지역 랜딩 페이지 {len(landing_pages)}개 생성 · sitemap 반영", flush=True)
+
+    # ── 단지 상세 15,000개 + ‘같은 예산 주변 TOP 3’ 내부 링크 ──
+    nearby_index = build_nearby_index(seo_items)
     # 같은 지역·동에 동명 단지가 있으면 전용면적(필요 시 cid)을 title에 붙여 모든 상세 페이지 title을 고유하게 만든다
     _name_cnt = {}
     for item in seo_items:
         _k = (item['nm'], item['sgg'], item['emd'])
         _name_cnt[_k] = _name_cnt.get(_k, 0) + 1
     _used_title_extras = set()
+    _nearby_added = 0
     for item in seo_items:
         _k = (item['nm'], item['sgg'], item['emd'])
         _extra = ""
@@ -7737,21 +9054,32 @@ def main():
             if (_k, _extra) in _used_title_extras:
                 _extra = f"전용 {_area}㎡ {item['cid']}"
             _used_title_extras.add((_k, _extra))
-        html = render_detail_html(item, _extra)
+        _nearby = find_nearby_top3(item, nearby_index)
+        if _nearby:
+            _nearby_added += 1
+        html = render_detail_html(item, _extra, nearby=_nearby)
         with open(f"dist/apt/{item['cid']}.html", "w", encoding="utf-8") as f:
             f.write(html)
         sitemap_entries.append((_apt_page_url(item['cid']), 0.7, "weekly"))
+    print(f"🔗 상세 페이지 주변 TOP 3 내부 링크: {_nearby_added:,} / {len(seo_items):,}건", flush=True)
 
     from save_to_pg import save_results_to_postgres
     save_results_to_postgres(results, ISO_DATE)
 
-    full_js, index_html = build_rows_and_index(results)
+    lite_js = build_lite_data_js(rows_data)
+    lite_js_ver = asset_version(lite_js)
+    full_js, index_html = build_rows_and_index(
+        results, rows_data=rows_data, landing_links=landing_footer_links(landing_pages),
+        lite_js_ver=lite_js_ver)
     with open("dist/app.js", "w", encoding="utf-8") as f:
         f.write(APP_JS_CODE)
     with open("dist/data.js", "w", encoding="utf-8") as f:
         f.write(full_js)
+    with open("dist/data-lite.js", "w", encoding="utf-8") as f:
+        f.write(lite_js)
     with open("dist/index.html", "w", encoding="utf-8") as f:
         f.write(index_html)
+    print(f"⚡ data-lite.js {len(lite_js.encode('utf-8')):,} bytes / data.js {len(full_js.encode('utf-8')):,} bytes", flush=True)
 
     sitemap_chunks = write_sitemap_files("dist", sitemap_entries, ISO_DATE)
     print(f"🗺️ sitemap.xml 생성 완료: {len(sitemap_entries):,}개 URL · {sitemap_chunks}개 파일", flush=True)
@@ -7767,6 +9095,17 @@ def main():
     with open("dist/og-cover.png", "wb") as f:
         f.write(_make_og_cover_png())
 
+    # 예산×지역 랜딩·compare_link 공유용 정적 OG 카드 세트 + 조건·등급별 공유 페이지
+    os.makedirs("dist/og", exist_ok=True)
+    with open(os.path.join("dist/og", "list-cover.png"), "wb") as f:
+        f.write(_make_list_og_png())
+    for _og_grade in ("", "S", "A", "B", "C", "D"):
+        _og_name = f"compare-{_og_grade.lower() or 'default'}.png"
+        with open(os.path.join("dist/og", _og_name), "wb") as f:
+            f.write(_make_compare_og_png(_og_grade))
+    compare_slugs = build_compare_share_pages("dist")
+    print(f"🖼️ OG 카드 7장 + compare_link 공유 페이지 {len(compare_slugs)}개 생성", flush=True)
+
     # 서비스 워커 + 웹 앱 매니페스트
     with open("dist/sw.js", "w", encoding="utf-8") as f:
         f.write(PWA_SW_JS)
@@ -7777,6 +9116,10 @@ def main():
     for _lp in ["brand_logo.png", r"C:\작업\brand_logo.png"]:
         if os.path.exists(_lp):
             shutil.copy2(_lp, "dist/brand_logo.png")
+            break
+    for _lw in ["brand_logo.webp", os.path.join("pwa", "brand_logo.webp")]:
+        if os.path.exists(_lw):
+            shutil.copy2(_lw, "dist/brand_logo.webp")
             break
     with open("dist/robots.txt", "w", encoding="utf-8") as f:
         f.write(f"User-agent: *\nAllow: /\n\nSitemap: {SITE_BASE_URL}/sitemap.xml\n")
