@@ -3,6 +3,7 @@ var ROWS = window.SEED_ROWS || [];
 var ROW_MAP = new Map();
 var DATA_DATE = window.DATA_DATE || "";
 var isFullLoaded = false;
+var isLiteLoaded = false;
 
 
 if ("serviceWorker" in navigator) {
@@ -464,7 +465,7 @@ function restoreFilterState() {
     var rawMode = params.get("mode") || saved.mode || "LIVE";
     curMode = rawMode === "GAP" ? "GAP" : "LIVE";
     var rawReg = params.get("reg") || saved.reg || "ALL";
-    if (["ALL", "SEOUL", "METRO", "BUSAN", "DAEGU", "DAEJEON", "GWANGJU", "ULSAN", "LOCAL", "GYEONGGI"].indexOf(rawReg) === -1) rawReg = "ALL";
+    if (["ALL", "SEOUL", "METRO", "BUSAN", "DAEGU", "DAEJEON", "GWANGJU", "ULSAN", "LOCAL", "GYEONGGI", "INCHEON"].indexOf(rawReg) === -1) rawReg = "ALL";
     curRegion = rawReg;
     curCash = parseInt(params.get("cash") || saved.cash || "30000", 10) || 30000;
     var rawGoal = params.get("goal") || saved.goal || "MAX";
@@ -784,9 +785,21 @@ var curHhF = 0;
 var curPriceF = "ALL";
 var curSortF = "DEFAULT";
 
+var REGION_GYEONGGI_PREFIXES = ["수원시","용인시","성남시","화성시","하남시","고양시","안양시","안산시","광명시","부천시","평택시","남양주시","김포시","파주시","시흥시","의정부시","구리시","군포시","의왕시","광주시","오산시","이천시","안성시","양주시","포천시","여주시","동두천시","과천시","가평군","양평군","연천군"];
+var REGION_INCHEON_PREFIXES = ["연수구","남동구","부평구","계양구","미추홀구","강화군","옹진군","검단구","영종구","제물포구","서해구","서구","중구","동구"];
+function regionHasPrefix(sgg, prefixes) {
+  var s = String(sgg || "");
+  for (var i = 0; i < prefixes.length; i++) {
+    var p = prefixes[i];
+    if (s.indexOf(p) === 0 || s.indexOf(" " + p) !== -1) return true;
+  }
+  return false;
+}
 function matchRegion(d, reg) {
   if (reg === "ALL") return true;
-  if (reg === "SEOUL" || reg === "GYEONGGI" || reg === "BUSAN") return d[1] === reg;
+  if (reg === "SEOUL" || reg === "BUSAN") return d[1] === reg;
+  if (reg === "GYEONGGI") return d[1] === "METRO" && regionHasPrefix(d[2], REGION_GYEONGGI_PREFIXES);
+  if (reg === "INCHEON") return d[1] === "METRO" && !regionHasPrefix(d[2], REGION_GYEONGGI_PREFIXES) && regionHasPrefix(d[2], REGION_INCHEON_PREFIXES);
   var g = String(d[2] || "");
   var cityGu = {
     DAEGU: ["수성구", "달서구", "달성군", "군위군"],
@@ -840,7 +853,7 @@ function toggleHh300() {
 }
 
 function filterRegionLabel(r) {
-  var m = { ALL: "전국", SEOUL: "서울", METRO: "경기·인천", BUSAN: "부산", DAEGU: "대구", DAEJEON: "대전", GWANGJU: "광주", ULSAN: "울산", LOCAL: "기타 지방", GYEONGGI: "경기" };
+  var m = { ALL: "전국", SEOUL: "서울", METRO: "경기·인천", BUSAN: "부산", DAEGU: "대구", DAEJEON: "대전", GWANGJU: "광주", ULSAN: "울산", LOCAL: "기타 지방", GYEONGGI: "경기", INCHEON: "인천" };
   return m[r] || r;
 }
 function filterGoalLabel(g) {
@@ -982,6 +995,55 @@ window.onFullRowsLoaded = function() {
     if (typeof renderFlexCard === "function") renderFlexCard();
   }
 };
+
+// ── data-lite.js: 첫 화면 등급표·건수·목록 카드용 열 기반 경량 인덱스 ──
+// 29칸 ROWS 행과 같은 모양으로 펼쳐서 기존 계산·렌더 함수를 그대로 쓰고,
+// data.js(FULL_ROWS)가 도착하면 onFullRowsLoaded가 통째로 교체한다.
+function expandLiteRows() {
+  var L = window.LITE_DATA;
+  if (!L || !L.n || !L.col || !L.dict) return [];
+  var C = L.col, D = L.dict, n = L.n, out = new Array(n), i;
+  for (i = 0; i < n; i++) {
+    out[i] = [
+      String(C.cid[i]), D.g[C.g[i]], D.s[C.s[i]], D.e[C.e[i]], C.nm[i], C.hh[i], C.sale[i], C.lease[i], C.j[i], C.gap[i],
+      null, null, null, C.score[i], null, null, null, D.sig[C.sig[i]], D.t1[C.t1[i]], D.t2[C.t2[i]], null, D.warn[C.warn[i]], null,
+      D.rtd[C.rtd[i]], C.rta[i], C.area[i], C.to[i], D.ym[C.ym[i]], null
+    ];
+  }
+  return out;
+}
+window.onLiteRowsLoaded = function() {
+  if (isFullLoaded) return;
+  try {
+    var lite = expandLiteRows();
+    if (!lite || !lite.length) { loadFullDataScript(); return; }
+    ROWS = lite;
+    isLiteLoaded = true;
+    rebuildMap();
+    if (typeof __flexCache !== "undefined") { __flexCache = { rowsRef: null, key: "", report: null }; }
+    updateSggOptions();
+    renderAll();
+    if (typeof renderFlexCard === "function") renderFlexCard();
+  } catch (e) {}
+  // 경량 인덱스로 첫 화면을 그린 뒤 상세 데이터(data.js)를 비동기로 이어 받는다
+  loadFullDataScript();
+};
+window.onLiteRowsFailed = function() { loadFullDataScript(); };
+function loadFullDataScript() {
+  if (isFullLoaded || window.__fullDataLoading) return;
+  var el = document.getElementById("fullDataLazy");
+  if (!el) return;
+  window.__fullDataLoading = true;
+  var s = document.createElement("script");
+  s.src = el.getAttribute("src");
+  s.async = true;
+  s.onerror = function() { window.__fullDataLoading = false; if (window.onFullRowsFailed) window.onFullRowsFailed(); };
+  (document.body || document.head || document.documentElement).appendChild(s);
+}
+setTimeout(function() {
+  // data-lite.js 로딩이 비정상적으로 늦거나 실행되지 않은 경우의 최후 폴백
+  if (!isFullLoaded && !window.__fullDataLoading) loadFullDataScript();
+}, 15000);
 
 function cleanStr(s) {
   return String(s || "").toLowerCase().split(" ").join("");
@@ -1438,7 +1500,7 @@ function sanitizeCond(c) {
   c = (c && typeof c === "object") ? c : {};
   var mode = (c.mode === "GAP") ? "GAP" : "LIVE";
   var reg = String(c.reg == null ? "ALL" : c.reg).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 20) || "ALL";
-  if (["ALL", "SEOUL", "METRO", "BUSAN", "DAEGU", "DAEJEON", "GWANGJU", "ULSAN", "LOCAL", "GYEONGGI"].indexOf(reg) === -1) reg = "ALL";
+  if (["ALL", "SEOUL", "METRO", "BUSAN", "DAEGU", "DAEJEON", "GWANGJU", "ULSAN", "LOCAL", "GYEONGGI", "INCHEON"].indexOf(reg) === -1) reg = "ALL";
   var cash = Number(c.cash);
   if (!isFinite(cash) || cash < 0) cash = 0;
   cash = Math.round(cash);
@@ -1589,7 +1651,7 @@ function buildConditionSnapshot(cond) {
   return snap;
 }
 function saveMyCondition() {
-  if (!isFullLoaded && ROWS.length < 1000) {
+  if (!isFullLoaded) {
     showAppToast("단지 데이터를 아직 불러오는 중이에요. 잠시 후 다시 저장해 주세요.");
     return false;
   }
@@ -1701,7 +1763,7 @@ function renderNewOpenBanner() {
   var el = document.getElementById("newOpenBanner");
   if (!el) return;
   if (curView !== "FILTER") { el.style.display = "none"; return; }
-  if (!isFullLoaded && ROWS.length < 1000) { el.style.display = "none"; return; }
+  if (!isFullLoaded) { el.style.display = "none"; return; }
   var cmp = null;
   try { cmp = compareSavedCondition(); } catch (e) { cmp = null; }
   if (!cmp) { el.style.display = "none"; el.innerHTML = ""; return; }
@@ -1749,7 +1811,7 @@ function renderThresholdCard() {
   var el = document.getElementById("thresholdCard");
   if (!el) return;
   if (curView !== "FILTER") { el.style.display = "none"; return; }
-  if (!isFullLoaded && ROWS.length < 1000) { el.style.display = "none"; return; }
+  if (!isFullLoaded) { el.style.display = "none"; return; }
   var cond = currentCond();
   var list = thresholdForCurrent();
   if (!list || list.length === 0) { el.style.display = "none"; el.innerHTML = ""; return; }
@@ -1930,7 +1992,7 @@ function renderAll() {
   } else {
     var modeTxt = (curMode === "LIVE") ? "실거주" : "전세 낀 갭";
     var maxPrcTxt = list.length > 0 ? (" · 최대 " + fmtEok(list[0][6]) + " 가능") : "";
-    statText = modeTxt + " " + fmtEok(curCash) + " 이하" + maxPrcTxt + " (" + list.length.toLocaleString() + "개)" + (isFullLoaded ? "" : " · 로딩중");
+    statText = modeTxt + " " + fmtEok(curCash) + " 이하" + maxPrcTxt + " (" + list.length.toLocaleString() + "개)" + ((isFullLoaded || (typeof isLiteLoaded !== "undefined" && isLiteLoaded)) ? "" : " · 로딩중");
   }
   document.getElementById("statusLine").innerText = statText;
   var applyBtnEl = document.getElementById("filterApplyBtn");
@@ -2331,9 +2393,9 @@ function renderFlexCard() {
   var el = document.getElementById("flexCard");
   if (!el) return;
   if (curView !== "FILTER") { el.style.display = "none"; flexSyncShareBar(false); return; }
-  if (!isFullLoaded && ROWS.length < 1000) {
+  if (!isFullLoaded && !(typeof isLiteLoaded !== "undefined" && isLiteLoaded) && ROWS.length < 1000) {
     // 데이터 로딩 전에도 같은 자리에 다크 글래스 로딩 카드를 먼저 보여 주고,
-    // data.js 로딩 완료(onFullRowsLoaded) 즉시 실제 등급 카드로 바꾼다.
+    // data-lite.js / data.js 로딩 완료 즉시 실제 등급 카드로 바꾼다.
     if (typeof el.removeAttribute === "function") el.removeAttribute("data-tier");
     el.innerHTML = FLEX_SKELETON_HTML;
     el.style.display = "block";
@@ -2352,6 +2414,11 @@ function renderFlexCard() {
 }
 if (typeof window !== "undefined") {
   window.onFullRowsFailed = function() {
+    if (typeof isLiteLoaded !== "undefined" && isLiteLoaded) {
+      // 경량 인덱스(data-lite.js)로 이미 등급표·목록을 보여 주고 있으므로 화면을 유지한다
+      try { showAppToast("상세 단지 데이터를 불러오지 못했어요. 요약 정보로 계속 볼 수 있어요"); } catch (e) {}
+      return;
+    }
     var el = document.getElementById("flexCard");
     if (!el || curView !== "FILTER") return;
     if (typeof el.removeAttribute === "function") el.removeAttribute("data-tier");
@@ -2932,6 +2999,7 @@ function copyFlexReportText(withLink) {
 // ── 배우자·친구와 조건 비교하기 — 금액은 절대 넣지 않고 맥락(지역·모드·목표·hh300)만 링크로 ──
 function buildFlexCompareLink(cond) {
   var c = sanitizeCond(cond || currentCond());
+  var g = (arguments.length > 1 && arguments[1]) ? String(arguments[1]).toUpperCase().replace(/[^SABCD]/g, "") : "";
   var parts = [
     "mode=" + encodeURIComponent(c.mode),
     "reg=" + encodeURIComponent(c.reg),
@@ -2940,7 +3008,8 @@ function buildFlexCompareLink(cond) {
     "utm_source=share",
     "utm_campaign=compare_link"
   ];
-  return FLEX_COMPARE_URL_BASE + "?" + parts.join("&");
+  var slug = String(c.reg).toLowerCase() + "-" + String(c.mode).toLowerCase() + (g ? "-" + g.toLowerCase() : "");
+  return FLEX_COMPARE_URL_BASE + "compare/" + slug + "?" + parts.join("&");
 }
 function buildFlexCompareText(r, cond, link) {
   if (!r) return "";
@@ -2955,7 +3024,7 @@ function copyFlexCompareLink() {
     var cond = currentCond();
     var r = computeFlexReport(cond);
     if (!r) { showAppToast("성적표를 준비 중이에요. 잠시 후 다시 눌러 주세요"); return; }
-    var payload = buildFlexCompareText(r, cond, buildFlexCompareLink(cond));
+    var payload = buildFlexCompareText(r, cond, buildFlexCompareLink(cond, r.grade));
     flexTrack("flex_copy", { grade: r.grade, mode: "compare" });
     var handle = function(ok) {
       if (ok) showAppToast("비교 링크와 문구를 복사했어요");
@@ -3003,6 +3072,11 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   var base = ROW_MAP.get(cid);
   var d = overrideRow || base;
   if (!d) return;
+  if (!isFullLoaded && d[28] === null) {
+    // data-lite.js 경량 행에는 상세 점수·사유·평형 타입이 아직 없어 data.js 로딩을 기다린다
+    try { showAppToast("단지 상세 정보를 불러오는 중이에요. 잠시 후 다시 열어 주세요"); } catch (e) {}
+    return;
+  }
   currentSheetCid = cid;
   currentSheetRow = d;
 

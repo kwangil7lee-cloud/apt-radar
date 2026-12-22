@@ -58,6 +58,18 @@
   .ltv-note { margin: -2px 2px 12px; font-size: 11px; color: #8A96AA; line-height: 1.55; word-break: keep-all; }
   @media (max-width: 380px) { .btn-cta { font-size: 14px; padding: 12px 10px; } .cta-card { padding: 14px; } }
 
+  .nearby-card { border-color: rgba(56,189,248,0.26); }
+  .nb-eyebrow { font-size: 10.5px; font-weight: 900; color: #FBBF24; letter-spacing: 0.6px; margin-bottom: 3px; }
+  .nb-head h2 { font-size: 17px; font-weight: 900; color: #FFFFFF; }
+  .nb-sub { margin-top: 5px; font-size: 11.5px; color: #8A96AA; line-height: 1.5; word-break: keep-all; }
+  .nb-list { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .nb-item { display: block; padding: 11px 12px; border-radius: 12px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); text-decoration: none; }
+  .nb-item:active { background: rgba(255,255,255,0.08); }
+  .nb-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .nb-top strong { font-size: 14px; font-weight: 800; color: #F8FAFC; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nb-diff { flex: 0 0 auto; font-size: 11px; font-weight: 800; color: #38BDF8; white-space: nowrap; }
+  .nb-meta { margin-top: 4px; font-size: 11.5px; color: #94A3B8; line-height: 1.45; word-break: keep-all; }
+  .nb-tag { display: inline-block; padding: 1px 6px; border-radius: 999px; background: rgba(251,191,36,0.14); border: 1px solid rgba(251,191,36,0.35); color: #FBBF24; font-size: 10px; font-weight: 800; }
 
 
 </style>
@@ -88,6 +100,24 @@
     <div class="row"><span>최근 실거래</span><strong>최근 실거래 없음</strong></div>
   </div>
   <div class="ltv-note">LTV는 무주택·처분조건부 1주택 기준(수도권·규제지역 40%, 비규제 70%) 추정이에요. 생애최초는 지방 비규제 80%(최대 6억) · 수도권·규제지역 70%(시가별 6·4·2억 · 6개월 내 전입 의무)이고, 생애최초 우대가 유리할 때 자동 적용돼요(불리한 구간은 일반 기준). 내 조건으로 바꾸면 등급·대출한도가 바로 다시 계산됩니다.</div>
+  <div class="card nearby-card" id="nearbyTop3">
+    <div class="nb-head"><div class="nb-eyebrow">NEARBY · SAME BUDGET</div><h2>같은 예산 주변 TOP 3</h2></div>
+    <div class="nb-sub">이 단지와 같은 시·도(가능하면 같은 구·군)에서 매매가가 비슷한(±20% 우선) 단지예요. 같은 예산으로 함께 비교해 보세요.</div>
+    <div class="nb-list">
+    <a class="nb-item" href="/apt/10360.html">
+      <div class="nb-top"><strong>제일신천지타운</strong><span class="nb-diff">+4.1% · 300만 높음</span></div>
+      <div class="nb-meta">포항시 남구 오천읍 · <span class="nb-tag">같은 구</span> · 전용 85㎡ (약 34평형) · 매매 7,700만</div>
+    </a>
+    <a class="nb-item" href="/apt/10367.html">
+      <div class="nb-top"><strong>오천천마타운(1차)</strong><span class="nb-diff">-5.4% · 400만 낮음</span></div>
+      <div class="nb-meta">포항시 남구 오천읍 · <span class="nb-tag">같은 구</span> · 전용 59.2㎡ (약 24평형) · 매매 7,000만</div>
+    </a>
+    <a class="nb-item" href="/apt/24286.html">
+      <div class="nb-top"><strong>해뜨는마을</strong><span class="nb-diff">-8.1% · 600만 낮음</span></div>
+      <div class="nb-meta">포항시 남구 구룡포읍 · <span class="nb-tag">같은 구</span> · 전용 60㎡ (약 24평형) · 매매 6,800만</div>
+    </a>
+    </div>
+  </div>
   <a href="/?q=%EC%98%81%EB%82%A8%EB%B9%84%EC%B7%A8%ED%83%80%EC%9A%B4%283%EC%B0%A8%29" class="btn-main">내 예산으로 다른 단지와 비교하기</a>
 </div>
 <script>if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw.js").catch(function () {}); }</script>
