@@ -1256,6 +1256,65 @@ def write_sitemap_files(out_dir, entries, iso_date):
     return len(chunks)
 
 
+DETAIL_CTA_UTM_SOURCE = "apt_detail"
+DETAIL_CTA_UTM_CAMPAIGN = "detail_to_tier"
+_DETAIL_REG_CODES = ("ALL", "SEOUL", "METRO", "BUSAN", "DAEGU", "DAEJEON", "GWANGJU", "ULSAN", "LOCAL", "GYEONGGI")
+
+
+def _calc_pmt_man(loan_man, annual_rate_pct=4.0, years=30):
+    """원리금균등 월 상환액(만원) — 앱의 calcPMTMan(4.0%·30년)과 같은 공식."""
+    try:
+        loan = float(loan_man or 0)
+        rate = float(annual_rate_pct)
+        yrs = int(years)
+    except (TypeError, ValueError):
+        return 0
+    if loan <= 0 or yrs <= 0:
+        return 0
+    r = (rate / 100.0) / 12.0
+    n = yrs * 12
+    if r <= 0:
+        return int(round(loan / n))
+    pow_v = (1.0 + r) ** n
+    return int(round(loan * (r * pow_v) / (pow_v - 1.0)))
+
+
+def detail_region_code(item):
+    """상세 페이지 CTA의 메인 필터 지역 코드(reg) — item.group 우선, 없으면 지역 분류로 보완."""
+    grp = str((item or {}).get("group") or "").strip().upper()
+    if grp not in _DETAIL_REG_CODES:
+        try:
+            grp = classify_region(item or {}, "NAT")
+        except Exception:
+            grp = "ALL"
+    if grp not in _DETAIL_REG_CODES:
+        grp = "ALL"
+    return grp
+
+
+def build_detail_tier_cta_url(item, live_total_man):
+    """상세 페이지 '등급 체크' CTA 링크 — 지역(reg)·필요 실부담(cash)을 미리 채운 메인 화면 + UTM."""
+    reg = detail_region_code(item)
+    try:
+        cash = int(round(float(live_total_man or 0)))
+    except (TypeError, ValueError):
+        cash = 0
+    try:
+        hh = int((item or {}).get("hh") or 0)
+    except (TypeError, ValueError):
+        hh = 0
+    params = [("mode", "LIVE"), ("reg", reg)]
+    if cash > 0:
+        params.append(("cash", str(cash)))
+    params.extend([
+        ("goal", "MAX"),
+        ("hh300", "1" if hh >= 300 else "0"),
+        ("utm_source", DETAIL_CTA_UTM_SOURCE),
+        ("utm_campaign", DETAIL_CTA_UTM_CAMPAIGN),
+    ])
+    return "/?" + "&".join(f"{k}={_url_quote(str(v), safe='')}" for k, v in params)
+
+
 def render_detail_html(item, title_extra=""):
     """개별 단지 상세 페이지도 딥 네이비 + 골드·시안 프리미엄 리서치 카드 테마 적용"""
     rep = item["rep"]
@@ -1267,16 +1326,20 @@ def render_detail_html(item, title_extra=""):
     hm_nm = _esc_html(item['nm'])
     hm_sgg = _esc_html(item['sgg'])
     hm_emd = _esc_html(item['emd'])
-    extra_txt = f" {title_extra}" if title_extra else ""
-    raw_title = f"{item['nm']} ({item['sgg']} {item['emd']}){extra_txt} 현금 얼마면 살까? {YEAR_STR} 실거래·대출 계산 | 내집컷"
-    title = _esc_html(raw_title)
     hh_txt = f"{item['hh']:,}세대" if item['hh'] > 0 else "세대수 확인중"
     try:
         rep_area = float(rep.get("area") or 0)
     except (TypeError, ValueError):
         rep_area = 0.0
     rep_py = to_supply_pyeong(rep_area)
-    area_py_txt = (f"전용 {rep_area:g}㎡" + (f" (약 {rep_py}평형)" if rep_py > 0 else "")) if rep_area > 0 else ""
+    area_title = f"전용 {rep_area:g}㎡" if rep_area > 0 else ""
+    area_py_txt = (area_title + (f" (약 {rep_py}평형)" if rep_py > 0 else "")) if rep_area > 0 else ""
+    if title_extra:
+        title_geom = f"{str(title_extra).strip()} "
+    elif area_title:
+        title_geom = f"{area_title} "
+    else:
+        title_geom = ""
     if dm["is_toheo"]:
         cap_man = 60000 if rep["sale_avg"] <= 150000 else (40000 if rep["sale_avg"] <= 250000 else 20000)
         ltv_amt = min(int(round(rep["sale_avg"] * 0.50)), cap_man)
@@ -1285,16 +1348,24 @@ def render_detail_html(item, title_extra=""):
         ltv_rate = 0.70
         ltv_amt = int(round(rep["sale_avg"] * 0.70))
     live_total = (rep["sale_avg"] - ltv_amt) + dm["extra_cost_man"]
+    monthly_man = _calc_pmt_man(ltv_amt, 4.0, 30)
+    monthly_txt = fmt_eok(monthly_man) if monthly_man > 0 else "데이터 없음"
     gap_total_txt = "토허제 · 갭투자 불가" if dm["is_toheo"] else (fmt_eok(item["gap_man"] + dm["extra_cost_man"]) if item["gap_man"] else "데이터 없음")
     j_ratio_txt = (f"{item['j_ratio']}%" if item['j_ratio'] > 0 else "데이터 없음")
-    raw_desc = (f"{item['sgg']} {item['emd']} {item['nm']} 매매 {fmt_eok(rep['sale_avg'])} · "
-                f"전세가율 {j_ratio_txt} · 급매 점수 {dm['bargain_score']}점 · 실거주 총 실부담 {fmt_eok(live_total)}. "
-                f"{YEAR_STR} 실거래·대출·취득세까지 반영한 내 현금 계산을 바로 확인하세요.")
+    raw_title = (f"{item['nm']} ({item['sgg']} {item['emd']}) {title_geom}"
+                 f"매매 {fmt_eok(rep['sale_avg'])} · 필요 현금 {fmt_eok(live_total)} · 실부담·대출·월 원리금 | 내집컷")
+    title = _esc_html(raw_title)
+    raw_desc = (f"{item['nm']} ({item['sgg']} {item['emd']}) {area_title + ' ' if area_title else ''}"
+                f"매매 {fmt_eok(rep['sale_avg'])}. LTV {int(ltv_rate*100)}% 대출·취득세 반영 실거주 실부담(필요 현금) {fmt_eok(live_total)}, "
+                f"월 원리금 {monthly_txt}(4.0%·30년). 전세가율 {j_ratio_txt} · 급매 {dm['bargain_score']}점. "
+                f"내집컷에서 내 현금·연봉으로 이 집 등급을 10초 만에 확인하세요.")
     desc = _esc_html(raw_desc)
     canon_url = _apt_page_url(item['cid'])
+    cta_url = _esc_html(build_detail_tier_cta_url(item, live_total))
     og_title = _esc_html(raw_title)
     og_desc = desc
     og_img = _esc_html(OG_IMAGE_URL)
+    og_img_alt = _esc_html(f"{item['nm']} {item['sgg']} {item['emd']} 필요 현금·실부담 분석 · 내집컷")
 
     return f"""<!DOCTYPE html>
 <html lang="ko">
@@ -1314,7 +1385,7 @@ def render_detail_html(item, title_extra=""):
 <meta property="og:image" content="{og_img}">
 <meta property="og:image:width" content="{OG_IMAGE_W}">
 <meta property="og:image:height" content="{OG_IMAGE_H}">
-<meta property="og:image:alt" content="{_esc_html(OG_IMAGE_ALT)}">
+<meta property="og:image:alt" content="{og_img_alt}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{og_title}">
 <meta name="twitter:description" content="{og_desc}">
@@ -1332,11 +1403,20 @@ def render_detail_html(item, title_extra=""):
   h1 {{ font-size: 23px; font-weight: 900; margin-bottom: 4px; color: #FFFFFF; }}
   .sub {{ font-size: 13px; color: #94A3B8; }}
   .prc {{ font-size: 25px; font-weight: 900; color: #38BDF8; margin: 12px 0 4px; }}
-  .row {{ display: flex; justify-content: space-between; padding: 11px 0; border-bottom: 1px solid rgba(255,255,255,0.07); font-size: 14.5px; color: #CBD5E1; }}
-  .row strong {{ color: #FFFFFF; }}
+  .row {{ display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 11px 0; border-bottom: 1px solid rgba(255,255,255,0.07); font-size: 14px; color: #CBD5E1; }}
+  .row span {{ min-width: 0; line-height: 1.45; word-break: keep-all; }}
+  .row strong {{ flex: 0 0 auto; color: #FFFFFF; text-align: right; white-space: nowrap; }}
   .row.hl strong {{ color: #FBBF24; font-size: 16px; }}
   .row:last-child {{ border-bottom: none; }}
-  .btn-main {{ display: block; width: 100%; text-align: center; background: #FBBF24; color: #0B101E; font-weight: 900; font-size: 16px; padding: 15px; border-radius: 14px; text-decoration: none; margin-top: 14px; }}
+  .btn-main {{ display: block; width: 100%; text-align: center; background: rgba(255,255,255,0.04); color: #FBBF24; border: 1px solid rgba(251,191,36,0.38); font-weight: 800; font-size: 14px; padding: 13px; border-radius: 14px; text-decoration: none; margin-top: 14px; }}
+  .cta-card {{ background: linear-gradient(135deg, rgba(251,191,36,0.15) 0%, rgba(17,24,39,0.94) 48%, rgba(11,16,30,0.96) 100%); border: 1px solid rgba(251,191,36,0.45); border-radius: 18px; padding: 16px; margin-bottom: 12px; box-shadow: 0 12px 26px rgba(6,10,20,0.28), inset 0 1px 0 rgba(255,244,214,0.12); }}
+  .cta-eyebrow {{ font-size: 11px; font-weight: 900; color: #FBBF24; letter-spacing: 0.7px; margin-bottom: 6px; }}
+  .cta-copy {{ font-size: 13px; color: #CBD5E1; line-height: 1.55; margin-bottom: 12px; word-break: keep-all; }}
+  .cta-copy strong {{ color: #FBE7AC; font-weight: 900; }}
+  .btn-cta {{ display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; text-align: center; background: linear-gradient(135deg, #F8E8BC 0%, #E8CA7C 48%, #D0A651 100%); color: #101A2E; font-weight: 900; font-size: 15px; line-height: 1.35; padding: 13px 12px; border-radius: 14px; text-decoration: none; box-shadow: inset 0 1px 0 rgba(255,255,255,0.55), 0 6px 16px rgba(208,166,81,0.28); word-break: keep-all; }}
+  .btn-cta .arrow {{ flex: 0 0 auto; font-size: 16px; line-height: 1; }}
+  .cta-note {{ margin-top: 8px; text-align: center; font-size: 10.5px; color: #8A96AA; line-height: 1.4; word-break: keep-all; }}
+  @media (max-width: 380px) {{ .btn-cta {{ font-size: 14px; padding: 12px 10px; }} .cta-card {{ padding: 14px; }} }}
 
 
 
@@ -1354,8 +1434,15 @@ def render_detail_html(item, title_extra=""):
     <div class="sub">{hm_sgg} {hm_emd}{(' · ' + area_py_txt) if area_py_txt else ''} · {f"{item['hh']:,}세대" if item['hh'] > 0 else '세대수 확인중'} · {NOW_STR} {price_src_txt}</div>
     <div class="prc">매매 {fmt_eok(rep['sale_avg'])} <span style="font-size:15px;color:#FBBF24;">(급매 {dm['bargain_score']}점)</span></div>
   </div>
+  <div class="cta-card">
+    <div class="cta-eyebrow">TIER CHECK · 10초</div>
+    <div class="cta-copy">이 집 실거주 필요 현금 <strong>{fmt_eok(live_total)}</strong> 기준으로 내 현금·연봉에 몇 등급인지 바로 확인하세요.</div>
+    <a class="btn-cta" id="detailTierCta" href="{cta_url}"><span>내 현금·연봉으로 이 집 등급 체크 (10초)</span><span class="arrow" aria-hidden="true">→</span></a>
+    <div class="cta-note">지역·필요 실부담 자동 입력 · 현금·연봉은 기기에만 저장</div>
+  </div>
   <div class="card">
     <div class="row hl"><span>실거주 총 실부담 (LTV {int(ltv_rate*100)}%+부대비)</span><strong>{fmt_eok(live_total)}</strong></div>
+    <div class="row"><span>월 원리금 (4.0%·30년)</span><strong>{monthly_txt}</strong></div>
     <div class="row"><span>갭투자 총 실부담 (갭+부대비)</span><strong>{gap_total_txt}</strong></div>
     <div class="row"><span>{jeonse_lbl_txt}</span><strong>{f"{item['j_ratio']}%" if item['j_ratio'] > 0 else "데이터 없음"}</strong></div>
     <div class="row"><span>최근 실거래</span><strong>{f"{fmt_eok(rt['deal_amt'])} ({rt['deal_date']})" if (rt and rt.get('deal_amt')) else "최근 실거래 없음"}</strong></div>
