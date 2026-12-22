@@ -3506,6 +3506,7 @@ function toggleFlexAmounts() {
 // 외부 라이브러리 없이 클라이언트 Canvas로 1080×1350 메탈릭 등급 카드를 직접 그린다.
 // 금액은 '금액 보여주기' 토글을 켰을 때만 그리고, 구체 단지명은 이미지·문구 어디에도 넣지 않는다.
 var FLEX_SHARE_URL = "https://apt-radar-5gh.pages.dev/?utm_source=share&utm_campaign=max_card";
+var FLEX_COMPARE_URL_BASE = "https://apt-radar-5gh.pages.dev/";
 var FLEX_NEXT_TARGET = { D: 60, C: 35, B: 15, A: 5 };
 var FLEX_CANVAS_W = 1080;
 var FLEX_CANVAS_H = 1350;
@@ -4058,6 +4059,45 @@ function copyFlexReportText(withLink) {
     else handle(true);
   } catch (err) {
     try { showAppToast("공유 문구를 복사하지 못했어요"); } catch (e2) {}
+  }
+}
+// ── 배우자·친구와 조건 비교하기 — 금액은 절대 넣지 않고 맥락(지역·모드·목표·hh300)만 링크로 ──
+function buildFlexCompareLink(cond) {
+  var c = sanitizeCond(cond || currentCond());
+  var parts = [
+    "mode=" + encodeURIComponent(c.mode),
+    "reg=" + encodeURIComponent(c.reg),
+    "goal=" + encodeURIComponent(c.goal),
+    "hh300=" + (c.hh300 ? "1" : "0"),
+    "utm_source=share",
+    "utm_campaign=compare_link"
+  ];
+  return FLEX_COMPARE_URL_BASE + "?" + parts.join("&");
+}
+function buildFlexCompareText(r, cond, link) {
+  if (!r) return "";
+  var c = sanitizeCond(cond || currentCond());
+  var scope = filterRegionLabel(c.reg);
+  var linkTxt = link || buildFlexCompareLink(c);
+  return "나 내집컷에서 " + r.grade + "등급(" + r.title + ", 전국 상위 " + r.reachEm + ") 나왔어!\n" +
+    scope + " 기준 네 조건(현금·연봉)도 넣어 보고 몇 등급 나오는지 비교해 보자.\n" + linkTxt;
+}
+function copyFlexCompareLink() {
+  try {
+    var cond = currentCond();
+    var r = computeFlexReport(cond);
+    if (!r) { showAppToast("성적표를 준비 중이에요. 잠시 후 다시 눌러 주세요"); return; }
+    var payload = buildFlexCompareText(r, cond, buildFlexCompareLink(cond));
+    flexTrack("flex_copy", { grade: r.grade, mode: "compare" });
+    var handle = function(ok) {
+      if (ok) showAppToast("비교 링크와 문구를 복사했어요");
+      else showAppToast("문구를 복사하지 못했어요. 성적표 이미지를 공유해 보세요");
+    };
+    var pr = copyTextToClipboard(payload);
+    if (pr && typeof pr.then === "function") pr.then(handle);
+    else handle(true);
+  } catch (err) {
+    try { showAppToast("비교 링크를 복사하지 못했어요"); } catch (e2) {}
   }
 }
 
@@ -4957,6 +4997,8 @@ if (__thrEl && __thrEl.addEventListener) {
     }
     var src = (params.get("utm_source") || "direct").toLowerCase();
     if (!/^[a-z0-9_-]{1,24}$/.test(src)) src = "direct";
+    var camp = (params.get("utm_campaign") || "").toLowerCase();
+    if (!/^[a-z0-9_-]{1,32}$/.test(camp)) camp = "";
     var device = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? "mobile" : "desktop";
     var sentOnce = {};
 
@@ -5000,7 +5042,7 @@ if (__thrEl && __thrEl.addEventListener) {
     var savedCond = getSavedCondition();
     var isReturnDay = !!(savedCond && lastVisit && lastVisit !== today);
 
-    track("visit", {}, true);
+    track("visit", camp ? { campaign: camp } : {}, true);
 
     if (isReturnDay) {
       var baseDate = LS.getItem("jikno_radar_first_complete") || fmtSavedDate(savedCond.savedAt);
@@ -6522,6 +6564,10 @@ def build_rows_and_index(items):
   .fc-share-secondary {{ flex: 1 1 0; min-width: 0; height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; border: 1px solid rgba(212,175,55,0.34); border-radius: 12px; background: rgba(255,255,255,0.045); color: #F3E7C8; font-family: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent; }}
   .fc-share-secondary:active {{ background: rgba(255,255,255,0.10); }}
   .fc-share-secondary svg {{ width: 14px; height: 14px; display: block; flex: 0 0 auto; color: #E4C982; }}
+  .fc-share-compare {{ width: 100%; min-height: 44px; margin-top: 8px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 10px; border: 1px solid rgba(251,191,36,0.48); border-radius: 12px; background: linear-gradient(135deg, rgba(251,191,36,0.14) 0%, rgba(255,255,255,0.035) 52%, rgba(56,189,248,0.07) 100%); color: #FBE7AC; font-family: inherit; font-size: 12.5px; font-weight: 900; letter-spacing: -0.1px; cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent; }}
+  .fc-share-compare:active {{ background: rgba(251,191,36,0.18); }}
+  .fc-share-compare svg {{ width: 15px; height: 15px; display: block; flex: 0 0 auto; color: #FBBF24; }}
+  .fc-share-compare-hint {{ margin-top: 5px; text-align: center; font-size: 10.5px; font-weight: 600; color: #8A96AA; line-height: 1.4; word-break: keep-all; }}
   .fc-share-links {{ display: flex; align-items: center; justify-content: center; margin-top: 4px; }}
   .fc-share-link {{ border: none; background: transparent; color: #A9B4C6; font-family: inherit; font-size: 11.5px; font-weight: 700; padding: 7px 4px; cursor: pointer; text-decoration: underline; text-decoration-color: rgba(169,180,198,0.45); text-underline-offset: 3px; -webkit-tap-highlight-color: transparent; white-space: nowrap; }}
   @media (max-width:360px) {{
@@ -6546,6 +6592,8 @@ def build_rows_and_index(items):
     .fc-share-bar {{ padding: 10px 10px 6px; border-radius: 16px; }}
     .fc-share-primary {{ height: 48px; font-size: 14px; }}
     .fc-share-secondary {{ height: 40px; font-size: 12px; gap: 5px; }}
+    .fc-share-compare {{ min-height: 42px; font-size: 12px; gap: 6px; }}
+    .fc-share-compare-hint {{ font-size: 10px; }}
     .fc-share-link {{ font-size: 11px; }}
   }}
 
@@ -6769,6 +6817,8 @@ def build_rows_and_index(items):
       <button type="button" class="fc-share-secondary" id="flexSaveBtn" onclick="saveFlexReportImage()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg><span>성적표 이미지 저장</span></button>
       <button type="button" class="fc-share-secondary" id="flexCopyBtn" onclick="copyFlexReportText(false)"><span>공유 문구 복사</span></button>
     </div>
+    <button type="button" class="fc-share-compare" id="flexCompareBtn" onclick="copyFlexCompareLink()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3l4 4-4 4"/><path d="M20 7H8a4 4 0 0 0-4 4"/><path d="M8 21l-4-4 4-4"/><path d="M4 17h12a4 4 0 0 0 4-4"/></svg><span>배우자·친구와 조건 비교하기</span></button>
+    <div class="fc-share-compare-hint">현금·연봉 금액은 담지 않고, 지역·조건만 링크에 담아요</div>
     <div class="fc-share-links">
       <button type="button" class="fc-share-link" id="flexCopyLinkBtn" onclick="copyFlexReportText(true)">링크 포함해 복사 (Threads · 카톡용)</button>
     </div>

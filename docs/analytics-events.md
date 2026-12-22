@@ -16,7 +16,7 @@
 
 | 이벤트 | 발생 지점 |
 |---|---|
-| `visit` | 앱 진입 (utm_source·기기 구분) |
+| `visit` | 앱 진입 (utm_source·기기 구분, utm_campaign이 있으면 `campaign` 함께 기록) |
 | `input_start` | 조건 패널 첫 조작 또는 첫 화면 원클릭 프리셋 클릭 |
 | `preset_click` | 첫 화면 원클릭 프리셋 클릭 (`preset`: `cash2_inc6` / `cash3_inc8` / `cash5_inc10`) |
 | `input_complete` | "조건 적용하고 단지 목록 보기" 클릭 · 원클릭 프리셋 클릭 (금액 구간 포함) |
@@ -30,12 +30,15 @@
 | `new_homes_view` | 재방문 시 새로 열린 집 배너 확인 |
 | `flex_save` | 내 조건 등급표 `성적표 이미지 저장` 클릭 (`grade`, `amounts`: `on`/`off`) |
 | `flex_share` | 내 조건 등급표 `성적표 이미지 공유` 클릭 (`grade`, `mode`: `native` 공유 시트 / `download` 폴백 저장) |
-| `flex_copy` | 내 조건 등급표 공유 문구 복사 (`grade`, `mode`: `text` 문구만 / `link` 링크 포함) |
+| `flex_copy` | 내 조건 등급표 공유 문구 복사 (`grade`, `mode`: `text` 문구만 / `link` 링크 포함 / `compare` 배우자·친구와 조건 비교 링크) |
 
 - 원클릭 프리셋은 고정된 3개 조합(현금 2억·연봉 6천 / 3억·8천 / 5억·1억)의 이름만 보내고, 사용자가 직접 입력한 금액은 보내지 않는다.
 - 내 조건 레이더의 '요약 + 링크 복사' 버튼은 기존 `shareOrCopyLink`를 거쳐 `share_link`로 집계된다(새 이벤트 없음).
 - `flex_*` 이벤트 props는 `grade`(등급 한 글자 `s`/`a`/`b`/`c`/`d`)와 선택 항목만 보낸다. 현금·연소득·실부담 금액과 단지명은 이미지·문구·이벤트 어디에도 넣지 않는다(서버가 소문자화).
 - 등급표 공유 문구의 링크(`https://apt-radar-5gh.pages.dev/?utm_source=share&utm_campaign=max_card`)로 들어온 방문은 기존 `visit` 이벤트의 `source` 값(`share`)으로 그대로 집계된다 — `cnt:YYYY-MM-DD:visit:src:share`, `ucnt:YYYY-MM-DD:visit`에 포함. 별도 출처 목록 없이 `utm_source` 값을 그대로 쓰므로 추가 설정은 없다.
+- `utm_campaign`이 붙은 방문은 `visit` 이벤트의 `campaign` prop으로도 함께 집계된다 — `cnt:YYYY-MM-DD:visit:campaign:max_card` / `compare_link` / `detail_to_tier`.
+- **배우자·친구와 조건 비교하기**는 `flex_copy`(`mode: compare`)로 집계한다. 복사되는 링크는 `mode`·`reg`·`goal`·`hh300` 맥락과 `utm_source=share&utm_campaign=compare_link`만 담고, **현금·연소득·실부담 금액과 단지명은 링크·문구 어디에도 넣지 않는다**(금액 비공개 기본).
+- 상세 페이지(`/apt/{cid}.html`)의 **등급 체크 CTA**는 `?mode=LIVE&reg={지역}&cash={이 단지 필요 실부담}&goal=MAX&hh300={0|1}&utm_source=apt_detail&utm_campaign=detail_to_tier`로 메인 화면을 연다. `cash`는 사용자의 입력 금액이 아니라 그 단지의 공개된 필요 실부담을 미리 채우는 값이며, 유입은 `visit`의 `source=apt_detail`·`campaign=detail_to_tier`로 집계된다.
 
 ## 한 번만 필요한 Cloudflare 설정
 
