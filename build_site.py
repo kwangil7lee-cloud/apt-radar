@@ -1492,8 +1492,22 @@ function isXmasSeason(nowMs) {
 
 var deferredPrompt = null;
 var PWA_BANNER_DISMISS_KEY = "apt_pwa_install_dismissed_v1";
+var PWA_KAKAO_AUTO_KEY = "apt_pwa_kakao_auto_ext_v1";
 var PWA_NON_SAFARI_RE = /CriOS|FxiOS|EdgiOS|OPiOS|KAKAOTALK|Instagram|FBAN|FBAV|NAVER|Threads|Barcelona/i;
-var PWA_INAPP_RE = /KAKAOTALK|KAKAOSTORY|Instagram|FBAN|FBAV|FB_IAB|FBIOS|NAVER|Threads|Barcelona|Line\/|Snapchat|musical_ly/i;
+var PWA_INAPP_RE = /KAKAOTALK|KAKAOSTORY|Instagram|FBAN|FBAV|FB_IAB|FBIOS|NAVER\(|NAVER|Threads|Barcelona|Line\/|DaumApps|Snapchat|musical_ly/i;
+/* 인앱 브라우저 감지 표: 순서대로 첫 매치를 쓰며, Threads(Barcelona)를 Instagram보다 먼저 본다. */
+var PWA_INAPP_APPS = [
+  { key: "kakaotalk", name: "카카오톡", re: /KAKAOTALK/i },
+  { key: "kakaostory", name: "카카오스토리", re: /KAKAOSTORY/i },
+  { key: "threads", name: "스레드", re: /Barcelona|Threads/i },
+  { key: "instagram", name: "인스타그램", re: /Instagram/i },
+  { key: "facebook", name: "페이스북", re: /FBAN|FBAV|FB_IAB|FBIOS/i },
+  { key: "naver", name: "네이버", re: /NAVER\(|NAVER/i },
+  { key: "line", name: "라인", re: /Line\//i },
+  { key: "daum", name: "다음", re: /DaumApps/i },
+  { key: "snapchat", name: "스냅챗", re: /Snapchat/i },
+  { key: "tiktok", name: "틱톡", re: /musical_ly|TikTok/i }
+];
 
 function isStandaloneApp() {
   try {
@@ -1505,13 +1519,88 @@ function isIosDevice() {
   var ua = navigator.userAgent || "";
   return /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 }
+function isAndroidDevice() {
+  return /Android/i.test(navigator.userAgent || "");
+}
+function detectInAppBrowser(ua) {
+  var s = typeof ua === "string" ? ua : (navigator.userAgent || "");
+  for (var i = 0; i < PWA_INAPP_APPS.length; i++) {
+    if (PWA_INAPP_APPS[i].re.test(s)) return { key: PWA_INAPP_APPS[i].key, name: PWA_INAPP_APPS[i].name };
+  }
+  return null;
+}
 function isInAppBrowser() {
-  return PWA_INAPP_RE.test(navigator.userAgent || "");
+  return !!detectInAppBrowser();
 }
 function isIosSafariBrowser() {
   var ua = navigator.userAgent || "";
   if (!isIosDevice()) return false;
   return /Safari/.test(ua) && !PWA_NON_SAFARI_RE.test(ua);
+}
+function pwaSearchHasNoExt() {
+  try { return /[?&]no_ext(=1)?(&|$)/.test(location.search || ""); } catch (e) { return false; }
+}
+function buildKakaoExternalUrl(href) {
+  return "kakaotalk://web/openExternal?url=" + encodeURIComponent(href);
+}
+function buildAndroidChromeIntentUrl(href) {
+  var rest = "";
+  try {
+    var u = new URL(href);
+    rest = u.host + u.pathname + u.search;
+  } catch (e) {
+    rest = String(href || "").replace(/^https?:\/\//i, "").split("#")[0];
+  }
+  return "intent://" + rest + "#Intent;scheme=https;package=com.android.chrome;end";
+}
+/* 카카오톡 인앱은 최초 진입 시 1회만 외부 브라우저 자동 전환을 시도한다.
+ * - sessionStorage 로 1회 제한(차단·복귀 시 무한 루프 방지), ?no_ext=1 우회 플래그면 건너뛴다.
+ * - 그 밖의 인앱(스레드·인스타·네이버 등)은 자동 리다이렉트하지 않고 배너 버튼으로만 연다. */
+function maybeAutoOpenKakaoExternal() {
+  var info = detectInAppBrowser();
+  if (!info || info.key !== "kakaotalk") return false;
+  if (isStandaloneApp()) return false;
+  if (pwaSearchHasNoExt()) return false;
+  var tried = false;
+  try { tried = sessionStorage.getItem(PWA_KAKAO_AUTO_KEY) === "1"; } catch (e) {}
+  if (tried) return false;
+  try { sessionStorage.setItem(PWA_KAKAO_AUTO_KEY, "1"); } catch (e) {}
+  try { location.href = buildKakaoExternalUrl(location.href); } catch (e) {}
+  return true;
+}
+function openInAppExternal() {
+  var info = detectInAppBrowser();
+  if (!info) return;
+  if (info.key === "kakaotalk") {
+    try { location.href = buildKakaoExternalUrl(location.href); } catch (e) {}
+    return;
+  }
+  if (isAndroidDevice()) {
+    try { location.href = buildAndroidChromeIntentUrl(location.href); } catch (e) {}
+  }
+}
+function copyInAppLink(btn) {
+  var href = location.href;
+  var label = btn ? (btn.getAttribute("data-label") || btn.innerText || "링크 복사") : "링크 복사";
+  if (btn) btn.setAttribute("data-label", label);
+  var handle = function(ok) {
+    try {
+      if (typeof showAppToast === "function") {
+        showAppToast(ok ? "링크가 복사됐어요. 브라우저 주소창에 붙여넣어 열어 주세요" : "링크를 복사하지 못했어요. 주소창의 주소를 길게 눌러 복사해 주세요");
+      }
+    } catch (e) {}
+    if (btn) {
+      btn.innerText = ok ? "복사됨!" : "복사 실패";
+      setTimeout(function() { btn.innerText = label; }, 1800);
+    }
+  };
+  try {
+    var pr = copyTextToClipboard(href);
+    if (pr && typeof pr.then === "function") { pr.then(handle); return; }
+    handle(true);
+  } catch (e) {
+    handle(copyTextFallback(href));
+  }
 }
 function pwaBannerIsDismissed() {
   try { return localStorage.getItem(PWA_BANNER_DISMISS_KEY) === "1"; } catch (e) { return false; }
@@ -1523,9 +1612,50 @@ function hidePwaBanner() {
 function hasSavedCondition() {
   try { return !!localStorage.getItem("jikno_saved_condition"); } catch (e) { return false; }
 }
+/* 인앱 브라우저 전용 배너: 앱 이름·플랫폼별 안내와 버튼(외부 브라우저로 열기 / 크롬으로 열기 / 링크 복사) */
+function showInAppBanner() {
+  var el = document.getElementById("pwaInstallBanner");
+  if (!el) return;
+  if (isStandaloneApp() || pwaBannerIsDismissed()) { hidePwaBanner(); return; }
+  var info = detectInAppBrowser();
+  var appName = info ? info.name : "인앱 브라우저";
+  var isKakao = !!(info && info.key === "kakaotalk");
+  var isIos = isIosDevice();
+  var isAndroid = isAndroidDevice();
+  var titleEl = document.getElementById("pwaInAppTitle");
+  var subEl = document.getElementById("pwaInAppSub");
+  var openBtn = document.getElementById("pwaInAppOpenBtn");
+  var copyBtn = document.getElementById("pwaInAppCopyBtn");
+  if (titleEl) titleEl.innerText = "지금 " + appName + " 안에서 열려 있어요";
+  if (subEl) {
+    if (isIos && !isKakao) {
+      subEl.innerText = "외부 브라우저(사파리)로 열어야 앱으로 설치돼요. 우측 하단/상단 메뉴(···) → Safari로 열기 → 공유 → 홈 화면에 추가";
+    } else if (isIos) {
+      subEl.innerText = "외부 브라우저(사파리·크롬)로 열어야 앱으로 설치돼요. 안 열리면 우측 메뉴(···) → Safari로 열기";
+    } else {
+      subEl.innerText = "외부 브라우저(크롬·삼성 인터넷·사파리)로 열어야 앱으로 설치돼요.";
+    }
+  }
+  if (openBtn) {
+    if ((isIos && !isKakao) || (!isIos && !isAndroid)) {
+      openBtn.style.display = "none";
+    } else {
+      openBtn.style.display = "";
+      openBtn.innerText = isKakao ? "외부 브라우저로 열기" : "크롬으로 열기";
+    }
+  }
+  if (copyBtn) copyBtn.style.display = "";
+  var defBox = document.getElementById("pwaBannerDefault");
+  var inBox = document.getElementById("pwaInAppBox");
+  if (defBox) defBox.style.display = "none";
+  if (inBox) inBox.style.display = "flex";
+  el.classList.add("show");
+  el.classList.add("is-inapp");
+}
 function showPwaBanner(kind) {
   var el = document.getElementById("pwaInstallBanner");
   if (!el) return;
+  if (kind === "inapp" || isInAppBrowser()) { showInAppBanner(); return; }
   if (isStandaloneApp() || pwaBannerIsDismissed() || !hasSavedCondition()) { hidePwaBanner(); return; }
   var txt = document.getElementById("pwaBannerTxt");
   var btn = document.getElementById("pwaBannerBtn");
@@ -1539,6 +1669,11 @@ function showPwaBanner(kind) {
     if (txt) txt.innerText = "홈 화면에 앱처럼 설치";
     if (btn) { btn.innerText = "설치"; btn.style.display = ""; }
   }
+  var defBox = document.getElementById("pwaBannerDefault");
+  var inBox = document.getElementById("pwaInAppBox");
+  if (defBox) defBox.style.display = "";
+  if (inBox) inBox.style.display = "none";
+  el.classList.remove("is-inapp");
   el.classList.add("show");
 }
 function dismissPwaBanner() {
@@ -1564,9 +1699,12 @@ window.addEventListener("appinstalled", function() {
 });
 if (isStandaloneApp()) {
   document.body.classList.add("is-standalone");
+} else if (isInAppBrowser()) {
+  showPwaBanner("inapp");
+  maybeAutoOpenKakaoExternal();
 } else if (isIosSafariBrowser()) {
   showPwaBanner("ios");
-} else if (isIosDevice() || /Android/i.test(navigator.userAgent || "")) {
+} else if (isIosDevice() || isAndroidDevice()) {
   showPwaBanner("guide");
 }
 
@@ -1592,11 +1730,21 @@ var PWA_GUIDE_CONTENT = {
   "ios-inapp": {
     eyebrow: "IN-APP BROWSER · SAFARI",
     title: "먼저 Safari로 열어주세요",
-    notice: "카톡·인스타·스레드 같은 인앱 브라우저에서는 바로 홈 화면에 추가할 수 없어요. Safari로 연 뒤 설치해 주세요.",
+    notice: "",
     steps: [
-      { ico: "dots", title: "우측 하단·상단 ⋯ 또는 공유 버튼 탭", desc: "지금 화면의 메뉴(⋯)나 공유 버튼을 누르세요." },
+      { ico: "dots", title: "우측 하단/상단 메뉴(···) 탭", desc: "지금 화면의 메뉴(···)나 공유 버튼을 누르세요." },
       { ico: "safari", title: "Safari로 열기 선택", desc: "메뉴에서 [Safari로 열기]를 탭하세요." },
       { ico: "share", title: "공유(□↑) → 홈 화면에 추가", desc: "Safari가 열리면 공유 버튼 → [홈 화면에 추가] 순서로 탭하세요." }
+    ]
+  },
+  "android-inapp": {
+    eyebrow: "IN-APP BROWSER · EXTERNAL",
+    title: "먼저 외부 브라우저로 열어주세요",
+    notice: "",
+    steps: [
+      { ico: "browser", title: "아래 버튼으로 외부 브라우저 열기", desc: "열리지 않으면 [링크 복사] 후 크롬 주소창에 붙여넣어 열어 주세요." },
+      { ico: "dots", title: "우측 상단 메뉴(⋮) 탭", desc: "Chrome은 ⋮, 삼성 인터넷은 ☰ 버튼이에요." },
+      { ico: "plus", title: "홈 화면에 추가 선택", desc: "Chrome은 [홈 화면에 추가], 삼성 인터넷은 메뉴(≡) → [현재 페이지 추가] → [홈 화면 / 앱 설치]를 탭하세요." }
     ]
   },
   "android": {
@@ -1604,9 +1752,9 @@ var PWA_GUIDE_CONTENT = {
     title: "홈 화면에 앱처럼 추가하기",
     notice: "",
     steps: [
-      { ico: "browser", title: "Chrome 또는 삼성 인터넷에서 열기", desc: "인앱 브라우저라면 ⋮ → [다른 브라우저로 열기]를 누르세요." },
-      { ico: "dots", title: "우측 상단 메뉴(⋮) 탭", desc: "Chrome은 ⋮, 삼성 인터넷은 ☰ 버튼이에요." },
-      { ico: "plus", title: "홈 화면에 추가 선택", desc: "메뉴에서 [홈 화면에 추가] 또는 [현재 페이지 추가 → 홈 화면]을 탭하세요." }
+      { ico: "browser", title: "Chrome 또는 삼성 인터넷에서 열기", desc: "크롬·삼성 인터넷·사파리 같은 기본 브라우저에서 열어 주세요." },
+      { ico: "dots", title: "우측 상단 메뉴(⋮) 탭", desc: "Chrome은 ⋮, 삼성 인터넷은 ≡ 버튼이에요." },
+      { ico: "plus", title: "홈 화면에 추가 선택", desc: "Chrome은 [홈 화면에 추가], 삼성 인터넷은 메뉴(≡) → [현재 페이지 추가] → [홈 화면 / 앱 설치]를 탭하세요." }
     ]
   },
   "desktop": {
@@ -1622,21 +1770,43 @@ var PWA_GUIDE_CONTENT = {
 };
 function pwaGuideMode() {
   var ua = navigator.userAgent || "";
-  if (isIosDevice()) return isInAppBrowser() ? "ios-inapp" : "ios-safari";
-  if (/Android/i.test(ua)) return "android";
+  var inapp = detectInAppBrowser();
+  if (isIosDevice()) return inapp ? "ios-inapp" : "ios-safari";
+  if (/Android/i.test(ua)) return inapp ? "android-inapp" : "android";
   return "desktop";
 }
 function renderPwaGuide(mode) {
   var content = PWA_GUIDE_CONTENT[mode] || PWA_GUIDE_CONTENT["desktop"];
+  var info = detectInAppBrowser();
+  var appName = info ? info.name : "인앱 브라우저";
+  var isKakao = !!(info && info.key === "kakaotalk");
   var eyebrowEl = document.getElementById("pwaGuideEyebrow");
   var titleEl = document.getElementById("pwaGuideTitle");
   var noticeEl = document.getElementById("pwaGuideNotice");
   var stepsEl = document.getElementById("pwaGuideSteps");
+  var actionsEl = document.getElementById("pwaGuideActions");
   if (eyebrowEl) eyebrowEl.innerText = content.eyebrow;
   if (titleEl) titleEl.innerText = content.title;
   var noticeText = content.notice || "";
-  if (mode === "android" && isInAppBrowser()) {
+  if (mode === "ios-inapp" && info) {
+    noticeText = "지금 " + appName + " 안에서 열려 있어요. 외부 브라우저(사파리)로 열어야 앱으로 설치돼요. 우측 하단/상단 메뉴(···) → Safari로 열기 → 공유 → 홈 화면에 추가";
+  }
+  if (mode === "android-inapp" && info) {
+    noticeText = "지금 " + appName + " 안에서 열려 있어요. 외부 브라우저(크롬·삼성 인터넷)로 열어야 앱으로 설치돼요.";
+  }
+  if (mode === "android" && info) {
     noticeText = "지금은 인앱 브라우저예요. Chrome 또는 삼성 인터넷으로 연 뒤 설치해 주세요.";
+  }
+  var steps = content.steps;
+  if (mode === "android-inapp") {
+    if (titleEl) titleEl.innerText = isKakao ? "먼저 외부 브라우저로 열어주세요" : "먼저 크롬으로 열어주세요";
+    steps = [
+      isKakao
+        ? { ico: "browser", title: "외부 브라우저로 열기 버튼 탭", desc: "카카오톡 밖 크롬·기본 브라우저로 바로 열려요." }
+        : { ico: "browser", title: "크롬으로 열기 버튼 탭", desc: "열리지 않으면 [링크 복사] 후 크롬 주소창에 붙여넣어 열어 주세요." },
+      content.steps[1],
+      content.steps[2]
+    ];
   }
   if (noticeEl) {
     noticeEl.innerText = noticeText;
@@ -1645,8 +1815,8 @@ function renderPwaGuide(mode) {
   }
   if (stepsEl) {
     var html = "";
-    for (var i = 0; i < content.steps.length; i++) {
-      var st = content.steps[i];
+    for (var i = 0; i < steps.length; i++) {
+      var st = steps[i];
       html += '<li class="pwa-step">' +
         '<span class="pwa-step-num">' + (i + 1) + '</span>' +
         '<span class="pwa-step-body"><span class="pwa-step-title">' + st.title + '</span>' +
@@ -1655,6 +1825,17 @@ function renderPwaGuide(mode) {
         '</li>';
     }
     stepsEl.innerHTML = html;
+  }
+  if (actionsEl) {
+    var actHtml = "";
+    if (info) {
+      if (isKakao || isAndroidDevice()) {
+        actHtml += '<button type="button" class="pwa-guide-action" id="pwaGuideOpenBtn" onclick="openInAppExternal()">' +
+          (isKakao ? "외부 브라우저로 열기" : "크롬으로 열기") + '</button>';
+      }
+      actHtml += '<button type="button" class="pwa-guide-action secondary" id="pwaGuideCopyBtn" onclick="copyInAppLink(this)">링크 복사</button>';
+    }
+    actionsEl.innerHTML = actHtml;
   }
 }
 function openGuideModal() {
@@ -6258,6 +6439,20 @@ def build_rows_and_index(items):
   .pwa-banner-txt {{ flex: 1 1 auto; min-width: 0; font-size: 12.5px; font-weight: 700; color: #E2E8F0; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; word-break: keep-all; }}
   .pwa-banner-btn {{ flex: 0 0 auto; border: none; border-radius: 8px; background: var(--gold); color: #0B101E; font-size: 12px; font-weight: 900; padding: 6px 11px; cursor: pointer; white-space: nowrap; }}
   .pwa-banner-close {{ flex: 0 0 auto; width: 28px; height: 28px; border: none; background: transparent; color: #94A3B8; font-size: 18px; line-height: 1; cursor: pointer; padding: 0; }}
+  /* 인앱 브라우저 전용 배너: 앱 이름 + 외부 브라우저 안내(2줄) + 열기/링크 복사 버튼 */
+  .pwa-install-banner.is-inapp {{ display: none; padding: 10px 12px; background: linear-gradient(180deg, #0B1324 0%, #070B14 100%); border-bottom: 1px solid rgba(251,191,36,0.32); }}
+  .pwa-install-banner.is-inapp.show {{ display: block; }}
+  .pwa-install-banner.is-inapp .pwa-banner-in {{ display: none; }}
+  .pwa-install-banner.is-inapp .pwa-banner-txt {{ white-space: normal; overflow: visible; text-overflow: clip; }}
+  .pwa-inapp-in {{ display: none; max-width: 480px; margin: 0 auto; flex-direction: column; gap: 8px; }}
+  .pwa-install-banner.is-inapp .pwa-inapp-in {{ display: flex; }}
+  .pwa-inapp-head {{ display: flex; align-items: flex-start; gap: 8px; }}
+  .pwa-inapp-copy {{ flex: 1 1 auto; min-width: 0; }}
+  .pwa-inapp-title {{ display: block; font-size: 13px; font-weight: 800; color: #FFFFFF; line-height: 1.35; letter-spacing: -0.1px; word-break: keep-all; }}
+  .pwa-inapp-sub {{ display: block; margin-top: 2px; font-size: 11.5px; font-weight: 600; color: #A9B8CC; line-height: 1.45; word-break: keep-all; }}
+  .pwa-inapp-actions {{ display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }}
+  .pwa-inapp-actions .pwa-banner-btn {{ padding: 8px 13px; font-size: 12.5px; }}
+  .pwa-banner-btn-ghost {{ background: rgba(255,255,255,0.08); color: #E2E8F0; border: 1px solid rgba(255,255,255,0.22); }}
   body.is-standalone .install-entry, body.is-standalone #pwaInstallBanner {{ display: none !important; }}
   @media (display-mode: standalone) {{ .install-entry, #pwaInstallBanner {{ display: none !important; }} }}
 
@@ -6285,6 +6480,11 @@ def build_rows_and_index(items):
   .pwa-step-desc {{ display: block; font-size: 12px; font-weight: 500; color: #94A3B8; line-height: 1.45; margin-top: 2px; word-break: keep-all; }}
   .pwa-step-ico {{ flex: 0 0 auto; width: 30px; height: 30px; border-radius: 9px; background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.32); color: #38BDF8; display: flex; align-items: center; justify-content: center; }}
   .pwa-step-ico svg {{ width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; display: block; }}
+  .pwa-guide-actions {{ display: flex; flex-direction: column; gap: 8px; margin: 0 0 10px; }}
+  .pwa-guide-actions:empty {{ display: none; }}
+  .pwa-guide-action {{ width: 100%; height: 46px; border: none; border-radius: 14px; background: var(--gold); color: #0B101E; font-size: 14.5px; font-weight: 900; cursor: pointer; }}
+  .pwa-guide-action.secondary {{ background: rgba(56,189,248,0.14); color: #7DD3FC; border: 1px solid rgba(56,189,248,0.45); }}
+  .pwa-guide-actions:not(:empty) + .pwa-guide-confirm {{ height: 42px; background: rgba(255,255,255,0.08); color: #CBD5E1; border: 1px solid rgba(255,255,255,0.16); font-size: 13.5px; }}
   .pwa-guide-confirm {{ width: 100%; height: 48px; border: none; border-radius: 14px; background: var(--gold); color: #0B101E; font-size: 15.5px; font-weight: 900; cursor: pointer; }}
   .pwa-guide-foot {{ margin-top: 8px; text-align: center; font-size: 11px; color: #64748B; font-weight: 600; word-break: keep-all; }}
   body.pwa-guide-open {{ overflow: hidden; }}
@@ -6800,11 +7000,26 @@ def build_rows_and_index(items):
 
 <!-- 홈 화면 설치 한 줄 배너: standalone이거나 한 번 닫으면 다시 뜨지 않음 -->
 <div class="pwa-install-banner" id="pwaInstallBanner" role="region" aria-label="홈 화면에 앱 설치">
-  <div class="pwa-banner-in">
+  <div class="pwa-banner-in" id="pwaBannerDefault">
     <img class="pwa-banner-ico" src="/icon-192.png" width="26" height="26" alt="">
     <div class="pwa-banner-txt" id="pwaBannerTxt">홈 화면에 앱처럼 설치</div>
     <button type="button" class="pwa-banner-btn" id="pwaBannerBtn" onclick="activatePwaBanner()">설치</button>
     <button type="button" class="pwa-banner-close" id="pwaBannerClose" onclick="dismissPwaBanner()" aria-label="설치 안내 닫기">×</button>
+  </div>
+  <!-- 인앱 브라우저(카톡·스레드·인스타·네이버 등) 전용 안내: 외부 브라우저로 열어야 PWA로 설치할 수 있음 -->
+  <div class="pwa-inapp-in" id="pwaInAppBox">
+    <div class="pwa-inapp-head">
+      <img class="pwa-banner-ico" src="/icon-192.png" width="26" height="26" alt="">
+      <div class="pwa-inapp-copy">
+        <span class="pwa-inapp-title" id="pwaInAppTitle">지금 인앱 브라우저에서 열려 있어요</span>
+        <span class="pwa-inapp-sub" id="pwaInAppSub">외부 브라우저(크롬·삼성 인터넷·사파리)로 열어야 앱으로 설치돼요.</span>
+      </div>
+      <button type="button" class="pwa-banner-close" id="pwaInAppClose" onclick="dismissPwaBanner()" aria-label="설치 안내 닫기">×</button>
+    </div>
+    <div class="pwa-inapp-actions" id="pwaInAppActions">
+      <button type="button" class="pwa-banner-btn" id="pwaInAppOpenBtn" onclick="openInAppExternal()">외부 브라우저로 열기</button>
+      <button type="button" class="pwa-banner-btn pwa-banner-btn-ghost" id="pwaInAppCopyBtn" onclick="copyInAppLink(this)">링크 복사</button>
+    </div>
   </div>
 </div>
 
@@ -7130,8 +7345,9 @@ def build_rows_and_index(items):
     <h2 class="pwa-guide-title" id="pwaGuideTitle">홈 화면에 앱처럼 추가하기</h2>
     <div class="pwa-guide-notice" id="pwaGuideNotice" role="note"></div>
     <ol class="pwa-guide-steps" id="pwaGuideSteps"></ol>
+    <div class="pwa-guide-actions" id="pwaGuideActions"></div>
     <button type="button" class="pwa-guide-confirm" id="pwaGuideConfirm" onclick="closeInstallGuide()">확인</button>
-    <div class="pwa-guide-foot">설치하면 주소창 없이 앱처럼 전체 화면으로 열려요.</div>
+    <div class="pwa-guide-foot">크롬 · 삼성 인터넷 · 사파리 모두 지원해요 · 설치하면 주소창 없이 앱처럼 전체 화면으로 열려요.</div>
   </div>
 </div>
 
