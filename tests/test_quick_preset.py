@@ -112,7 +112,7 @@ class QuickPresetStaticTest(unittest.TestCase):
     def test_event_api_and_docs_allow_preset_click(self):
         self.assertIn('"preset_click"', self.event_js)
         self.assertIn("`preset_click`", self.doc)
-        self.assertIn("이벤트 15개", self.doc)
+        self.assertIn("이벤트 18개", self.doc)
         for pid, *_ in PRESETS:
             self.assertIn(pid, self.doc)
         self.assertIn("고정된 4개 조합", self.doc)

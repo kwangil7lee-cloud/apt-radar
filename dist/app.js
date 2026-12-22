@@ -3184,6 +3184,8 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   var hasSale = Number(d[6]) > 0;
   document.getElementById("shLoc").innerText = d[2] + " " + d[3] + " · " + fmtHhCount(d[5]);
   document.getElementById("shName").innerText = d[4];
+  var shImjangLink = document.getElementById("shImjangLink");
+  if (shImjangLink) shImjangLink.href = "/apt/" + encodeURIComponent(String(cid)) + ".html#imjang";
   document.getElementById("shArea").innerText = d[25];
   var shPyEl = document.getElementById("shPyeong");
   if (shPyEl) shPyEl.innerText = fmtSupplyPyeong(d[25]) || "-";
