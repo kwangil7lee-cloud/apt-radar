@@ -2942,6 +2942,8 @@ var currentSheetRow = null;
 var currentSheetTypeIdx = -1;
 var curHh300 = true;
 var curFilterCollapsed = false;
+var landingFocusPending = false; // 쿼리 조건 유입: data-lite 로딩 후 첫 렌더에서 결과로 한 번만 스크롤·포커스
+var needsOwnConditionLanding = false; // cash·inc 없는 share·tax 유입: 대표 프리셋 + "내 조건 10초 비교하기" 안내
 var compareList = [];
 
 function saveFilterState() {
@@ -2975,7 +2977,11 @@ function restoreFilterState() {
     var rawReg = params.get("reg") || saved.reg || "ALL";
     if (["ALL", "SEOUL", "METRO", "BUSAN", "DAEGU", "DAEJEON", "GWANGJU", "ULSAN", "LOCAL", "GYEONGGI", "INCHEON"].indexOf(rawReg) === -1) rawReg = "ALL";
     curRegion = rawReg;
-    curCash = parseInt(params.get("cash") || saved.cash || "30000", 10) || 30000;
+    // URL 쿼리가 명시돼 있으면 localStorage 저장 조건보다 우선 적용한다 (cash=0도 그대로 인정)
+    var cashRaw = params.get("cash");
+    if (cashRaw === null || cashRaw === "") cashRaw = (saved.cash !== undefined && saved.cash !== null) ? String(saved.cash) : "30000";
+    var pCash = parseInt(cashRaw, 10);
+    curCash = (isNaN(pCash) || pCash < 0) ? 30000 : pCash;
     var rawGoal = params.get("goal") || saved.goal || "MAX";
     curGoal = (["MAX", "REBOUND", "BARGAIN", "SURGE", "SAFE", "NEWBIG"].indexOf(rawGoal) === -1) ? "MAX" : rawGoal;
     var incRaw = params.get("inc");
@@ -2984,8 +2990,10 @@ function restoreFilterState() {
     if (!isNaN(pInc) && pInc >= 0) curIncome = pInc;
     var pNet = parseInt(params.get("net") || saved.net || "0", 10);
     if (!isNaN(pNet) && pNet >= 0) curNetMonthly = pNet;
-    var pHouses = parseInt(params.get("houses") || saved.houses || "1", 10) || 1;
-    if (pHouses < 1 || pHouses > 4) pHouses = 1;
+    var housesRaw = params.get("houses");
+    if (housesRaw === null || housesRaw === "") housesRaw = (saved.houses !== undefined && saved.houses !== null) ? String(saved.houses) : "1";
+    var pHouses = parseInt(housesRaw, 10);
+    if (isNaN(pHouses) || pHouses < 1 || pHouses > 4) pHouses = 1;
     curHouses = pHouses;
     var pFirst = params.get("first");
     if (pFirst === null || pFirst === undefined) pFirst = saved.first;
@@ -3425,12 +3433,18 @@ function setFilterCollapsed(collapsed) {
   updateFilterSummary();
 }
 function collapseFilterPanel() {
+  var wrap = document.getElementById("filterPanelWrap");
+  var wasExpanded = !!(wrap && !(wrap.classList && wrap.classList.contains("collapsed")));
   setFilterCollapsed(true);
   var listEl = document.getElementById("listSection");
-  if (listEl) {
+  if (!listEl) return;
+  var scrollToResults = function() {
     try { listEl.scrollIntoView({ behavior: "smooth", block: "start" }); }
     catch (e) { try { listEl.scrollIntoView(true); } catch (e2) {} }
-  }
+  };
+  // 펼쳐진 조건 패널이 max-height(.35s)로 접히며 목록이 위로 올라오므로, 접힘이 끝난 뒤 결과(등급 카드)로 이동한다
+  if (wasExpanded) setTimeout(scrollToResults, 380);
+  else scrollToResults();
 }
 function expandFilterPanel() {
   setFilterCollapsed(false);
@@ -3438,6 +3452,43 @@ function expandFilterPanel() {
   if (vf) {
     try { vf.scrollIntoView({ behavior: "smooth", block: "start" }); }
     catch (e) { try { vf.scrollIntoView(true); } catch (e2) {} }
+  }
+}
+// ── share·tax 유입 랜딩 보강 ──
+// cash·inc 없는 유입(compare_link·max_card·단순 share·tax): 빈 입력 화면 대신 대표 프리셋과 "내 조건 10초 비교하기" 안내를 먼저 보여 준다.
+function showLandingGuide() {
+  var g = document.getElementById("landingGuide");
+  if (g) g.classList.add("show");
+}
+function openConditionFromGuide() {
+  setFilterCollapsed(false);
+  var panel = document.getElementById("filterPanel");
+  if (panel) {
+    try { panel.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    catch (e) { try { panel.scrollIntoView(true); } catch (e2) {} }
+  }
+}
+// 쿼리 조건(cash·inc·mode·reg…) 유입은 data-lite 로딩 후 첫 렌더에서 한 번만 결과로 스크롤·포커스한다.
+// 자동으로 펼쳐 보여 주는 것이지 사용자 입력 완료(input_complete)로 집계하지 않는다 — collapseFilterPanel()을 부르지 않는다.
+function focusLandingResult() {
+  var card = document.getElementById("flexCard");
+  var guide = document.getElementById("landingGuide");
+  if (typeof needsOwnConditionLanding !== "undefined" && needsOwnConditionLanding) {
+    // 대표 프리셋·안내가 첫 화면에 바로 보이도록 스크롤은 하지 않고 안내 쪽으로 포커스만 옮긴다
+    if (guide) {
+      guide.setAttribute("tabindex", "-1");
+      try { guide.focus({ preventScroll: true }); } catch (e) {}
+    }
+    return;
+  }
+  if (card) {
+    card.setAttribute("tabindex", "-1");
+    try { card.focus({ preventScroll: true }); } catch (e) {}
+  }
+  var sec = document.getElementById("listSection");
+  if (sec) {
+    try { sec.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    catch (e) { try { sec.scrollIntoView(true); } catch (e2) {} }
   }
 }
 
@@ -3894,6 +3945,7 @@ function setIncome(inc) {
 
 // ── 첫 화면 대표 조건 프리셋 ──
 var QUICK_PRESETS = {
+  cash1_inc5_first: { cash: 10000, inc: 5000, first: 1 },
   cash2_inc6: { cash: 20000, inc: 6000 },
   cash3_inc8: { cash: 30000, inc: 8000 },
   cash5_inc10: { cash: 50000, inc: 10000 }
@@ -3901,7 +3953,7 @@ var QUICK_PRESETS = {
 function syncQuickPresets() {
   document.querySelectorAll(".preset-chip").forEach(function(el) {
     var p = QUICK_PRESETS[el.getAttribute("data-preset")];
-    var on = !!p && Number(curCash) === p.cash && Number(curIncome) === p.inc;
+    var on = !!p && Number(curCash) === p.cash && Number(curIncome) === p.inc && (curFirstHome ? 1 : 0) === (p.first ? 1 : 0);
     el.classList.toggle("active", on);
     el.setAttribute("aria-pressed", on ? "true" : "false");
   });
@@ -3911,6 +3963,8 @@ function applyQuickPreset(id) {
   if (!p) return;
   curCash = p.cash;
   curIncome = p.inc;
+  curFirstHome = p.first ? 1 : 0;
+  if (curFirstHome) curHouses = 1;
   var cashPresets = [10000, 20000, 30000, 50000, 100000];
   var inCashPreset = cashPresets.indexOf(curCash) !== -1;
   document.querySelectorAll(".bud-btn").forEach(function(el) {
@@ -3927,6 +3981,10 @@ function applyQuickPreset(id) {
   if (cashRange) cashRange.value = Math.min(150000, Math.max(5000, curCash));
   var cashLbl = document.getElementById("customCashLabel");
   if (cashLbl) cashLbl.innerText = fmtEok(curCash);
+  document.querySelectorAll(".house-btn").forEach(function(el) {
+    el.classList.toggle("active", parseInt(el.getAttribute("data-h"), 10) === curHouses);
+  });
+  if (typeof syncFirstHomeBtn === "function") syncFirstHomeBtn();
   document.querySelectorAll(".inc-btn").forEach(function(el) {
     el.classList.toggle("active", parseInt(el.getAttribute("data-inc"), 10) === curIncome);
   });
@@ -4423,6 +4481,11 @@ function renderAll() {
   renderNewOpenBanner();
   renderThresholdCard();
   renderFlexCard();
+  // 쿼리 조건 유입: data-lite(또는 data.js) 로딩 후 첫 렌더에서 결과로 자연스럽게 스크롤·포커스
+  if (landingFocusPending && (isFullLoaded || (typeof isLiteLoaded !== "undefined" && isLiteLoaded))) {
+    landingFocusPending = false;
+    setTimeout(focusLandingResult, 80);
+  }
   var subWrap = document.getElementById("subFilterWrap");
   if (subWrap) subWrap.style.display = (curView === "FILTER") ? "" : "none";
   updateCompareBar();
@@ -6585,6 +6648,16 @@ if (__thrEl && __thrEl.addEventListener) {
 var initQ = new URLSearchParams(location.search).get("q");
 var initParams = new URLSearchParams(location.search);
 var hasFilterQuery = ["mode", "reg", "cash", "goal", "inc", "net", "houses", "first", "hh300"].some(function(k) { return initParams.has(k); });
+var hasBudgetQuery = initParams.has("cash") || initParams.has("inc");
+var initUtmSource = String(initParams.get("utm_source") || "").toLowerCase();
+var initUtmCampaign = String(initParams.get("utm_campaign") || "").toLowerCase();
+var isShareLanding = initUtmSource === "share" || initUtmCampaign === "max_card" || initUtmCampaign === "compare_link";
+var isTaxLanding = initUtmSource === "tax" || initUtmCampaign === "salary_to_tier";
+// cash·inc 없는 share·tax 유입(compare_link·max_card·단순 share·tax): 대표 프리셋 + "내 조건 10초 비교하기" 안내를 먼저 보여 준다
+needsOwnConditionLanding = (isShareLanding || isTaxLanding) && !hasBudgetQuery;
+// 조건 쿼리(cash·inc·mode·reg…) 유입: localStorage 저장 조건보다 URL 쿼리를 우선해 패널을 접고 결과·등급 성적표를 바로 펼친다
+var autoResultLanding = hasFilterQuery || needsOwnConditionLanding;
+landingFocusPending = autoResultLanding;
 restoreFilterState();
 compareList = loadCompareList();
 rebuildMap();
@@ -6595,8 +6668,13 @@ if (initQ) {
   document.getElementById("qInput").value = initQ;
   setView("SEARCH");
 } else {
-  curFilterCollapsed = hasFilterQuery;
+  if (needsOwnConditionLanding) showLandingGuide();
+  // 쿼리 조건 랜딩은 펼쳐진 조건 패널이 접히는 애니메이션 없이 바로 접힌 상태로 시작한다
+  var __fw = document.getElementById("filterPanelWrap");
+  if (autoResultLanding && __fw && __fw.style) __fw.style.transition = "none";
+  curFilterCollapsed = autoResultLanding;
   updateFilterSummary();
+  if (autoResultLanding && __fw && __fw.style) setTimeout(function() { __fw.style.transition = ""; }, 60);
   renderAll();
 }
 '''
@@ -7659,8 +7737,18 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
   .preset-head {{ position: relative; z-index: 1; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; padding: 0 3px; }}
   .preset-title {{ font-size: 12px; font-weight: 800; color: #F3E6C4; letter-spacing: -0.1px; }}
   .preset-hint {{ font-size: 10.5px; font-weight: 600; color: #93A0B5; }}
-  .preset-chips {{ position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }}
-  .preset-chip {{ position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 62px; padding: 8px 4px 7px; border-radius: 12px; border: 1px solid rgba(212,175,55,0.28); background: linear-gradient(180deg, rgba(255,255,255,0.075) 0%, rgba(255,255,255,0.022) 46%, rgba(255,255,255,0.012) 100%); color: #E2E8F0; cursor: pointer; font-family: inherit; line-height: 1.2; white-space: nowrap; -webkit-tap-highlight-color: transparent; box-shadow: inset 0 1px 0 rgba(255,244,214,0.16), 0 1px 0 rgba(0,0,0,0.25); transition: border-color .15s ease, background .15s ease, transform .12s ease, box-shadow .15s ease; }}
+  /* cash·inc 없는 share·tax 유입: 첫 화면에서 "내 조건 10초 비교하기" 안내와 대표 프리셋을 먼저 보여 준다 */
+  .landing-guide {{ display: none; position: relative; z-index: 1; margin: 0 0 9px; padding: 9px 10px 10px; border-radius: 12px; border: 1px solid rgba(232,197,106,0.46); background: linear-gradient(135deg, rgba(232,197,106,0.17) 0%, rgba(255,255,255,0.035) 52%, rgba(56,189,248,0.07) 100%); box-shadow: inset 0 1px 0 rgba(255,244,214,0.20), 0 4px 14px rgba(3,7,18,0.24); }}
+  .landing-guide.show {{ display: block; }}
+  .landing-guide:focus {{ outline: none; }}
+  .lg-row {{ display: flex; align-items: center; justify-content: space-between; gap: 8px; }}
+  .lg-title {{ min-width: 0; font-size: 13px; font-weight: 900; color: #FFE9B0; letter-spacing: -0.2px; line-height: 1.3; }}
+  .lg-cta {{ flex: 0 0 auto; min-height: 36px; padding: 0 11px; border-radius: 9px; border: 1px solid rgba(255,240,205,0.82); background: linear-gradient(135deg, #F8E8BC 0%, #E8CA7C 48%, #D0A651 100%); color: #101A2E; font-family: inherit; font-size: 11.5px; font-weight: 900; letter-spacing: -0.1px; cursor: pointer; white-space: nowrap; box-shadow: 0 3px 10px rgba(208,166,81,0.26), inset 0 1px 0 rgba(255,255,255,0.55); -webkit-tap-highlight-color: transparent; }}
+  .lg-cta:active {{ transform: scale(0.98); }}
+  .lg-desc {{ margin-top: 5px; font-size: 11px; font-weight: 600; color: #C7D2E2; line-height: 1.45; word-break: keep-all; }}
+  .lg-desc b {{ color: #F6DFA0; font-weight: 800; }}
+  .preset-chips {{ position: relative; z-index: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }}
+  .preset-chip {{ position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 62px; padding: 9px 6px 8px; border-radius: 12px; border: 1px solid rgba(212,175,55,0.28); background: linear-gradient(180deg, rgba(255,255,255,0.075) 0%, rgba(255,255,255,0.022) 46%, rgba(255,255,255,0.012) 100%); color: #E2E8F0; cursor: pointer; font-family: inherit; line-height: 1.2; white-space: nowrap; -webkit-tap-highlight-color: transparent; box-shadow: inset 0 1px 0 rgba(255,244,214,0.16), 0 1px 0 rgba(0,0,0,0.25); transition: border-color .15s ease, background .15s ease, transform .12s ease, box-shadow .15s ease; }}
   .preset-chip .pc-tag {{ display: inline-flex; align-items: center; gap: 3.5px; margin-bottom: 3px; font-size: 9.5px; font-weight: 700; letter-spacing: 0.2px; color: #E4C982; line-height: 1.15; }}
   .preset-chip .pc-tag::before {{ content: ""; flex: 0 0 auto; width: 3px; height: 3px; border-radius: 50%; background: #D4AF37; box-shadow: 0 0 4px rgba(212,175,55,0.8); }}
   .preset-chip .pc-main {{ font-size: 14px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.25px; }}
@@ -7731,6 +7819,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
   body.xmas-season .seg-btn.active {{ border-color: rgba(246,223,160,0.72); background: linear-gradient(180deg, rgba(246,223,160,0.20), rgba(232,197,106,0.08)); color: #FFF8E7; box-shadow: 0 0 14px rgba(232,197,106,0.20), inset 0 1px 0 rgba(255,240,200,0.22); }}
   body.xmas-season .reg-btn.active, body.xmas-season .bud-btn.active {{ background: linear-gradient(135deg, #FBE7AC 0%, #E8C56A 100%); border-color: #FBE7AC; color: #241707; box-shadow: 0 2px 10px rgba(232,197,106,0.28); }}
   body.xmas-season .preset-box {{ border-color: rgba(232,197,106,0.36); box-shadow: 0 10px 26px rgba(0,0,0,0.40), 0 0 24px rgba(232,197,106,0.10), inset 0 1px 0 rgba(255,238,190,0.18); }}
+  body.xmas-season .landing-guide {{ border-color: rgba(246,223,160,0.60); }}
   body.xmas-season .preset-chip.active {{ background: linear-gradient(135deg, #F9E9BE 0%, #EACD7E 48%, #D2A853 100%); border-color: rgba(255,244,214,0.90); box-shadow: 0 4px 16px rgba(232,197,106,0.30), inset 0 1px 0 rgba(255,255,255,0.55); }}
   body.xmas-season .preset-chip.active .pc-tag {{ color: #6A4C12; }}
   body.xmas-season .preset-chip.active .pc-main {{ color: #101A2E; }}
@@ -7784,6 +7873,8 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
 
   /* 하단 결과 목록 영역 */
   .container {{ max-width: 480px; margin: 0 auto; padding: 14px 16px 84px; }}
+  #listSection, #filterPanel {{ scroll-margin-top: 56px; }}
+  .flex-card:focus {{ outline: none; }}
   .new-open-banner {{ display: none; background: rgba(15,23,42,0.94); border: 1px solid rgba(251,191,36,0.45); border-radius: 18px; padding: 16px; margin-bottom: 12px; color: #FFFFFF; box-shadow: 0 8px 24px rgba(15,23,42,0.18); }}
   .no-eyebrow {{ display: inline-block; font-size: 11px; font-weight: 900; letter-spacing: 0.6px; color: var(--gold); border: 1px solid rgba(251,191,36,0.45); background: rgba(251,191,36,0.12); border-radius: 999px; padding: 3px 10px; margin-bottom: 10px; }}
   .no-title {{ display: block; font-size: 16.5px; font-weight: 900; line-height: 1.4; letter-spacing: -0.3px; word-break: keep-all; }}
@@ -8119,6 +8210,10 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
     .preset-chip .pc-tag::before {{ width:2.5px; height:2.5px; }}
     .preset-chip .pc-main {{ font-size:13px; }}
     .preset-chip .pc-sub {{ font-size:10.5px; }}
+    .landing-guide {{ padding:8px 8px 9px; }}
+    .lg-title {{ font-size:12px; }}
+    .lg-cta {{ padding:0 9px; font-size:11px; }}
+    .lg-desc {{ font-size:10.5px; }}
     .flex-card {{ padding: 20px 16px 15px; }}
     .fc-title {{ font-size: 30px; }}
     .fc-metric-main {{ font-size: 17.5px; }}
@@ -8230,8 +8325,16 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
       <div class="sub-line">내 현금·월급 컷에 딱 드는 집 · 전국 {len(items):,}개 단지 · 매일 08:30 업데이트</div>
 
       <div class="preset-box" id="presetBox">
+        <div class="landing-guide" id="landingGuide" tabindex="-1" role="region" aria-label="내 조건 10초 비교하기 안내">
+          <div class="lg-row">
+            <span class="lg-title">내 조건 10초 비교하기</span>
+            <button type="button" class="lg-cta" id="landingGuideCta" onclick="openConditionFromGuide()">내 현금·연봉 넣기</button>
+          </div>
+          <p class="lg-desc">아래 <b>현금 1억 · 생애최초</b>나 <b>현금 2억 · 연봉 6천</b>을 탭하면 바로 내 등급 성적표가 나와요.</p>
+        </div>
         <div class="preset-head"><span class="preset-title">대표 조건 바로 보기</span><span class="preset-hint">탭하면 바로 계산</span></div>
         <div class="preset-chips" role="group" aria-label="대표 조건 바로 보기">
+          <button type="button" class="preset-chip" data-preset="cash1_inc5_first" onclick="applyQuickPreset('cash1_inc5_first')" aria-pressed="false"><span class="pc-tag">생애최초 · 무주택</span><span class="pc-main">현금 1억</span><span class="pc-sub">연봉 5천</span></button>
           <button type="button" class="preset-chip" data-preset="cash2_inc6" onclick="applyQuickPreset('cash2_inc6')" aria-pressed="false"><span class="pc-tag">사회초년 · 1인</span><span class="pc-main">현금 2억</span><span class="pc-sub">연봉 6천</span></button>
           <button type="button" class="preset-chip" data-preset="cash3_inc8" onclick="applyQuickPreset('cash3_inc8')" aria-pressed="false"><span class="pc-tag">맞벌이 · 30대</span><span class="pc-main">현금 3억</span><span class="pc-sub">연봉 8천</span></button>
           <button type="button" class="preset-chip" data-preset="cash5_inc10" onclick="applyQuickPreset('cash5_inc10')" aria-pressed="false"><span class="pc-tag">상급지 갈아타기</span><span class="pc-main">현금 5억</span><span class="pc-sub">연봉 1억</span></button>

@@ -1,9 +1,9 @@
-"""첫 화면 대표 조건 프리셋(사회초년·1인 현금 2억·연봉 6천 / 맞벌이·30대 3억·8천 / 상급지 갈아타기 5억·1억) + preset_click 이벤트 검증.
+"""첫 화면 대표 조건 프리셋 4종(현금 1억·연봉 5천·생애최초 무주택 / 2억·6천 / 3억·8천 / 5억·1억) + preset_click 이벤트 검증.
 
 실행: python3 -m unittest discover -s tests -v  (저장소 루트에서)
 
-- build_site.py·dist/index.html·dist/app.js에 프리셋 칩·함수·이벤트 호출이 들어갔는지
-- quickjs로 applyQuickPreset을 실행해 입력값 세팅·활성 칩 강조·트래킹·결과 접기 호출을 확인
+- build_site.py·dist/index.html·dist/app.js에 프리셋 칩 4개(2×2 그리드)·함수·이벤트 호출이 들어갔는지
+- quickjs로 applyQuickPreset을 실행해 입력값(현금·연소득·생애최초·주택 수) 세팅·활성 칩 강조·트래킹·결과 접기 호출을 확인
 - functions/api/event.js가 preset_click을 받아 프리셋별로 집계하는지 quickjs로 확인
 """
 import json
@@ -34,6 +34,7 @@ EVENT_JS = os.path.join(REPO_ROOT, "functions", "api", "event.js")
 KST = timezone(timedelta(hours=9))
 
 PRESETS = [
+    ("cash1_inc5_first", 10000, 5000, "현금 1억", "연봉 5천", "생애최초 · 무주택"),
     ("cash2_inc6", 20000, 6000, "현금 2억", "연봉 6천", "사회초년 · 1인"),
     ("cash3_inc8", 30000, 8000, "현금 3억", "연봉 8천", "맞벌이 · 30대"),
     ("cash5_inc10", 50000, 10000, "현금 5억", "연봉 1억", "상급지 갈아타기"),
@@ -60,7 +61,7 @@ class QuickPresetStaticTest(unittest.TestCase):
         with open(os.path.join(REPO_ROOT, "docs", "analytics-events.md"), encoding="utf-8") as f:
             cls.doc = f.read()
 
-    def test_three_preset_chips_live_in_source_and_built_html(self):
+    def test_four_preset_chips_live_in_source_and_built_html(self):
         for html in (self.index, self.source):
             for pid, cash, inc, main, sub, tag in PRESETS:
                 self.assertIn('class="preset-chip" data-preset="%s" onclick="applyQuickPreset(\'%s\')"' % (pid, pid), html)
@@ -69,6 +70,15 @@ class QuickPresetStaticTest(unittest.TestCase):
             self.assertIn('class="preset-chips" role="group"', html)
             self.assertIn('<span class="preset-title">대표 조건 바로 보기</span><span class="preset-hint">탭하면 바로 계산</span>', html)
             self.assertNotIn("원클릭 프리셋", html)
+            self.assertEqual(html.count('class="preset-chip" data-preset='), 4)
+
+    def test_preset_order_starts_with_cash1_first_home(self):
+        # 1~3억 1위·생애최초 구간이 첫 번째 칸(첫 줄 왼쪽)이고 2억·6천이 바로 옆(첫 줄 오른쪽)
+        idx = [self.index.index('data-preset="%s"' % pid) for pid, *_ in PRESETS]
+        self.assertEqual(idx, sorted(idx))
+        self.assertLess(self.index.index('data-preset="cash1_inc5_first"'), self.index.index('data-preset="cash2_inc6"'))
+        self.assertLess(self.index.index('data-preset="cash2_inc6"'), self.index.index('data-preset="cash3_inc8"'))
+        self.assertLess(self.index.index('data-preset="cash3_inc8"'), self.index.index('data-preset="cash5_inc10"'))
 
     def test_presets_sit_above_form_and_summary_on_first_screen(self):
         # 헤드라인 아래, 접히는 필터 패널(filterPanelWrap) 바깥에 있어야 조건 패널이 접혀도 보인다
@@ -84,9 +94,13 @@ class QuickPresetStaticTest(unittest.TestCase):
             "var QUICK_PRESETS = {",
             "function syncQuickPresets()",
             "function applyQuickPreset(id)",
-            "cash2_inc6: { cash: 20000, inc: 6000 }",
-            "cash3_inc8: { cash: 30000, inc: 8000 }",
+            "cash1_inc5_first: { cash: 10000, inc: 5000, first: 1 },",
+            "cash2_inc6: { cash: 20000, inc: 6000 },",
+            "cash3_inc8: { cash: 30000, inc: 8000 },",
             "cash5_inc10: { cash: 50000, inc: 10000 }",
+            "curFirstHome = p.first ? 1 : 0;",
+            "if (curFirstHome) curHouses = 1;",
+            "(curFirstHome ? 1 : 0) === (p.first ? 1 : 0)",
             'window.radarTrack("preset_click", { preset: id });',
             'window.radarTrack("input_start", {}, true);',
             "syncQuickPresets();",
@@ -101,10 +115,11 @@ class QuickPresetStaticTest(unittest.TestCase):
         self.assertIn("이벤트 15개", self.doc)
         for pid, *_ in PRESETS:
             self.assertIn(pid, self.doc)
+        self.assertIn("고정된 4개 조합", self.doc)
 
-    def test_preset_css_and_mobile_touch_target(self):
+    def test_preset_css_2x2_grid_and_mobile_touch_target(self):
         for needle in [
-            "grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }}",
+            ".preset-chips {{ position: relative; z-index: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }}",
             "border: 1px solid rgba(212,175,55,0.28);",
             "inset 0 1px 0 rgba(255,244,214,0.16)",
             ".preset-chip.active {{ border-color: rgba(255,240,205,0.85); background: linear-gradient(135deg, #F8E8BC 0%, #E8CA7C 48%, #D0A651 100%);",
@@ -112,6 +127,8 @@ class QuickPresetStaticTest(unittest.TestCase):
             "@media (max-width:360px)",
         ]:
             self.assertIn(needle, self.source)
+        # 3열 그리드는 더 이상 쓰지 않는다 (4개 프리셋 2×2)
+        self.assertNotIn("grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }}", self.source)
         # 360px 이하 보정 규칙 안에 프리셋 크기 조정이 들어 있다 (터치 타깃 44px 이상 유지)
         m = re.search(r"@media \(max-width:360px\) \{\{(.*?)\}\}\s*</style>", self.source, re.S)
         self.assertIsNotNone(m)
@@ -140,6 +157,7 @@ __El.prototype.getAttribute = function (k) { return Object.prototype.hasOwnPrope
 __El.prototype.setAttribute = function (k, v) { this.attrs[k] = String(v); };
 
 var __chips = [
+  new __El({ "data-preset": "cash1_inc5_first" }),
   new __El({ "data-preset": "cash2_inc6" }),
   new __El({ "data-preset": "cash3_inc8" }),
   new __El({ "data-preset": "cash5_inc10" })
@@ -147,22 +165,29 @@ var __chips = [
 var __budBtns = [10000, 20000, 30000, 50000, 100000].map(function (v) { return new __El({ "data-v": String(v) }); });
 var __customBtn = new __El({});
 __budBtns.push(__customBtn);
+var __houseBtns = [1, 2, 3, 4].map(function (h) { return new __El({ "data-h": String(h) }); });
 var __incBtns = [5000, 7000, 10000, 15000, 0].map(function (v) { return new __El({ "data-inc": String(v) }); });
 var __ids = {};
-["btnCustomCash", "customCashWrap", "cashNum", "cashRange", "customCashLabel"].forEach(function (id) { __ids[id] = new __El({}); });
+["btnCustomCash", "customCashWrap", "cashNum", "cashRange", "customCashLabel", "firstHomeBtn"].forEach(function (id) { __ids[id] = new __El({}); });
 
 var document = {
   querySelectorAll: function (sel) {
     if (sel === ".preset-chip") return __chips;
-    if (sel === ".bud-btn" || sel === ".house-btn" || sel === ".goal-btn") return __budBtns;
+    if (sel === ".bud-btn") return __budBtns;
+    if (sel === ".house-btn") return __houseBtns;
     if (sel === ".inc-btn") return __incBtns;
     return [];
   },
   getElementById: function (id) { return __ids[id] || null; }
 };
 var window = { radarTrack: function (ev, props, once) { __tracked.push([ev, props, once === true]); } };
-var curCash = 30000, curIncome = 10000, showLimit = 25;
+var curCash = 30000, curIncome = 10000, curHouses = 1, curFirstHome = 0, showLimit = 25;
 function fmtEok(m) { return String(m); }
+function syncFirstHomeBtn() {
+  var fb = __ids.firstHomeBtn;
+  fb.classList.toggle("active", !!curFirstHome);
+  fb.setAttribute("aria-pressed", curFirstHome ? "true" : "false");
+}
 // 실제 renderAll()도 updateFilterSummary() 다음에 syncQuickPresets()를 호출한다
 function renderAll() { __renders++; syncQuickPresets(); }
 function collapseFilterPanel() { __collapses++; }
@@ -170,16 +195,21 @@ function collapseFilterPanel() { __collapses++; }
 var __out = {};
 function __snapshot() {
   return {
-    cash: curCash, inc: curIncome, renders: __renders, collapses: __collapses, showLimit: showLimit,
+    cash: curCash, inc: curIncome, houses: curHouses, first: curFirstHome,
+    renders: __renders, collapses: __collapses, showLimit: showLimit,
     tracked: __tracked.slice(),
     chips: __chips.map(function (c) { return { cls: !!c.classes.active, pressed: c.getAttribute("aria-pressed") }; }),
     cashNum: __ids.cashNum.value, cashRange: __ids.cashRange.value, cashLabel: __ids.customCashLabel.innerText,
     customWrap: __ids.customCashWrap.style.display, customActive: !!__customBtn.classes.active,
     budActive: __budBtns.slice(0, 5).map(function (b) { return !!b.classes.active; }),
-    incActive: __incBtns.map(function (b) { return !!b.classes.active; })
+    houseActive: __houseBtns.map(function (b) { return !!b.classes.active; }),
+    incActive: __incBtns.map(function (b) { return !!b.classes.active; }),
+    firstBtn: { cls: !!__ids.firstHomeBtn.classes.active, pressed: __ids.firstHomeBtn.getAttribute("aria-pressed") }
   };
 }
 __out.initial = __snapshot();
+applyQuickPreset("cash1_inc5_first");
+__out.cash1 = __snapshot();
 applyQuickPreset("cash2_inc6");
 __out.cash2 = __snapshot();
 applyQuickPreset("cash3_inc8");
@@ -188,8 +218,13 @@ applyQuickPreset("cash5_inc10");
 __out.cash5 = __snapshot();
 applyQuickPreset("unknown_id");
 __out.unknown = __snapshot();
+// 생애최초 토글만 바뀌면 cash1·inc5 상태에서도 프리셋 강조가 풀리고, first=1이면 다시 켜진다
+curCash = 10000; curIncome = 5000; curFirstHome = 0; syncQuickPresets();
+__out.sameNoFirst = __snapshot();
+curCash = 10000; curIncome = 5000; curFirstHome = 1; syncQuickPresets();
+__out.sameFirst = __snapshot();
 // 프리셋이 아닌 값(직접 입력)으로 바꾸면 강조가 풀린다
-curCash = 42000; curIncome = 6000; syncQuickPresets();
+curCash = 42000; curIncome = 6000; curFirstHome = 0; syncQuickPresets();
 __out.custom = __snapshot();
 JSON.stringify(__out);
 '''
@@ -201,42 +236,60 @@ JSON.stringify(__out);
         res = json.loads(ctx.eval("JSON.stringify(__out)"))
 
         # 처음에는 어느 칩도 활성 아님 (기본값 3억·1억은 프리셋과 다름)
-        self.assertEqual([c["cls"] for c in res["initial"]["chips"]], [False, False, False])
+        self.assertEqual([c["cls"] for c in res["initial"]["chips"]], [False, False, False, False])
+        self.assertEqual([res["initial"]["budActive"][i] for i in range(5)], [False, False, False, False, False])
+        self.assertEqual(res["initial"]["houseActive"], [False, False, False, False])
+        self.assertEqual(res["initial"]["firstBtn"]["cls"], False)
 
         expect = {
-            "cash2": (20000, 6000, 0, 1, "cash2_inc6"),
-            "cash3": (30000, 8000, 1, 2, "cash3_inc8"),
-            "cash5": (50000, 10000, 2, 3, "cash5_inc10"),
+            "cash1": (10000, 5000, 1, 1, 0, 0, "cash1_inc5_first"),
+            "cash2": (20000, 6000, 0, 1, 1, 1, "cash2_inc6"),
+            "cash3": (30000, 8000, 0, 1, 2, 2, "cash3_inc8"),
+            "cash5": (50000, 10000, 0, 1, 3, 3, "cash5_inc10"),
         }
-        for key, (cash, inc, chip_idx, bud_idx, pid) in expect.items():
+        for n, (key, (cash, inc, first, houses, chip_idx, bud_idx, pid)) in enumerate(expect.items(), start=1):
             s = res[key]
             self.assertEqual(s["cash"], cash)
             self.assertEqual(s["inc"], inc)
+            self.assertEqual(s["first"], first)
+            self.assertEqual(s["houses"], houses)
             self.assertEqual(s["cashNum"], cash)
             self.assertEqual(s["cashLabel"], str(cash))
             self.assertEqual(s["customWrap"], "none")
             self.assertFalse(s["customActive"])
             self.assertEqual([i == bud_idx for i in range(5)], s["budActive"])
-            self.assertEqual([c["cls"] for c in s["chips"]], [i == chip_idx for i in range(3)])
+            self.assertEqual(s["houseActive"], [True, False, False, False])
+            self.assertEqual([c["cls"] for c in s["chips"]], [i == chip_idx for i in range(4)])
             self.assertEqual(s["chips"][chip_idx]["pressed"], "true")
-            self.assertEqual(s["renders"], chip_idx + 1)
-            self.assertEqual(s["collapses"], chip_idx + 1)
+            self.assertEqual(s["firstBtn"]["cls"], first == 1)
+            self.assertEqual(s["firstBtn"]["pressed"], "true" if first else "false")
+            self.assertEqual(s["renders"], n)
+            self.assertEqual(s["collapses"], n)
             self.assertEqual(s["tracked"][-1], ["preset_click", {"preset": pid}, False])
             self.assertEqual(s["tracked"][-2], ["input_start", {}, True])
 
+        # 생애최초 프리셋은 연소득 5천 버튼·무주택(1) 주택 버튼이 켜진다
+        self.assertEqual(res["cash1"]["incActive"], [True, False, False, False, False])
         # 5억·1억은 기존 연소득 '1억' 버튼과도 일치한다
         self.assertEqual(res["cash5"]["incActive"], [False, False, True, False, False])
         # 6천·8천은 기존 버튼(5천/7천/1억/1.5억/제한없음)에 없어 아무 버튼도 켜지지 않는다
         self.assertEqual(res["cash2"]["incActive"], [False, False, False, False, False])
         self.assertEqual(res["cash3"]["incActive"], [False, False, False, False, False])
+        # 생애최초 프리셋 뒤 일반 프리셋을 누르면 생애최초 토글은 꺼진다
+        self.assertEqual(res["cash2"]["first"], 0)
 
         # 알 수 없는 id는 아무것도 바꾸지 않는다
         self.assertEqual(res["unknown"]["cash"], 50000)
-        self.assertEqual(res["unknown"]["renders"], 3)
-        self.assertEqual(res["unknown"]["collapses"], 3)
+        self.assertEqual(res["unknown"]["first"], 0)
+        self.assertEqual(res["unknown"]["renders"], 4)
+        self.assertEqual(res["unknown"]["collapses"], 4)
+
+        # 같은 현금·연소득이라도 생애최초 여부가 다르면 다른 프리셋으로 강조한다
+        self.assertEqual([c["cls"] for c in res["sameNoFirst"]["chips"]], [False, False, False, False])
+        self.assertEqual([c["cls"] for c in res["sameFirst"]["chips"]], [True, False, False, False])
 
         # 직접 입력한 현금이면 프리셋 강조 해제
-        self.assertEqual([c["cls"] for c in res["custom"]["chips"]], [False, False, False])
+        self.assertEqual([c["cls"] for c in res["custom"]["chips"]], [False, False, False, False])
 
 
 EVENT_SHIM_JS = r'''
@@ -304,19 +357,20 @@ class EventApiPresetClickTest(unittest.TestCase):
         return json.loads(out)
 
     def test_preset_click_is_stored_with_preset_counter(self):
-        res = self._run_post({
-            "event": "preset_click", "source": "threads", "device": "mobile", "anon": "anon-1",
-            "props": {"preset": "cash2_inc6"},
-        })
-        self.assertEqual(res["status"], 202)
-        self.assertTrue(res["body"]["stored"])
-        today = datetime.now(KST).strftime("%Y-%m-%d")
-        store = res["store"]
-        self.assertEqual(store[f"cnt:{today}:preset_click"], "1")
-        self.assertEqual(store[f"cnt:{today}:preset_click:preset:cash2_inc6"], "1")
-        self.assertEqual(store[f"cnt:{today}:preset_click:src:threads"], "1")
-        self.assertEqual(store[f"cnt:{today}:preset_click:device:mobile"], "1")
-        self.assertEqual(store[f"ucnt:{today}:preset_click"], "1")
+        for pid in ("cash2_inc6", "cash1_inc5_first"):
+            res = self._run_post({
+                "event": "preset_click", "source": "threads", "device": "mobile", "anon": "anon-1",
+                "props": {"preset": pid},
+            })
+            self.assertEqual(res["status"], 202)
+            self.assertTrue(res["body"]["stored"])
+            today = datetime.now(KST).strftime("%Y-%m-%d")
+            store = res["store"]
+            self.assertEqual(store[f"cnt:{today}:preset_click"], "1")
+            self.assertEqual(store[f"cnt:{today}:preset_click:preset:{pid}"], "1")
+            self.assertEqual(store[f"cnt:{today}:preset_click:src:threads"], "1")
+            self.assertEqual(store[f"cnt:{today}:preset_click:device:mobile"], "1")
+            self.assertEqual(store[f"ucnt:{today}:preset_click"], "1")
 
     def test_unknown_event_still_rejected(self):
         res = self._run_post({"event": "not_an_event", "source": "direct", "device": "mobile", "anon": "anon-1", "props": {}})
