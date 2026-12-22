@@ -320,7 +320,7 @@ class FlexShareStaticTest(unittest.TestCase):
         for ev in ["flex_save", "flex_share", "flex_copy"]:
             self.assertIn('"%s"' % ev, self.event_js)
             self.assertIn("`%s`" % ev, self.doc)
-        self.assertIn("이벤트 15개", self.doc)
+        self.assertIn("이벤트 18개", self.doc)
         self.assertIn("utm_source=share&utm_campaign=max_card", self.doc)
         self.assertIn("src:share", self.doc)
         # utm_source=share가 기존 유입 출처 정규식(소문자·영숫자·_/- 24자 이내)을 통과하는지

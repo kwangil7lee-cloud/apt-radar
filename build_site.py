@@ -2366,6 +2366,740 @@ def build_detail_tier_cta_url(item, live_total_man):
     return "/?" + "&".join(f"{k}={_url_quote(str(v), safe='')}" for k, v in params)
 
 
+# ── 임장 준비팩 (Stage 1 MVP) — 상세 페이지 전용 ──
+# 로그인·외부 API·서버 업로드 없이, 기존 단지 데이터로 채운 준비 시트 + 현장 체크(localStorage)를 제공한다.
+IMJANG_LS_KEY = "naejipcut_imjang_v1"
+IMJANG_ITEMS = [
+    "채광·방향",
+    "뷰·동간 거리",
+    "소음",
+    "수압·배수",
+    "곰팡이·결로",
+    "누수 흔적",
+    "창호·바닥",
+    "엘리베이터·복도",
+    "저녁 주차",
+    "실제 도보 동선",
+]
+IMJANG_REQUIRED_ITEMS = ["곰팡이·결로", "누수 흔적", "저녁 주차"]  # 비용·보수 부담이 큰 항목 — 05·06·09에 `필수` 배지
+IMJANG_PHOTO_SPOTS = ["거실 뷰", "베란다 모서리", "화장실 천장", "복도", "저녁 주차장"]
+IMJANG_REALTOR_QUESTIONS = [
+    "현재 호가와 협의 가능 폭은 어느 정도인가요?",
+    "전세 시세와 전세가율은 어떻게 되나요?",
+    "입주 시기와 임대차 현황(보증금·만기)은 어떤가요?",
+    "관리비·장기수선충당금·최근 수리 내역은요?",
+    "누수·결로·소음 이력이 있는 세대인가요?",
+    "1세대당 주차 대수와 저녁 주차 상황은요?",
+    "취득세·중개보수 포함 실제 필요 자금은 얼마인가요?",
+]
+IMJANG_RATING_OPTIONS = [("good", "좋음"), ("mid", "보통"), ("bad", "나쁨")]
+IMJANG_CONFIG = {
+    "lsKey": IMJANG_LS_KEY,
+    "items": IMJANG_ITEMS,
+    "requiredItems": IMJANG_REQUIRED_ITEMS,
+    "ratings": [[k, lbl] for k, lbl in IMJANG_RATING_OPTIONS],
+    "photoSpots": IMJANG_PHOTO_SPOTS,
+    "questions": IMJANG_REALTOR_QUESTIONS,
+    "localNote": "이 기기 브라우저에만 저장돼요",
+    "photoNote": "사진은 이 기기에만 저장 · 서버 업로드 없음",
+    "signalNote": "채광·소음·주차는 방문 시간대에 따라 달라져요. 누수·결로 흔적, 관리비·장기수선충당금, 입주 시기·잔금 조건은 가격 협의의 근거가 될 수 있어요. 내집컷은 현장에서 확인할 포인트만 정리해요.",
+}
+IMJANG_CSS = r'''/* 내집컷 임장 준비팩 (Stage 1 MVP) — 단지 상세 페이지 전용 */
+.imjang-cta-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; padding: 22px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, rgba(7,11,20,0) 0%, rgba(7,11,20,0.88) 42%, #070B14 100%); pointer-events: none; }
+.imjang-cta-bar-in { max-width: 480px; margin: 0 auto; pointer-events: auto; }
+.imjang-cta { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 10px 14px; border-radius: 17px; border: 1px solid rgba(255,244,214,0.72); background: linear-gradient(135deg, #FBF6E8 0%, #EFE4C8 52%, #DFCFA6 100%); color: #101A2E; text-align: left; cursor: pointer; font-family: inherit; letter-spacing: -0.2px; box-shadow: 0 10px 28px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.7); -webkit-tap-highlight-color: transparent; }
+.imjang-cta:active { transform: translateY(1px); }
+.ij-cta-kicker { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 12px; background: #0E1729; color: #F6E7BC; font-size: 12px; font-weight: 900; letter-spacing: -0.2px; border: 1px solid rgba(246,231,188,0.35); }
+.ij-cta-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ij-cta-copy strong { display: block; font-size: 16px; font-weight: 900; letter-spacing: -0.35px; line-height: 1.25; color: #101A2E; word-break: keep-all; }
+.ij-cta-copy small { display: block; font-size: 11px; font-weight: 700; color: #4B5568; letter-spacing: -0.1px; line-height: 1.3; word-break: keep-all; }
+.ij-cta-arrow { flex: 0 0 auto; font-size: 18px; font-weight: 900; color: #101A2E; }
+html.ij-lock, html.ij-lock body { overflow: hidden !important; }
+.ij-backdrop { position: fixed; inset: 0; z-index: 80; display: none; align-items: flex-end; justify-content: center; background: rgba(4,7,14,0.72); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.ij-backdrop.is-open { display: flex; }
+.ij-backdrop[hidden] { display: none !important; }
+.ij-sheet { width: 100%; max-width: 480px; max-height: 90vh; display: flex; flex-direction: column; background: #0C1322; color: #F8FAFC; border-radius: 22px 22px 0 0; border-top: 1px solid rgba(246,231,188,0.28); box-shadow: 0 -18px 48px rgba(0,0,0,0.55); font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; animation: ijUp 0.22s ease-out; }
+.ij-sheet:focus { outline: none; }
+@keyframes ijUp { from { transform: translateY(28px); opacity: 0.4; } to { transform: translateY(0); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ij-sheet { animation: none; } }
+.ij-grab { width: 40px; height: 4px; border-radius: 999px; background: rgba(248,250,252,0.22); margin: 9px auto 2px; flex: 0 0 auto; }
+.ij-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 10px 18px 12px; flex: 0 0 auto; }
+.ij-eyebrow { font-size: 10.5px; font-weight: 900; letter-spacing: 0.9px; color: #F6E7BC; margin-bottom: 3px; }
+.ij-title { font-size: 20px; font-weight: 900; letter-spacing: -0.4px; color: #FFFFFF; line-height: 1.25; }
+.ij-sub { margin-top: 4px; font-size: 12px; color: #94A3B8; font-weight: 600; line-height: 1.4; word-break: keep-all; }
+.ij-close { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.05); color: #CBD5E1; font-size: 15px; line-height: 1; cursor: pointer; font-family: inherit; }
+.ij-tabs { flex: 0 0 auto; display: flex; gap: 6px; margin: 0 16px 10px; padding: 4px; border-radius: 14px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07); }
+.ij-tab { flex: 1 1 0; min-height: 42px; border: none; border-radius: 11px; background: transparent; color: #94A3B8; font-family: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; letter-spacing: -0.2px; -webkit-tap-highlight-color: transparent; }
+.ij-tab.is-active { background: #F6EEDB; color: #101A2E; box-shadow: 0 2px 8px rgba(0,0,0,0.28); }
+.ij-body { flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 2px 16px calc(20px + env(safe-area-inset-bottom, 0px)); }
+.ij-panel[hidden] { display: none !important; }
+.ij-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
+.ij-fact { min-width: 0; padding: 10px 11px; border-radius: 12px; background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.075); }
+.ij-fact.ij-fact-wide { grid-column: 1 / -1; }
+.ij-fact dt { font-size: 10.5px; font-weight: 700; color: #8492A6; letter-spacing: 0.1px; margin-bottom: 3px; }
+.ij-fact dd { margin: 0; font-size: 13.5px; font-weight: 800; color: #F8FAFC; line-height: 1.35; word-break: keep-all; }
+.ij-warn { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: rgba(244,63,94,0.16); border: 1px solid rgba(244,63,94,0.55); color: #FDA4AF; font-size: 10px; font-weight: 800; vertical-align: middle; white-space: nowrap; }
+.ij-money { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.ij-money-tile { min-width: 0; padding: 11px 12px; border-radius: 13px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.075); }
+.ij-money-tile.is-main { grid-column: 1 / -1; background: linear-gradient(135deg, rgba(246,231,188,0.14) 0%, rgba(17,24,39,0.9) 70%); border-color: rgba(246,231,188,0.4); }
+.ij-money-tile.is-wide { grid-column: 1 / -1; }
+.ij-money-tile span { display: block; font-size: 10.5px; font-weight: 700; color: #8492A6; margin-bottom: 3px; }
+.ij-money-tile em { font-style: normal; color: #F6E7BC; font-weight: 800; }
+.ij-money-tile strong { display: block; font-size: 15px; font-weight: 900; color: #FFFFFF; line-height: 1.3; }
+.ij-money-tile.is-main strong { font-size: 21px; color: #F7E8BD; }
+.ij-note { margin-top: 8px; font-size: 10.5px; color: #7F8CA0; line-height: 1.55; word-break: keep-all; }
+.ij-sec { margin-top: 16px; }
+.ij-sec-title { font-size: 13.5px; font-weight: 900; color: #FFFFFF; letter-spacing: -0.2px; margin-bottom: 3px; }
+.ij-sec-sub { font-size: 11px; color: #8492A6; margin-bottom: 8px; line-height: 1.45; word-break: keep-all; }
+.ij-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.ij-checks li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: rgba(246,231,188,0.06); border: 1px solid rgba(246,231,188,0.18); }
+.ij-check-no { flex: 0 0 auto; width: 20px; height: 20px; border-radius: 999px; background: #F6E7BC; color: #101A2E; font-size: 11px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; margin-top: 1px; }
+.ij-check-txt { min-width: 0; }
+.ij-check-txt strong { display: block; font-size: 13px; font-weight: 800; color: #F8FAFC; line-height: 1.35; word-break: keep-all; }
+.ij-check-d { display: block; margin-top: 2px; font-size: 11.5px; color: #A9B4C4; line-height: 1.45; word-break: keep-all; }
+.ij-sms-card { margin-top: 16px; padding: 13px; border-radius: 15px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.09); }
+.ij-sms { margin: 0; padding: 11px 12px; border-radius: 11px; background: #070C16; border: 1px solid rgba(255,255,255,0.08); color: #D7DEE9; font-family: inherit; font-size: 12px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; max-height: 172px; overflow-y: auto; }
+.ij-copy { width: 100%; min-height: 48px; margin-top: 9px; border-radius: 13px; border: 1px solid rgba(255,244,214,0.7); background: linear-gradient(135deg, #FBF6E8 0%, #EFE4C8 52%, #DFCFA6 100%); color: #101A2E; font-family: inherit; font-size: 14.5px; font-weight: 900; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ij-copy:active { transform: translateY(1px); }
+.ij-copy.is-done { background: #10B981; border-color: #10B981; color: #052E1E; }
+.ij-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ij-questions { margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.07); padding-top: 9px; }
+.ij-questions summary { cursor: pointer; font-size: 12.5px; font-weight: 800; color: #CBD5E1; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+.ij-questions summary::-webkit-details-marker { display: none; }
+.ij-questions summary::after { content: "+"; font-size: 16px; color: #F6E7BC; font-weight: 900; }
+.ij-questions[open] summary::after { content: "−"; }
+.ij-questions ol { margin: 9px 0 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
+.ij-questions li { font-size: 11.5px; color: #A9B4C4; line-height: 1.45; word-break: keep-all; }
+.ij-progress-row { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 -16px 10px; padding: 8px 16px; background: rgba(12,19,34,0.96); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); border-bottom: 1px solid rgba(255,255,255,0.06); }
+.ij-progress { display: inline-flex; align-items: center; min-height: 28px; padding: 0 11px; border-radius: 999px; background: rgba(246,231,188,0.14); border: 1px solid rgba(246,231,188,0.4); color: #F6E7BC; font-size: 12px; font-weight: 900; }
+.ij-localnote { font-size: 10.5px; color: #7F8CA0; font-weight: 600; }
+.ij-list { display: flex; flex-direction: column; gap: 8px; }
+.ij-row { padding: 10px 11px 11px; border-radius: 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.075); }
+.ij-row.is-done { border-color: rgba(246,231,188,0.22); }
+.ij-row-head { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; }
+.ij-idx { font-size: 10px; font-weight: 900; color: #8492A6; letter-spacing: 0.4px; min-width: 18px; }
+.ij-item-label { font-size: 13.5px; font-weight: 800; color: #F1F5F9; letter-spacing: -0.15px; }
+.ij-row.is-required { border-color: rgba(251,113,133,0.24); background: linear-gradient(180deg, rgba(251,113,133,0.055), rgba(255,255,255,0.035)); }
+.ij-req { display: inline-flex; align-items: center; min-height: 18px; padding: 0 6px; border-radius: 999px; background: rgba(251,113,133,0.16); border: 1px solid rgba(251,113,133,0.55); color: #FDA4AF; font-size: 9.5px; font-weight: 900; letter-spacing: 0.3px; }
+.ij-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.ij-opt { min-height: 46px; border-radius: 11px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.045); color: #B9C4D4; font-family: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ij-opt:active { transform: translateY(1px); }
+.ij-opt[aria-pressed="true"][data-rating="good"], .ij-opt.is-on[data-rating="good"] { background: rgba(16,185,129,0.22); border-color: #34D399; color: #A7F3D0; }
+.ij-opt[aria-pressed="true"][data-rating="mid"], .ij-opt.is-on[data-rating="mid"] { background: rgba(251,191,36,0.2); border-color: #FBBF24; color: #FDE68A; }
+.ij-opt[aria-pressed="true"][data-rating="bad"], .ij-opt.is-on[data-rating="bad"] { background: rgba(244,63,94,0.2); border-color: #FB7185; color: #FECDD3; }
+.ij-photo { margin-top: 14px; }
+.ij-photo-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.ij-photo-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 10px; border-radius: 999px; background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.1); color: #CBD5E1; font-size: 11.5px; font-weight: 700; }
+.ij-photo-chip b { color: #F6E7BC; font-weight: 900; font-size: 10.5px; }
+.ij-signal { margin-top: 12px; padding: 11px 12px; border-radius: 12px; background: rgba(56,189,248,0.06); border: 1px solid rgba(56,189,248,0.18); }
+.ij-signal strong { display: block; font-size: 11.5px; font-weight: 900; color: #7DD3FC; margin-bottom: 3px; letter-spacing: -0.1px; }
+.ij-signal p { font-size: 11px; color: #9FB0C4; line-height: 1.55; word-break: keep-all; margin: 0; }
+'''
+IMJANG_JS_BODY = r'''
+(function () {
+  "use strict";
+  var CFG = IMJANG_CONFIG;
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  var memStore = null;
+  function loadStore() {
+    try {
+      var raw = window.localStorage.getItem(CFG.lsKey);
+      if (!raw) return {};
+      var o = JSON.parse(raw);
+      return (o && typeof o === "object" && !Array.isArray(o)) ? o : {};
+    } catch (e) {
+      return memStore && typeof memStore === "object" ? memStore : {};
+    }
+  }
+  function saveStore(store) {
+    memStore = store;
+    try { window.localStorage.setItem(CFG.lsKey, JSON.stringify(store)); } catch (e) {}
+  }
+  function getCidState(store, cid) {
+    var key = String(cid == null ? "" : cid);
+    var s = store[key];
+    if (!s || typeof s !== "object") s = {};
+    if (!s.ratings || typeof s.ratings !== "object") s.ratings = {};
+    return s;
+  }
+  function ratingCount(state) {
+    var n = 0, r = state && state.ratings ? state.ratings : {};
+    for (var i = 0; i < CFG.items.length; i++) {
+      var v = r[String(i)];
+      if (v === "good" || v === "mid" || v === "bad") n++;
+    }
+    return n;
+  }
+  function progressLabel(state) {
+    return ratingCount(state) + "/" + CFG.items.length + " 체크";
+  }
+  function applyRating(cid, idx, rating) {
+    var store = loadStore();
+    var state = getCidState(store, cid);
+    var k = String(idx);
+    var changed = false;
+    var firstCheck = false;
+    if (rating !== "good" && rating !== "mid" && rating !== "bad") {
+      return { changed: false, firstCheck: false, count: ratingCount(state), state: state };
+    }
+    if (state.ratings[k] === rating) {
+      delete state.ratings[k];
+      changed = true;
+    } else {
+      state.ratings[k] = rating;
+      changed = true;
+    }
+    if (changed) {
+      state.updatedAt = Date.now();
+      if (state.ratings[k] && !state.checkSent) {
+        state.checkSent = true;
+        firstCheck = true;
+      }
+      store[String(cid == null ? "" : cid)] = state;
+      saveStore(store);
+    }
+    return { changed: changed, firstCheck: firstCheck, count: ratingCount(state), state: state };
+  }
+
+  function buildSheetHtml(D) {
+    var i, optHtml, rowsHtml = "", spotsHtml = "", qHtml = "";
+    var facts = [
+      ["단지명", esc(D.nm), true],
+      ["지역", esc(D.loc), false],
+      ["전용면적", esc(D.area), false],
+      ["세대수", esc(D.hh), false],
+      ["연식", esc(D.built), false],
+      [esc(D.saleLbl || "KB 매매"), esc(D.saleTxt), false],
+      ["KB 전세", esc(D.leaseTxt), false],
+      ["최근 실거래", esc(D.rtTxt), true],
+      ["전세가율", esc(D.jTxt) + (D.jWarn ? ' <span class="ij-warn">역전세 주의</span>' : "") + (D.toheo ? ' <span class="ij-warn">토허제</span>' : ""), false],
+      ["급매 점수", esc(D.score) + "점", false]
+    ];
+    var factsHtml = "";
+    for (i = 0; i < facts.length; i++) {
+      factsHtml += '<div class="ij-fact' + (facts[i][2] ? " ij-fact-wide" : "") + '"><dt>' + facts[i][0] + '</dt><dd>' + facts[i][1] + '</dd></div>';
+    }
+
+    var moneyHtml =
+      '<div class="ij-money">' +
+        '<div class="ij-money-tile is-main"><span>추정 실부담 · 실거주 필요 현금</span><strong>' + esc(D.liveTxt) + '</strong></div>' +
+        '<div class="ij-money-tile"><span>취득세 추정</span><strong>' + esc(D.taxTxt) + '</strong></div>' +
+        '<div class="ij-money-tile"><span>중개보수 추정</span><strong>' + esc(D.feeTxt) + '</strong></div>' +
+        '<div class="ij-money-tile is-wide"><span>월 원리금 <em>4.0%·30년</em></span><strong>' + esc(D.monthlyTxt) + '</strong></div>' +
+      '</div>' +
+      '<div class="ij-note">LTV ' + esc(D.ltvPct) + '%·부대비 포함 추정 · 월 원리금은 4.0%·30년 원리금균등 기준 · 실제 세액·요율과 다를 수 있어요.</div>';
+
+    var checks = D.checks || [];
+    var checksHtml = '<ol class="ij-checks">';
+    for (i = 0; i < checks.length; i++) {
+      checksHtml += '<li><span class="ij-check-no">' + (i + 1) + '</span><span class="ij-check-txt"><strong>' + esc(checks[i][0]) + '</strong><span class="ij-check-d">' + esc(checks[i][1]) + '</span></span></li>';
+    }
+    checksHtml += '</ol>';
+
+    for (i = 0; i < CFG.questions.length; i++) qHtml += '<li>' + esc(CFG.questions[i]) + '</li>';
+
+    for (i = 0; i < CFG.items.length; i++) {
+      optHtml = "";
+      for (var o = 0; o < CFG.ratings.length; o++) {
+        optHtml += '<button type="button" class="ij-opt" data-idx="' + i + '" data-rating="' + CFG.ratings[o][0] + '" aria-pressed="false">' + esc(CFG.ratings[o][1]) + '</button>';
+      }
+      var isReq = CFG.requiredItems && CFG.requiredItems.indexOf(CFG.items[i]) !== -1;
+      rowsHtml += '<div class="ij-row' + (isReq ? " is-required" : "") + '" data-idx="' + i + '" data-req="' + (isReq ? "1" : "0") + '"><div class="ij-row-head"><span class="ij-idx">' + (i < 9 ? "0" : "") + (i + 1) + '</span><span class="ij-item-label">' + esc(CFG.items[i]) + '</span>' + (isReq ? '<span class="ij-req">필수</span>' : '') + '</div><div class="ij-opts" role="group" aria-label="' + esc(CFG.items[i]) + ' 평가">' + optHtml + '</div></div>';
+    }
+    for (i = 0; i < CFG.photoSpots.length; i++) {
+      spotsHtml += '<span class="ij-photo-chip"><b>' + (i + 1) + '</b>' + esc(CFG.photoSpots[i]) + '</span>';
+    }
+
+    var initialState = getCidState(loadStore(), D.cid);
+    return '' +
+      '<div class="ij-backdrop" id="imjangBackdrop" hidden>' +
+        '<div class="ij-sheet" id="imjangSheet" role="dialog" aria-modal="true" aria-labelledby="ijTitle" aria-describedby="ijSub" tabindex="-1">' +
+          '<div class="ij-grab" aria-hidden="true"></div>' +
+          '<div class="ij-head">' +
+            '<div><div class="ij-eyebrow">FIELD KIT · 임장 준비팩</div>' +
+            '<h2 class="ij-title" id="ijTitle">이 집, 임장 준비하기</h2>' +
+            '<div class="ij-sub" id="ijSub">' + esc(D.nm) + (D.loc ? ' · ' + esc(D.loc) : '') + (D.area ? ' · ' + esc(D.area) : '') + '</div></div>' +
+            '<button type="button" class="ij-close" id="ijClose" aria-label="닫기">✕</button>' +
+          '</div>' +
+          '<div class="ij-tabs" role="tablist" aria-label="임장 준비팩 단계">' +
+            '<button type="button" class="ij-tab is-active" id="ijTabBtnPrep" role="tab" aria-selected="true" aria-controls="ijPanelPrep" data-tab="prep">① 임장 전 준비</button>' +
+            '<button type="button" class="ij-tab" id="ijTabBtnCheck" role="tab" aria-selected="false" aria-controls="ijPanelCheck" data-tab="check">② 현장 체크 10개</button>' +
+          '</div>' +
+          '<div class="ij-body">' +
+            '<section class="ij-panel" id="ijPanelPrep" role="tabpanel" aria-labelledby="ijTabBtnPrep">' +
+              '<dl class="ij-facts">' + factsHtml + '</dl>' +
+              moneyHtml +
+              '<div class="ij-sec"><div class="ij-sec-title">이 집에서 꼭 확인할 것 3개</div><div class="ij-sec-sub">단지 데이터에서 자동으로 뽑은 확인 포인트예요</div>' + checksHtml + '</div>' +
+              '<div class="ij-sms-card"><div class="ij-sec-title">중개사에게 보낼 문자</div><div class="ij-sec-sub">그대로 복사해 문자·카톡으로 보내 보세요</div>' +
+                '<pre class="ij-sms" id="ijSmsText">' + esc(D.sms || "") + '</pre>' +
+                '<button type="button" class="ij-copy" id="ijCopyBtn"><span id="ijCopyLabel">문자 복사</span></button>' +
+                '<div class="ij-sr" id="ijCopyStatus" role="status" aria-live="polite"></div>' +
+                '<details class="ij-questions"><summary>중개사에게 물어볼 7가지</summary><ol>' + qHtml + '</ol></details>' +
+              '</div>' +
+            '</section>' +
+            '<section class="ij-panel" id="ijPanelCheck" role="tabpanel" aria-labelledby="ijTabBtnCheck" hidden>' +
+              '<div class="ij-progress-row"><span class="ij-progress" id="ijProgress">' + esc(progressLabel(initialState)) + '</span><span class="ij-localnote">' + esc(CFG.localNote) + '</span></div>' +
+              '<div class="ij-list" id="ijList">' + rowsHtml + '</div>' +
+              '<div class="ij-photo"><div class="ij-sec-title">사진 찍을 자리 5곳</div><div class="ij-photo-grid">' + spotsHtml + '</div><div class="ij-note">' + esc(CFG.photoNote) + '</div></div>' +
+              '<div class="ij-signal"><strong>추가 확인·협상 신호</strong><p>' + esc(CFG.signalNote) + '</p></div>' +
+            '</section>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  var Core = {
+    esc: esc,
+    loadStore: loadStore,
+    saveStore: saveStore,
+    getCidState: getCidState,
+    ratingCount: ratingCount,
+    progressLabel: progressLabel,
+    applyRating: applyRating,
+    buildSheetHtml: buildSheetHtml
+  };
+  if (typeof window !== "undefined") window.NaejipcutImjangCore = Core;
+  if (typeof document === "undefined") return;
+
+  var dataEl = document.getElementById("imjangData");
+  var ctaBtn = document.getElementById("imjangCta");
+  var mount = document.getElementById("imjangMount");
+  if (!dataEl || !ctaBtn || !mount) return;
+  var D = {};
+  try { D = JSON.parse(dataEl.textContent || dataEl.innerText || "{}"); } catch (e) { return; }
+  if (!D || !D.cid) return;
+
+  var rendered = false, opened = false, closeTimer = null, copyTimer = null;
+  var backdrop, sheetEl, tabPrep, tabCheck, panelPrep, panelCheck, listEl, progressEl, copyBtn, copyLabel, copyStatus, closeBtn;
+
+  function getAnon() {
+    try {
+      var a = window.localStorage.getItem("jikno_radar_anon");
+      if (!a) {
+        a = (window.crypto && window.crypto.randomUUID)
+          ? window.crypto.randomUUID()
+          : (Date.now() + "-" + Math.random().toString(16).slice(2));
+        window.localStorage.setItem("jikno_radar_anon", a);
+      }
+      return a;
+    } catch (e) {
+      return "anon-" + Date.now();
+    }
+  }
+  function track(ev, props) {
+    try {
+      if (window.radarTrack) { window.radarTrack(ev, props || {}, false); return; }
+      try {
+        if (window.localStorage && window.localStorage.getItem("jikno_radar_self") === "1") return;
+      } catch (e) {}
+      var params = new URLSearchParams(location.search);
+      var src = (params.get("utm_source") || "direct").toLowerCase();
+      if (!/^[a-z0-9_-]{1,24}$/.test(src)) src = "direct";
+      var device = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? "mobile" : "desktop";
+      var body = JSON.stringify({ event: ev, source: src, anon: getAnon(), device: device, props: props || {} });
+      if (navigator.sendBeacon && navigator.sendBeacon("/api/event", new Blob([body], { type: "application/json" }))) return;
+      fetch("/api/event", { method: "POST", headers: { "content-type": "application/json" }, body: body, keepalive: true }).catch(function () {});
+    } catch (e) {}
+  }
+
+  function renderSheet() {
+    mount.innerHTML = buildSheetHtml(D);
+    backdrop = document.getElementById("imjangBackdrop");
+    sheetEl = document.getElementById("imjangSheet");
+    tabPrep = document.getElementById("ijTabBtnPrep");
+    tabCheck = document.getElementById("ijTabBtnCheck");
+    panelPrep = document.getElementById("ijPanelPrep");
+    panelCheck = document.getElementById("ijPanelCheck");
+    listEl = document.getElementById("ijList");
+    progressEl = document.getElementById("ijProgress");
+    copyBtn = document.getElementById("ijCopyBtn");
+    copyLabel = document.getElementById("ijCopyLabel");
+    copyStatus = document.getElementById("ijCopyStatus");
+    closeBtn = document.getElementById("ijClose");
+    if (!backdrop || !sheetEl) return;
+    backdrop.addEventListener("click", function (e) { if (e.target === backdrop) closeSheet(); });
+    if (closeBtn) closeBtn.addEventListener("click", closeSheet);
+    if (tabPrep) tabPrep.addEventListener("click", function () { selectTab("prep"); });
+    if (tabCheck) tabCheck.addEventListener("click", function () { selectTab("check"); });
+    if (listEl) listEl.addEventListener("click", onListClick);
+    if (copyBtn) copyBtn.addEventListener("click", onCopyClick);
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && opened) closeSheet(); });
+    rendered = true;
+  }
+
+  function selectTab(tab) {
+    var showCheck = tab === "check";
+    if (tabPrep) { tabPrep.className = "ij-tab" + (showCheck ? "" : " is-active"); tabPrep.setAttribute("aria-selected", showCheck ? "false" : "true"); }
+    if (tabCheck) { tabCheck.className = "ij-tab" + (showCheck ? " is-active" : ""); tabCheck.setAttribute("aria-selected", showCheck ? "true" : "false"); }
+    if (panelPrep) panelPrep.hidden = showCheck;
+    if (panelCheck) panelCheck.hidden = !showCheck;
+  }
+
+  function applyStateToDom() {
+    if (!listEl) return;
+    var state = getCidState(loadStore(), D.cid);
+    var rows = listEl.querySelectorAll(".ij-row");
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var val = state.ratings[String(row.getAttribute("data-idx"))];
+      var btns = row.querySelectorAll(".ij-opt");
+      var done = false;
+      for (var j = 0; j < btns.length; j++) {
+        var on = btns[j].getAttribute("data-rating") === val;
+        btns[j].setAttribute("aria-pressed", on ? "true" : "false");
+        btns[j].className = "ij-opt" + (on ? " is-on" : "");
+        if (on) done = true;
+      }
+      row.className = "ij-row" + (row.getAttribute("data-req") === "1" ? " is-required" : "") + (done ? " is-done" : "");
+    }
+    if (progressEl) progressEl.textContent = progressLabel(state);
+  }
+
+  function onListClick(e) {
+    var btn = e.target && e.target.closest ? e.target.closest(".ij-opt") : null;
+    if (!btn || !listEl.contains(btn)) return;
+    var res = applyRating(D.cid, btn.getAttribute("data-idx"), btn.getAttribute("data-rating"));
+    if (!res.changed) return;
+    applyStateToDom();
+    if (res.firstCheck) track("imjang_check", {});
+  }
+
+  function fallbackCopy(text) {
+    try {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      var ok = !!(document.execCommand && document.execCommand("copy"));
+      document.body.removeChild(ta);
+      return ok;
+    } catch (e) { return false; }
+  }
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }).catch(function () { return fallbackCopy(text); });
+    }
+    return Promise.resolve(fallbackCopy(text));
+  }
+  function onCopyClick() {
+    var text = D.sms || "";
+    if (!text) return;
+    copyText(text).then(function (ok) {
+      if (!ok) {
+        if (copyStatus) copyStatus.textContent = "복사하지 못했어요. 문자 내용을 길게 눌러 직접 복사해 주세요.";
+        return;
+      }
+      if (copyLabel) copyLabel.textContent = "복사됨!";
+      if (copyBtn) copyBtn.className = "ij-copy is-done";
+      if (copyStatus) copyStatus.textContent = "문자 내용이 복사됐어요";
+      if (copyTimer) clearTimeout(copyTimer);
+      copyTimer = setTimeout(function () {
+        if (copyLabel) copyLabel.textContent = "문자 복사";
+        if (copyBtn) copyBtn.className = "ij-copy";
+        if (copyStatus) copyStatus.textContent = "";
+      }, 1800);
+      track("imjang_copy_msg", {});
+    });
+  }
+
+  function openSheet(from) {
+    if (!rendered) renderSheet();
+    if (!backdrop) return;
+    applyStateToDom();
+    if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
+    backdrop.hidden = false;
+    if (backdrop.classList) backdrop.classList.add("is-open");
+    document.documentElement.classList.add("ij-lock");
+    ctaBtn.setAttribute("aria-expanded", "true");
+    opened = true;
+    selectTab("prep");
+    try { sheetEl.focus({ preventScroll: true }); } catch (e) {}
+    track("imjang_open", { from: from === "hash" ? "hash" : "cta" });
+  }
+  function closeSheet() {
+    if (!opened || !backdrop) return;
+    opened = false;
+    if (backdrop.classList) backdrop.classList.remove("is-open");
+    document.documentElement.classList.remove("ij-lock");
+    ctaBtn.setAttribute("aria-expanded", "false");
+    closeTimer = setTimeout(function () { if (!opened) backdrop.hidden = true; }, 180);
+    try { ctaBtn.focus({ preventScroll: true }); } catch (e) {}
+  }
+  function maybeOpenFromHash() {
+    if (String(location.hash || "").toLowerCase() === "#imjang") openSheet("hash");
+  }
+
+  ctaBtn.addEventListener("click", function () { openSheet("cta"); });
+  window.addEventListener("hashchange", maybeOpenFromHash);
+  maybeOpenFromHash();
+})();
+'''
+
+_IMJANG_ASSET_CACHE = {}
+
+
+def imjang_js_source():
+    cfg_js = "var IMJANG_CONFIG = " + json.dumps(IMJANG_CONFIG, ensure_ascii=False, separators=(",", ":")) + ";\n"
+    return cfg_js + IMJANG_JS_BODY
+
+
+def imjang_assets():
+    if not _IMJANG_ASSET_CACHE:
+        js_src = imjang_js_source()
+        _IMJANG_ASSET_CACHE["js"] = js_src
+        _IMJANG_ASSET_CACHE["js_ver"] = asset_version(js_src)
+        _IMJANG_ASSET_CACHE["css"] = IMJANG_CSS
+        _IMJANG_ASSET_CACHE["css_ver"] = asset_version(IMJANG_CSS)
+    return _IMJANG_ASSET_CACHE
+
+
+def _imjang_age(item):
+    """준공연월(ym)로 연차 계산. (age, 'YYYY년 준공 · N년차') — 없으면 (None, '연식 정보 없음')."""
+    ym = str((item or {}).get("ym") or "")
+    m = re.match(r"^(\d{4})", ym)
+    if not m:
+        return None, "연식 정보 없음"
+    year = int(m.group(1))
+    try:
+        cy = int(YEAR_STR)
+    except (TypeError, ValueError):
+        cy = 2026
+    age = cy - year
+    if age <= 0:
+        return 0, f"{year}년 준공 · 신축"
+    return age, f"{year}년 준공 · {age}년차"
+
+
+def _imjang_rt_stale_days(rt):
+    if not rt or not rt.get("deal_date"):
+        return None
+    try:
+        d = datetime.strptime(str(rt["deal_date"])[:10], "%Y-%m-%d")
+        now = datetime.strptime(ISO_DATE, "%Y-%m-%d")
+        return max(0, (now - d).days)
+    except (TypeError, ValueError):
+        return None
+
+
+def build_imjang_checks(item, dm, age=None, is_rt=None, rt=None):
+    """'이 집에서 꼭 확인할 것 3개' — 기존 단지 데이터만으로 규칙 계산한다."""
+    if is_rt is None:
+        is_rt = str(item.get("cid", "")).startswith("RT_")
+    if rt is None:
+        rt = item.get("rt")
+    if age is None:
+        age, _ = _imjang_age(item)
+    rep = item.get("rep") or {}
+    try:
+        j = float(item.get("j_ratio") or 0)
+    except (TypeError, ValueError):
+        j = 0.0
+    try:
+        hh = int(item.get("hh") or 0)
+    except (TypeError, ValueError):
+        hh = 0
+    ret = []
+
+    def add(title, desc):
+        if any(x[0] == title for x in ret):
+            return
+        ret.append((title, desc))
+
+    if j >= 80.0:
+        add("전세 시세 직접 확인", f"전세가율 {j:g}% · 80% 이상 역전세 주의 구간이에요")
+    if dm.get("is_toheo"):
+        add("실거주 의무·자금조달계획 체크", "토지거래허가구역 — 실거주 의무와 허가 절차를 먼저 확인해요")
+    if age is not None and age >= 15:
+        yy = str(item.get("ym") or "")[:4]
+        add("누수·배관·창호 상태 확인", f"{yy}년 준공 · {age}년차 — 배관·창호·결로 흔적을 봐요")
+    rt_amt = 0.0
+    try:
+        rt_amt = float((rt or {}).get("deal_amt") or 0)
+    except (TypeError, ValueError):
+        rt_amt = 0.0
+    stale_days = _imjang_rt_stale_days(rt)
+    if not is_rt:
+        if rt_amt <= 0:
+            add("최근 거래 공백 이유 확인", "최근 실거래가 없어요 — 호가와 실제 거래 흐름을 물어봐요")
+        elif stale_days is not None and stale_days > 180:
+            add("최근 거래 공백 이유 확인", f"최근 실거래가 {rt.get('deal_date')} 기준이에요 — 그사이 호가·거래를 확인해요")
+    if 70.0 <= j < 80.0:
+        add("전세 보증·갭 점검", f"전세가율 {j:g}% — 전세 매물과 보증보험 가능 여부를 확인해요")
+    diff = (rt or {}).get("diff_avg")
+    if (not is_rt) and rt_amt > 0 and diff is not None:
+        try:
+            df = float(diff)
+        except (TypeError, ValueError):
+            df = 0.0
+        if df <= -5.0:
+            add("실거래 할인 폭 확인", f"최근 실거래가 KB 대비 {df:+.1f}% — 호가와 차이 이유를 물어봐요")
+        elif df >= 5.0:
+            add("호가 상승 근거 확인", f"최근 실거래가 KB 대비 {df:+.1f}% — 상한 돌파 거래인지 확인해요")
+    if hh >= 1000:
+        add("동·호선별 차이 확인", f"{hh:,}세대 대단지 — 동·층·향에 따른 채광·소음을 비교해요")
+    try:
+        gap = float(item.get("gap_man") or 0)
+    except (TypeError, ValueError):
+        gap = 0.0
+    if not dm.get("is_toheo") and gap >= 100000:
+        add("자금 조달 계획 점검", f"필요 갭 {fmt_eok(gap)} — 대출 한도와 현금 계획을 다시 계산해요")
+
+    for t, d in (
+        ("실제 도보 동선 확인", "역·버스·학교까지 직접 걸어 걸리는 시간을 재요"),
+        ("시간대별 소음·주차 확인", "낮과 저녁, 두 번 방문해 소음과 주차를 비교해요"),
+        ("관리비·수리 내역 확인", "관리비·장기수선충당금·최근 수리 내역을 관리사무소에 물어봐요"),
+    ):
+        if len(ret) >= 3:
+            break
+        add(t, d)
+    return ret[:3]
+
+
+def build_imjang_sms(item, is_rt=False):
+    """중개사에게 보낼 문자 초안 — 단지명·전용면적·KB/최근 실거래가와 고정 질문 7개."""
+    rep = item.get("rep") or {}
+    try:
+        area = float(rep.get("area") or 0)
+    except (TypeError, ValueError):
+        area = 0.0
+    area_txt = f"전용 {area:g}㎡" if area > 0 else "해당 평형"
+    sale = rep.get("sale_avg") or 0
+    lease = rep.get("lease_avg") or 0
+    rt = item.get("rt")
+    lines = [f"안녕하세요. {item.get('nm', '')} {area_txt} 매물 문의드려요."]
+    if is_rt or sale <= 0:
+        lines.append(f"KB 시세는 없고 실거래 기준 추정가 {fmt_eok(sale)}으로 보고 있어요.")
+    elif lease > 0:
+        lines.append(f"KB 매매 {fmt_eok(sale)} · KB 전세 {fmt_eok(lease)} 기준으로 보고 있어요.")
+    else:
+        lines.append(f"KB 매매 {fmt_eok(sale)} 기준으로 보고 있어요.")
+    if rt and rt.get("deal_amt"):
+        extra = ""
+        diff = rt.get("diff_avg")
+        if (not is_rt) and diff is not None:
+            try:
+                extra = f" · KB 대비 {float(diff):+.1f}%"
+            except (TypeError, ValueError):
+                extra = ""
+        lines.append(f"최근 실거래는 {fmt_eok(rt['deal_amt'])} ({rt.get('deal_date', '')}{extra}).")
+    else:
+        lines.append("최근 실거래는 아직 없어요.")
+    for i, q in enumerate(IMJANG_REALTOR_QUESTIONS, 1):
+        lines.append(f"{i}. {q}")
+    lines.append("임장 가능한 시간대도 알려주세요. 감사합니다.")
+    return "\n".join(lines)
+
+
+def build_imjang_payload(item, dm=None):
+    """상세 페이지에 심는 임장 준비팩 데이터(JSON 직렬화용). 기존 상세 페이지 수치와 같은 공식."""
+    rep = item.get("rep") or {}
+    if dm is None:
+        dm = evaluate_decision_metrics(item)
+    cid = str(item.get("cid") or "")
+    is_rt = cid.startswith("RT_")
+    try:
+        sale = float(rep.get("sale_avg") or 0)
+    except (TypeError, ValueError):
+        sale = 0.0
+    try:
+        lease = float(rep.get("lease_avg") or 0)
+    except (TypeError, ValueError):
+        lease = 0.0
+    try:
+        area = float(rep.get("area") or 0)
+    except (TypeError, ValueError):
+        area = 0.0
+    py = to_supply_pyeong(area)
+    area_txt = (f"전용 {area:g}㎡" + (f" · 약 {py}평형" if py > 0 else "")) if area > 0 else "전용면적 정보 없음"
+    try:
+        hh = int(item.get("hh") or 0)
+    except (TypeError, ValueError):
+        hh = 0
+    hh_txt = f"{hh:,}세대" if hh > 0 else "세대수 확인중"
+    age, built_txt = _imjang_age(item)
+    if dm["is_toheo"]:
+        cap = 60000 if sale <= 150000 else (40000 if sale <= 250000 else 20000)
+        ltv_amt = min(int(round(sale * 0.40)), cap)
+        ltv_pct = 40
+    else:
+        ltv_pct = 70
+        ltv_amt = int(round(sale * 0.70))
+    live_total = (sale - ltv_amt) + dm["extra_cost_man"]
+    monthly = _calc_pmt_man(ltv_amt, 4.0, 30)
+    rt = item.get("rt")
+    if rt and rt.get("deal_amt"):
+        rt_parts = [fmt_eok(rt["deal_amt"])]
+        if rt.get("deal_date"):
+            rt_parts.append(str(rt["deal_date"]))
+        if (not is_rt) and rt.get("diff_avg") is not None:
+            try:
+                rt_parts.append(f"KB 대비 {float(rt['diff_avg']):+.1f}%")
+            except (TypeError, ValueError):
+                pass
+        rt_txt = " · ".join(rt_parts)
+    else:
+        rt_txt = "최근 실거래 없음"
+    try:
+        j = float(item.get("j_ratio") or 0)
+    except (TypeError, ValueError):
+        j = 0.0
+    j_txt = f"{item.get('j_ratio')}%" if j > 0 else "데이터 없음"
+    checks = build_imjang_checks(item, dm, age=age, is_rt=is_rt, rt=rt)
+    return {
+        "cid": cid,
+        "nm": str(item.get("nm") or ""),
+        "loc": f"{item.get('sgg', '')} {item.get('emd', '')}".strip(),
+        "area": area_txt,
+        "hh": hh_txt,
+        "built": built_txt,
+        "saleLbl": "실거래 기준 추정" if is_rt else "KB 매매",
+        "saleTxt": fmt_eok(sale),
+        "leaseTxt": ("KB 전세 시세 없음" if is_rt else fmt_eok(lease)),
+        "rtTxt": rt_txt,
+        "jTxt": j_txt,
+        "jWarn": j >= 80.0,
+        "toheo": bool(dm["is_toheo"]),
+        "score": int(dm["bargain_score"]),
+        "liveTxt": fmt_eok(live_total),
+        "taxTxt": fmt_eok(dm["tax_man"]),
+        "feeTxt": fmt_eok(dm["fee_man"]),
+        "monthlyTxt": fmt_eok(monthly),
+        "ltvPct": ltv_pct,
+        "checks": [[t, d] for t, d in checks],
+        "sms": build_imjang_sms(item, is_rt=is_rt),
+    }
+
+
+def render_imjang_mount_html(payload, css_ver, js_ver):
+    """상세 페이지 하단 고정 CTA + 임장 시트 마운트 + 데이터/스크립트 태그."""
+    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    safe_json = raw.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    return (
+        '<div class="imjang-cta-bar" id="imjangCtaBar">\n'
+        '  <div class="imjang-cta-bar-in">\n'
+        '    <button type="button" class="imjang-cta" id="imjangCta" aria-haspopup="dialog" aria-controls="imjangSheet" aria-expanded="false">\n'
+        '      <span class="ij-cta-kicker" aria-hidden="true">임장</span>\n'
+        '      <span class="ij-cta-copy"><strong>이 집, 임장 준비하기</strong><small>현장 체크 10개 · 중개사 문자 미리 쓰기</small></span>\n'
+        '      <span class="ij-cta-arrow" aria-hidden="true">→</span>\n'
+        '    </button>\n'
+        '  </div>\n'
+        '</div>\n'
+        '<div id="imjangMount"></div>\n'
+        f'<script id="imjangData" type="application/json">{safe_json}</script>\n'
+        f'<script src="/imjang.js?v={js_ver}" defer></script>'
+    )
+
+
 def render_detail_html(item, title_extra="", nearby=None):
     """개별 단지 상세 페이지도 딥 네이비 + 골드·시안 프리미엄 리서치 카드 테마 적용"""
     rep = item["rep"]
@@ -2418,6 +3152,9 @@ def render_detail_html(item, title_extra="", nearby=None):
     og_img = _esc_html(OG_IMAGE_URL)
     og_img_alt = _esc_html(f"{item['nm']} {item['sgg']} {item['emd']} 필요 현금·실부담 분석 · 내집컷")
     nearby_html = render_nearby_section(item, nearby) if nearby else ""
+    _ij = imjang_assets()
+    imjang_payload = build_imjang_payload(item, dm)
+    imjang_html = render_imjang_mount_html(imjang_payload, _ij["css_ver"], _ij["js_ver"])
 
     return f"""<!DOCTYPE html>
 <html lang="ko">
@@ -2442,13 +3179,14 @@ def render_detail_html(item, title_extra="", nearby=None):
 <meta name="twitter:title" content="{og_title}">
 <meta name="twitter:description" content="{og_desc}">
 <meta name="twitter:image" content="{og_img}">
+<link rel="stylesheet" href="/imjang.css?v={_ij['css_ver']}">
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{ font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; background: #0B101E; color: #F8FAFC; font-size: 16px; line-height: 1.5; background-image: linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px); background-size: 28px 28px; }}
   .nav {{ background: #070B14; border-bottom: 1px solid #1E293B; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }}
   .nav a {{ color: #F8FAFC; text-decoration: none; font-weight: 800; font-size: 14px; }}
   .nav .gold {{ color: #FBBF24; }}
-  .wrap {{ max-width: 480px; margin: 16px auto; padding: 0 16px 80px; }}
+  .wrap {{ max-width: 480px; margin: 16px auto; padding: 0 16px 128px; }}
   .card {{ background: rgba(17, 24, 39, 0.9); border-radius: 18px; padding: 20px; margin-bottom: 12px; border: 1px solid rgba(56,189,248,0.28); }}
   .card.gold-b {{ border-color: rgba(251,191,36,0.4); }}
   .eyebrow {{ font-size: 11.5px; font-weight: 800; color: #FBBF24; letter-spacing: 0.4px; margin-bottom: 4px; }}
@@ -2502,6 +3240,7 @@ def render_detail_html(item, title_extra="", nearby=None):
   <div class="ltv-note">LTV는 무주택·처분조건부 1주택 기준(수도권·규제지역 40%, 비규제 70%) 추정이에요. 생애최초는 지방 비규제 80%(최대 6억) · 수도권·규제지역 70%(시가별 6·4·2억 · 6개월 내 전입 의무)이고, 생애최초 우대가 유리할 때 자동 적용돼요(불리한 구간은 일반 기준). 내 조건으로 바꾸면 등급·대출한도가 바로 다시 계산됩니다.</div>
 {nearby_html}  <a href="/?q={_esc_html(_url_quote(str(item['nm']), safe=''))}" class="btn-main">내 예산으로 다른 단지와 비교하기</a>
 </div>
+{imjang_html}
 <script>if ("serviceWorker" in navigator) {{ navigator.serviceWorker.register("/sw.js").catch(function () {{}}); }}</script>
 </body>
 </html>"""
@@ -5692,6 +6431,8 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   var hasSale = Number(d[6]) > 0;
   document.getElementById("shLoc").innerText = d[2] + " " + d[3] + " · " + fmtHhCount(d[5]);
   document.getElementById("shName").innerText = d[4];
+  var shImjangLink = document.getElementById("shImjangLink");
+  if (shImjangLink) shImjangLink.href = "/apt/" + encodeURIComponent(String(cid)) + ".html#imjang";
   document.getElementById("shArea").innerText = d[25];
   var shPyEl = document.getElementById("shPyeong");
   if (shPyEl) shPyEl.innerText = fmtSupplyPyeong(d[25]) || "-";
@@ -7993,6 +8734,8 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
   .kv.total {{ font-size: 15.5px; font-weight: 900; color: var(--gold); border-top: 1px solid rgba(255,255,255,0.1); margin-top: 6px; padding-top: 10px; }}
   .kv.total strong {{ color: var(--gold); }}
   .sheet-save-btn {{ width: 100%; height: 50px; border: none; border-radius: 14px; background: var(--gold); color: #0B101E; font-size: 16px; font-weight: 900; cursor: pointer; margin-top: 6px; }}
+  .sheet-imjang-link {{ display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; margin-top: 8px; border-radius: 12px; border: 1px solid rgba(246,231,188,0.32); background: rgba(246,231,188,0.07); color: #F6E7BC; font-size: 13.5px; font-weight: 800; text-decoration: none; letter-spacing: -0.2px; }}
+  .sheet-imjang-link:active {{ background: rgba(246,231,188,0.14); }}
   .sheet-save-btn.saved {{ background: #10B981; color: #FFFFFF; }}
 
 .sub-filter-bar{{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap;}}
@@ -8684,6 +9427,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
     </div>
     <button class="sheet-save-btn" id="shCompareBtn" style="margin-top:8px;background:#1E293B;color:#38BDF8;border:1px solid rgba(56,189,248,0.45);" onclick="toggleSheetCompare()">⚖️ 이 단지 비교 담기</button>
     <button class="sheet-save-btn" id="shShareLinkBtn" style="margin-top:8px;background:#1E293B;color:#F8FAFC;border:1px solid rgba(255,255,255,0.22);" onclick="shareSheetLink()">🔗 이 단지·내 조건 공유하기</button>
+    <a class="sheet-imjang-link" id="shImjangLink" href="#">임장 준비팩 · 이 집 임장 준비하기 →</a>
     <div style="text-align:center;font-size:11.5px;color:#94A3B8;margin-top:8px;">가족·배우자 공유 및 블로그·스레드 첨부용 직노20퍼센트 리서치 카드가 저장됩니다</div>
   </div>
 </div>
@@ -9176,6 +9920,11 @@ def main():
         lite_js_ver=lite_js_ver)
     with open("dist/app.js", "w", encoding="utf-8") as f:
         f.write(APP_JS_CODE)
+    _ij_assets = imjang_assets()
+    with open("dist/imjang.js", "w", encoding="utf-8") as f:
+        f.write(_ij_assets["js"])
+    with open("dist/imjang.css", "w", encoding="utf-8") as f:
+        f.write(_ij_assets["css"])
     with open("dist/data.js", "w", encoding="utf-8") as f:
         f.write(full_js)
     with open("dist/data-lite.js", "w", encoding="utf-8") as f:
