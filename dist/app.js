@@ -434,6 +434,8 @@ var currentSheetRow = null;
 var currentSheetTypeIdx = -1;
 var curHh300 = true;
 var curFilterCollapsed = false;
+var landingFocusPending = false; // 쿼리 조건 유입: data-lite 로딩 후 첫 렌더에서 결과로 한 번만 스크롤·포커스
+var needsOwnConditionLanding = false; // cash·inc 없는 share·tax 유입: 대표 프리셋 + "내 조건 10초 비교하기" 안내
 var compareList = [];
 
 function saveFilterState() {
@@ -467,7 +469,11 @@ function restoreFilterState() {
     var rawReg = params.get("reg") || saved.reg || "ALL";
     if (["ALL", "SEOUL", "METRO", "BUSAN", "DAEGU", "DAEJEON", "GWANGJU", "ULSAN", "LOCAL", "GYEONGGI", "INCHEON"].indexOf(rawReg) === -1) rawReg = "ALL";
     curRegion = rawReg;
-    curCash = parseInt(params.get("cash") || saved.cash || "30000", 10) || 30000;
+    // URL 쿼리가 명시돼 있으면 localStorage 저장 조건보다 우선 적용한다 (cash=0도 그대로 인정)
+    var cashRaw = params.get("cash");
+    if (cashRaw === null || cashRaw === "") cashRaw = (saved.cash !== undefined && saved.cash !== null) ? String(saved.cash) : "30000";
+    var pCash = parseInt(cashRaw, 10);
+    curCash = (isNaN(pCash) || pCash < 0) ? 30000 : pCash;
     var rawGoal = params.get("goal") || saved.goal || "MAX";
     curGoal = (["MAX", "REBOUND", "BARGAIN", "SURGE", "SAFE", "NEWBIG"].indexOf(rawGoal) === -1) ? "MAX" : rawGoal;
     var incRaw = params.get("inc");
@@ -476,8 +482,10 @@ function restoreFilterState() {
     if (!isNaN(pInc) && pInc >= 0) curIncome = pInc;
     var pNet = parseInt(params.get("net") || saved.net || "0", 10);
     if (!isNaN(pNet) && pNet >= 0) curNetMonthly = pNet;
-    var pHouses = parseInt(params.get("houses") || saved.houses || "1", 10) || 1;
-    if (pHouses < 1 || pHouses > 4) pHouses = 1;
+    var housesRaw = params.get("houses");
+    if (housesRaw === null || housesRaw === "") housesRaw = (saved.houses !== undefined && saved.houses !== null) ? String(saved.houses) : "1";
+    var pHouses = parseInt(housesRaw, 10);
+    if (isNaN(pHouses) || pHouses < 1 || pHouses > 4) pHouses = 1;
     curHouses = pHouses;
     var pFirst = params.get("first");
     if (pFirst === null || pFirst === undefined) pFirst = saved.first;
@@ -917,12 +925,18 @@ function setFilterCollapsed(collapsed) {
   updateFilterSummary();
 }
 function collapseFilterPanel() {
+  var wrap = document.getElementById("filterPanelWrap");
+  var wasExpanded = !!(wrap && !(wrap.classList && wrap.classList.contains("collapsed")));
   setFilterCollapsed(true);
   var listEl = document.getElementById("listSection");
-  if (listEl) {
+  if (!listEl) return;
+  var scrollToResults = function() {
     try { listEl.scrollIntoView({ behavior: "smooth", block: "start" }); }
     catch (e) { try { listEl.scrollIntoView(true); } catch (e2) {} }
-  }
+  };
+  // 펼쳐진 조건 패널이 max-height(.35s)로 접히며 목록이 위로 올라오므로, 접힘이 끝난 뒤 결과(등급 카드)로 이동한다
+  if (wasExpanded) setTimeout(scrollToResults, 380);
+  else scrollToResults();
 }
 function expandFilterPanel() {
   setFilterCollapsed(false);
@@ -930,6 +944,43 @@ function expandFilterPanel() {
   if (vf) {
     try { vf.scrollIntoView({ behavior: "smooth", block: "start" }); }
     catch (e) { try { vf.scrollIntoView(true); } catch (e2) {} }
+  }
+}
+// ── share·tax 유입 랜딩 보강 ──
+// cash·inc 없는 유입(compare_link·max_card·단순 share·tax): 빈 입력 화면 대신 대표 프리셋과 "내 조건 10초 비교하기" 안내를 먼저 보여 준다.
+function showLandingGuide() {
+  var g = document.getElementById("landingGuide");
+  if (g) g.classList.add("show");
+}
+function openConditionFromGuide() {
+  setFilterCollapsed(false);
+  var panel = document.getElementById("filterPanel");
+  if (panel) {
+    try { panel.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    catch (e) { try { panel.scrollIntoView(true); } catch (e2) {} }
+  }
+}
+// 쿼리 조건(cash·inc·mode·reg…) 유입은 data-lite 로딩 후 첫 렌더에서 한 번만 결과로 스크롤·포커스한다.
+// 자동으로 펼쳐 보여 주는 것이지 사용자 입력 완료(input_complete)로 집계하지 않는다 — collapseFilterPanel()을 부르지 않는다.
+function focusLandingResult() {
+  var card = document.getElementById("flexCard");
+  var guide = document.getElementById("landingGuide");
+  if (typeof needsOwnConditionLanding !== "undefined" && needsOwnConditionLanding) {
+    // 대표 프리셋·안내가 첫 화면에 바로 보이도록 스크롤은 하지 않고 안내 쪽으로 포커스만 옮긴다
+    if (guide) {
+      guide.setAttribute("tabindex", "-1");
+      try { guide.focus({ preventScroll: true }); } catch (e) {}
+    }
+    return;
+  }
+  if (card) {
+    card.setAttribute("tabindex", "-1");
+    try { card.focus({ preventScroll: true }); } catch (e) {}
+  }
+  var sec = document.getElementById("listSection");
+  if (sec) {
+    try { sec.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    catch (e) { try { sec.scrollIntoView(true); } catch (e2) {} }
   }
 }
 
@@ -1386,6 +1437,7 @@ function setIncome(inc) {
 
 // ── 첫 화면 대표 조건 프리셋 ──
 var QUICK_PRESETS = {
+  cash1_inc5_first: { cash: 10000, inc: 5000, first: 1 },
   cash2_inc6: { cash: 20000, inc: 6000 },
   cash3_inc8: { cash: 30000, inc: 8000 },
   cash5_inc10: { cash: 50000, inc: 10000 }
@@ -1393,7 +1445,7 @@ var QUICK_PRESETS = {
 function syncQuickPresets() {
   document.querySelectorAll(".preset-chip").forEach(function(el) {
     var p = QUICK_PRESETS[el.getAttribute("data-preset")];
-    var on = !!p && Number(curCash) === p.cash && Number(curIncome) === p.inc;
+    var on = !!p && Number(curCash) === p.cash && Number(curIncome) === p.inc && (curFirstHome ? 1 : 0) === (p.first ? 1 : 0);
     el.classList.toggle("active", on);
     el.setAttribute("aria-pressed", on ? "true" : "false");
   });
@@ -1403,6 +1455,8 @@ function applyQuickPreset(id) {
   if (!p) return;
   curCash = p.cash;
   curIncome = p.inc;
+  curFirstHome = p.first ? 1 : 0;
+  if (curFirstHome) curHouses = 1;
   var cashPresets = [10000, 20000, 30000, 50000, 100000];
   var inCashPreset = cashPresets.indexOf(curCash) !== -1;
   document.querySelectorAll(".bud-btn").forEach(function(el) {
@@ -1419,6 +1473,10 @@ function applyQuickPreset(id) {
   if (cashRange) cashRange.value = Math.min(150000, Math.max(5000, curCash));
   var cashLbl = document.getElementById("customCashLabel");
   if (cashLbl) cashLbl.innerText = fmtEok(curCash);
+  document.querySelectorAll(".house-btn").forEach(function(el) {
+    el.classList.toggle("active", parseInt(el.getAttribute("data-h"), 10) === curHouses);
+  });
+  if (typeof syncFirstHomeBtn === "function") syncFirstHomeBtn();
   document.querySelectorAll(".inc-btn").forEach(function(el) {
     el.classList.toggle("active", parseInt(el.getAttribute("data-inc"), 10) === curIncome);
   });
@@ -1915,6 +1973,11 @@ function renderAll() {
   renderNewOpenBanner();
   renderThresholdCard();
   renderFlexCard();
+  // 쿼리 조건 유입: data-lite(또는 data.js) 로딩 후 첫 렌더에서 결과로 자연스럽게 스크롤·포커스
+  if (landingFocusPending && (isFullLoaded || (typeof isLiteLoaded !== "undefined" && isLiteLoaded))) {
+    landingFocusPending = false;
+    setTimeout(focusLandingResult, 80);
+  }
   var subWrap = document.getElementById("subFilterWrap");
   if (subWrap) subWrap.style.display = (curView === "FILTER") ? "" : "none";
   updateCompareBar();
@@ -4077,6 +4140,16 @@ if (__thrEl && __thrEl.addEventListener) {
 var initQ = new URLSearchParams(location.search).get("q");
 var initParams = new URLSearchParams(location.search);
 var hasFilterQuery = ["mode", "reg", "cash", "goal", "inc", "net", "houses", "first", "hh300"].some(function(k) { return initParams.has(k); });
+var hasBudgetQuery = initParams.has("cash") || initParams.has("inc");
+var initUtmSource = String(initParams.get("utm_source") || "").toLowerCase();
+var initUtmCampaign = String(initParams.get("utm_campaign") || "").toLowerCase();
+var isShareLanding = initUtmSource === "share" || initUtmCampaign === "max_card" || initUtmCampaign === "compare_link";
+var isTaxLanding = initUtmSource === "tax" || initUtmCampaign === "salary_to_tier";
+// cash·inc 없는 share·tax 유입(compare_link·max_card·단순 share·tax): 대표 프리셋 + "내 조건 10초 비교하기" 안내를 먼저 보여 준다
+needsOwnConditionLanding = (isShareLanding || isTaxLanding) && !hasBudgetQuery;
+// 조건 쿼리(cash·inc·mode·reg…) 유입: localStorage 저장 조건보다 URL 쿼리를 우선해 패널을 접고 결과·등급 성적표를 바로 펼친다
+var autoResultLanding = hasFilterQuery || needsOwnConditionLanding;
+landingFocusPending = autoResultLanding;
 restoreFilterState();
 compareList = loadCompareList();
 rebuildMap();
@@ -4087,7 +4160,12 @@ if (initQ) {
   document.getElementById("qInput").value = initQ;
   setView("SEARCH");
 } else {
-  curFilterCollapsed = hasFilterQuery;
+  if (needsOwnConditionLanding) showLandingGuide();
+  // 쿼리 조건 랜딩은 펼쳐진 조건 패널이 접히는 애니메이션 없이 바로 접힌 상태로 시작한다
+  var __fw = document.getElementById("filterPanelWrap");
+  if (autoResultLanding && __fw && __fw.style) __fw.style.transition = "none";
+  curFilterCollapsed = autoResultLanding;
   updateFilterSummary();
+  if (autoResultLanding && __fw && __fw.style) setTimeout(function() { __fw.style.transition = ""; }, 60);
   renderAll();
 }

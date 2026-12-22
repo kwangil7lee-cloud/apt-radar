@@ -18,7 +18,7 @@
 |---|---|
 | `visit` | 앱 진입 (utm_source·기기 구분, utm_campaign이 있으면 `campaign` 함께 기록) |
 | `input_start` | 조건 패널 첫 조작 또는 첫 화면 원클릭 프리셋 클릭 |
-| `preset_click` | 첫 화면 원클릭 프리셋 클릭 (`preset`: `cash2_inc6` / `cash3_inc8` / `cash5_inc10`) |
+| `preset_click` | 첫 화면 원클릭 프리셋 클릭 (`preset`: `cash1_inc5_first` / `cash2_inc6` / `cash3_inc8` / `cash5_inc10`) |
 | `input_complete` | "조건 적용하고 단지 목록 보기" 클릭 · 원클릭 프리셋 클릭 (금액 구간 포함) |
 | `result_view` | 같은 클릭 시 결과 수 구간 |
 | `empty_result` | 결과가 0개일 때 |
@@ -32,7 +32,9 @@
 | `flex_share` | 내 조건 등급표 `성적표 이미지 공유` 클릭 (`grade`, `mode`: `native` 공유 시트 / `download` 폴백 저장) |
 | `flex_copy` | 내 조건 등급표 공유 문구 복사 (`grade`, `mode`: `text` 문구만 / `link` 링크 포함 / `compare` 배우자·친구와 조건 비교 링크) |
 
-- 원클릭 프리셋은 고정된 3개 조합(현금 2억·연봉 6천 / 3억·8천 / 5억·1억)의 이름만 보내고, 사용자가 직접 입력한 금액은 보내지 않는다.
+- 원클릭 프리셋은 고정된 4개 조합(현금 1억·연봉 5천·생애최초 무주택 `cash1_inc5_first` / 현금 2억·연봉 6천 / 3억·8천 / 5억·1억)의 이름만 보내고, 사용자가 직접 입력한 금액은 보내지 않는다.
+- 조건 쿼리(`cash`·`inc`·`mode`·`reg` 등)로 들어온 방문(`tax` CTA·`compare_link`·`apt_detail`·`seo_list`)은 `localStorage`에 저장된 조건이 있어도 URL 쿼리를 우선 적용하고, `data-lite.js` 로드 직후 필터 패널을 접은 채 결과 목록과 등급 성적표 카드를 자동으로 펼친다. **이 자동 표시는 `input_start`·`input_complete`·`result_view`로 집계하지 않는다** — 사용자가 원클릭 프리셋을 탭하거나 조건 패널을 조작·적용했을 때만 기존 규칙대로 집계된다.
+- `cash`·`inc`가 없는 `compare_link`·`max_card`·단순 `utm_source=share`·`tax` 유입에는 첫 화면 대표 프리셋 영역에 `내 조건 10초 비교하기` 안내(대표 조건 탭 또는 내 현금·연봉 직접 입력)를 띄우고 필터 패널을 접어 결과 카드가 바로 보이게 한다. 이 안내 표시도 집계 이벤트를 늘리지 않는다.
 - 내 조건 레이더의 '요약 + 링크 복사' 버튼은 기존 `shareOrCopyLink`를 거쳐 `share_link`로 집계된다(새 이벤트 없음).
 - `flex_*` 이벤트 props는 `grade`(등급 한 글자 `s`/`a`/`b`/`c`/`d`)와 선택 항목만 보낸다. 현금·연소득·실부담 금액과 단지명은 이미지·문구·이벤트 어디에도 넣지 않는다(서버가 소문자화).
 - 등급표 공유 문구의 링크(`https://apt-radar-5gh.pages.dev/?utm_source=share&utm_campaign=max_card`)로 들어온 방문은 기존 `visit` 이벤트의 `source` 값(`share`)으로 그대로 집계된다 — `cnt:YYYY-MM-DD:visit:src:share`, `ucnt:YYYY-MM-DD:visit`에 포함. 별도 출처 목록 없이 `utm_source` 값을 그대로 쓰므로 추가 설정은 없다.
