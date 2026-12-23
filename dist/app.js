@@ -3318,6 +3318,7 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   }
 
   syncSheetFavBtn();
+  syncSheetImjangBtn();
   syncSheetCompareBtn();
   document.getElementById("sheetBackdrop").classList.add("open");
 }
@@ -3679,6 +3680,86 @@ function toggleSheetFav() {
   updateFavBadge();
   syncSheetFavBtn();
   if (curView === "FAV") renderAll();
+}
+
+// ── 임장 준비팩 Stage 2: 메인 상세 시트에서 임장 대상 저장 + 비교용 메타 스냅샷 ──
+// 상세 페이지(/apt/{cid}.html)의 임장 준비팩과 같은 localStorage 키(naejipcut_imjang_v1)를 쓴다.
+var IMJANG_LS_KEY = "naejipcut_imjang_v1";
+function readImjangStore() {
+  try {
+    var o = JSON.parse(localStorage.getItem(IMJANG_LS_KEY) || "{}");
+    return (o && typeof o === "object" && !Array.isArray(o)) ? o : {};
+  } catch (e) { return {}; }
+}
+function writeImjangStore(store) {
+  try { localStorage.setItem(IMJANG_LS_KEY, JSON.stringify(store)); } catch (e) {}
+}
+function buildImjangMetaFromRow(cid, d) {
+  if (!d) return null;
+  var sale = Number(d[6]) || 0;
+  var isToheo = d[26] === 1;
+  var loan = 0;
+  if (sale > 0) {
+    if (isToheo) {
+      var cap = sale <= 150000 ? 60000 : (sale <= 250000 ? 40000 : 20000);
+      loan = Math.min(Math.round(sale * 0.40), cap);
+    } else {
+      loan = Math.round(sale * 0.70);
+    }
+  }
+  var needCash = sale > 0 ? (sale - loan) + (Number(d[11]) || 0) + (Number(d[12]) || 0) : 0;
+  var monthly = loan > 0 ? Math.round(calcPMTMan(loan, 4.0, 30)) : 0;
+  var area = Number(d[25]) || 0;
+  var areaTxt = area > 0 ? ("전용 " + area + "㎡" + (fmtSupplyPyeong(area) ? " · " + fmtSupplyPyeong(area) : "")) : "";
+  return {
+    name: String(d[4] || ""),
+    region: ((d[2] || "") + " " + (d[3] || "")).trim(),
+    area: areaTxt,
+    kbSale: sale > 0 ? sale : null,
+    needCash: needCash > 0 ? needCash : null,
+    monthly: monthly > 0 ? monthly : null,
+    jeonseRate: Number(d[8]) > 0 ? Number(d[8]) : null,
+    gapScore: (typeof d[13] === "number") ? d[13] : null,
+    url: "/apt/" + encodeURIComponent(String(cid)) + ".html",
+    updatedAt: Date.now()
+  };
+}
+function isSheetImjangSaved(cid) {
+  if (!cid) return false;
+  var st = readImjangStore()[String(cid)];
+  return !!(st && st.saved);
+}
+function syncSheetImjangBtn() {
+  var btn = document.getElementById("shImjangSaveBtn");
+  if (!btn) return;
+  var saved = isSheetImjangSaved(currentSheetCid);
+  btn.classList.toggle("is-saved", saved);
+  btn.setAttribute("aria-pressed", saved ? "true" : "false");
+  var txt = document.getElementById("shImjangSaveTxt");
+  if (txt) txt.innerText = saved ? "임장 목록에 담김 ✓" : "임장 대상으로 담기";
+}
+function toggleSheetImjang() {
+  if (!currentSheetCid || !currentSheetRow) return;
+  var Core = window.NaejipcutImjangCore;
+  var meta = buildImjangMetaFromRow(currentSheetCid, currentSheetRow);
+  var nowSaved = !isSheetImjangSaved(currentSheetCid);
+  if (Core && typeof Core.setSaved === "function") {
+    var res = Core.setSaved(currentSheetCid, meta, nowSaved);
+    nowSaved = !!res.saved;
+  } else {
+    var store = readImjangStore();
+    var key = String(currentSheetCid);
+    var st = (store[key] && typeof store[key] === "object") ? store[key] : {};
+    if (nowSaved) { st.saved = true; st.savedAt = Date.now(); }
+    else { delete st.saved; delete st.savedAt; }
+    st.meta = meta;
+    st.updatedAt = Date.now();
+    store[key] = st;
+    writeImjangStore(store);
+  }
+  syncSheetImjangBtn();
+  if (Core && typeof Core.syncMainEntry === "function") Core.syncMainEntry();
+  if (window.radarTrack) window.radarTrack("imjang_save", { action: nowSaved ? "add" : "remove", from: "main" });
 }
 
 // ===== 2개 단지 VS 비교 모드 =====

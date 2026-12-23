@@ -339,7 +339,7 @@ class ImjangStaticBuildTest(unittest.TestCase):
         for ev in ("imjang_open", "imjang_check", "imjang_copy_msg"):
             self.assertIn('"%s"' % ev, self.event_js)
             self.assertIn("`%s`" % ev, self.doc)
-        self.assertIn("이벤트 18개", self.doc)
+        self.assertIn("이벤트 21개", self.doc)
         self.assertIn("naejipcut_imjang_v1", self.doc)
         self.assertIn("서버 업로드 없이", self.doc)
 
@@ -416,7 +416,8 @@ class ImjangCoreRuntimeTest(unittest.TestCase):
         self.assertEqual(len(re.findall(r'<div class="ij-row[" ]', html)), 10)
         self.assertEqual(html.count('class="ij-opt"'), 30)
         self.assertEqual(html.count('class="ij-photo-chip"'), 5)
-        self.assertEqual(html.count('aria-pressed="false"'), 30)
+        # 좋음/보통/나쁨 버튼 30개 모두 초기 미선택 (저장 토글 버튼은 제외)
+        self.assertEqual(len(re.findall(r'class="ij-opt" data-idx="\d+" data-rating="[a-z]+" aria-pressed="false"', html)), 30)
         self.assertEqual(html.count('class="ij-check-no"'), 3)
         self.assertIn("0/10 체크", html)
         # 질문 7개만 details 안에
