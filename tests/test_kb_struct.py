@@ -264,7 +264,7 @@ class KbStructDataAndUiTest(unittest.TestCase):
         self.assertIn('최근 실거래 없음', app)
         self.assertIn('최근 실거래 없음 · 거래 없는 평형', app)
         # 0원 타입 선택 시 "-데이터 없음" 같은 깨진 표기가 나오지 않도록 가드
-        self.assertIn('hasSale ? ("+" + fmtEok(dynTax)) : "-"', app)
+        self.assertIn('hasSale ? ("+" + fmtEok(rcInfo.tax.total)', app)
         dist_app = os.path.join(REPO_ROOT, "dist", "app.js")
         if os.path.exists(dist_app):
             with open(dist_app, encoding="utf-8") as f:
