@@ -137,10 +137,10 @@ var IMJANG_CONFIG = {"lsKey":"naejipcut_imjang_v1","items":["채광·방향","�
           '</div>' +
           '<div class="ij-body">' +
             '<section class="ij-panel" id="ijPanelPrep" role="tabpanel" aria-labelledby="ijTabBtnPrep">' +
-              '<dl class="ij-facts">' + factsHtml + '</dl>' +
-              moneyHtml +
-              '<div class="ij-sec"><div class="ij-sec-title">이 집에서 꼭 확인할 것 3개</div><div class="ij-sec-sub">단지 데이터에서 자동으로 뽑은 확인 포인트예요</div>' + checksHtml + '</div>' +
-              '<div class="ij-sms-card"><div class="ij-sec-title">중개사에게 보낼 문자</div><div class="ij-sec-sub">그대로 복사해 문자·카톡으로 보내 보세요</div>' +
+              '<div class="ij-card gold-b"><h3>01. 이 집 정보</h3><dl class="ij-facts">' + factsHtml + '</dl></div>' +
+              '<div class="ij-card gold-b"><h3>02. 필요 현금 · 월 원리금</h3>' + moneyHtml + '</div>' +
+              '<div class="ij-card"><h3>03. 이 집에서 꼭 확인할 것 3개</h3><div class="ij-sec-sub">단지 데이터에서 자동으로 뽑은 확인 포인트예요</div>' + checksHtml + '</div>' +
+              '<div class="ij-card purple-b ij-sms-card"><h3>04. 중개사에게 보낼 문자</h3><div class="ij-sec-sub">그대로 복사해 문자·카톡으로 보내 보세요</div>' +
                 '<pre class="ij-sms" id="ijSmsText">' + esc(D.sms || "") + '</pre>' +
                 '<button type="button" class="ij-copy" id="ijCopyBtn"><span id="ijCopyLabel">문자 복사</span></button>' +
                 '<div class="ij-sr" id="ijCopyStatus" role="status" aria-live="polite"></div>' +
@@ -149,9 +149,9 @@ var IMJANG_CONFIG = {"lsKey":"naejipcut_imjang_v1","items":["채광·방향","�
             '</section>' +
             '<section class="ij-panel" id="ijPanelCheck" role="tabpanel" aria-labelledby="ijTabBtnCheck" hidden>' +
               '<div class="ij-progress-row"><span class="ij-progress" id="ijProgress">' + esc(progressLabel(initialState)) + '</span><span class="ij-localnote">' + esc(CFG.localNote) + '</span></div>' +
-              '<div class="ij-list" id="ijList">' + rowsHtml + '</div>' +
-              '<div class="ij-photo"><div class="ij-sec-title">사진 찍을 자리 5곳</div><div class="ij-photo-grid">' + spotsHtml + '</div><div class="ij-note">' + esc(CFG.photoNote) + '</div></div>' +
-              '<div class="ij-signal"><strong>추가 확인·협상 신호</strong><p>' + esc(CFG.signalNote) + '</p></div>' +
+              '<div class="ij-card gold-b"><h3>05. 현장 체크 10개</h3><div class="ij-list" id="ijList">' + rowsHtml + '</div></div>' +
+              '<div class="ij-card"><h3>06. 사진 찍을 자리 5곳</h3><div class="ij-photo"><div class="ij-photo-grid">' + spotsHtml + '</div><div class="ij-note">' + esc(CFG.photoNote) + '</div></div></div>' +
+              '<div class="ij-card ij-signal"><h3>07. 추가 확인·협상 신호</h3><p>' + esc(CFG.signalNote) + '</p></div>' +
             '</section>' +
           '</div>' +
         '</div>' +
