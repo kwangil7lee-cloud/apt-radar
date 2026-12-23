@@ -13,6 +13,7 @@ const EVENTS = new Set([
   "return_visit", "new_homes_view", "preset_click",
   "flex_save", "flex_share", "flex_copy",
   "imjang_open", "imjang_check", "imjang_copy_msg",
+  "imjang_save", "imjang_compare_open", "imjang_judge_copy",
 ]);
 
 function json(obj, status) {

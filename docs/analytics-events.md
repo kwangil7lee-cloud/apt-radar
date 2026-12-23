@@ -12,7 +12,7 @@
 - 익명 ID는 브라우저 localStorage에만 두고, 서버에는 해시값만 저장해 일별 고유 사용자 수를 센다.
 - 내 조건(현금·연소득 등)은 지금처럼 브라우저에만 저장된다.
 
-## 이벤트 18개
+## 이벤트 21개
 
 | 이벤트 | 발생 지점 |
 |---|---|
@@ -34,6 +34,9 @@
 | `imjang_open` | 단지 상세 페이지 임장 준비팩 시트 열기 (`from`: `cta` CTA 버튼 / `hash` `#imjang` 진입) |
 | `imjang_check` | 같은 단지에서 현장 체크 항목을 처음 하나 이상 표시했을 때 (브라우저당 단지별 1회, 클릭마다 반복 전송하지 않음) |
 | `imjang_copy_msg` | 임장 준비팩의 `문자 복사` 성공 |
+| `imjang_save` | 임장 대상으로 담기/빼기 (`action`: `add`/`remove`, `from`: `detail` 상세 임장 준비팩 / `main` 메인 상세 시트·메인 비교표) |
+| `imjang_compare_open` | `③ 비교·판단` 탭 또는 메인 앱 `임장 비교·판단` 비교표 열기 (`count`: 담긴 단지 수) |
+| `imjang_judge_copy` | `③ 비교·판단`의 `비교 요약 복사` 성공 (`count`: 담긴 단지 수) |
 
 - 원클릭 프리셋은 고정된 4개 조합(현금 1억·연봉 5천·생애최초 무주택 `cash1_inc5_first` / 현금 2억·연봉 6천 / 3억·8천 / 5억·1억)의 이름만 보내고, 사용자가 직접 입력한 금액은 보내지 않는다.
 - 조건 쿼리(`cash`·`inc`·`mode`·`reg` 등)로 들어온 방문(`tax` CTA·`compare_link`·`apt_detail`·`seo_list`)은 `localStorage`에 저장된 조건이 있어도 URL 쿼리를 우선 적용하고, `data-lite.js` 로드 직후 필터 패널을 접은 채 결과 목록과 등급 성적표 카드를 자동으로 펼친다. **이 자동 표시는 `input_start`·`input_complete`·`result_view`로 집계하지 않는다** — 사용자가 원클릭 프리셋을 탭하거나 조건 패널을 조작·적용했을 때만 기존 규칙대로 집계된다.
@@ -43,6 +46,7 @@
 - 등급표 공유 문구의 링크(`https://apt-radar-5gh.pages.dev/?utm_source=share&utm_campaign=max_card`)로 들어온 방문은 기존 `visit` 이벤트의 `source` 값(`share`)으로 그대로 집계된다 — `cnt:YYYY-MM-DD:visit:src:share`, `ucnt:YYYY-MM-DD:visit`에 포함. 별도 출처 목록 없이 `utm_source` 값을 그대로 쓰므로 추가 설정은 없다.
 - `utm_campaign`이 붙은 방문은 `visit` 이벤트의 `campaign` prop으로도 함께 집계된다 — `cnt:YYYY-MM-DD:visit:campaign:max_card` / `compare_link` / `detail_to_tier`.
 - **임장 준비팩**(`/apt/{cid}.html`의 `이 집, 임장 준비하기` CTA → 시트)은 로그인·외부 API·서버 업로드 없이 동작한다. 체크 결과는 그 브라우저의 `localStorage`(`naejipcut_imjang_v1`)에만 저장하고, 이벤트 props에는 `from`(cta/hash)만 보낸다. 단지명·금액·체크 내용은 보내지 않는다. 같은 브라우저는 메인 앱과 같은 익명 ID(`jikno_radar_anon`)를 쓰고 `?radar_self=1` 제외를 그대로 따른다.
+- **임장 2단계(저장·비교·판단)**는 같은 `naejipcut_imjang_v1`에 단지별 `saved`(임장 대상), `memo`(한 줄 메모), 표시용 메타 스냅샷(단지명·지역·면적·추정 실부담·월 원리금·전세가율·급매 점수)만 브라우저에 저장한다. 판단은 체크리스트·입력 조건 기준의 규칙 기반 참고 분류이며 투자·매수 자문이 아니다. `imjang_save`·`imjang_compare_open`·`imjang_judge_copy` props에는 `action`·`from`·`count`만 보내고 **메모 문구·현금·금액·단지명은 보내지 않는다**. 메인 앱의 `임장 비교·판단` 진입 바는 저장·체크한 임장 단지가 1곳 이상일 때만 보인다.
 - **배우자·친구와 조건 비교하기**는 `flex_copy`(`mode: compare`)로 집계한다. 복사되는 링크는 `mode`·`reg`·`goal`·`hh300` 맥락과 `utm_source=share&utm_campaign=compare_link`만 담고, **현금·연소득·실부담 금액과 단지명은 링크·문구 어디에도 넣지 않는다**(금액 비공개 기본).
 - 상세 페이지(`/apt/{cid}.html`)의 **등급 체크 CTA**는 `?mode=LIVE&reg={지역}&cash={이 단지 필요 실부담}&goal=MAX&hh300={0|1}&utm_source=apt_detail&utm_campaign=detail_to_tier`로 메인 화면을 연다. `cash`는 사용자의 입력 금액이 아니라 그 단지의 공개된 필요 실부담을 미리 채우는 값이며, 유입은 `visit`의 `source=apt_detail`·`campaign=detail_to_tier`로 집계된다.
 - **예산×지역 SEO 랜딩 페이지**(`/list/{slug}`, 예: `/list/seoul-3eok`)의 `내 정확한 등급·성적표 계산하기` CTA는 `?mode=LIVE&reg={지역}&cash={예산}&goal=MAX&houses=1&hh300=1&inc=0&first={0|1}&utm_source=seo_list&utm_campaign=budget_region_landing`로 메인 화면을 연다. 유입은 `visit`의 `source=seo_list`·`campaign=budget_region_landing`으로 자동 집계된다(새 이벤트 없음).

@@ -113,7 +113,7 @@ class CompareShareStaticTest(unittest.TestCase):
             "apt_detail",
             "`compare`",
             "campaign` prop",
-            "이벤트 18개",
+            "이벤트 21개",
         ]:
             self.assertIn(needle, self.doc)
 
