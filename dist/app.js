@@ -1442,10 +1442,21 @@ var QUICK_PRESETS = {
   cash3_inc8: { cash: 30000, inc: 8000 },
   cash5_inc10: { cash: 50000, inc: 10000 }
 };
+// 6억~20억 가로 스크롤 칩: 현금만 바꾸고 현재 연소득·주택 수·필터는 그대로 둔다
+var QUICK_CASH_STRIP = {
+  cash6: 60000, cash8: 80000, cash10: 100000, cash12: 120000,
+  cash14: 140000, cash16: 160000, cash18: 180000, cash20: 200000
+};
 function syncQuickPresets() {
   document.querySelectorAll(".preset-chip").forEach(function(el) {
     var p = QUICK_PRESETS[el.getAttribute("data-preset")];
     var on = !!p && Number(curCash) === p.cash && Number(curIncome) === p.inc && (curFirstHome ? 1 : 0) === (p.first ? 1 : 0);
+    el.classList.toggle("active", on);
+    el.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  document.querySelectorAll(".preset-more-chip").forEach(function(el) {
+    var v = QUICK_CASH_STRIP[el.getAttribute("data-more-preset")];
+    var on = v != null && Number(curCash) === v;
     el.classList.toggle("active", on);
     el.setAttribute("aria-pressed", on ? "true" : "false");
   });
@@ -1477,6 +1488,38 @@ function applyQuickPreset(id) {
     el.classList.toggle("active", parseInt(el.getAttribute("data-h"), 10) === curHouses);
   });
   if (typeof syncFirstHomeBtn === "function") syncFirstHomeBtn();
+  document.querySelectorAll(".inc-btn").forEach(function(el) {
+    el.classList.toggle("active", parseInt(el.getAttribute("data-inc"), 10) === curIncome);
+  });
+  showLimit = 25;
+  renderAll();
+  if (window && typeof window.radarTrack === "function") {
+    window.radarTrack("input_start", {}, true);
+    window.radarTrack("preset_click", { preset: id });
+  }
+  collapseFilterPanel();
+}
+function applyCashStripPreset(id) {
+  var cash = QUICK_CASH_STRIP[id];
+  if (cash == null) return;
+  if (!curIncome || Number(curIncome) <= 0) curIncome = 10000;
+  curCash = cash;
+  var cashPresets = [10000, 20000, 30000, 50000, 100000];
+  var inCashPreset = cashPresets.indexOf(curCash) !== -1;
+  document.querySelectorAll(".bud-btn").forEach(function(el) {
+    if (el.getAttribute("data-v") == null) return;
+    el.classList.toggle("active", parseInt(el.getAttribute("data-v"), 10) === curCash);
+  });
+  var customBtn = document.getElementById("btnCustomCash");
+  if (customBtn) customBtn.classList.toggle("active", !inCashPreset);
+  var customWrap = document.getElementById("customCashWrap");
+  if (customWrap) customWrap.style.display = inCashPreset ? "none" : "block";
+  var cashNum = document.getElementById("cashNum");
+  if (cashNum) cashNum.value = curCash;
+  var cashRange = document.getElementById("cashRange");
+  if (cashRange) cashRange.value = Math.min(150000, Math.max(5000, curCash));
+  var cashLbl = document.getElementById("customCashLabel");
+  if (cashLbl) cashLbl.innerText = fmtEok(curCash);
   document.querySelectorAll(".inc-btn").forEach(function(el) {
     el.classList.toggle("active", parseInt(el.getAttribute("data-inc"), 10) === curIncome);
   });

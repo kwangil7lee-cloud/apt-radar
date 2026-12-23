@@ -5469,10 +5469,21 @@ var QUICK_PRESETS = {
   cash3_inc8: { cash: 30000, inc: 8000 },
   cash5_inc10: { cash: 50000, inc: 10000 }
 };
+// 6억~20억 가로 스크롤 칩: 현금만 바꾸고 현재 연소득·주택 수·필터는 그대로 둔다
+var QUICK_CASH_STRIP = {
+  cash6: 60000, cash8: 80000, cash10: 100000, cash12: 120000,
+  cash14: 140000, cash16: 160000, cash18: 180000, cash20: 200000
+};
 function syncQuickPresets() {
   document.querySelectorAll(".preset-chip").forEach(function(el) {
     var p = QUICK_PRESETS[el.getAttribute("data-preset")];
     var on = !!p && Number(curCash) === p.cash && Number(curIncome) === p.inc && (curFirstHome ? 1 : 0) === (p.first ? 1 : 0);
+    el.classList.toggle("active", on);
+    el.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  document.querySelectorAll(".preset-more-chip").forEach(function(el) {
+    var v = QUICK_CASH_STRIP[el.getAttribute("data-more-preset")];
+    var on = v != null && Number(curCash) === v;
     el.classList.toggle("active", on);
     el.setAttribute("aria-pressed", on ? "true" : "false");
   });
@@ -5504,6 +5515,38 @@ function applyQuickPreset(id) {
     el.classList.toggle("active", parseInt(el.getAttribute("data-h"), 10) === curHouses);
   });
   if (typeof syncFirstHomeBtn === "function") syncFirstHomeBtn();
+  document.querySelectorAll(".inc-btn").forEach(function(el) {
+    el.classList.toggle("active", parseInt(el.getAttribute("data-inc"), 10) === curIncome);
+  });
+  showLimit = 25;
+  renderAll();
+  if (window && typeof window.radarTrack === "function") {
+    window.radarTrack("input_start", {}, true);
+    window.radarTrack("preset_click", { preset: id });
+  }
+  collapseFilterPanel();
+}
+function applyCashStripPreset(id) {
+  var cash = QUICK_CASH_STRIP[id];
+  if (cash == null) return;
+  if (!curIncome || Number(curIncome) <= 0) curIncome = 10000;
+  curCash = cash;
+  var cashPresets = [10000, 20000, 30000, 50000, 100000];
+  var inCashPreset = cashPresets.indexOf(curCash) !== -1;
+  document.querySelectorAll(".bud-btn").forEach(function(el) {
+    if (el.getAttribute("data-v") == null) return;
+    el.classList.toggle("active", parseInt(el.getAttribute("data-v"), 10) === curCash);
+  });
+  var customBtn = document.getElementById("btnCustomCash");
+  if (customBtn) customBtn.classList.toggle("active", !inCashPreset);
+  var customWrap = document.getElementById("customCashWrap");
+  if (customWrap) customWrap.style.display = inCashPreset ? "none" : "block";
+  var cashNum = document.getElementById("cashNum");
+  if (cashNum) cashNum.value = curCash;
+  var cashRange = document.getElementById("cashRange");
+  if (cashRange) cashRange.value = Math.min(150000, Math.max(5000, curCash));
+  var cashLbl = document.getElementById("customCashLabel");
+  if (cashLbl) cashLbl.innerText = fmtEok(curCash);
   document.querySelectorAll(".inc-btn").forEach(function(el) {
     el.classList.toggle("active", parseInt(el.getAttribute("data-inc"), 10) === curIncome);
   });
@@ -9368,6 +9411,17 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
   @media (hover: hover) {{
     .preset-chip:hover {{ border-color: rgba(232,197,106,0.55); }}
   }}
+  /* 6억~20억 가로 스크롤 칩: 2×2 대표 조건 아래 조용한 한 줄 보조 스트립 */
+  .preset-more-row {{ position: relative; z-index: 1; display: flex; align-items: center; gap: 7px; margin-top: 7px; min-width: 0; }}
+  .pm-label {{ flex: 0 0 auto; font-size: 10px; font-weight: 700; color: #8D9BB0; letter-spacing: -0.1px; white-space: nowrap; }}
+  .preset-more-scroll {{ flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: nowrap; align-items: center; gap: 5px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; -ms-overflow-style: none; padding: 1px 1px 1px 0; }}
+  .preset-more-scroll::-webkit-scrollbar {{ display: none; }}
+  .preset-more-chip {{ flex: 0 0 auto; min-height: 34px; padding: 0 11px; border-radius: 999px; border: 1px solid rgba(148,163,184,0.26); background: rgba(11,16,30,0.62); color: #B6C2D4; font-family: inherit; font-size: 11.5px; font-weight: 700; letter-spacing: -0.1px; line-height: 1; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; box-shadow: inset 0 1px 0 rgba(255,255,255,0.05); transition: border-color .15s ease, background .15s ease, color .15s ease, transform .12s ease; }}
+  .preset-more-chip:active {{ transform: scale(0.97); }}
+  .preset-more-chip.active {{ border-color: rgba(255,240,205,0.82); background: linear-gradient(135deg, #F8E8BC 0%, #E8CA7C 48%, #D0A651 100%); color: #101A2E; font-weight: 900; box-shadow: 0 3px 12px rgba(212,175,55,0.26), inset 0 1px 0 rgba(255,255,255,0.55); }}
+  @media (hover: hover) {{
+    .preset-more-chip:hover {{ border-color: rgba(148,163,184,0.48); color: #D7E0EC; }}
+  }}
   /* 크리스마스 시즌 테마: KST 2026-12-01 ~ 12-25 23:59:59 한정 (JS가 body.xmas-season 부여, 12/26 자동 해제) */
   .dark-hero {{ position: relative; overflow: hidden; }}
   .hero-in {{ position: relative; z-index: 1; }}
@@ -9829,6 +9883,8 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
     .preset-chip .pc-tag::before {{ width:2.5px; height:2.5px; }}
     .preset-chip .pc-main {{ font-size:13px; }}
     .preset-chip .pc-sub {{ font-size:10.5px; }}
+    .pm-label {{ font-size:9.5px; }}
+    .preset-more-chip {{ min-height:32px; padding:0 9px; font-size:11px; }}
     .landing-guide {{ padding:8px 8px 9px; }}
     .lg-title {{ font-size:12px; }}
     .lg-cta {{ padding:0 9px; font-size:11px; }}
@@ -9957,6 +10013,19 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
           <button type="button" class="preset-chip" data-preset="cash2_inc6" onclick="applyQuickPreset('cash2_inc6')" aria-pressed="false"><span class="pc-tag">사회초년 · 1인</span><span class="pc-main">현금 2억</span><span class="pc-sub">연봉 6천</span></button>
           <button type="button" class="preset-chip" data-preset="cash3_inc8" onclick="applyQuickPreset('cash3_inc8')" aria-pressed="false"><span class="pc-tag">맞벌이 · 30대</span><span class="pc-main">현금 3억</span><span class="pc-sub">연봉 8천</span></button>
           <button type="button" class="preset-chip" data-preset="cash5_inc10" onclick="applyQuickPreset('cash5_inc10')" aria-pressed="false"><span class="pc-tag">상급지 갈아타기</span><span class="pc-main">현금 5억</span><span class="pc-sub">연봉 1억</span></button>
+        </div>
+        <div class="preset-more-row" role="group" aria-label="더 큰 현금 6억~20억 바로 보기">
+          <span class="pm-label" aria-hidden="true">더 큰 현금</span>
+          <div class="preset-more-scroll">
+            <button type="button" class="preset-more-chip" data-more-preset="cash6" onclick="applyCashStripPreset('cash6')" aria-pressed="false">6억</button>
+            <button type="button" class="preset-more-chip" data-more-preset="cash8" onclick="applyCashStripPreset('cash8')" aria-pressed="false">8억</button>
+            <button type="button" class="preset-more-chip" data-more-preset="cash10" onclick="applyCashStripPreset('cash10')" aria-pressed="false">10억</button>
+            <button type="button" class="preset-more-chip" data-more-preset="cash12" onclick="applyCashStripPreset('cash12')" aria-pressed="false">12억</button>
+            <button type="button" class="preset-more-chip" data-more-preset="cash14" onclick="applyCashStripPreset('cash14')" aria-pressed="false">14억</button>
+            <button type="button" class="preset-more-chip" data-more-preset="cash16" onclick="applyCashStripPreset('cash16')" aria-pressed="false">16억</button>
+            <button type="button" class="preset-more-chip" data-more-preset="cash18" onclick="applyCashStripPreset('cash18')" aria-pressed="false">18억</button>
+            <button type="button" class="preset-more-chip" data-more-preset="cash20" onclick="applyCashStripPreset('cash20')" aria-pressed="false">20억</button>
+          </div>
         </div>
       </div>
 

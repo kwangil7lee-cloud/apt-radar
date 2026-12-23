@@ -18,7 +18,7 @@
 |---|---|
 | `visit` | 앱 진입 (utm_source·기기 구분, utm_campaign이 있으면 `campaign` 함께 기록) |
 | `input_start` | 조건 패널 첫 조작 또는 첫 화면 원클릭 프리셋 클릭 |
-| `preset_click` | 첫 화면 원클릭 프리셋 클릭 (`preset`: `cash1_inc5_first` / `cash2_inc6` / `cash3_inc8` / `cash5_inc10`) |
+| `preset_click` | 첫 화면 원클릭 프리셋 클릭 (`preset`: `cash1_inc5_first` / `cash2_inc6` / `cash3_inc8` / `cash5_inc10` / 6억~20억 가로 칩 `cash6` / `cash8` / `cash10` / `cash12` / `cash14` / `cash16` / `cash18` / `cash20`) |
 | `input_complete` | "조건 적용하고 단지 목록 보기" 클릭 · 원클릭 프리셋 클릭 (금액 구간 포함) |
 | `result_view` | 같은 클릭 시 결과 수 구간 |
 | `empty_result` | 결과가 0개일 때 |
@@ -38,7 +38,7 @@
 | `imjang_compare_open` | `③ 비교·판단` 탭 또는 메인 앱 `임장 비교·판단` 비교표 열기 (`count`: 담긴 단지 수) |
 | `imjang_judge_copy` | `③ 비교·판단`의 `비교 요약 복사` 성공 (`count`: 담긴 단지 수) |
 
-- 원클릭 프리셋은 고정된 4개 조합(현금 1억·연봉 5천·생애최초 무주택 `cash1_inc5_first` / 현금 2억·연봉 6천 / 3억·8천 / 5억·1억)의 이름만 보내고, 사용자가 직접 입력한 금액은 보내지 않는다.
+- 원클릭 프리셋은 고정된 4개 조합(현금 1억·연봉 5천·생애최초 무주택 `cash1_inc5_first` / 현금 2억·연봉 6천 / 3억·8천 / 5억·1억)과 그 아래 6억~20억 가로 스크롤 칩(`cash6`·`cash8`·`cash10`·`cash12`·`cash14`·`cash16`·`cash18`·`cash20`, 현금만 바꾸고 현재 연소득·주택 수·필터는 유지, 연소득이 0이면 1억으로 보정)의 이름만 보내고, 사용자가 직접 입력한 금액은 보내지 않는다.
 - 조건 쿼리(`cash`·`inc`·`mode`·`reg` 등)로 들어온 방문(`tax` CTA·`compare_link`·`apt_detail`·`seo_list`)은 `localStorage`에 저장된 조건이 있어도 URL 쿼리를 우선 적용하고, `data-lite.js` 로드 직후 필터 패널을 접은 채 결과 목록과 등급 성적표 카드를 자동으로 펼친다. **이 자동 표시는 `input_start`·`input_complete`·`result_view`로 집계하지 않는다** — 사용자가 원클릭 프리셋을 탭하거나 조건 패널을 조작·적용했을 때만 기존 규칙대로 집계된다.
 - `cash`·`inc`가 없는 `compare_link`·`max_card`·단순 `utm_source=share`·`tax` 유입에는 첫 화면 대표 프리셋 영역에 `내 조건 10초 비교하기` 안내(대표 조건 탭 또는 내 현금·연봉 직접 입력)를 띄우고 필터 패널을 접어 결과 카드가 바로 보이게 한다. 이 안내 표시도 집계 이벤트를 늘리지 않는다.
 - 내 조건 레이더의 '요약 + 링크 복사' 버튼은 기존 `shareOrCopyLink`를 거쳐 `share_link`로 집계된다(새 이벤트 없음).
