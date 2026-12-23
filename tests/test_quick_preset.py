@@ -40,6 +40,13 @@ PRESETS = [
     ("cash5_inc10", 50000, 10000, "현금 5억", "연봉 1억", "상급지 갈아타기"),
 ]
 
+CASH_STRIP = [
+    ("cash6", 60000, "6억"), ("cash8", 80000, "8억"),
+    ("cash10", 100000, "10억"), ("cash12", 120000, "12억"),
+    ("cash14", 140000, "14억"), ("cash16", 160000, "16억"),
+    ("cash18", 180000, "18억"), ("cash20", 200000, "20억"),
+]
+
 
 def _extract_preset_block(app_js):
     start = app_js.index("// ── 첫 화면 대표 조건 프리셋 ──")
@@ -109,13 +116,63 @@ class QuickPresetStaticTest(unittest.TestCase):
         if esprima is not None:
             esprima.parseScript(self.app)
 
+    def test_cash_strip_6_to_20_lives_below_preset_chips_in_source_and_built_html(self):
+        for html in (self.index, self.source):
+            self.assertIn('class="preset-more-row" role="group" aria-label="더 큰 현금 6억~20억 바로 보기"', html)
+            self.assertIn('<span class="pm-label" aria-hidden="true">더 큰 현금</span>', html)
+            self.assertIn('class="preset-more-scroll"', html)
+            for pid, cash, label in CASH_STRIP:
+                self.assertIn(
+                    'class="preset-more-chip" data-more-preset="%s" onclick="applyCashStripPreset(\'%s\')" aria-pressed="false">%s</button>' % (pid, pid, label),
+                    html,
+                )
+            self.assertEqual(html.count('class="preset-more-chip" data-more-preset='), 8)
+            # 기존 2×2 프리셋 4개는 그대로
+            self.assertEqual(html.count('class="preset-chip" data-preset='), 4)
+            # 가로 칩은 2×2 그리드 바로 아래, 요약 바·필터 패널 위
+            strip_idx = html.index('class="preset-more-row"')
+            self.assertGreater(strip_idx, html.index('data-preset="cash5_inc10"'))
+            self.assertLess(strip_idx, html.index('id="filterSummaryBar"'))
+            # 6억~20억 순서
+            idx = [html.index('data-more-preset="%s"' % pid) for pid, _, _ in CASH_STRIP]
+            self.assertEqual(idx, sorted(idx))
+
+    def test_cash_strip_css_scroll_quiet_and_active_states(self):
+        for needle in [
+            ".preset-more-row {{ position: relative; z-index: 1; display: flex; align-items: center; gap: 7px; margin-top: 7px; min-width: 0; }}",
+            ".preset-more-scroll {{ flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: nowrap; align-items: center; gap: 5px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; -ms-overflow-style: none;",
+            ".preset-more-scroll::-webkit-scrollbar {{ display: none; }}",
+            "border: 1px solid rgba(148,163,184,0.26); background: rgba(11,16,30,0.62);",
+            ".preset-more-chip.active {{ border-color: rgba(255,240,205,0.82); background: linear-gradient(135deg, #F8E8BC 0%, #E8CA7C 48%, #D0A651 100%);",
+            ".preset-more-chip {{ min-height:32px; padding:0 9px; font-size:11px; }}",
+        ]:
+            self.assertIn(needle, self.source)
+        for needle in [
+            "var QUICK_CASH_STRIP = {",
+            "cash6: 60000, cash8: 80000, cash10: 100000, cash12: 120000,",
+            "cash14: 140000, cash16: 160000, cash18: 180000, cash20: 200000",
+            "function applyCashStripPreset(id)",
+            'document.querySelectorAll(".preset-more-chip").forEach(function(el) {',
+            'var v = QUICK_CASH_STRIP[el.getAttribute("data-more-preset")];',
+            "if (!curIncome || Number(curIncome) <= 0) curIncome = 10000;",
+            'window.radarTrack("preset_click", { preset: id });',
+        ]:
+            self.assertIn(needle, self.app)
+        # preset_click 은 두 함수(2×2·가로 칩) 모두에서 같은 이벤트 이름을 쓴다
+        self.assertEqual(self.app.count('window.radarTrack("preset_click", { preset: id });'), 2)
+        if esprima is not None:
+            esprima.parseScript(self.app)
+
     def test_event_api_and_docs_allow_preset_click(self):
         self.assertIn('"preset_click"', self.event_js)
         self.assertIn("`preset_click`", self.doc)
         self.assertIn("이벤트 21개", self.doc)
         for pid, *_ in PRESETS:
             self.assertIn(pid, self.doc)
+        for pid, _, _ in CASH_STRIP:
+            self.assertIn(pid, self.doc)
         self.assertIn("고정된 4개 조합", self.doc)
+        self.assertIn("6억~20억 가로 스크롤 칩", self.doc)
 
     def test_preset_css_2x2_grid_and_mobile_touch_target(self):
         for needle in [
@@ -162,6 +219,9 @@ var __chips = [
   new __El({ "data-preset": "cash3_inc8" }),
   new __El({ "data-preset": "cash5_inc10" })
 ];
+var __moreChips = ["cash6", "cash8", "cash10", "cash12", "cash14", "cash16", "cash18", "cash20"].map(function (id) {
+  return new __El({ "data-more-preset": id });
+});
 var __budBtns = [10000, 20000, 30000, 50000, 100000].map(function (v) { return new __El({ "data-v": String(v) }); });
 var __customBtn = new __El({});
 __budBtns.push(__customBtn);
@@ -173,6 +233,7 @@ var __ids = {};
 var document = {
   querySelectorAll: function (sel) {
     if (sel === ".preset-chip") return __chips;
+    if (sel === ".preset-more-chip") return __moreChips;
     if (sel === ".bud-btn") return __budBtns;
     if (sel === ".house-btn") return __houseBtns;
     if (sel === ".inc-btn") return __incBtns;
@@ -199,8 +260,9 @@ function __snapshot() {
     renders: __renders, collapses: __collapses, showLimit: showLimit,
     tracked: __tracked.slice(),
     chips: __chips.map(function (c) { return { cls: !!c.classes.active, pressed: c.getAttribute("aria-pressed") }; }),
+    moreChips: __moreChips.map(function (c) { return { cls: !!c.classes.active, pressed: c.getAttribute("aria-pressed") }; }),
     cashNum: __ids.cashNum.value, cashRange: __ids.cashRange.value, cashLabel: __ids.customCashLabel.innerText,
-    customWrap: __ids.customCashWrap.style.display, customActive: !!__customBtn.classes.active,
+    customWrap: __ids.customCashWrap.style.display, customActive: !!__customBtn.classes.active, customBtnActive: !!__ids.btnCustomCash.classes.active,
     budActive: __budBtns.slice(0, 5).map(function (b) { return !!b.classes.active; }),
     houseActive: __houseBtns.map(function (b) { return !!b.classes.active; }),
     incActive: __incBtns.map(function (b) { return !!b.classes.active; }),
@@ -226,6 +288,24 @@ __out.sameFirst = __snapshot();
 // 프리셋이 아닌 값(직접 입력)으로 바꾸면 강조가 풀린다
 curCash = 42000; curIncome = 6000; curFirstHome = 0; syncQuickPresets();
 __out.custom = __snapshot();
+// 6~20억 가로 칩: 현재 연소득(7000)·주택 수(2주택) 유지는 그대로, 현금만 10억으로 바뀐다
+curCash = 42000; curIncome = 7000; curHouses = 2; curFirstHome = 0; syncQuickPresets();
+__out.beforeStrip = __snapshot();
+applyCashStripPreset("cash10");
+__out.strip10 = __snapshot();
+// 연소득 0(제한없음)이면 1억으로 보정하고, 6억은 직접 입력 상태(커스텀)로 표시된다
+curIncome = 0; curCash = 42000; curHouses = 1; curFirstHome = 0; syncQuickPresets();
+applyCashStripPreset("cash6");
+__out.strip6Fallback = __snapshot();
+// 생애최초·1주택·연소득 1.5억을 유지한 채 20억 선택
+curIncome = 15000; curHouses = 1; curFirstHome = 1; applyCashStripPreset("cash20");
+__out.strip20Preserve = __snapshot();
+// 알 수 없는 id는 아무것도 바꾸지 않는다
+applyCashStripPreset("cash99");
+__out.stripUnknown = __snapshot();
+// 현금을 직접 바꾸면 스트립 강조도 풀린다
+curCash = 70000; syncQuickPresets();
+__out.customAfterStrip = __snapshot();
 JSON.stringify(__out);
 '''
 
@@ -290,6 +370,63 @@ JSON.stringify(__out);
 
         # 직접 입력한 현금이면 프리셋 강조 해제
         self.assertEqual([c["cls"] for c in res["custom"]["chips"]], [False, False, False, False])
+
+        # 6~20억 가로 칩: 초기에는 모두 비활성
+        self.assertEqual([c["cls"] for c in res["beforeStrip"]["moreChips"]], [False] * 8)
+
+        # 10억 탭: 현금 100000·현재 연소득 7000·2주택 유지, 10억 이하 버튼 활성·커스텀 닫힘
+        s10 = res["strip10"]
+        self.assertEqual(s10["cash"], 100000)
+        self.assertEqual(s10["inc"], 7000)
+        self.assertEqual(s10["houses"], 2)
+        self.assertEqual(s10["first"], 0)
+        self.assertEqual(s10["cashNum"], 100000)
+        self.assertEqual(s10["cashLabel"], "100000")
+        self.assertEqual(s10["customWrap"], "none")
+        self.assertFalse(s10["customActive"])
+        self.assertEqual(s10["budActive"], [False, False, False, False, True])
+        self.assertEqual(s10["incActive"], [False, True, False, False, False])
+        self.assertEqual([c["cls"] for c in s10["chips"]], [False, False, False, False])
+        self.assertEqual([c["cls"] for c in s10["moreChips"]], [i == 2 for i in range(8)])
+        self.assertEqual(s10["moreChips"][2]["pressed"], "true")
+        self.assertEqual(s10["moreChips"][0]["pressed"], "false")
+        self.assertEqual(s10["renders"], res["beforeStrip"]["renders"] + 1)
+        self.assertEqual(s10["collapses"], res["beforeStrip"]["collapses"] + 1)
+        self.assertEqual(s10["tracked"][-1], ["preset_click", {"preset": "cash10"}, False])
+        self.assertEqual(s10["tracked"][-2], ["input_start", {}, True])
+
+        # 연소득 0이면 1억(10000)으로 보정, 6억은 직접 입력 상태
+        s6 = res["strip6Fallback"]
+        self.assertEqual(s6["cash"], 60000)
+        self.assertEqual(s6["inc"], 10000)
+        self.assertEqual(s6["incActive"], [False, False, True, False, False])
+        self.assertEqual(s6["customWrap"], "block")
+        self.assertTrue(s6["customBtnActive"])
+        self.assertEqual(s6["budActive"], [False, False, False, False, False])
+        self.assertEqual([c["cls"] for c in s6["moreChips"]], [i == 0 for i in range(8)])
+        self.assertEqual(s6["moreChips"][0]["pressed"], "true")
+        self.assertEqual(s6["tracked"][-1], ["preset_click", {"preset": "cash6"}, False])
+
+        # 20억: 생애최초·1주택·연소득 1.5억 유지, 슬라이더는 150000으로 상한 클램프
+        s20 = res["strip20Preserve"]
+        self.assertEqual(s20["cash"], 200000)
+        self.assertEqual(s20["inc"], 15000)
+        self.assertEqual(s20["houses"], 1)
+        self.assertEqual(s20["first"], 1)
+        self.assertEqual(s20["cashNum"], 200000)
+        self.assertEqual(s20["cashRange"], 150000)
+        self.assertEqual(s20["incActive"], [False, False, False, True, False])
+        self.assertEqual([c["cls"] for c in s20["moreChips"]], [i == 7 for i in range(8)])
+        self.assertEqual(s20["tracked"][-1], ["preset_click", {"preset": "cash20"}, False])
+
+        # 알 수 없는 id는 무시
+        self.assertEqual(res["stripUnknown"]["cash"], 200000)
+        self.assertEqual(res["stripUnknown"]["renders"], s20["renders"])
+        self.assertEqual(res["stripUnknown"]["collapses"], s20["collapses"])
+
+        # 현금을 직접 바꾸면 가로 칩 강조 해제
+        self.assertEqual([c["cls"] for c in res["customAfterStrip"]["moreChips"]], [False] * 8)
+        self.assertEqual([c["cls"] for c in res["customAfterStrip"]["chips"]], [False] * 4)
 
 
 EVENT_SHIM_JS = r'''
@@ -357,7 +494,7 @@ class EventApiPresetClickTest(unittest.TestCase):
         return json.loads(out)
 
     def test_preset_click_is_stored_with_preset_counter(self):
-        for pid in ("cash2_inc6", "cash1_inc5_first"):
+        for pid in ("cash2_inc6", "cash1_inc5_first", "cash10"):
             res = self._run_post({
                 "event": "preset_click", "source": "threads", "device": "mobile", "anon": "anon-1",
                 "props": {"preset": pid},
