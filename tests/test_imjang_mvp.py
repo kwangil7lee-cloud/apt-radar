@@ -120,6 +120,33 @@ class ImjangPayloadTest(unittest.TestCase):
         monthly = bs._calc_pmt_man(int(round(85000 * 0.70)), 4.0, 30)
         self.assertEqual(payload["monthlyTxt"], bs.fmt_eok(monthly))
 
+    def test_recent_trade_in_other_area_never_mismatches_shown_kb(self):
+        # 헬리오시티: 대표 KB 매매(전용 84.9㎡) 28억 5,000만 vs 최근 실거래(전용 110.7㎡) 32억 8,000만
+        # KB 대비 %는 그 거래 평형의 KB(33억) 기준이므로, 다른 평형 KB와 섞이지 않게 면적·기준을 명시한다.
+        item = sample_item(rt={"deal_amt": 328000, "deal_date": "2026.12.08", "area": 110.7, "diff_avg": -0.6, "kb_sale": 330000, "sig_type": "RT_NORM"})
+        payload = bs.build_imjang_payload(item)
+        self.assertEqual(payload["saleTxt"], "28억 5,000만")
+        self.assertIn("전용 110.7㎡", payload["rtTxt"])
+        self.assertIn("32억 8,000만", payload["rtTxt"])
+        self.assertIn("해당 면적 KB 33억 대비 -0.6%", payload["rtTxt"])
+        self.assertNotIn("· KB 대비 -0.6%", payload["rtTxt"])
+        self.assertNotIn("· KB 대비 -0.6%", payload["sms"])
+        self.assertIn("최근 실거래는 전용 110.7㎡ 32억 8,000만 (2026.12.08 · 해당 면적 KB 33억 대비 -0.6%)", payload["sms"])
+        html = bs.render_detail_html(item)
+        self.assertIn("최근 실거래 (전용 110.7㎡)", html)
+
+        # 같은 평형이면 기존처럼 간결하게 KB 대비 %만 표시
+        same = sample_item(rt={"deal_amt": 278000, "deal_date": "2026-12-02", "area": 85.0, "diff_avg": -2.5, "kb_sale": 285000, "sig_type": "RT_NORM"})
+        same_payload = bs.build_imjang_payload(same)
+        self.assertEqual(same_payload["rtTxt"], "27억 8,000만 · 2026-12-02 · KB 대비 -2.5%")
+        self.assertNotIn("최근 실거래 (전용", bs.render_detail_html(same))
+
+        # 다른 평형인데 그 평형 KB가 없으면 KB 대비 %를 붙이지 않는다
+        no_kb = sample_item(rt={"deal_amt": 328000, "deal_date": "2026.12.08", "area": 110.7, "diff_avg": -0.6, "sig_type": "RT_NORM"})
+        no_kb_rt = bs.build_imjang_payload(no_kb)["rtTxt"]
+        self.assertIn("전용 110.7㎡", no_kb_rt)
+        self.assertNotIn("KB 대비", no_kb_rt)
+
     def test_j_ratio_80_or_more_marks_jeonse_warning_and_check(self):
         item = busan_item(j_ratio=82.4)
         payload = bs.build_imjang_payload(item)
@@ -292,11 +319,21 @@ class ImjangStaticBuildTest(unittest.TestCase):
     def test_main_app_detail_sheet_has_light_imjang_link(self):
         for html in (self.index,):
             self.assertIn('id="shImjangLink"', html)
-            self.assertIn("임장 준비팩 · 이 집 임장 준비하기 →", html)
+            # 앱의 04·05·06 카드와 같은 딥 네이비 + 골드 넘버 카드(07. 임장 준비팩)로 통일
+            self.assertIn('<h4>07. 임장 준비팩</h4>', html)
+            self.assertIn('class="sec-box gold-b sh-imjang-box"', html)
+            self.assertIn("이 집, 임장 준비하기", html)
+            self.assertIn("현장 체크 10개 · 중개사 문자 복사", html)
             self.assertIn(".sheet-imjang-link {", html)
+            # 브라우저 플로팅 맨 위로(^) 버튼에 마지막 줄이 가리지 않도록 상세 시트 하단 여백 확보
+            self.assertIn(".sheet.sheet-detail {", html)
+            self.assertIn('class="sheet sheet-detail"', html)
         self.assertIn('shImjangLink.href = "/apt/" + encodeURIComponent(String(cid)) + ".html#imjang";', self.app)
         # 첫 화면 퍼널 영역(프리셋·등급표)은 건드리지 않는다 — 링크는 바텀시트 안에만 있다
         self.assertLess(self.index.index('id="sheetBackdrop"'), self.index.index('id="shImjangLink"'))
+        # 임장 카드는 06. 실매물·지도 바로가기 뒤, 액션 버튼(관심 단지 저장) 앞에 온다
+        self.assertLess(self.index.index('id="shLinksBox"'), self.index.index('id="shImjangBox"'))
+        self.assertLess(self.index.index('id="shImjangBox"'), self.index.index('id="shSaveBtn"'))
 
     def test_event_api_and_docs_include_imjang_events(self):
         for ev in ("imjang_open", "imjang_check", "imjang_copy_msg"):
@@ -792,7 +829,9 @@ class ImjangDomTest(unittest.TestCase):
             page.wait_for_selector("#sheetBackdrop.open")
             href = page.locator("#shImjangLink").get_attribute("href")
             self.assertRegex(href, r"^/apt/.+\.html#imjang$")
-            self.assertEqual(page.locator("#shImjangLink").inner_text(), "임장 준비팩 · 이 집 임장 준비하기 →")
+            link_txt = page.locator("#shImjangLink").inner_text()
+            self.assertIn("이 집, 임장 준비하기", link_txt)
+            self.assertIn("현장 체크 10개 · 중개사 문자 복사", link_txt)
         finally:
             ctx.close()
 

@@ -542,6 +542,7 @@ def load_realtrade_indexes():
             "area_exact": area_exact,
             "pyeong": int(row.get("pyeong") or 25),
             "diff_avg": diff_avg,
+            "kb_sale": int(row.get("sale_avg") or 0),
             "sig_type": sig_type,
         }
         rt_primary.setdefault((gu, dong, p), []).append(rec)
@@ -2404,96 +2405,100 @@ IMJANG_CONFIG = {
     "photoNote": "사진은 이 기기에만 저장 · 서버 업로드 없음",
     "signalNote": "채광·소음·주차는 방문 시간대에 따라 달라져요. 누수·결로 흔적, 관리비·장기수선충당금, 입주 시기·잔금 조건은 가격 협의의 근거가 될 수 있어요. 내집컷은 현장에서 확인할 포인트만 정리해요.",
 }
-IMJANG_CSS = r'''/* 내집컷 임장 준비팩 (Stage 1 MVP) — 단지 상세 페이지 전용 */
-.imjang-cta-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; padding: 22px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, rgba(7,11,20,0) 0%, rgba(7,11,20,0.88) 42%, #070B14 100%); pointer-events: none; }
+IMJANG_CSS = r'''/* 내집컷 임장 준비팩 · 단지 상세 페이지 — 앱의 딥 네이비 + 골드 넘버(01·02…) + 에메랄드/골드/슬레이트 시스템 */
+.imjang-cta-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; padding: 26px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, rgba(7,11,20,0) 0%, rgba(7,11,20,0.9) 48%, #070B14 100%); pointer-events: none; }
 .imjang-cta-bar-in { max-width: 480px; margin: 0 auto; pointer-events: auto; }
-.imjang-cta { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 10px 14px; border-radius: 17px; border: 1px solid rgba(255,244,214,0.72); background: linear-gradient(135deg, #FBF6E8 0%, #EFE4C8 52%, #DFCFA6 100%); color: #101A2E; text-align: left; cursor: pointer; font-family: inherit; letter-spacing: -0.2px; box-shadow: 0 10px 28px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.7); -webkit-tap-highlight-color: transparent; }
+.imjang-cta { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 10px 14px; border-radius: 17px; border: 1px solid rgba(251,191,36,0.55); background: linear-gradient(135deg, rgba(251,191,36,0.2) 0%, rgba(17,24,39,0.96) 48%, rgba(11,16,30,0.98) 100%); color: #F8FAFC; text-align: left; cursor: pointer; font-family: inherit; letter-spacing: -0.2px; box-shadow: 0 12px 30px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,244,214,0.14); -webkit-tap-highlight-color: transparent; }
 .imjang-cta:active { transform: translateY(1px); }
-.ij-cta-kicker { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 12px; background: #0E1729; color: #F6E7BC; font-size: 12px; font-weight: 900; letter-spacing: -0.2px; border: 1px solid rgba(246,231,188,0.35); }
+.ij-cta-kicker { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 12px; background: linear-gradient(135deg, #F8E8BC 0%, #E8CA7C 48%, #D0A651 100%); color: #101A2E; font-size: 12px; font-weight: 900; letter-spacing: -0.2px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.5); }
 .ij-cta-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.ij-cta-copy strong { display: block; font-size: 16px; font-weight: 900; letter-spacing: -0.35px; line-height: 1.25; color: #101A2E; word-break: keep-all; }
-.ij-cta-copy small { display: block; font-size: 11px; font-weight: 700; color: #4B5568; letter-spacing: -0.1px; line-height: 1.3; word-break: keep-all; }
-.ij-cta-arrow { flex: 0 0 auto; font-size: 18px; font-weight: 900; color: #101A2E; }
+.ij-cta-copy strong { display: block; font-size: 16px; font-weight: 900; letter-spacing: -0.35px; line-height: 1.25; color: #FBE7AC; word-break: keep-all; }
+.ij-cta-copy small { display: block; font-size: 11px; font-weight: 700; color: #94A3B8; letter-spacing: -0.1px; line-height: 1.3; word-break: keep-all; }
+.ij-cta-arrow { flex: 0 0 auto; font-size: 18px; font-weight: 900; color: #FBBF24; }
 html.ij-lock, html.ij-lock body { overflow: hidden !important; }
-.ij-backdrop { position: fixed; inset: 0; z-index: 80; display: none; align-items: flex-end; justify-content: center; background: rgba(4,7,14,0.72); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.ij-backdrop { position: fixed; inset: 0; z-index: 80; display: none; align-items: flex-end; justify-content: center; background: rgba(4,7,15,0.72); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
 .ij-backdrop.is-open { display: flex; }
 .ij-backdrop[hidden] { display: none !important; }
-.ij-sheet { width: 100%; max-width: 480px; max-height: 90vh; display: flex; flex-direction: column; background: #0C1322; color: #F8FAFC; border-radius: 22px 22px 0 0; border-top: 1px solid rgba(246,231,188,0.28); box-shadow: 0 -18px 48px rgba(0,0,0,0.55); font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; animation: ijUp 0.22s ease-out; }
+.ij-sheet { width: 100%; max-width: 480px; max-height: 90vh; display: flex; flex-direction: column; background-color: #0B101E; background-image: radial-gradient(circle at 85% 0%, rgba(168,85,247,0.16), transparent 45%); color: #F8FAFC; border-radius: 22px 22px 0 0; border-top: 1.5px solid rgba(251,191,36,0.45); box-shadow: 0 -18px 48px rgba(0,0,0,0.55); font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; animation: ijUp 0.22s ease-out; }
 .ij-sheet:focus { outline: none; }
 @keyframes ijUp { from { transform: translateY(28px); opacity: 0.4; } to { transform: translateY(0); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .ij-sheet { animation: none; } }
-.ij-grab { width: 40px; height: 4px; border-radius: 999px; background: rgba(248,250,252,0.22); margin: 9px auto 2px; flex: 0 0 auto; }
-.ij-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 10px 18px 12px; flex: 0 0 auto; }
-.ij-eyebrow { font-size: 10.5px; font-weight: 900; letter-spacing: 0.9px; color: #F6E7BC; margin-bottom: 3px; }
-.ij-title { font-size: 20px; font-weight: 900; letter-spacing: -0.4px; color: #FFFFFF; line-height: 1.25; }
+.ij-grab { width: 38px; height: 4px; border-radius: 999px; background: #334155; margin: 9px auto 10px; flex: 0 0 auto; }
+.ij-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 0 18px 12px; flex: 0 0 auto; }
+.ij-eyebrow { font-size: 11px; font-weight: 900; letter-spacing: 0.7px; color: #FBBF24; margin-bottom: 3px; }
+.ij-title { font-size: 21px; font-weight: 900; letter-spacing: -0.4px; color: #FFFFFF; line-height: 1.25; }
 .ij-sub { margin-top: 4px; font-size: 12px; color: #94A3B8; font-weight: 600; line-height: 1.4; word-break: keep-all; }
-.ij-close { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.05); color: #CBD5E1; font-size: 15px; line-height: 1; cursor: pointer; font-family: inherit; }
-.ij-tabs { flex: 0 0 auto; display: flex; gap: 6px; margin: 0 16px 10px; padding: 4px; border-radius: 14px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.07); }
-.ij-tab { flex: 1 1 0; min-height: 42px; border: none; border-radius: 11px; background: transparent; color: #94A3B8; font-family: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; letter-spacing: -0.2px; -webkit-tap-highlight-color: transparent; }
-.ij-tab.is-active { background: #F6EEDB; color: #101A2E; box-shadow: 0 2px 8px rgba(0,0,0,0.28); }
-.ij-body { flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 2px 16px calc(20px + env(safe-area-inset-bottom, 0px)); }
+.ij-close { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); color: #E2E8F0; font-size: 15px; font-weight: 800; line-height: 1; cursor: pointer; font-family: inherit; }
+.ij-tabs { flex: 0 0 auto; display: flex; gap: 6px; margin: 0 16px 10px; padding: 4px; border-radius: 14px; background: rgba(17,24,39,0.85); border: 1px solid rgba(56,189,248,0.25); }
+.ij-tab { flex: 1 1 0; min-height: 42px; border: 1px solid transparent; border-radius: 11px; background: transparent; color: #94A3B8; font-family: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; letter-spacing: -0.2px; -webkit-tap-highlight-color: transparent; }
+.ij-tab.is-active { background: linear-gradient(135deg, #F8E8BC 0%, #E8CA7C 48%, #D0A651 100%); color: #101A2E; box-shadow: inset 0 1px 0 rgba(255,255,255,0.5), 0 2px 8px rgba(0,0,0,0.3); }
+.ij-body { flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 2px 16px calc(24px + env(safe-area-inset-bottom, 0px)); }
 .ij-panel[hidden] { display: none !important; }
+.ij-card { background: rgba(17,24,39,0.85); border: 1px solid rgba(56,189,248,0.25); border-radius: 14px; padding: 14px 16px; margin-bottom: 10px; }
+.ij-card.gold-b { border-color: rgba(251,191,36,0.35); }
+.ij-card.purple-b { border-color: rgba(192,132,252,0.3); }
+.ij-card h3 { font-size: 13.5px; font-weight: 800; margin: 0 0 8px; color: #FBBF24; letter-spacing: -0.2px; line-height: 1.35; }
 .ij-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
-.ij-fact { min-width: 0; padding: 10px 11px; border-radius: 12px; background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.075); }
+.ij-fact { min-width: 0; padding: 9px 11px; border-radius: 12px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.075); }
 .ij-fact.ij-fact-wide { grid-column: 1 / -1; }
-.ij-fact dt { font-size: 10.5px; font-weight: 700; color: #8492A6; letter-spacing: 0.1px; margin-bottom: 3px; }
+.ij-fact dt { font-size: 10.5px; font-weight: 700; color: #94A3B8; letter-spacing: 0.1px; margin-bottom: 3px; }
 .ij-fact dd { margin: 0; font-size: 13.5px; font-weight: 800; color: #F8FAFC; line-height: 1.35; word-break: keep-all; }
 .ij-warn { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: rgba(244,63,94,0.16); border: 1px solid rgba(244,63,94,0.55); color: #FDA4AF; font-size: 10px; font-weight: 800; vertical-align: middle; white-space: nowrap; }
-.ij-money { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
-.ij-money-tile { min-width: 0; padding: 11px 12px; border-radius: 13px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.075); }
-.ij-money-tile.is-main { grid-column: 1 / -1; background: linear-gradient(135deg, rgba(246,231,188,0.14) 0%, rgba(17,24,39,0.9) 70%); border-color: rgba(246,231,188,0.4); }
+.ij-money { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 0; }
+.ij-money-tile { min-width: 0; padding: 11px 12px; border-radius: 13px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); }
+.ij-money-tile.is-main { grid-column: 1 / -1; background: linear-gradient(135deg, rgba(251,191,36,0.16) 0%, rgba(17,24,39,0.92) 48%, rgba(11,16,30,0.96) 100%); border-color: rgba(251,191,36,0.45); }
 .ij-money-tile.is-wide { grid-column: 1 / -1; }
-.ij-money-tile span { display: block; font-size: 10.5px; font-weight: 700; color: #8492A6; margin-bottom: 3px; }
-.ij-money-tile em { font-style: normal; color: #F6E7BC; font-weight: 800; }
+.ij-money-tile span { display: block; font-size: 10.5px; font-weight: 700; color: #94A3B8; margin-bottom: 3px; }
+.ij-money-tile em { font-style: normal; color: #FBBF24; font-weight: 800; }
 .ij-money-tile strong { display: block; font-size: 15px; font-weight: 900; color: #FFFFFF; line-height: 1.3; }
-.ij-money-tile.is-main strong { font-size: 21px; color: #F7E8BD; }
-.ij-note { margin-top: 8px; font-size: 10.5px; color: #7F8CA0; line-height: 1.55; word-break: keep-all; }
-.ij-sec { margin-top: 16px; }
-.ij-sec-title { font-size: 13.5px; font-weight: 900; color: #FFFFFF; letter-spacing: -0.2px; margin-bottom: 3px; }
-.ij-sec-sub { font-size: 11px; color: #8492A6; margin-bottom: 8px; line-height: 1.45; word-break: keep-all; }
+.ij-money-tile.is-main strong { font-size: 21px; color: #FBE7AC; }
+.ij-note { margin-top: 8px; font-size: 10.5px; color: #94A3B8; line-height: 1.55; word-break: keep-all; }
+.ij-sec { margin-top: 0; }
+.ij-sec-title { font-size: 13.5px; font-weight: 800; color: #FBBF24; letter-spacing: -0.2px; margin-bottom: 3px; }
+.ij-sec-sub { font-size: 11px; color: #94A3B8; margin-bottom: 8px; line-height: 1.45; word-break: keep-all; }
 .ij-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
-.ij-checks li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: rgba(246,231,188,0.06); border: 1px solid rgba(246,231,188,0.18); }
-.ij-check-no { flex: 0 0 auto; width: 20px; height: 20px; border-radius: 999px; background: #F6E7BC; color: #101A2E; font-size: 11px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; margin-top: 1px; }
+.ij-checks li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: rgba(251,191,36,0.06); border: 1px solid rgba(251,191,36,0.18); }
+.ij-check-no { flex: 0 0 auto; width: 20px; height: 20px; border-radius: 999px; background: #FBBF24; color: #101A2E; font-size: 11px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; margin-top: 1px; }
 .ij-check-txt { min-width: 0; }
 .ij-check-txt strong { display: block; font-size: 13px; font-weight: 800; color: #F8FAFC; line-height: 1.35; word-break: keep-all; }
-.ij-check-d { display: block; margin-top: 2px; font-size: 11.5px; color: #A9B4C4; line-height: 1.45; word-break: keep-all; }
-.ij-sms-card { margin-top: 16px; padding: 13px; border-radius: 15px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.09); }
-.ij-sms { margin: 0; padding: 11px 12px; border-radius: 11px; background: #070C16; border: 1px solid rgba(255,255,255,0.08); color: #D7DEE9; font-family: inherit; font-size: 12px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; max-height: 172px; overflow-y: auto; }
-.ij-copy { width: 100%; min-height: 48px; margin-top: 9px; border-radius: 13px; border: 1px solid rgba(255,244,214,0.7); background: linear-gradient(135deg, #FBF6E8 0%, #EFE4C8 52%, #DFCFA6 100%); color: #101A2E; font-family: inherit; font-size: 14.5px; font-weight: 900; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ij-check-d { display: block; margin-top: 2px; font-size: 11.5px; color: #94A3B8; line-height: 1.45; word-break: keep-all; }
+.ij-sms-card { margin-top: 0; }
+.ij-sms { margin: 0; padding: 11px 12px; border-radius: 11px; background: #070B14; border: 1px solid rgba(255,255,255,0.08); color: #D7DEE9; font-family: inherit; font-size: 12px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; max-height: 172px; overflow-y: auto; }
+.ij-copy { width: 100%; min-height: 48px; margin-top: 9px; border-radius: 13px; border: 1px solid rgba(251,191,36,0.55); background: linear-gradient(135deg, #F8E8BC 0%, #E8CA7C 48%, #D0A651 100%); color: #101A2E; font-family: inherit; font-size: 14.5px; font-weight: 900; cursor: pointer; -webkit-tap-highlight-color: transparent; box-shadow: inset 0 1px 0 rgba(255,255,255,0.5), 0 6px 16px rgba(208,166,81,0.22); }
 .ij-copy:active { transform: translateY(1px); }
-.ij-copy.is-done { background: #10B981; border-color: #10B981; color: #052E1E; }
+.ij-copy.is-done { background: #10B981; border-color: #10B981; color: #052E1E; box-shadow: none; }
 .ij-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ij-questions { margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.07); padding-top: 9px; }
 .ij-questions summary { cursor: pointer; font-size: 12.5px; font-weight: 800; color: #CBD5E1; list-style: none; display: flex; justify-content: space-between; align-items: center; }
 .ij-questions summary::-webkit-details-marker { display: none; }
-.ij-questions summary::after { content: "+"; font-size: 16px; color: #F6E7BC; font-weight: 900; }
+.ij-questions summary::after { content: "+"; font-size: 16px; color: #FBBF24; font-weight: 900; }
 .ij-questions[open] summary::after { content: "−"; }
 .ij-questions ol { margin: 9px 0 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
 .ij-questions li { font-size: 11.5px; color: #A9B4C4; line-height: 1.45; word-break: keep-all; }
-.ij-progress-row { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 -16px 10px; padding: 8px 16px; background: rgba(12,19,34,0.96); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); border-bottom: 1px solid rgba(255,255,255,0.06); }
-.ij-progress { display: inline-flex; align-items: center; min-height: 28px; padding: 0 11px; border-radius: 999px; background: rgba(246,231,188,0.14); border: 1px solid rgba(246,231,188,0.4); color: #F6E7BC; font-size: 12px; font-weight: 900; }
-.ij-localnote { font-size: 10.5px; color: #7F8CA0; font-weight: 600; }
+.ij-progress-row { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 -16px 10px; padding: 8px 16px; background: rgba(11,16,30,0.97); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); border-bottom: 1px solid rgba(251,191,36,0.22); }
+.ij-progress { display: inline-flex; align-items: center; min-height: 28px; padding: 0 11px; border-radius: 999px; background: rgba(251,191,36,0.14); border: 1px solid rgba(251,191,36,0.45); color: #FBBF24; font-size: 12px; font-weight: 900; }
+.ij-localnote { font-size: 10.5px; color: #94A3B8; font-weight: 600; }
 .ij-list { display: flex; flex-direction: column; gap: 8px; }
 .ij-row { padding: 10px 11px 11px; border-radius: 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.075); }
-.ij-row.is-done { border-color: rgba(246,231,188,0.22); }
+.ij-row.is-done { border-color: rgba(251,191,36,0.28); }
 .ij-row-head { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; }
-.ij-idx { font-size: 10px; font-weight: 900; color: #8492A6; letter-spacing: 0.4px; min-width: 18px; }
+.ij-idx { font-size: 10px; font-weight: 900; color: #94A3B8; letter-spacing: 0.4px; min-width: 18px; }
 .ij-item-label { font-size: 13.5px; font-weight: 800; color: #F1F5F9; letter-spacing: -0.15px; }
-.ij-row.is-required { border-color: rgba(251,113,133,0.24); background: linear-gradient(180deg, rgba(251,113,133,0.055), rgba(255,255,255,0.035)); }
-.ij-req { display: inline-flex; align-items: center; min-height: 18px; padding: 0 6px; border-radius: 999px; background: rgba(251,113,133,0.16); border: 1px solid rgba(251,113,133,0.55); color: #FDA4AF; font-size: 9.5px; font-weight: 900; letter-spacing: 0.3px; }
+.ij-row.is-required { border-color: rgba(251,113,133,0.45); background: linear-gradient(180deg, rgba(251,113,133,0.09), rgba(17,24,39,0.6)); }
+.ij-req { display: inline-flex; align-items: center; min-height: 18px; padding: 0 6px; border-radius: 999px; background: rgba(244,63,94,0.22); border: 1px solid #FB7185; color: #FECDD3; font-size: 9.5px; font-weight: 900; letter-spacing: 0.3px; }
 .ij-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .ij-opt { min-height: 46px; border-radius: 11px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.045); color: #B9C4D4; font-family: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .ij-opt:active { transform: translateY(1px); }
 .ij-opt[aria-pressed="true"][data-rating="good"], .ij-opt.is-on[data-rating="good"] { background: rgba(16,185,129,0.22); border-color: #34D399; color: #A7F3D0; }
 .ij-opt[aria-pressed="true"][data-rating="mid"], .ij-opt.is-on[data-rating="mid"] { background: rgba(251,191,36,0.2); border-color: #FBBF24; color: #FDE68A; }
 .ij-opt[aria-pressed="true"][data-rating="bad"], .ij-opt.is-on[data-rating="bad"] { background: rgba(244,63,94,0.2); border-color: #FB7185; color: #FECDD3; }
-.ij-photo { margin-top: 14px; }
+.ij-photo { margin-top: 0; }
 .ij-photo-grid { display: flex; flex-wrap: wrap; gap: 6px; }
 .ij-photo-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 10px; border-radius: 999px; background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.1); color: #CBD5E1; font-size: 11.5px; font-weight: 700; }
-.ij-photo-chip b { color: #F6E7BC; font-weight: 900; font-size: 10.5px; }
-.ij-signal { margin-top: 12px; padding: 11px 12px; border-radius: 12px; background: rgba(56,189,248,0.06); border: 1px solid rgba(56,189,248,0.18); }
-.ij-signal strong { display: block; font-size: 11.5px; font-weight: 900; color: #7DD3FC; margin-bottom: 3px; letter-spacing: -0.1px; }
-.ij-signal p { font-size: 11px; color: #9FB0C4; line-height: 1.55; word-break: keep-all; margin: 0; }
+.ij-photo-chip b { color: #FBBF24; font-weight: 900; font-size: 10.5px; }
+.ij-signal { margin-top: 0; }
+.ij-signal strong { display: block; font-size: 13.5px; font-weight: 800; color: #FBBF24; margin-bottom: 6px; letter-spacing: -0.2px; }
+.ij-signal p { font-size: 11.5px; color: #9FB0C4; line-height: 1.55; word-break: keep-all; margin: 0; }
 '''
 IMJANG_JS_BODY = r'''
 (function () {
@@ -2633,10 +2638,10 @@ IMJANG_JS_BODY = r'''
           '</div>' +
           '<div class="ij-body">' +
             '<section class="ij-panel" id="ijPanelPrep" role="tabpanel" aria-labelledby="ijTabBtnPrep">' +
-              '<dl class="ij-facts">' + factsHtml + '</dl>' +
-              moneyHtml +
-              '<div class="ij-sec"><div class="ij-sec-title">이 집에서 꼭 확인할 것 3개</div><div class="ij-sec-sub">단지 데이터에서 자동으로 뽑은 확인 포인트예요</div>' + checksHtml + '</div>' +
-              '<div class="ij-sms-card"><div class="ij-sec-title">중개사에게 보낼 문자</div><div class="ij-sec-sub">그대로 복사해 문자·카톡으로 보내 보세요</div>' +
+              '<div class="ij-card gold-b"><h3>01. 이 집 정보</h3><dl class="ij-facts">' + factsHtml + '</dl></div>' +
+              '<div class="ij-card gold-b"><h3>02. 필요 현금 · 월 원리금</h3>' + moneyHtml + '</div>' +
+              '<div class="ij-card"><h3>03. 이 집에서 꼭 확인할 것 3개</h3><div class="ij-sec-sub">단지 데이터에서 자동으로 뽑은 확인 포인트예요</div>' + checksHtml + '</div>' +
+              '<div class="ij-card purple-b ij-sms-card"><h3>04. 중개사에게 보낼 문자</h3><div class="ij-sec-sub">그대로 복사해 문자·카톡으로 보내 보세요</div>' +
                 '<pre class="ij-sms" id="ijSmsText">' + esc(D.sms || "") + '</pre>' +
                 '<button type="button" class="ij-copy" id="ijCopyBtn"><span id="ijCopyLabel">문자 복사</span></button>' +
                 '<div class="ij-sr" id="ijCopyStatus" role="status" aria-live="polite"></div>' +
@@ -2645,9 +2650,9 @@ IMJANG_JS_BODY = r'''
             '</section>' +
             '<section class="ij-panel" id="ijPanelCheck" role="tabpanel" aria-labelledby="ijTabBtnCheck" hidden>' +
               '<div class="ij-progress-row"><span class="ij-progress" id="ijProgress">' + esc(progressLabel(initialState)) + '</span><span class="ij-localnote">' + esc(CFG.localNote) + '</span></div>' +
-              '<div class="ij-list" id="ijList">' + rowsHtml + '</div>' +
-              '<div class="ij-photo"><div class="ij-sec-title">사진 찍을 자리 5곳</div><div class="ij-photo-grid">' + spotsHtml + '</div><div class="ij-note">' + esc(CFG.photoNote) + '</div></div>' +
-              '<div class="ij-signal"><strong>추가 확인·협상 신호</strong><p>' + esc(CFG.signalNote) + '</p></div>' +
+              '<div class="ij-card gold-b"><h3>05. 현장 체크 10개</h3><div class="ij-list" id="ijList">' + rowsHtml + '</div></div>' +
+              '<div class="ij-card"><h3>06. 사진 찍을 자리 5곳</h3><div class="ij-photo"><div class="ij-photo-grid">' + spotsHtml + '</div><div class="ij-note">' + esc(CFG.photoNote) + '</div></div></div>' +
+              '<div class="ij-card ij-signal"><h3>07. 추가 확인·협상 신호</h3><p>' + esc(CFG.signalNote) + '</p></div>' +
             '</section>' +
           '</div>' +
         '</div>' +
@@ -2891,6 +2896,32 @@ def _imjang_rt_stale_days(rt):
         return None
 
 
+def _imjang_rt_area(rt):
+    try:
+        return float((rt or {}).get("area") or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _imjang_rt_area_mismatch(item, rt):
+    """최근 실거래 평형이 대표 KB 평형과 다른지. 면적 정보가 없으면 False(기존 표기 유지)."""
+    a = _imjang_rt_area(rt)
+    if a <= 0:
+        return False
+    try:
+        rep_a = float((item.get("rep") or {}).get("area") or 0.0)
+    except (TypeError, ValueError):
+        rep_a = 0.0
+    if rep_a <= 0:
+        return False
+    return abs(a - rep_a) > REALTRADE_AREA_TOL
+
+
+def _imjang_rt_area_txt(rt):
+    a = _imjang_rt_area(rt)
+    return f"전용 {a:g}㎡" if a > 0 else ""
+
+
 def build_imjang_checks(item, dm, age=None, is_rt=None, rt=None):
     """'이 집에서 꼭 확인할 것 3개' — 기존 단지 데이터만으로 규칙 계산한다."""
     if is_rt is None:
@@ -2941,10 +2972,17 @@ def build_imjang_checks(item, dm, age=None, is_rt=None, rt=None):
             df = float(diff)
         except (TypeError, ValueError):
             df = 0.0
+        mismatch = _imjang_rt_area_mismatch(item, rt)
+        if mismatch:
+            base_lbl = f"해당 면적({_imjang_rt_area_txt(rt)}) KB 대비"
+            rt_lbl = f"최근 실거래({_imjang_rt_area_txt(rt)})가"
+        else:
+            base_lbl = "KB 대비"
+            rt_lbl = "최근 실거래가"
         if df <= -5.0:
-            add("실거래 할인 폭 확인", f"최근 실거래가 KB 대비 {df:+.1f}% — 호가와 차이 이유를 물어봐요")
+            add("실거래 할인 폭 확인", f"{rt_lbl} {base_lbl} {df:+.1f}% — 호가와 차이 이유를 물어봐요")
         elif df >= 5.0:
-            add("호가 상승 근거 확인", f"최근 실거래가 KB 대비 {df:+.1f}% — 상한 돌파 거래인지 확인해요")
+            add("호가 상승 근거 확인", f"{rt_lbl} {base_lbl} {df:+.1f}% — 상한 돌파 거래인지 확인해요")
     if hh >= 1000:
         add("동·호선별 차이 확인", f"{hh:,}세대 대단지 — 동·층·향에 따른 채광·소음을 비교해요")
     try:
@@ -2988,10 +3026,18 @@ def build_imjang_sms(item, is_rt=False):
         diff = rt.get("diff_avg")
         if (not is_rt) and diff is not None:
             try:
-                extra = f" · KB 대비 {float(diff):+.1f}%"
+                df = float(diff)
             except (TypeError, ValueError):
-                extra = ""
-        lines.append(f"최근 실거래는 {fmt_eok(rt['deal_amt'])} ({rt.get('deal_date', '')}{extra}).")
+                df = None
+            if df is not None:
+                if _imjang_rt_area_mismatch(item, rt):
+                    kb_sale = int(rt.get("kb_sale") or 0)
+                    if kb_sale > 0:
+                        extra = f" · 해당 면적 KB {fmt_eok(kb_sale)} 대비 {df:+.1f}%"
+                else:
+                    extra = f" · KB 대비 {df:+.1f}%"
+        area_prefix = (_imjang_rt_area_txt(rt) + " ") if ((not is_rt) and _imjang_rt_area_mismatch(item, rt)) else ""
+        lines.append(f"최근 실거래는 {area_prefix}{fmt_eok(rt['deal_amt'])} ({rt.get('deal_date', '')}{extra}).")
     else:
         lines.append("최근 실거래는 아직 없어요.")
     for i, q in enumerate(IMJANG_REALTOR_QUESTIONS, 1):
@@ -3038,14 +3084,25 @@ def build_imjang_payload(item, dm=None):
     monthly = _calc_pmt_man(ltv_amt, 4.0, 30)
     rt = item.get("rt")
     if rt and rt.get("deal_amt"):
+        rt_mismatch = (not is_rt) and _imjang_rt_area_mismatch(item, rt)
         rt_parts = [fmt_eok(rt["deal_amt"])]
         if rt.get("deal_date"):
             rt_parts.append(str(rt["deal_date"]))
-        if (not is_rt) and rt.get("diff_avg") is not None:
-            try:
-                rt_parts.append(f"KB 대비 {float(rt['diff_avg']):+.1f}%")
-            except (TypeError, ValueError):
-                pass
+        try:
+            df = float(rt["diff_avg"]) if rt.get("diff_avg") is not None else None
+        except (TypeError, ValueError):
+            df = None
+        if (not is_rt) and df is not None:
+            if rt_mismatch:
+                kb_sale = int(rt.get("kb_sale") or 0)
+                if kb_sale > 0:
+                    rt_parts.append(f"해당 면적 KB {fmt_eok(kb_sale)} 대비 {df:+.1f}%")
+                else:
+                    rt_parts.append("대표 KB 매매는 다른 면적 기준")
+            else:
+                rt_parts.append(f"KB 대비 {df:+.1f}%")
+        if rt_mismatch:
+            rt_parts.insert(0, _imjang_rt_area_txt(rt))
         rt_txt = " · ".join(rt_parts)
     else:
         rt_txt = "최근 실거래 없음"
@@ -3106,6 +3163,7 @@ def render_detail_html(item, title_extra="", nearby=None):
     rt = item.get("rt")
     dm = evaluate_decision_metrics(item)
     is_rt_item = str(item.get("cid", "")).startswith("RT_")
+    rt_area_tag = (" (" + _imjang_rt_area_txt(rt) + ")") if (rt and rt.get("deal_amt") and (not is_rt_item) and _imjang_rt_area_mismatch(item, rt)) else ""
     price_src_txt = "실거래 기준" if is_rt_item else "KB시세"
     jeonse_lbl_txt = "전세가율 (KB 전세 시세 없음)" if is_rt_item else f"전세가율 (KB 전세 {fmt_eok(rep['lease_avg'])})"
     hm_nm = _esc_html(item['nm'])
@@ -3235,7 +3293,7 @@ def render_detail_html(item, title_extra="", nearby=None):
     <div class="row"><span>월 원리금 (4.0%·30년)</span><strong>{monthly_txt}</strong></div>
     <div class="row"><span>갭투자 총 실부담 (갭+부대비)</span><strong>{gap_total_txt}</strong></div>
     <div class="row"><span>{jeonse_lbl_txt}</span><strong>{f"{item['j_ratio']}%" if item['j_ratio'] > 0 else "데이터 없음"}</strong></div>
-    <div class="row"><span>최근 실거래</span><strong>{f"{fmt_eok(rt['deal_amt'])} ({rt['deal_date']})" if (rt and rt.get('deal_amt')) else "최근 실거래 없음"}</strong></div>
+    <div class="row"><span>최근 실거래{rt_area_tag}</span><strong>{f"{fmt_eok(rt['deal_amt'])} ({rt['deal_date']})" if (rt and rt.get('deal_amt')) else "최근 실거래 없음"}</strong></div>
   </div>
   <div class="ltv-note">LTV는 무주택·처분조건부 1주택 기준(수도권·규제지역 40%, 비규제 70%) 추정이에요. 생애최초는 지방 비규제 80%(최대 6억) · 수도권·규제지역 70%(시가별 6·4·2억 · 6개월 내 전입 의무)이고, 생애최초 우대가 유리할 때 자동 적용돼요(불리한 구간은 일반 기준). 내 조건으로 바꾸면 등급·대출한도가 바로 다시 계산됩니다.</div>
 {nearby_html}  <a href="/?q={_esc_html(_url_quote(str(item['nm']), safe=''))}" class="btn-main">내 예산으로 다른 단지와 비교하기</a>
@@ -8718,7 +8776,10 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
     border-top: 1.5px solid rgba(251,191,36,0.45);
     width: 100%; max-width: 480px; max-height: 86vh;
     border-radius: 22px 22px 0 0; padding: 12px 18px 26px; overflow-y: auto; color: #F8FAFC;
+    scroll-padding-bottom: 104px;
   }}
+  /* 단지 상세 시트: 브라우저 우하단·중앙 플로팅 '맨 위로(^)' 버튼에 마지막 줄이 가리지 않도록 하단 여백 확보 */
+  .sheet.sheet-detail {{ padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }}
   .sheet-handle {{ width: 38px; height: 4px; background: #334155; border-radius: 99px; margin: 0 auto 12px; }}
   .sheet-head {{ display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }}
   .sheet-head > div:first-child {{ flex: 1 1 auto; min-width: 0; padding-right: 8px; }}
@@ -8734,8 +8795,14 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
   .kv.total {{ font-size: 15.5px; font-weight: 900; color: var(--gold); border-top: 1px solid rgba(255,255,255,0.1); margin-top: 6px; padding-top: 10px; }}
   .kv.total strong {{ color: var(--gold); }}
   .sheet-save-btn {{ width: 100%; height: 50px; border: none; border-radius: 14px; background: var(--gold); color: #0B101E; font-size: 16px; font-weight: 900; cursor: pointer; margin-top: 6px; }}
-  .sheet-imjang-link {{ display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; margin-top: 8px; border-radius: 12px; border: 1px solid rgba(246,231,188,0.32); background: rgba(246,231,188,0.07); color: #F6E7BC; font-size: 13.5px; font-weight: 800; text-decoration: none; letter-spacing: -0.2px; }}
-  .sheet-imjang-link:active {{ background: rgba(246,231,188,0.14); }}
+  .sheet-imjang-link {{ display: flex; align-items: center; gap: 11px; width: 100%; min-height: 56px; padding: 10px 12px; border-radius: 13px; border: 1px solid rgba(251,191,36,0.5); background: linear-gradient(135deg, rgba(251,191,36,0.16) 0%, rgba(15,23,42,0.92) 52%, rgba(11,16,30,0.96) 100%); color: #F8FAFC; text-decoration: none; letter-spacing: -0.2px; -webkit-tap-highlight-color: transparent; }}
+  .sheet-imjang-link:active {{ filter: brightness(1.12); }}
+  .sh-imjang-box {{ margin-bottom: 10px; }}
+  .sh-imjang-kicker {{ flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 11px; background: linear-gradient(135deg, #F8E8BC 0%, #E8CA7C 48%, #D0A651 100%); color: #101A2E; font-size: 11.5px; font-weight: 900; box-shadow: inset 0 1px 0 rgba(255,255,255,0.5); }}
+  .sh-imjang-copy {{ flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }}
+  .sh-imjang-copy strong {{ display: block; font-size: 14.5px; font-weight: 900; color: #FBE7AC; line-height: 1.3; letter-spacing: -0.3px; word-break: keep-all; }}
+  .sh-imjang-copy small {{ display: block; font-size: 11px; font-weight: 700; color: #94A3B8; line-height: 1.35; word-break: keep-all; }}
+  .sh-imjang-arrow {{ color: #FBBF24; font-weight: 900; }}
   .sheet-save-btn.saved {{ background: #10B981; color: #FFFFFF; }}
 
 .sub-filter-bar{{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap;}}
@@ -9350,7 +9417,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
 
 <!-- 프리미엄 다크 바텀시트 (골드·시안·퍼플 포인트) -->
 <div class="sheet-backdrop" id="sheetBackdrop" onclick="closeSheet()">
-  <div class="sheet" onclick="event.stopPropagation()">
+  <div class="sheet sheet-detail" onclick="event.stopPropagation()">
     <div class="sheet-handle"></div>
     <div class="sheet-head">
       <div>
@@ -9421,13 +9488,23 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
       <div style="font-size:11px;color:#94A3B8;margin-top:7px;">단지명과 지역명으로 검색 결과를 엽니다 · 실제 매물 호가는 해당 서비스에서 확인</div>
     </div>
 
+    <div class="sec-box gold-b sh-imjang-box" id="shImjangBox">
+      <h4>07. 임장 준비팩</h4>
+      <a class="sheet-imjang-link" id="shImjangLink" href="#">
+        <span class="sh-imjang-kicker" aria-hidden="true">임장</span>
+        <span class="sh-imjang-copy">
+          <strong>이 집, 임장 준비하기 <span class="sh-imjang-arrow" aria-hidden="true">↗</span></strong>
+          <small>현장 체크 10개 · 중개사 문자 복사</small>
+        </span>
+      </a>
+    </div>
+
     <div style="display:grid;grid-template-columns:1fr 1.25fr;gap:8px;margin-top:8px;">
       <button class="sheet-save-btn" style="margin-top:0;background:#1E293B;color:#F8FAFC;border:1px solid #334155;" id="shSaveBtn" onclick="toggleSheetFav()">관심 단지 저장</button>
       <button class="sheet-save-btn" style="margin-top:0;background:linear-gradient(135deg,#FBBF24,#38BDF8);color:#070B14;" onclick="downloadCardImage()">리서치 카드 저장</button>
     </div>
     <button class="sheet-save-btn" id="shCompareBtn" style="margin-top:8px;background:#1E293B;color:#38BDF8;border:1px solid rgba(56,189,248,0.45);" onclick="toggleSheetCompare()">⚖️ 이 단지 비교 담기</button>
     <button class="sheet-save-btn" id="shShareLinkBtn" style="margin-top:8px;background:#1E293B;color:#F8FAFC;border:1px solid rgba(255,255,255,0.22);" onclick="shareSheetLink()">🔗 이 단지·내 조건 공유하기</button>
-    <a class="sheet-imjang-link" id="shImjangLink" href="#">임장 준비팩 · 이 집 임장 준비하기 →</a>
     <div style="text-align:center;font-size:11.5px;color:#94A3B8;margin-top:8px;">가족·배우자 공유 및 블로그·스레드 첨부용 직노20퍼센트 리서치 카드가 저장됩니다</div>
   </div>
 </div>
