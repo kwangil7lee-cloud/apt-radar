@@ -526,7 +526,7 @@ function restoreFilterState() {
       document.getElementById("customCashWrap").style.display = "block";
     }
     document.getElementById("cashNum").value = curCash;
-    document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, curCash));
+    document.getElementById("cashRange").value = clampCashValue(curCash);
     document.getElementById("customCashLabel").innerText = fmtEok(curCash);
   } catch (e) {}
 }
@@ -1191,7 +1191,7 @@ function setPresetCash(val) {
   curCash = val;
   document.getElementById("cashNum").value = val;
   document.getElementById("customCashLabel").innerText = fmtEok(val);
-  document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, val));
+  document.getElementById("cashRange").value = clampCashValue(val);
   document.getElementById("customCashWrap").style.display = "none";
   document.querySelectorAll(".bud-btn").forEach(function(el) {
     el.classList.toggle("active", parseInt(el.getAttribute("data-v"), 10) === val);
@@ -1209,15 +1209,32 @@ function toggleCustomCash() {
     document.querySelectorAll(".bud-btn").forEach(function(el) { el.classList.remove("active"); });
     document.getElementById("btnCustomCash").classList.add("active");
     document.getElementById("cashNum").value = curCash;
-    document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, curCash));
+    document.getElementById("cashRange").value = clampCashValue(curCash);
     document.getElementById("customCashLabel").innerText = curCash > 0 ? fmtEok(curCash) : "0원";
   }
 }
 
+// 보유 현금 입력 범위 (만 원) — 숫자 입력칸·슬라이더·프리셋 모두 같은 범위를 쓴다
+var CASH_INPUT_MIN = 0;
+var CASH_INPUT_MAX = 300000;
+function clampCashValue(v) {
+  v = Math.round(Number(v));
+  if (!isFinite(v)) v = 0;
+  return Math.min(CASH_INPUT_MAX, Math.max(CASH_INPUT_MIN, v));
+}
 function onCustomCashInput() {
-  var v = Math.max(0, parseInt(document.getElementById("cashNum").value, 10) || 0);
+  var el = document.getElementById("cashNum");
+  var raw = String(el && el.value != null ? el.value : "").trim();
+  var parsed = parseInt(raw, 10);
+  if (isNaN(parsed)) parsed = 0;
+  var v = clampCashValue(parsed);
+  if (raw !== "" && parsed !== v && el) {
+    // 범위를 벗어난 입력(음수·30억 초과)은 보정하고 바로 알려 준다
+    el.value = String(v);
+    showAppToast(parsed < 0 ? "보유 현금은 음수로 입력할 수 없어요. 0원으로 맞췄어요." : "보유 현금은 최대 30억 원까지 입력할 수 있어요. 30억 원으로 맞췄어요.");
+  }
   curCash = v;
-  document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, v));
+  document.getElementById("cashRange").value = clampCashValue(v);
   document.getElementById("customCashLabel").innerText = v > 0 ? fmtEok(v) : "0원";
   showLimit = 25;
   renderAll();
@@ -1481,7 +1498,7 @@ function applyQuickPreset(id) {
   var cashNum = document.getElementById("cashNum");
   if (cashNum) cashNum.value = curCash;
   var cashRange = document.getElementById("cashRange");
-  if (cashRange) cashRange.value = Math.min(150000, Math.max(5000, curCash));
+  if (cashRange) cashRange.value = clampCashValue(curCash);
   var cashLbl = document.getElementById("customCashLabel");
   if (cashLbl) cashLbl.innerText = fmtEok(curCash);
   document.querySelectorAll(".house-btn").forEach(function(el) {
@@ -1517,7 +1534,7 @@ function applyCashStripPreset(id) {
   var cashNum = document.getElementById("cashNum");
   if (cashNum) cashNum.value = curCash;
   var cashRange = document.getElementById("cashRange");
-  if (cashRange) cashRange.value = Math.min(150000, Math.max(5000, curCash));
+  if (cashRange) cashRange.value = clampCashValue(curCash);
   var cashLbl = document.getElementById("customCashLabel");
   if (cashLbl) cashLbl.innerText = fmtEok(curCash);
   document.querySelectorAll(".inc-btn").forEach(function(el) {
@@ -1568,9 +1585,9 @@ function calcRealBurden(d, mode) {
 }
 
 function addExtraCash(addMan) {
-  curCash = curCash + addMan;
+  curCash = clampCashValue(curCash + addMan);
   document.getElementById("cashNum").value = curCash;
-  document.getElementById("cashRange").value = Math.min(150000, Math.max(5000, curCash));
+  document.getElementById("cashRange").value = clampCashValue(curCash);
   document.getElementById("customCashLabel").innerText = fmtEok(curCash);
   document.getElementById("customCashWrap").style.display = "block";
   document.querySelectorAll(".bud-btn").forEach(function(el) { el.classList.remove("active"); });
@@ -1956,7 +1973,7 @@ function applyCondToCurrent(c) {
   var btnCustom = document.getElementById("btnCustomCash"); if (btnCustom) btnCustom.classList.toggle("active", !inPreset);
   var wrap = document.getElementById("customCashWrap"); if (wrap) wrap.style.display = inPreset ? "none" : "block";
   var cashNum = document.getElementById("cashNum"); if (cashNum) cashNum.value = curCash;
-  var cashRange = document.getElementById("cashRange"); if (cashRange) cashRange.value = Math.min(150000, Math.max(5000, curCash));
+  var cashRange = document.getElementById("cashRange"); if (cashRange) cashRange.value = clampCashValue(curCash);
   var ccLbl = document.getElementById("customCashLabel"); if (ccLbl) ccLbl.innerText = fmtEok(curCash);
   ["sggSelect", "areaSelect", "ageSelect", "hhSelect", "priceSelect"].forEach(function(id) { var el = document.getElementById(id); if (el) el.value = (id === "hhSelect") ? "0" : "ALL"; });
   var sortSel = document.getElementById("sortSelect"); if (sortSel) sortSel.value = "DEFAULT";
@@ -2047,6 +2064,7 @@ function renderAll() {
   var favs = getFavs();
   var kw = cleanStr(document.getElementById("qInput").value);
   var list = [];
+  var isPopularDefault = false;
 
   if (curView === "FAV") {
     list = ROWS.filter(function(d) { return favs.indexOf(d[0]) !== -1; });
@@ -2054,7 +2072,12 @@ function renderAll() {
     var rawQ = (document.getElementById("qInput").value || "").trim();
     var tokens = rawQ ? rawQ.split(" ").map(cleanStr).filter(Boolean) : [];
     if (tokens.length === 0) {
-      list = ROWS.slice(0, 30);
+      // 인기 대단지 TOP 30: 1,000세대 이상 대단지를 세대수순으로 (56세대 등 소형 단지·세대수 미확인 단지 제외)
+      list = ROWS.filter(function(d) { return Number(d[5]) >= 1000; }).sort(function(a, b) {
+        if (Number(b[5]) !== Number(a[5])) return Number(b[5]) - Number(a[5]);
+        return Number(b[6] || 0) - Number(a[6] || 0);
+      }).slice(0, 30);
+      isPopularDefault = true;
     } else {
       function isSubseq(q, str) {
         var i = 0, j = 0;
@@ -2085,16 +2108,18 @@ function renderAll() {
     });
   }
 
-  list.sort(function(a, b) {
-    if (b[6] !== a[6]) return b[6] - a[6];
-    return b[13] - a[13] || b[5] - a[5];
-  });
+  if (!isPopularDefault) {
+    list.sort(function(a, b) {
+      if (b[6] !== a[6]) return b[6] - a[6];
+      return b[13] - a[13] || b[5] - a[5];
+    });
+  }
 
   var statText = "";
   if (curView === "FAV") {
     statText = "저장한 관심 단지 " + list.length + "개";
   } else if (curView === "SEARCH") {
-    statText = kw ? ("검색 결과 " + list.length.toLocaleString() + "개 단지") : "인기 대단지 TOP 30 · 단지명·구·동을 입력하세요";
+    statText = kw ? ("검색 결과 " + list.length.toLocaleString() + "개 단지") : "인기 대단지 TOP 30 (1,000세대+) · 단지명·구·동을 입력하세요";
   } else {
     var modeTxt = (curMode === "LIVE") ? "실거주" : "전세 낀 갭";
     var maxPrcTxt = list.length > 0 ? (" · 최대 " + fmtEok(list[0][6]) + " 가능") : "";
@@ -3193,8 +3218,11 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
     if (tlist.length > 1) {
       var curIdx = (typeof activeTypeIdx === "number") ? activeTypeIdx : -1;
       if (curIdx === -1) {
+        // 대표 전용면적과 가장 가까운 타입을 고른다 (같은 면적이 있으면 정확히 그 타입·칩이 활성화되도록)
+        var bestAreaDiff = Infinity;
         for (var ti = 0; ti < tlist.length; ti++) {
-          if (Math.abs(Number(tlist[ti][0]) - Number(base[25])) < 0.2) { curIdx = ti; break; }
+          var areaDiff = Math.abs(Number(tlist[ti][0]) - Number(base[25]));
+          if (areaDiff < 0.2 && areaDiff < bestAreaDiff) { bestAreaDiff = areaDiff; curIdx = ti; }
         }
         if (curIdx === -1) curIdx = 0;
       }
@@ -3249,7 +3277,6 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
   var loanRule = getEffectiveLoanRule(isToheo, curHouses, curFirstHome, d[1], Number(d[6]), curIncome);
   var dynLoan = calcDynamicLoan(Number(d[6]), isToheo, curHouses, curIncome, curFirstHome, d[1]);
   var rcInfo = calcRealCashInfo(d, curMode);
-  var dynTax = rcInfo.tax.total;
   var ltvPct = loanRule.ltvPct;
   var dsrNote = curIncome > 0 ? (" · DSR " + fmtEok(curIncome)) : "";
 
@@ -3273,14 +3300,8 @@ function openSheet(cid, overrideRow, activeTypeIdx) {
     shLoanNoteEl.style.display = loanNoteTxt ? "block" : "none";
   }
 
-  var taxLblEl = document.getElementById("shTaxLbl");
-  if (taxLblEl) taxLblEl.innerText = "취득세 추정 (" + rcInfo.tax.tag + ")";
-  document.getElementById("shTax").innerText = hasSale ? ("+" + fmtEok(dynTax)) : "-";
-  document.getElementById("shFee").innerText = hasSale ? ("+" + fmtEok(rcInfo.fee.total)) : "-";
-  var totalBurden = calcRealBurden(d, curMode);
-  document.getElementById("shTotal").innerText = !hasSale ? "최근 실거래 없음" : (totalBurden === -1 ? "토허제 갭투자 불가 (실거주 선택)" : (totalBurden > 0 ? fmtEok(totalBurden) : "전세 데이터 없음"));
-
   // '진짜 필요 현금' = 자기자본(매매가 - 대출한도 / 갭) + 취득세·복비(추정) 상세 분해
+  // (기존 바깥쪽 '취득세 추정·중개수수료 추정·필요 총 실부담 현금' 줄은 이 박스와 숫자가 겹쳐 중복이라 제거)
   var rcMain = document.getElementById("shRealCash");
   if (rcMain) {
     if (!hasSale) {

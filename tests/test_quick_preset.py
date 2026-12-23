@@ -244,6 +244,12 @@ var document = {
 var window = { radarTrack: function (ev, props, once) { __tracked.push([ev, props, once === true]); } };
 var curCash = 30000, curIncome = 10000, curHouses = 1, curFirstHome = 0, showLimit = 25;
 function fmtEok(m) { return String(m); }
+var CASH_INPUT_MIN = 0, CASH_INPUT_MAX = 300000;
+function clampCashValue(v) {
+  v = Math.round(Number(v));
+  if (!isFinite(v)) v = 0;
+  return Math.min(CASH_INPUT_MAX, Math.max(CASH_INPUT_MIN, v));
+}
 function syncFirstHomeBtn() {
   var fb = __ids.firstHomeBtn;
   fb.classList.toggle("active", !!curFirstHome);
@@ -407,14 +413,14 @@ JSON.stringify(__out);
         self.assertEqual(s6["moreChips"][0]["pressed"], "true")
         self.assertEqual(s6["tracked"][-1], ["preset_click", {"preset": "cash6"}, False])
 
-        # 20억: 생애최초·1주택·연소득 1.5억 유지, 슬라이더는 150000으로 상한 클램프
+        # 20억: 생애최초·1주택·연소득 1.5억 유지, 슬라이더 범위(0~300000) 안이라 그대로 200000
         s20 = res["strip20Preserve"]
         self.assertEqual(s20["cash"], 200000)
         self.assertEqual(s20["inc"], 15000)
         self.assertEqual(s20["houses"], 1)
         self.assertEqual(s20["first"], 1)
         self.assertEqual(s20["cashNum"], 200000)
-        self.assertEqual(s20["cashRange"], 150000)
+        self.assertEqual(s20["cashRange"], 200000)
         self.assertEqual(s20["incActive"], [False, False, False, True, False])
         self.assertEqual([c["cls"] for c in s20["moreChips"]], [i == 7 for i in range(8)])
         self.assertEqual(s20["tracked"][-1], ["preset_click", {"preset": "cash20"}, False])
