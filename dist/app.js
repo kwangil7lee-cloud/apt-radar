@@ -28,6 +28,23 @@ function isXmasSeason(nowMs) {
   } catch (e) {}
 })();
 
+/* 2027 정미년 새해 스킨: KST 2026-12-31 00:00 ~ 2027-01-07 23:59:59까지만 켜지고 1/8 00:00부터 자동 해제. ?ny2027=1 로 미리보기 강제 */
+var NY2027_SEASON_START_YMD = 20261231;
+var NY2027_SEASON_END_YMD = 20270107;
+function isNY2027Season(nowMs) {
+  var ymd = kstYmd(nowMs);
+  return ymd >= NY2027_SEASON_START_YMD && ymd <= NY2027_SEASON_END_YMD;
+}
+function isNY2027Preview(search) {
+  return /[?&]ny2027=1(&|$)/.test(String(search == null ? "" : search));
+}
+(function() {
+  try {
+    var s = (typeof location !== "undefined" && location && location.search) ? location.search : "";
+    if (isNY2027Preview(s) || isNY2027Season(Date.now())) document.body.classList.add("ny2027-season");
+  } catch (e) {}
+})();
+
 var deferredPrompt = null;
 var PWA_BANNER_DISMISS_KEY = "apt_pwa_install_dismissed_v1";
 var PWA_KAKAO_AUTO_KEY = "apt_pwa_kakao_auto_ext_v1";
@@ -2489,9 +2506,34 @@ function computeFlexReport(cond) {
   __flexCache = { rowsRef: ROWS, key: key, report: report };
   return report;
 }
+// 2027 정미년 새해 스킨: body.ny2027-season 이 붙은 시즌(또는 ?ny2027=1 미리보기)에만 카드 장식·문구를 바꾼다.
+// document.body 가 없는 테스트 하네스에서도 안전하게 false를 돌려준다.
+function ny2027SeasonOn() {
+  try {
+    return !!(typeof document !== "undefined" && document.body && document.body.classList && document.body.classList.contains && document.body.classList.contains("ny2027-season"));
+  } catch (e) { return false; }
+}
+var NY2027_RAM_PATHS = {"hornL": "M24.63 19.53L24.29 18.90L23.91 18.30L23.50 17.73L23.05 17.19L22.56 16.69L22.05 16.22L21.50 15.79L20.94 15.40L20.35 15.05L19.74 14.74L19.12 14.48L18.48 14.26L17.83 14.08L17.18 13.95L16.52 13.87L15.87 13.83L15.21 13.83L14.56 13.88L13.92 13.97L13.29 14.11L12.67 14.28L12.07 14.50L11.49 14.75L10.93 15.04L10.40 15.37L9.89 15.73L9.41 16.12L8.96 16.54L8.55 16.99L8.16 17.46L7.81 17.96L7.50 18.47L7.23 19.00L6.99 19.55L6.79 20.10L6.63 20.66L6.51 21.24L6.43 21.81L6.39 22.38L6.39 22.95L6.43 23.52L6.50 24.08L6.61 24.63L6.76 25.17L6.94 25.69L7.16 26.20L7.41 26.68L7.69 27.15L7.99 27.59L8.33 28.01L8.69 28.40L9.07 28.76L9.48 29.10L9.90 29.40L10.34 29.67L10.79 29.91L11.26 30.12L11.74 30.29L12.22 30.43L12.71 30.54L13.20 30.61L13.69 30.65L14.17 30.65L14.66 30.62L15.13 30.56L15.60 30.47L16.06 30.35L16.50 30.19L16.93 30.01L17.35 29.80L17.74 29.57L18.12 29.31L18.47 29.03L18.80 28.73L19.11 28.41L19.39 28.07L19.65 27.71L19.87 27.34L20.08 26.96L20.25 26.57L20.40 26.18L20.51 25.77L20.60 25.37L20.66 24.96L20.69 24.55L20.70 24.15L20.67 23.75L20.62 23.35L20.54 22.97L20.44 22.59L20.31 22.23L20.16 21.87L19.99 21.54L19.80 21.21L19.59 20.91L19.36 20.62L19.11 20.35L18.84 20.11L18.57 19.88L18.28 19.67L17.98 19.49L17.67 19.33L17.36 19.19L17.04 19.08L16.71 18.99L16.39 18.92L16.06 18.88L15.74 18.86L15.42 18.86L15.10 18.88L14.79 18.93L14.48 18.99L14.19 19.08L13.90 19.18L13.63 19.30L13.37 19.44L13.12 19.60L12.89 19.77L12.67 19.95L12.46 20.15L12.28 20.35L12.11 20.57L11.96 20.80L11.82 21.03L11.71 21.27L11.61 21.51L11.53 21.75L11.47 22.00L11.43 22.24L11.40 22.49L11.40 22.73L11.41 22.97L11.43 23.21L11.47 23.43L11.53 23.65L11.60 23.87L11.69 24.07L11.79 24.27L11.90 24.45L12.02 24.62", "hornR": "M39.37 19.53L39.71 18.90L40.09 18.30L40.50 17.73L40.95 17.19L41.44 16.69L41.95 16.22L42.50 15.79L43.06 15.40L43.65 15.05L44.26 14.74L44.88 14.48L45.52 14.26L46.17 14.08L46.82 13.95L47.48 13.87L48.13 13.83L48.79 13.83L49.44 13.88L50.08 13.97L50.71 14.11L51.33 14.28L51.93 14.50L52.51 14.75L53.07 15.04L53.60 15.37L54.11 15.73L54.59 16.12L55.04 16.54L55.45 16.99L55.84 17.46L56.19 17.96L56.50 18.47L56.77 19.00L57.01 19.55L57.21 20.10L57.37 20.66L57.49 21.24L57.57 21.81L57.61 22.38L57.61 22.95L57.57 23.52L57.50 24.08L57.39 24.63L57.24 25.17L57.06 25.69L56.84 26.20L56.59 26.68L56.31 27.15L56.01 27.59L55.67 28.01L55.31 28.40L54.93 28.76L54.52 29.10L54.10 29.40L53.66 29.67L53.21 29.91L52.74 30.12L52.26 30.29L51.78 30.43L51.29 30.54L50.80 30.61L50.31 30.65L49.83 30.65L49.34 30.62L48.87 30.56L48.40 30.47L47.94 30.35L47.50 30.19L47.07 30.01L46.65 29.80L46.26 29.57L45.88 29.31L45.53 29.03L45.20 28.73L44.89 28.41L44.61 28.07L44.35 27.71L44.13 27.34L43.92 26.96L43.75 26.57L43.60 26.18L43.49 25.77L43.40 25.37L43.34 24.96L43.31 24.55L43.30 24.15L43.33 23.75L43.38 23.35L43.46 22.97L43.56 22.59L43.69 22.23L43.84 21.87L44.01 21.54L44.20 21.21L44.41 20.91L44.64 20.62L44.89 20.35L45.16 20.11L45.43 19.88L45.72 19.67L46.02 19.49L46.33 19.33L46.64 19.19L46.96 19.08L47.29 18.99L47.61 18.92L47.94 18.88L48.26 18.86L48.58 18.86L48.90 18.88L49.21 18.93L49.52 18.99L49.81 19.08L50.10 19.18L50.37 19.30L50.63 19.44L50.88 19.60L51.11 19.77L51.33 19.95L51.54 20.15L51.72 20.35L51.89 20.57L52.04 20.80L52.18 21.03L52.29 21.27L52.39 21.51L52.47 21.75L52.53 22.00L52.57 22.24L52.60 22.49L52.60 22.73L52.59 22.97L52.57 23.21L52.53 23.43L52.47 23.65L52.40 23.87L52.31 24.07L52.21 24.27L52.10 24.45L51.98 24.62", "face": "M32 15.5 C28.2 15.5 24.4 18.3 23.8 23.2 C23.3 27.5 24.6 31.2 26.8 34.4 C28.8 37.4 29.9 41 30.4 45.2 C30.7 47.8 31.1 50.4 32 51.6 C32.9 50.4 33.3 47.8 33.6 45.2 C34.1 41 35.2 37.4 37.2 34.4 C39.4 31.2 40.7 27.5 40.2 23.2 C39.6 18.3 35.8 15.5 32 15.5 Z"};
+function ny2027FlexDecorHtml() {
+  // 성적표 카드 2027 에디션 장식: 최상단 테라코타-골드 포일 띠 · 미세 매트 그레인 · 우하단 램 실루엣 워터마크
+  var p = NY2027_RAM_PATHS || {};
+  var svg = '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true" focusable="false">' +
+    '<circle cx="32" cy="32" r="30" stroke="currentColor" stroke-width="1.20" opacity="0.55"/>' +
+    '<path d="' + p.hornL + '" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<path d="' + p.hornR + '" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<path d="' + p.face + '" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<circle cx="27.6" cy="28.4" r="1.15" fill="currentColor"/><circle cx="36.4" cy="28.4" r="1.15" fill="currentColor"/>' +
+    '</svg>';
+  return '<span class="fc-ny-foil" aria-hidden="true"></span>' +
+    '<div class="fc-ny-grain" aria-hidden="true"></div>' +
+    '<div class="fc-ny-ram" aria-hidden="true">' + svg + '</div>';
+}
 function buildFlexCardHtml(r) {
-  var html = '<div class="fc-inner">';
-  html += '<div class="fc-top"><span class="fc-brand">NAEJIPCUT · MY TIER REPORT</span><span class="fc-grade fc-seal" aria-label="등급 ' + escHtml(r.grade) + '"><span class="fc-seal-tier">TIER</span><span class="fc-seal-letter">' + escHtml(r.grade) + '</span></span></div>';
+  var ny = ny2027SeasonOn();
+  var html = ny ? ny2027FlexDecorHtml() : '';
+  html += '<div class="fc-inner">';
+  if (ny) html += '<div class="fc-ny-top"><span class="fc-ny-badge">2027 · NEW YEAR CUT</span></div>';
+  html += '<div class="fc-top"><span class="fc-brand">' + (ny ? '2027 내집컷 성적표' : 'NAEJIPCUT · MY TIER REPORT') + '</span><span class="fc-grade fc-seal" aria-label="등급 ' + escHtml(r.grade) + '"><span class="fc-seal-tier">TIER</span><span class="fc-seal-letter">' + escHtml(r.grade) + '</span></span></div>';
   html += '<div class="fc-title">' + escHtml(r.title) + '</div>';
   html += '<div class="fc-reason">내 현금·월급 컷 기준, 실부담 닿는 최고가 단지 가격 위치</div>';
   html += '<div class="fc-metrics">';
@@ -2538,6 +2580,11 @@ var FLEX_SKELETON_HTML = '<div class="fc-inner fc-skel" role="status" aria-live=
   '<div class="fc-skel-pills" aria-hidden="true"><span></span><span></span><span></span></div>' +
   '<div class="fc-skel-foot">잠시만요 · 곧 내 등급 카드가 열려요</div>' +
   '</div>';
+function buildFlexSkeletonHtml() {
+  var sk = FLEX_SKELETON_HTML;
+  if (!ny2027SeasonOn()) return sk;
+  return ny2027FlexDecorHtml() + sk.replace("NAEJIPCUT · MY TIER REPORT", "2027 내집컷 성적표");
+}
 function renderFlexCard() {
   var el = document.getElementById("flexCard");
   if (!el) return;
@@ -2547,6 +2594,7 @@ function renderFlexCard() {
     // data-lite.js / data.js 로딩 완료 즉시 실제 등급 카드로 바꾼다.
     if (typeof el.removeAttribute === "function") el.removeAttribute("data-tier");
     el.innerHTML = FLEX_SKELETON_HTML;
+    if (ny2027SeasonOn()) el.innerHTML = buildFlexSkeletonHtml();
     el.style.display = "block";
     flexSyncShareBar(false);
     return;
@@ -2835,6 +2883,106 @@ function flexDrawAmountsGrid(ctx, th, r, PAD, CW, y) {
   }
 }
 
+// ── 2027 정미년 성적표 카드 2027 에디션 장식 (시즌 활성 시에만 그린다) ──
+function flexDrawNY2027Stamp(ctx, x, y) {
+  // 2027 · NEW YEAR CUT 테라코타 스탬프 배지
+  ctx.save();
+  var txt = "2027 · NEW YEAR CUT";
+  ctx.font = flexCanvasFont(900, 25);
+  var tw = 0;
+  for (var i = 0; i < txt.length; i++) tw += ctx.measureText(txt.charAt(i)).width + 3.5;
+  var bw = Math.ceil(tw + 40), bh = 50;
+  roundRectPath(ctx, x, y, bw, bh, 10);
+  var g = ctx.createLinearGradient(x, y, x + bw, y + bh);
+  g.addColorStop(0, "#BC543A");
+  g.addColorStop(0.55, "#A3422A");
+  g.addColorStop(1, "#88321D");
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(255,222,204,0.34)";
+  ctx.stroke();
+  ctx.fillStyle = "#FFFFFF";
+  flexCanvasSpacedText(ctx, txt, x + 20, y + 33, 3.5);
+  ctx.restore();
+}
+function flexDrawNY2027Foil(ctx, th, W, H) {
+  // 카드 최상단 테라코타-골드 포일 띠 (둥근 모서리 프레임 안쪽으로 클립)
+  ctx.save();
+  roundRectPath(ctx, 12, 12, W - 24, H - 24, 46);
+  ctx.clip();
+  var g = ctx.createLinearGradient(0, 0, W, 0);
+  g.addColorStop(0, "rgba(200,90,63,0)");
+  g.addColorStop(0.14, "#C85A3F");
+  g.addColorStop(0.42, "#F0B48A");
+  g.addColorStop(0.55, th.hi);
+  g.addColorStop(0.70, "#D88A62");
+  g.addColorStop(0.88, "#C85A3F");
+  g.addColorStop(1, "rgba(200,90,63,0)");
+  ctx.globalAlpha = 0.9;
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 8, W, 18);
+  ctx.restore();
+}
+function flexDrawNY2027Grain(ctx, W, H) {
+  // 미세 매트 종이 그레인 (결정적 난수 → 매 실행 같은 결과, soft-light 합성)
+  try {
+    if (typeof document === "undefined" || !document.createElement) return;
+    var n = document.createElement("canvas");
+    if (!n || !n.getContext) return;
+    n.width = 140; n.height = 140;
+    var nctx = n.getContext("2d");
+    if (!nctx || !nctx.createImageData || !nctx.putImageData) return;
+    var img = nctx.createImageData(140, 140);
+    var d = img.data;
+    var seed = 20270101;
+    for (var i = 0; i < d.length; i += 4) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      var v = 64 + ((seed >>> 24) % 128);
+      d[i] = v; d[i + 1] = v; d[i + 2] = v; d[i + 3] = 255;
+    }
+    nctx.putImageData(img, 0, 0);
+    var pat = ctx.createPattern(n, "repeat");
+    if (!pat) return;
+    ctx.save();
+    ctx.globalCompositeOperation = "soft-light";
+    ctx.globalAlpha = 0.62;
+    ctx.fillStyle = pat;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  } catch (e) {}
+}
+function flexDrawNY2027Ram(ctx, th, x0, y0, size, alpha) {
+  // 우하단 은은한 램 실루엣 원형 워터마크 (히어로 배지와 같은 경로 데이터)
+  var p = NY2027_RAM_PATHS || {};
+  if (typeof Path2D !== "function" || !p.hornL || typeof ctx.scale !== "function" || typeof ctx.arc !== "function") return;
+  try {
+    var k = size / 64;
+    ctx.save();
+    ctx.translate(x0, y0);
+    ctx.scale(k, k);
+    ctx.strokeStyle = th.mid;
+    ctx.fillStyle = th.mid;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.globalAlpha = alpha * 0.55;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(32, 32, 30, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = 1.5;
+    ctx.stroke(new Path2D(p.hornL));
+    ctx.stroke(new Path2D(p.hornR));
+    ctx.stroke(new Path2D(p.face));
+    ctx.beginPath();
+    ctx.arc(27.6, 28.4, 1.15, 0, Math.PI * 2);
+    ctx.arc(36.4, 28.4, 1.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  } catch (e) {}
+}
+
 function drawFlexReportCanvas(r, showAmounts) {
   var W = FLEX_CANVAS_W, H = FLEX_CANVAS_H;
   var cv = document.createElement("canvas");
@@ -2844,6 +2992,7 @@ function drawFlexReportCanvas(r, showAmounts) {
   var PAD = 68;
   var CW = W - PAD * 2;
   var X2 = W - PAD;
+  var nySeason = ny2027SeasonOn();
 
   // 1) 등급별 딥 메탈릭 배경 + 라디얼 글로우 + 대각선 sheen
   var bg = ctx.createLinearGradient(0, 0, W * 0.35, H);
@@ -2874,6 +3023,16 @@ function drawFlexReportCanvas(r, showAmounts) {
   ctx.closePath(); ctx.fill();
   ctx.restore();
 
+  // 1.5) 2027 정미년 새해 스킨: 매트 그레인 + 우하단 램 워터마크 (프레임 안쪽으로 클립 · 본문보다 먼저 깔아 글자가 선명하게)
+  if (nySeason) {
+    ctx.save();
+    roundRectPath(ctx, 12, 12, W - 24, H - 24, 46);
+    ctx.clip();
+    flexDrawNY2027Grain(ctx, W, H);
+    flexDrawNY2027Ram(ctx, th, W - 386, H - 398, 430, 0.15);
+    ctx.restore();
+  }
+
   // 2) 대형 워터마크 티어 문자
   ctx.save();
   ctx.font = "900 640px Georgia, 'Times New Roman', serif";
@@ -2900,12 +3059,18 @@ function drawFlexReportCanvas(r, showAmounts) {
 
   ctx.textBaseline = "alphabetic";
 
+  // 3.5) 2027 새해 스킨: 테라코타-골드 포일 띠
+  if (nySeason) flexDrawNY2027Foil(ctx, th, W, H);
+
   // 4) 상단 브랜드 + TIER 인장
-  flexDrawDiamond(ctx, PAD + 12, 92, 9, th.hi, th.lo, null);
+  var brandText = nySeason ? "2027 내집컷 성적표" : "NAEJIPCUT · MY TIER REPORT";
+  var brandY = nySeason ? 152 : 102;
+  if (nySeason) flexDrawNY2027Stamp(ctx, PAD, 54);
+  flexDrawDiamond(ctx, PAD + 12, brandY - 10, 9, th.hi, th.lo, null);
   ctx.save();
   ctx.font = flexCanvasFont(800, 25);
   ctx.fillStyle = flexGoldGradient(ctx, th, PAD, PAD + 520);
-  flexCanvasSpacedText(ctx, "NAEJIPCUT · MY TIER REPORT", PAD + 36, 102, 4);
+  flexCanvasSpacedText(ctx, brandText, PAD + 36, brandY, nySeason ? 3 : 4);
   ctx.restore();
 
   var sealX = X2 - 118, sealY = 46, sealW = 118, sealH = 130;

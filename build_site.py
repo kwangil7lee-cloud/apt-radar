@@ -4055,6 +4055,23 @@ function isXmasSeason(nowMs) {
   } catch (e) {}
 })();
 
+/* 2027 정미년 새해 스킨: KST 2026-12-31 00:00 ~ 2027-01-07 23:59:59까지만 켜지고 1/8 00:00부터 자동 해제. ?ny2027=1 로 미리보기 강제 */
+var NY2027_SEASON_START_YMD = 20261231;
+var NY2027_SEASON_END_YMD = 20270107;
+function isNY2027Season(nowMs) {
+  var ymd = kstYmd(nowMs);
+  return ymd >= NY2027_SEASON_START_YMD && ymd <= NY2027_SEASON_END_YMD;
+}
+function isNY2027Preview(search) {
+  return /[?&]ny2027=1(&|$)/.test(String(search == null ? "" : search));
+}
+(function() {
+  try {
+    var s = (typeof location !== "undefined" && location && location.search) ? location.search : "";
+    if (isNY2027Preview(s) || isNY2027Season(Date.now())) document.body.classList.add("ny2027-season");
+  } catch (e) {}
+})();
+
 var deferredPrompt = null;
 var PWA_BANNER_DISMISS_KEY = "apt_pwa_install_dismissed_v1";
 var PWA_KAKAO_AUTO_KEY = "apt_pwa_kakao_auto_ext_v1";
@@ -6516,9 +6533,34 @@ function computeFlexReport(cond) {
   __flexCache = { rowsRef: ROWS, key: key, report: report };
   return report;
 }
+// 2027 정미년 새해 스킨: body.ny2027-season 이 붙은 시즌(또는 ?ny2027=1 미리보기)에만 카드 장식·문구를 바꾼다.
+// document.body 가 없는 테스트 하네스에서도 안전하게 false를 돌려준다.
+function ny2027SeasonOn() {
+  try {
+    return !!(typeof document !== "undefined" && document.body && document.body.classList && document.body.classList.contains && document.body.classList.contains("ny2027-season"));
+  } catch (e) { return false; }
+}
+var NY2027_RAM_PATHS = __NY2027_RAM_PATHS_JSON__;
+function ny2027FlexDecorHtml() {
+  // 성적표 카드 2027 에디션 장식: 최상단 테라코타-골드 포일 띠 · 미세 매트 그레인 · 우하단 램 실루엣 워터마크
+  var p = NY2027_RAM_PATHS || {};
+  var svg = '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true" focusable="false">' +
+    '<circle cx="32" cy="32" r="30" stroke="currentColor" stroke-width="1.20" opacity="0.55"/>' +
+    '<path d="' + p.hornL + '" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<path d="' + p.hornR + '" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<path d="' + p.face + '" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<circle cx="27.6" cy="28.4" r="1.15" fill="currentColor"/><circle cx="36.4" cy="28.4" r="1.15" fill="currentColor"/>' +
+    '</svg>';
+  return '<span class="fc-ny-foil" aria-hidden="true"></span>' +
+    '<div class="fc-ny-grain" aria-hidden="true"></div>' +
+    '<div class="fc-ny-ram" aria-hidden="true">' + svg + '</div>';
+}
 function buildFlexCardHtml(r) {
-  var html = '<div class="fc-inner">';
-  html += '<div class="fc-top"><span class="fc-brand">NAEJIPCUT · MY TIER REPORT</span><span class="fc-grade fc-seal" aria-label="등급 ' + escHtml(r.grade) + '"><span class="fc-seal-tier">TIER</span><span class="fc-seal-letter">' + escHtml(r.grade) + '</span></span></div>';
+  var ny = ny2027SeasonOn();
+  var html = ny ? ny2027FlexDecorHtml() : '';
+  html += '<div class="fc-inner">';
+  if (ny) html += '<div class="fc-ny-top"><span class="fc-ny-badge">2027 · NEW YEAR CUT</span></div>';
+  html += '<div class="fc-top"><span class="fc-brand">' + (ny ? '2027 내집컷 성적표' : 'NAEJIPCUT · MY TIER REPORT') + '</span><span class="fc-grade fc-seal" aria-label="등급 ' + escHtml(r.grade) + '"><span class="fc-seal-tier">TIER</span><span class="fc-seal-letter">' + escHtml(r.grade) + '</span></span></div>';
   html += '<div class="fc-title">' + escHtml(r.title) + '</div>';
   html += '<div class="fc-reason">내 현금·월급 컷 기준, 실부담 닿는 최고가 단지 가격 위치</div>';
   html += '<div class="fc-metrics">';
@@ -6565,6 +6607,11 @@ var FLEX_SKELETON_HTML = '<div class="fc-inner fc-skel" role="status" aria-live=
   '<div class="fc-skel-pills" aria-hidden="true"><span></span><span></span><span></span></div>' +
   '<div class="fc-skel-foot">잠시만요 · 곧 내 등급 카드가 열려요</div>' +
   '</div>';
+function buildFlexSkeletonHtml() {
+  var sk = FLEX_SKELETON_HTML;
+  if (!ny2027SeasonOn()) return sk;
+  return ny2027FlexDecorHtml() + sk.replace("NAEJIPCUT · MY TIER REPORT", "2027 내집컷 성적표");
+}
 function renderFlexCard() {
   var el = document.getElementById("flexCard");
   if (!el) return;
@@ -6574,6 +6621,7 @@ function renderFlexCard() {
     // data-lite.js / data.js 로딩 완료 즉시 실제 등급 카드로 바꾼다.
     if (typeof el.removeAttribute === "function") el.removeAttribute("data-tier");
     el.innerHTML = FLEX_SKELETON_HTML;
+    if (ny2027SeasonOn()) el.innerHTML = buildFlexSkeletonHtml();
     el.style.display = "block";
     flexSyncShareBar(false);
     return;
@@ -6862,6 +6910,106 @@ function flexDrawAmountsGrid(ctx, th, r, PAD, CW, y) {
   }
 }
 
+// ── 2027 정미년 성적표 카드 2027 에디션 장식 (시즌 활성 시에만 그린다) ──
+function flexDrawNY2027Stamp(ctx, x, y) {
+  // 2027 · NEW YEAR CUT 테라코타 스탬프 배지
+  ctx.save();
+  var txt = "2027 · NEW YEAR CUT";
+  ctx.font = flexCanvasFont(900, 25);
+  var tw = 0;
+  for (var i = 0; i < txt.length; i++) tw += ctx.measureText(txt.charAt(i)).width + 3.5;
+  var bw = Math.ceil(tw + 40), bh = 50;
+  roundRectPath(ctx, x, y, bw, bh, 10);
+  var g = ctx.createLinearGradient(x, y, x + bw, y + bh);
+  g.addColorStop(0, "#BC543A");
+  g.addColorStop(0.55, "#A3422A");
+  g.addColorStop(1, "#88321D");
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(255,222,204,0.34)";
+  ctx.stroke();
+  ctx.fillStyle = "#FFFFFF";
+  flexCanvasSpacedText(ctx, txt, x + 20, y + 33, 3.5);
+  ctx.restore();
+}
+function flexDrawNY2027Foil(ctx, th, W, H) {
+  // 카드 최상단 테라코타-골드 포일 띠 (둥근 모서리 프레임 안쪽으로 클립)
+  ctx.save();
+  roundRectPath(ctx, 12, 12, W - 24, H - 24, 46);
+  ctx.clip();
+  var g = ctx.createLinearGradient(0, 0, W, 0);
+  g.addColorStop(0, "rgba(200,90,63,0)");
+  g.addColorStop(0.14, "#C85A3F");
+  g.addColorStop(0.42, "#F0B48A");
+  g.addColorStop(0.55, th.hi);
+  g.addColorStop(0.70, "#D88A62");
+  g.addColorStop(0.88, "#C85A3F");
+  g.addColorStop(1, "rgba(200,90,63,0)");
+  ctx.globalAlpha = 0.9;
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 8, W, 18);
+  ctx.restore();
+}
+function flexDrawNY2027Grain(ctx, W, H) {
+  // 미세 매트 종이 그레인 (결정적 난수 → 매 실행 같은 결과, soft-light 합성)
+  try {
+    if (typeof document === "undefined" || !document.createElement) return;
+    var n = document.createElement("canvas");
+    if (!n || !n.getContext) return;
+    n.width = 140; n.height = 140;
+    var nctx = n.getContext("2d");
+    if (!nctx || !nctx.createImageData || !nctx.putImageData) return;
+    var img = nctx.createImageData(140, 140);
+    var d = img.data;
+    var seed = 20270101;
+    for (var i = 0; i < d.length; i += 4) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      var v = 64 + ((seed >>> 24) % 128);
+      d[i] = v; d[i + 1] = v; d[i + 2] = v; d[i + 3] = 255;
+    }
+    nctx.putImageData(img, 0, 0);
+    var pat = ctx.createPattern(n, "repeat");
+    if (!pat) return;
+    ctx.save();
+    ctx.globalCompositeOperation = "soft-light";
+    ctx.globalAlpha = 0.62;
+    ctx.fillStyle = pat;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  } catch (e) {}
+}
+function flexDrawNY2027Ram(ctx, th, x0, y0, size, alpha) {
+  // 우하단 은은한 램 실루엣 원형 워터마크 (히어로 배지와 같은 경로 데이터)
+  var p = NY2027_RAM_PATHS || {};
+  if (typeof Path2D !== "function" || !p.hornL || typeof ctx.scale !== "function" || typeof ctx.arc !== "function") return;
+  try {
+    var k = size / 64;
+    ctx.save();
+    ctx.translate(x0, y0);
+    ctx.scale(k, k);
+    ctx.strokeStyle = th.mid;
+    ctx.fillStyle = th.mid;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.globalAlpha = alpha * 0.55;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(32, 32, 30, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = 1.5;
+    ctx.stroke(new Path2D(p.hornL));
+    ctx.stroke(new Path2D(p.hornR));
+    ctx.stroke(new Path2D(p.face));
+    ctx.beginPath();
+    ctx.arc(27.6, 28.4, 1.15, 0, Math.PI * 2);
+    ctx.arc(36.4, 28.4, 1.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  } catch (e) {}
+}
+
 function drawFlexReportCanvas(r, showAmounts) {
   var W = FLEX_CANVAS_W, H = FLEX_CANVAS_H;
   var cv = document.createElement("canvas");
@@ -6871,6 +7019,7 @@ function drawFlexReportCanvas(r, showAmounts) {
   var PAD = 68;
   var CW = W - PAD * 2;
   var X2 = W - PAD;
+  var nySeason = ny2027SeasonOn();
 
   // 1) 등급별 딥 메탈릭 배경 + 라디얼 글로우 + 대각선 sheen
   var bg = ctx.createLinearGradient(0, 0, W * 0.35, H);
@@ -6901,6 +7050,16 @@ function drawFlexReportCanvas(r, showAmounts) {
   ctx.closePath(); ctx.fill();
   ctx.restore();
 
+  // 1.5) 2027 정미년 새해 스킨: 매트 그레인 + 우하단 램 워터마크 (프레임 안쪽으로 클립 · 본문보다 먼저 깔아 글자가 선명하게)
+  if (nySeason) {
+    ctx.save();
+    roundRectPath(ctx, 12, 12, W - 24, H - 24, 46);
+    ctx.clip();
+    flexDrawNY2027Grain(ctx, W, H);
+    flexDrawNY2027Ram(ctx, th, W - 386, H - 398, 430, 0.15);
+    ctx.restore();
+  }
+
   // 2) 대형 워터마크 티어 문자
   ctx.save();
   ctx.font = "900 640px Georgia, 'Times New Roman', serif";
@@ -6927,12 +7086,18 @@ function drawFlexReportCanvas(r, showAmounts) {
 
   ctx.textBaseline = "alphabetic";
 
+  // 3.5) 2027 새해 스킨: 테라코타-골드 포일 띠
+  if (nySeason) flexDrawNY2027Foil(ctx, th, W, H);
+
   // 4) 상단 브랜드 + TIER 인장
-  flexDrawDiamond(ctx, PAD + 12, 92, 9, th.hi, th.lo, null);
+  var brandText = nySeason ? "2027 내집컷 성적표" : "NAEJIPCUT · MY TIER REPORT";
+  var brandY = nySeason ? 152 : 102;
+  if (nySeason) flexDrawNY2027Stamp(ctx, PAD, 54);
+  flexDrawDiamond(ctx, PAD + 12, brandY - 10, 9, th.hi, th.lo, null);
   ctx.save();
   ctx.font = flexCanvasFont(800, 25);
   ctx.fillStyle = flexGoldGradient(ctx, th, PAD, PAD + 520);
-  flexCanvasSpacedText(ctx, "NAEJIPCUT · MY TIER REPORT", PAD + 36, 102, 4);
+  flexCanvasSpacedText(ctx, brandText, PAD + 36, brandY, nySeason ? 3 : 4);
   ctx.restore();
 
   var sealX = X2 - 118, sealY = 46, sealW = 118, sealH = 130;
@@ -8365,6 +8530,50 @@ if (initQ) {
 }
 '''
 
+# ── 2027 정미년(丁未) 새해 스킨 램 헤드 라인아트: 뽐 나선 2개 + 얼굴 윤곽 path d ──
+# 히어로 배지(정적 HTML) · 성적표 카드 워터마크(DOM) · 공유 Canvas가 같은 경로를 쓴다.
+def ny2027_ram_paths():
+    def _spiral(cx, cy, r0, r1, a0_deg, sweep_deg, steps=140):
+        pts = []
+        for i in range(steps + 1):
+            t = i / steps
+            a = math.radians(a0_deg + sweep_deg * t)
+            r = r0 + (r1 - r0) * t
+            pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+        return pts
+
+    def _to_path(pts, mirror=False):
+        out = []
+        for i, (x, y) in enumerate(pts):
+            if mirror:
+                x = 64 - x
+            out.append(("M" if i == 0 else "L") + ("%.2f %.2f" % (x, y)))
+        return "".join(out)
+
+    horn_l = _to_path(_spiral(14.8, 23.5, 10.6, 3.0, -22, -540))
+    horn_r = _to_path(_spiral(14.8, 23.5, 10.6, 3.0, -22, -540), mirror=True)
+    face = ("M32 15.5 C28.2 15.5 24.4 18.3 23.8 23.2 C23.3 27.5 24.6 31.2 26.8 34.4 "
+            "C28.8 37.4 29.9 41 30.4 45.2 C30.7 47.8 31.1 50.4 32 51.6 "
+            "C32.9 50.4 33.3 47.8 33.6 45.2 C34.1 41 35.2 37.4 37.2 34.4 "
+            "C39.4 31.2 40.7 27.5 40.2 23.2 C39.6 18.3 35.8 15.5 32 15.5 Z")
+    return {"hornL": horn_l, "hornR": horn_r, "face": face}
+
+
+NY2027_RAM_PATHS = ny2027_ram_paths()
+APP_JS_CODE = APP_JS_CODE.replace("__NY2027_RAM_PATHS_JSON__", json.dumps(NY2027_RAM_PATHS, ensure_ascii=False))
+
+
+def ny2027_hero_ram_svg():
+    """히어로 배지용 18px 램 헤드 단일 선 SVG (stroke 2.9, 원형 링 없음)."""
+    p = NY2027_RAM_PATHS
+    return ('<svg class="ny-ram" viewBox="0 0 64 64" fill="none" aria-hidden="true" focusable="false">'
+            '<path d="%s" fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"/>'
+            '<path d="%s" fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"/>'
+            '<path d="%s" fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"/>'
+            '<circle cx="27.6" cy="28.4" r="1.15" fill="currentColor"/><circle cx="36.4" cy="28.4" r="1.15" fill="currentColor"/>'
+            '</svg>') % (p["hornL"], p["hornR"], p["face"])
+
+
 def _dedup_types(types, rt_rows=None):
     """같은 면적(㎡)·평형 라벨의 중복 타입 칩을 제거(첫 항목 유지)하고,
     실거래 면적 클러스터(±RT_TYPE_AREA_TOL㎡)를 기존 타입에 배정하거나,
@@ -9292,6 +9501,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
             '</footer>\n'
         )
 
+    ny2027_hero_svg = ny2027_hero_ram_svg()
     html = f"""<!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -9530,6 +9740,35 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
     body.xmas-season .xmas-snow .xs {{ animation: none; top: var(--t, 12%); opacity: var(--o, 0.6); }}
     body.xmas-season .xmas-ornament .tw {{ animation: none; }}
   }}
+  /* 2027 정미년 새해 스킨: KST 2026-12-31 ~ 2027-01-07 23:59:59 한정 (JS가 body.ny2027-season 부여, 1/8 자동 해제 · ?ny2027=1 미리보기) */
+  .ny2027-badge-row, .ny2027-sub-line {{ display: none; }}
+  body.ny2027-season .ny2027-badge-row {{ display: flex; align-items: center; margin: 1px 0 6px; }}
+  .ny2027-badge {{ display: inline-flex; align-items: center; gap: 7px; height: 29px; padding: 0 13px 0 8px; border-radius: 999px; border: 1px solid transparent; background: linear-gradient(180deg, rgba(56,22,15,0.94) 0%, rgba(30,13,10,0.94) 100%) padding-box, linear-gradient(135deg, #EE9476 0%, #D46A4E 38%, #8F3A27 100%) border-box; box-shadow: 0 6px 16px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,208,186,0.22); color: #FFE4D5; font-size: 11.5px; font-weight: 800; letter-spacing: -0.15px; line-height: 1; white-space: nowrap; }}
+  .ny2027-badge .ny-ram {{ width: 18px; height: 18px; flex: 0 0 auto; display: block; color: #E27856; }}
+  .ny2027-badge b {{ font-family: Georgia, "Times New Roman", "Noto Serif CJK KR", serif; font-weight: 700; font-size: 13px; letter-spacing: 0.2px; color: #FFD3B8; margin-right: -1px; }}
+  .ny-kicker {{ display: inline-flex; align-items: center; gap: 7px; margin-left: 10px; color: rgba(240,170,138,0.82); font-size: 10.5px; font-weight: 800; letter-spacing: 1.4px; line-height: 1; white-space: nowrap; }}
+  .ny-kicker::before {{ content: ""; width: 16px; height: 1px; background: linear-gradient(90deg, rgba(212,106,78,0.25), rgba(212,106,78,0.9)); }}
+  body.ny2027-season #viewFilter > .sub-line {{ display: none; }}
+  body.ny2027-season #viewFilter > .ny2027-sub-line {{ display: block; margin-bottom: 8px; color: #A9B6C9; }}
+  .ny2027-sub-line .ny-em {{ font-style: normal; font-weight: 800; color: #F6B79C; }}
+  body.ny2027-season .hero-eyebrow {{ margin-bottom: 4px; }}
+  body.ny2027-season .dark-hero {{ padding-top: 12px; }}
+  body.ny2027-season .preset-box {{ margin-bottom: 8px; }}
+  body.ny2027-season #listSection {{ padding-top: 7px; }}
+  body.ny2027-season .lg-cta {{ border-color: rgba(255,226,212,0.78); background: linear-gradient(135deg, #B85137 0%, #A3422A 52%, #8A331E 100%); color: #FFF7F0; box-shadow: 0 4px 14px rgba(200,90,63,0.40), inset 0 1px 0 rgba(255,223,206,0.38); text-shadow: 0 1px 0 rgba(70,20,10,0.35); }}
+  body.ny2027-season .landing-guide {{ border-color: rgba(226,150,120,0.46); background: linear-gradient(135deg, rgba(212,106,78,0.18) 0%, rgba(255,255,255,0.035) 52%, rgba(232,197,106,0.07) 100%); }}
+  body.ny2027-season .landing-guide .lg-desc b {{ color: #F7D6B4; }}
+  body.ny2027-season .landing-guide .lg-example {{ color: #F2C3A6; }}
+  /* 2027 성적표 카드 새해 에디션: 시즌 활성 시 JS가 포일·그레인·램 워터마크·스탬프 배지를 출력한다 */
+  .fc-ny-top {{ display: flex; align-items: center; justify-content: space-between; margin-bottom: 9px; }}
+  .fc-ny-badge {{ display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 4px; background: linear-gradient(135deg, #BC543A 0%, #A3422A 55%, #88321D 100%); color: #FFFFFF; font-size: 9.5px; font-weight: 900; letter-spacing: 1.3px; line-height: 1; text-transform: uppercase; box-shadow: 0 2px 8px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,222,204,0.40); white-space: nowrap; }}
+  .fc-ny-ram {{ position: absolute; right: -16px; bottom: -14px; width: 140px; height: 140px; z-index: 0; pointer-events: none; color: var(--fc-mid); opacity: 0.15; }}
+  .fc-ny-ram svg {{ width: 100%; height: 100%; display: block; }}
+  .fc-ny-grain {{ position: absolute; inset: 0; z-index: 0; pointer-events: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.6'/%3E%3C/svg%3E"); background-size: 140px 140px; mix-blend-mode: soft-light; opacity: 0.62; }}
+  .fc-ny-foil {{ position: absolute; top: 0; left: 0; right: 0; height: 3px; z-index: 2; pointer-events: none; background: linear-gradient(90deg, rgba(200,90,63,0) 0%, #C85A3F 14%, #F0B48A 42%, var(--fc-hi) 55%, #D88A62 70%, #C85A3F 88%, rgba(200,90,63,0) 100%); opacity: 0.9; }}
+  body.ny2027-season .flex-card {{ box-shadow: 0 18px 40px rgba(6,10,20,0.32), 0 0 0 1px rgba(212,106,78,0.16), inset 0 0 0 4px rgba(0,0,0,0.30), inset 0 0 0 5px var(--fc-line-soft), inset 0 1px 0 rgba(255,255,255,0.16); }}
+  body.ny2027-season .fc-title {{ font-size: 36px; letter-spacing: -1.4px; }}
+  @media (max-width: 360px) {{ body.ny2027-season .fc-title {{ font-size: 31px; }} }}
   .hero-title-wrap {{ position: relative; }}
 
   /* 01~04단계 프리미엄 다크 카드 */
@@ -10037,9 +10276,11 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
     <!-- [탭 1] 4단계 원터치 맞춤 찾기 -->
     <div id="viewFilter">
       <div class="hero-eyebrow hero-eyebrow-xmas"><span class="hero-eyebrow-kr">NAEJIPCUT · 직노20퍼센트 RESEARCH</span></div>
+      <div class="ny2027-badge-row"><span class="ny2027-badge">{ny2027_hero_svg}<span class="ny2027-badge-txt"><b>2027</b>, 내 현금 컷부터 다시</span></span><span class="ny-kicker">정미년</span></div>
       <div class="xmas-badge-row"><span class="xmas-badge"><svg viewBox="0 0 14 16" aria-hidden="true" focusable="false"><defs><linearGradient id="xbGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF8DE"/><stop offset="0.5" stop-color="#F8DA85"/><stop offset="1" stop-color="#C48F2E"/></linearGradient></defs><path d="M7 0.8l1 2.1 2.3.3-1.7 1.6.4 2.3L7 6l-2 1.1.4-2.3L3.7 3.2l2.3-.3z" fill="url(#xbGold)"/><path d="M7 5.2L3.9 9.1h1.7L3.1 12.1h2.5v2.1h2.8v-2.1h2.5L8.4 9.1h1.7L7 5.2z" fill="url(#xbGold)"/><rect x="6.1" y="13.9" width="1.8" height="1.6" rx="0.5" fill="#B98428"/></svg><span>MERRY XMAS · ~12/25</span></span></div>
       <div class="hero-title-wrap"><h1>내 월급으로 <span>버틸 수 있는</span> 집은?</h1></div>
       <div class="sub-line">내 현금·월급 컷에 딱 드는 집 · 전국 {len(items):,}개 단지 · 매일 08:30 업데이트</div>
+      <div class="sub-line ny2027-sub-line">2027년, 내 월급으로 버티는 <span class="ny-em">첫 집 컷</span> · 전국 {len(items):,}개 단지 · 매일 08:30 업데이트</div>
 
       <div class="preset-box" id="presetBox">
         <div class="landing-guide" id="landingGuide" tabindex="-1" role="region" aria-label="내 조건 10초 비교하기 안내">
