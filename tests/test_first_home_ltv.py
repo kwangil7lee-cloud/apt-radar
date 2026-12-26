@@ -115,12 +115,17 @@ class FirstHomeStaticTest(unittest.TestCase):
         self.assertNotIn("curHouses === 1 ? 50 : 0", app)
         self.assertNotIn("hNow === 1 ? 50 : 0", app)
         self.assertNotIn("ltv50", app)
-        # 상세 페이지 LTV 계산: 규제지역 40% · 비규제 70%
-        self.assertIn('ltv_amt = min(int(round(rep["sale_avg"] * 0.40)), cap_man)', self.source)
-        self.assertIn("ltv_rate = 0.40", self.source)
-        self.assertNotIn('ltv_amt = min(int(round(rep["sale_avg"] * 0.50)), cap_man)', self.source)
-        self.assertIn("loan = min(int(round(r[6] * 0.40)), cap)", self.source)
-        self.assertNotIn("loan = min(int(round(r[6] * 0.50)), cap)", self.source)
+        # 상세 페이지·임장·상세 CTA 프리필은 메인 앱과 같은 SSOT(detail_real_cash_info)로 계산한다
+        self.assertIn("def detail_real_cash_info(item, dm=None):", self.source)
+        self.assertIn('ssot = detail_real_cash_info(item, dm)', self.source)
+        self.assertIn('ltv_rate = ssot["ltv_pct"] / 100.0', self.source)
+        # 예전 상세 페이지만의 40%/70% 하드코딩·round 계산은 남아 있지 않는다
+        self.assertNotIn('ltv_amt = min(int(round(rep["sale_avg"] * 0.40)), cap_man)', self.source)
+        self.assertNotIn('ltv_amt = min(int(round(rep["sale_avg"] * 0.40)), cap)', self.source)
+        self.assertNotIn("ltv_rate = 0.40", self.source)
+        self.assertNotIn("ltv_rate = 0.70", self.source)
+        self.assertNotIn('ltv_amt = int(round(sale * 0.70))', self.source)
+        self.assertNotIn("loan = min(int(round(r[6] * 0.40)), cap)", self.source)
 
     def test_cache_busting_uses_content_hashes_and_bumps_sw_caches(self):
         m_app = re.search(r'<script src="app\.js\?v=([0-9a-f]{10})"></script>', self.index)
@@ -217,13 +222,15 @@ class DetailPageLtvTest(unittest.TestCase):
             self.assertIsNotNone(row)
             return row.group(1)
 
-        # 실부담 = 매매가 - min(매매가*0.4, 시가별 상한) + 부대비용(취득세·중개보수 추정)
+        # 실부담 = 메인 앱 SSOT(calcRealCashInfo 미러)와 같은 식:
+        # 매매가 - min(floor(매매가×0.4), 시가별 상한) + 취득세(+농특세)·중개보수(VAT)
         for sale, cap in [(100000, 60000), (200000, 40000), (300000, 20000)]:
             item = self._sample(sale)
-            dm = bs.evaluate_decision_metrics(item)
-            loan = min(int(round(sale * 0.40)), cap)
-            live_total = (sale - loan) + dm["extra_cost_man"]
-            self.assertEqual(loan_of(sale), bs.fmt_eok(live_total))
+            info = bs.detail_real_cash_info(item)
+            self.assertEqual(info["loan"], min(int(sale * 0.40), cap))
+            self.assertEqual(loan_of(sale), bs.fmt_eok(info["real_cash"]))
+            self.assertEqual(info["real_cash"],
+                             (sale - info["loan"]) + info["tax_total"] + info["fee_total"])
 
     def test_non_toheo_detail_page_stays_ltv_70_percent(self):
         h = bs.render_detail_html(self._sample(85000, sgg="해운대구", emd="중동", group="BUSAN"))

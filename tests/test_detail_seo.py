@@ -70,22 +70,23 @@ class DetailSeoTest(unittest.TestCase):
         self.assertLessEqual(desc.count("내집컷"), 2)
 
     def test_detail_page_current_amount_and_monthly_row(self):
-        # 월 원리금 = LTV 대출(85,000×70%=59,500만)을 앱과 같은 4.0%·30년 원리금균등으로 계산
-        self.assertEqual(bs._calc_pmt_man(59500, 4.0, 30), 284)
+        # 실부담·대출·월 원리금은 메인 앱과 같은 SSOT 공식(calcRealCashInfo 미러) —
+        # LTV 70% 대출 59,499만(floor) + 취득세·교육세 2,494만 + 중개보수(VAT) 374만 = 필요 현금 2억 8,369만
+        self.assertEqual(bs._calc_pmt_man(59499, 4.0, 30), 284)
         self.assertIn('<span>월 원리금 (4.0%·30년)</span><strong>284만</strong>', self.html)
-        self.assertIn('<span>실거주 총 실부담 (LTV 70%+부대비)</span><strong>2억 8,333만</strong>', self.html)
+        self.assertIn('<span>실거주 총 실부담 (LTV 70%+부대비)</span><strong>2억 8,369만</strong>', self.html)
 
     def test_cta_button_and_prefilled_link_with_utm(self):
         self.assertIn('<a class="btn-cta" id="detailTierCta" href="', self.html)
         self.assertIn("내 현금·연봉으로 이 집 등급 체크 (10초)", self.html)
         href = re.search(r'id="detailTierCta" href="([^"]+)"', self.html).group(1)
         href = html_lib.unescape(href)
-        self.assertEqual(href, bs.build_detail_tier_cta_url(self.item, 28333))
+        self.assertEqual(href, bs.build_detail_tier_cta_url(self.item, 28369))
         self.assertTrue(href.startswith("/?"))
         qs = parse_qs(urlparse(href).query)
         self.assertEqual(qs["mode"], ["LIVE"])
         self.assertEqual(qs["reg"], ["BUSAN"])
-        self.assertEqual(qs["cash"], ["28333"])  # 이 단지의 필요 실부담 프리필
+        self.assertEqual(qs["cash"], ["28369"])  # 이 단지의 필요 실부담 프리필(메인 앱 SSOT와 같은 값)
         self.assertEqual(qs["goal"], ["MAX"])
         self.assertEqual(qs["hh300"], ["1"])
         self.assertEqual(qs["utm_source"], ["apt_detail"])
