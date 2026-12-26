@@ -2,7 +2,7 @@
 
 실행: python3 -m unittest discover -s tests -v  (저장소 루트에서)
 
-- 날짜 판별(isNY2027Season): KST 2026-12-31 00:00 ~ 2027-01-07 23:59:59까지만 켜지고 2027-01-08 00:00부터 꺼지는지 quickjs로 확인
+- 날짜 판별(isNY2027Season): KST 2026-12-26 00:00(시작일 앞당김) ~ 2027-01-07 23:59:59까지만 켜지고 2027-01-08 00:00부터 꺼지는지 quickjs로 확인
 - ?ny2027=1 미리보기 쿼리 판별(isNY2027Preview)
 - index.html: 히어로 2027 배지(램 헤드 SVG + "2027, 내 현금 컷부터 다시" + "정미년"),
   시즌 서브 카피("첫 집 컷"), 시즌 한정 테라코타 CTA·안내 박스 CSS, 상단 sticky 배너 없음
@@ -141,8 +141,10 @@ class NY2027DateGateTest(unittest.TestCase):
         return bool(self.ctx.eval("isNY2027Season(%d)" % ms))
 
     def test_kst_boundaries(self):
-        self.assertFalse(self.is_ny2027(kst_ms(2026, 12, 26, 10, 0, 0)))
-        self.assertFalse(self.is_ny2027(kst_ms(2026, 12, 30, 23, 59, 59)))
+        # 2026-12-26(오늘)부터 바로 켜진다 — 12/25 23:59:59은 OFF, 12/26 00:00:00 ON
+        self.assertFalse(self.is_ny2027(kst_ms(2026, 12, 25, 23, 59, 59)))
+        self.assertTrue(self.is_ny2027(kst_ms(2026, 12, 26, 0, 0, 0)))
+        self.assertTrue(self.is_ny2027(kst_ms(2026, 12, 26, 10, 0, 0)))
         self.assertTrue(self.is_ny2027(kst_ms(2026, 12, 31, 0, 0, 0)))
         self.assertTrue(self.is_ny2027(kst_ms(2027, 1, 1, 0, 0, 0)))
         self.assertTrue(self.is_ny2027(kst_ms(2027, 1, 7, 23, 59, 59)))
@@ -152,9 +154,9 @@ class NY2027DateGateTest(unittest.TestCase):
     def test_utc_crossing_midnight_kst(self):
         def utc_ms(y, m, d, hh, mm, ss):
             return int(datetime.datetime(y, m, d, hh, mm, ss, tzinfo=datetime.timezone.utc).timestamp() * 1000)
-        # 2026-12-30 15:00 UTC == 2026-12-31 00:00 KST → 켜짐, 1초 전 → 꺼짐
-        self.assertFalse(self.is_ny2027(utc_ms(2026, 12, 30, 14, 59, 59)))
-        self.assertTrue(self.is_ny2027(utc_ms(2026, 12, 30, 15, 0, 0)))
+        # 2026-12-25 15:00 UTC == 2026-12-26 00:00 KST → 켜짐, 1초 전 → 꺼짐
+        self.assertFalse(self.is_ny2027(utc_ms(2026, 12, 25, 14, 59, 59)))
+        self.assertTrue(self.is_ny2027(utc_ms(2026, 12, 25, 15, 0, 0)))
         # 2027-01-07 15:00 UTC == 2027-01-08 00:00 KST → 꺼짐, 1초 전 → 켜짐
         self.assertTrue(self.is_ny2027(utc_ms(2027, 1, 7, 14, 59, 59)))
         self.assertFalse(self.is_ny2027(utc_ms(2027, 1, 7, 15, 0, 0)))
@@ -185,11 +187,13 @@ class NY2027StaticMarkupTest(unittest.TestCase):
 
     def test_gate_and_preview_in_app_js(self):
         app = self.app
-        self.assertIn("var NY2027_SEASON_START_YMD = 20261231;", app)
+        self.assertIn("var NY2027_SEASON_START_YMD = 20261226;", app)
         self.assertIn("var NY2027_SEASON_END_YMD = 20270107;", app)
         self.assertIn("function isNY2027Season(nowMs)", app)
         self.assertIn("function isNY2027Preview(search)", app)
-        self.assertIn('document.body.classList.add("ny2027-season")', app)
+        # 시즌 클래스는 applySeasonClasses가 현재 시각·미리보기 쿼리로 매번 다시 판정해 켜고 끈다
+        self.assertIn('body.classList.toggle("ny2027-season", !!(isNY2027Preview(s) || isNY2027Season(ms)));', app)
+        self.assertIn('document.addEventListener("visibilitychange"', app)
         self.assertIn("function ny2027SeasonOn()", app)
 
     def test_hero_badge_and_seasonal_copy_in_markup(self):

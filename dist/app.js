@@ -22,14 +22,9 @@ function isXmasSeason(nowMs) {
   var ymd = kstYmd(nowMs);
   return ymd >= XMAS_SEASON_START_YMD && ymd <= XMAS_SEASON_END_YMD;
 }
-(function() {
-  try {
-    if (isXmasSeason(Date.now())) document.body.classList.add("xmas-season");
-  } catch (e) {}
-})();
 
-/* 2027 정미년 새해 스킨: KST 2026-12-31 00:00 ~ 2027-01-07 23:59:59까지만 켜지고 1/8 00:00부터 자동 해제. ?ny2027=1 로 미리보기 강제 */
-var NY2027_SEASON_START_YMD = 20261231;
+/* 2027 정미년 새해 스킨: KST 2026-12-26 00:00 ~ 2027-01-07 23:59:59까지만 켜지고 1/8 00:00부터 자동 해제. ?ny2027=1 로 미리보기 강제 */
+var NY2027_SEASON_START_YMD = 20261226;
 var NY2027_SEASON_END_YMD = 20270107;
 function isNY2027Season(nowMs) {
   var ymd = kstYmd(nowMs);
@@ -38,11 +33,30 @@ function isNY2027Season(nowMs) {
 function isNY2027Preview(search) {
   return /[?&]ny2027=1(&|$)/.test(String(search == null ? "" : search));
 }
-(function() {
+/* 시즌 클래스는 한 번만 붙이고 끝내지 않고, 지금 시각 기준으로 매번 다시 판정해 켜고 끈다.
+   (12/25에 열어 둔 탭·PWA로 12/26에 돌아와도 크리스마스 배지가 남지 않고, 자정을 넘기면 새 시즌이 바로 켜진다) */
+function applySeasonClasses(nowMs, search) {
   try {
-    var s = (typeof location !== "undefined" && location && location.search) ? location.search : "";
-    if (isNY2027Preview(s) || isNY2027Season(Date.now())) document.body.classList.add("ny2027-season");
+    var ms = (typeof nowMs === "number") ? nowMs : Date.now();
+    var s = (typeof search === "string") ? search : ((typeof location !== "undefined" && location && location.search) ? location.search : "");
+    var body = (typeof document !== "undefined" && document && document.body) ? document.body : null;
+    if (!body || !body.classList) return;
+    body.classList.toggle("xmas-season", !!isXmasSeason(ms));
+    body.classList.toggle("ny2027-season", !!(isNY2027Preview(s) || isNY2027Season(ms)));
   } catch (e) {}
+}
+(function() {
+  applySeasonClasses(Date.now());
+  try {
+    if (typeof document !== "undefined" && document.addEventListener) {
+      document.addEventListener("visibilitychange", function() { if (!document.hidden) applySeasonClasses(Date.now()); });
+    }
+    if (typeof window !== "undefined" && window.addEventListener) {
+      window.addEventListener("pageshow", function() { applySeasonClasses(Date.now()); });
+      window.addEventListener("focus", function() { applySeasonClasses(Date.now()); });
+    }
+  } catch (e) {}
+  try { setInterval(function() { applySeasonClasses(Date.now()); }, 60000); } catch (e) {}
 })();
 
 var deferredPrompt = null;
@@ -3944,17 +3958,13 @@ function writeImjangStore(store) {
 function buildImjangMetaFromRow(cid, d) {
   if (!d) return null;
   var sale = Number(d[6]) || 0;
-  var isToheo = d[26] === 1;
-  var loan = 0;
-  if (sale > 0) {
-    if (isToheo) {
-      var cap = sale <= 150000 ? 60000 : (sale <= 250000 ? 40000 : 20000);
-      loan = Math.min(Math.round(sale * 0.40), cap);
-    } else {
-      loan = Math.round(sale * 0.70);
-    }
-  }
-  var needCash = sale > 0 ? (sale - loan) + (Number(d[11]) || 0) + (Number(d[12]) || 0) : 0;
+  // 상세 페이지·임장 비교표의 필요 현금·월 원리금은 메인 시트와 같은 SSOT(calcRealCashInfo)로 계산한다.
+  // (예전에는 round(매매가×0.4/0.7) + 행의 취득세·중개보수(부가세·농특세 없음)를 따로 계산해
+  //  시트의 '진짜 필요 현금'과 금액이 어긋났다)
+  var rcInfo = null;
+  if (sale > 0) { try { rcInfo = calcRealCashInfo(d, "LIVE"); } catch (e) { rcInfo = null; } }
+  var loan = rcInfo ? (Number(rcInfo.loan) || 0) : 0;
+  var needCash = (rcInfo && !rcInfo.blocked && !rcInfo.nodata) ? Math.round(rcInfo.realCash) : 0;
   var monthly = loan > 0 ? Math.round(calcPMTMan(loan, 4.0, 30)) : 0;
   var area = Number(d[25]) || 0;
   var areaTxt = area > 0 ? ("전용 " + area + "㎡" + (fmtSupplyPyeong(area) ? " · " + fmtSupplyPyeong(area) : "")) : "";

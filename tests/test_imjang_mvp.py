@@ -102,23 +102,25 @@ class ImjangPayloadTest(unittest.TestCase):
         self.assertFalse(payload["jWarn"])
         self.assertTrue(payload["toheo"])
         self.assertEqual(payload["score"], bs.evaluate_decision_metrics(item)["bargain_score"])
-        # 실부담·취득세·중개보수·월 원리금은 상세 페이지 금액과 같은 공식(4.0%·30년)
+        # 실부담·취득세·중개보수·월 원리금은 메인 앱과 같은 SSOT 공식(detail_real_cash_info · 4.0%·30년)
         self.assertEqual(payload["ltvPct"], 40)
-        self.assertEqual(payload["liveTxt"], "27억 6,400만")
-        self.assertIn("필요 현금 27억 6,400만", html)
+        self.assertEqual(payload["liveTxt"], "27억 6,600만")
+        self.assertIn("필요 현금 27억 6,600만", html)
         self.assertIn("월 원리금 (4.0%·30년)", html)
         self.assertEqual(payload["monthlyTxt"], "95만")
-        dm = bs.evaluate_decision_metrics(item)
-        self.assertEqual(payload["taxTxt"], bs.fmt_eok(dm["tax_man"]))
-        self.assertEqual(payload["feeTxt"], bs.fmt_eok(dm["fee_man"]))
+        ssot = bs.detail_real_cash_info(item)
+        self.assertEqual(payload["taxTxt"], bs.fmt_eok(ssot["tax_total"]))
+        self.assertEqual(payload["feeTxt"], bs.fmt_eok(ssot["fee_total"]))  # 중개보수 + 부가세 10%
+        self.assertEqual(payload["liveMan"], ssot["real_cash"])
 
     def test_non_toheo_uses_70pct_ltv_and_monthly_basis(self):
         item = busan_item()
         payload = bs.build_imjang_payload(item)
         self.assertEqual(payload["ltvPct"], 70)
         self.assertFalse(payload["toheo"])
-        monthly = bs._calc_pmt_man(int(round(85000 * 0.70)), 4.0, 30)
-        self.assertEqual(payload["monthlyTxt"], bs.fmt_eok(monthly))
+        ssot = bs.detail_real_cash_info(item)
+        self.assertEqual(payload["monthlyTxt"], bs.fmt_eok(ssot["monthly"]))
+        self.assertEqual(payload["liveMan"], ssot["real_cash"])
 
     def test_recent_trade_in_other_area_never_mismatches_shown_kb(self):
         # 헬리오시티: 대표 KB 매매(전용 84.9㎡) 28억 5,000만 vs 최근 실거래(전용 110.7㎡) 32억 8,000만

@@ -277,7 +277,7 @@ class ImjangStage2StoreTest(unittest.TestCase):
     def test_payload_has_numeric_compare_fields_matching_detail(self):
         payload = self._payload()
         self.assertEqual(payload["saleMan"], 285000)
-        self.assertEqual(payload["liveMan"], 276400)
+        self.assertEqual(payload["liveMan"], 276600)
         self.assertEqual(payload["monthlyMan"], 95)
         self.assertEqual(payload["jRatio"], 48.2)
         self.assertEqual(bs.fmt_eok(payload["liveMan"]), payload["liveTxt"])
@@ -307,7 +307,7 @@ class ImjangStage2StoreTest(unittest.TestCase):
         self.assertEqual(store["32148"]["ratings"], {"0": "good", "4": "good", "5": "bad"})
         self.assertTrue(store["32148"]["checkSent"])
         self.assertEqual(store["32148"]["meta"]["name"], "헬리오시티")
-        self.assertEqual(store["32148"]["meta"]["needCash"], 276400)
+        self.assertEqual(store["32148"]["meta"]["needCash"], 276600)
         model2 = json.loads(ctx.eval("JSON.stringify(window.NaejipcutImjangCore.buildCompareModel(undefined, undefined))"))
         self.assertEqual(model2["items"][0]["name"], "헬리오시티")
         self.assertEqual(model2["items"][0]["judge"]["criticalBad"], ["누수 흔적"])
@@ -317,7 +317,7 @@ class ImjangStage2StoreTest(unittest.TestCase):
         D = self._payload()
         ctx.eval("var D = " + json.dumps(D, ensure_ascii=False) + "; var meta = window.NaejipcutImjangCore.metaFromPayload(D);")
         self.assertEqual(ctx.eval("meta.name"), "헬리오시티")
-        self.assertEqual(ctx.eval("meta.needCash"), 276400)
+        self.assertEqual(ctx.eval("meta.needCash"), 276600)
 
         res = json.loads(ctx.eval('JSON.stringify(window.NaejipcutImjangCore.setSaved("32148", meta))'))
         self.assertTrue(res["saved"])
@@ -530,8 +530,11 @@ class ImjangStage2StaticTest(unittest.TestCase):
             self.assertIn(needle, self.app, needle)
         self.assertGreaterEqual(self.app.count("syncSheetImjangBtn();"), 2)  # openSheet + toggle
         # meta 스냅샷 필드는 상세 payload와 같은 공식(4.0%·30년 PMT, 토허제 40% 상한)
-        self.assertIn("calcPMTMan(loan, 4.0, 30)", self.app)
-        self.assertIn("Math.min(Math.round(sale * 0.40), cap)", self.app)
+        # 메인 시트의 '임장 대상으로 담기' 메타도 SSOT(calcRealCashInfo)로 계산한다 — 예전 round(매매가×0.4/0.7) 별도 계산 제거
+        self.assertIn('rcInfo = calcRealCashInfo(d, "LIVE")', self.app)
+        self.assertIn("Math.round(calcPMTMan(loan, 4.0, 30))", self.app)
+        self.assertNotIn("Math.min(Math.round(sale * 0.40), cap)", self.app)
+        self.assertNotIn("loan = Math.round(sale * 0.70)", self.app)
 
     def test_events_allowlist_docs_and_privacy(self):
         m = re.search(r"const EVENTS = new Set\(\[(.*?)\]\);", self.event_js, re.S)
@@ -553,7 +556,7 @@ class ImjangStage2StaticTest(unittest.TestCase):
         payload = json.loads(m.group(1))
         for key in ("saleMan", "liveMan", "monthlyMan", "jRatio"):
             self.assertIn(key, payload)
-        self.assertEqual(payload["liveMan"], 276400)
+        self.assertEqual(payload["liveMan"], 276600)
         self.assertIn("/imjang.js?v=", html)
         self.assertIn("/imjang.css?v=", html)
 
@@ -773,7 +776,7 @@ class ImjangStage2DomTest(unittest.TestCase):
             ls = json.loads(page.evaluate("localStorage.getItem('naejipcut_imjang_v1')"))
             self.assertTrue(ls["32148"]["saved"])
             self.assertEqual(ls["32148"]["meta"]["name"], "헬리오시티")
-            self.assertEqual(ls["32148"]["meta"]["needCash"], 276400)
+            self.assertEqual(ls["32148"]["meta"]["needCash"], 276600)
             self.assertEqual(ls["32148"]["meta"]["monthly"], 95)
             self.assertEqual(ls["32148"]["meta"]["jeonseRate"], 48.2)
             page.wait_for_timeout(80)

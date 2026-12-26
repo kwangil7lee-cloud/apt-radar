@@ -412,12 +412,13 @@ def classify_region(info, default_grp):
         "수원시","용인시","성남시","화성시","하남시","고양시","안양시","안산시","광명시","부천시",
         "평택시","남양주시","김포시","파주시","시흥시","의정부시","구리시","군포시","의왕시","광주시",
         "오산시","이천시","안성시","양주시","포천시","여주시","동두천시","과천시","가평군","양평군","연천군",
-        "연수구","남동구","부평구","계양구","미추홀구","강화군","옹진군","검단구","영종구","제물포구"
+        "연수구","남동구","부평구","계양구","미추홀구","강화군","옹진군","검단구","영종구","제물포구","서해구"
     )
     if any(sgg.startswith(p) or (" " + p) in sgg for p in metro_prefixes):
         return "METRO"
-    if any(k in nm for k in ("송도", "청라", "검단", "영종")):
-        return "METRO"
+    # 주의: 단지명 키워드(송도·청라·검단·영종)만으로 METRO를 주면 서울 서대문구 '송도그린',
+    # 경북 포항시 남구 '송도세잔베르체', 부산 서구 암남동 '송도…' 단지까지 경기·인천으로 섞인다.
+    # 인천 옛 공유 구명(서구·중구·동구)일 때만 6단계에서 부산 법정동 화이트리스트와 함께 판정한다.
 
     # 2.5 대구·대전·광주·울산: 법정동코드/시도 우선, 없으면 도시 고유 구로 분류
     # (중구·동구 등 겹치는 구는 시도 정보 없이는 구분 불가라 LOCAL 유지)
@@ -479,6 +480,10 @@ def classify_region(info, default_grp):
                 or any(d in emd for d in ("만리동", "마곡동", "신당동", "황학동", "회현동", "화곡동", "염창동", "가양동", "등촌동", "방화동"))
             ):
                 return "SEOUL"
+            # 인천의 옛 공유 구명(서구·중구·동구) 중 단지명이 인천 송도·청라·검단·영종이면 METRO
+            # (부산 법정동 화이트리스트에 걸린 단지는 위에서 이미 BUSAN으로 빠진다)
+            if g in ("서구", "중구", "동구") and any(k in nm for k in ("송도", "청라", "검단", "영종")):
+                return "METRO"
             return "LOCAL"
 
     return "LOCAL"
@@ -1724,6 +1729,47 @@ def calc_real_burden_man(sale_man, area_m2, is_toheo, group, houses=1, first_hom
     if info["nodata"]:
         return 0
     return info["real_cash"]
+
+
+def detail_real_cash_info(item, dm=None):
+    """상세 페이지·임장 준비팩·상세 CTA 프리필이 쓰는 '이 집 실거주 필요 현금' — 단일 진실 공급원(SSOT).
+
+    메인 앱(app.js)의 calcRealCashInfo()와 같은 미러(calc_real_cash_info_man)를 그대로 쓴다.
+    - 대출: calcDynamicLoan과 같은 규칙(토허제 무주택·처분조건부 1주택 LTV 40%·시가별 상한 / 비규제 70%)
+    - 부대비: 취득세+지방교육세(+전용 85㎡ 초과 농어촌특별세 0.2%) + 중개보수(+VAT 10%) — calcAcqTaxDetail·calcBrokerageFeeDetail과 동일
+    - 메인 앱 기본 조건(실거주 · 무주택·처분조건부 1주택 · 연소득 제한 없음)과 같은 기준이다.
+    예전에는 상세 페이지가 round(매매가×0.4/0.7) + calc_acq_and_fee(농특세·부가세 없음)를 따로 계산해
+    메인 앱과 금액이 어긋났다(예: 헬리오시티 실부담 27억 6,400만 vs 27억 6,600만 = 200만 원 차이).
+    """
+    rep = (item or {}).get("rep") or {}
+    try:
+        sale = float(rep.get("sale_avg") or 0)
+    except (TypeError, ValueError):
+        sale = 0.0
+    try:
+        area = float(rep.get("area") or 0)
+    except (TypeError, ValueError):
+        area = 0.0
+    group = str((item or {}).get("group") or "").upper()
+    if isinstance(dm, dict) and "is_toheo" in dm:
+        is_toheo = bool(dm["is_toheo"])
+    else:
+        it = item or {}
+        is_toheo = check_toheo(it.get("sgg", ""), it.get("emd", ""), it.get("rc", "0"), group)
+    info = calc_real_cash_info_man(sale, area if area > 0 else 84, is_toheo, group,
+                                   houses=1, first_home=0, income_man=0, mode="LIVE",
+                                   gap_man=(item or {}).get("gap_man") or 0)
+    rule = get_effective_loan_rule(is_toheo, 1, 0, group, sale, 0)
+    return {
+        "is_toheo": is_toheo,
+        "loan": int(info["loan"]),
+        "extra": info["extra"],
+        "tax_total": int(info["tax"]["total"]),
+        "fee_total": int(info["fee"]["total"]),
+        "real_cash": int(round(info["real_cash"])),
+        "ltv_pct": int(rule.get("ltv_pct") or 0),
+        "monthly": _calc_pmt_man(info["loan"], 4.0, 30),
+    }
 
 
 # ── 예산×지역 SEO 랜딩 페이지 도우미 ──
@@ -3791,15 +3837,12 @@ def build_imjang_payload(item, dm=None):
         hh = 0
     hh_txt = f"{hh:,}세대" if hh > 0 else "세대수 확인중"
     age, built_txt = _imjang_age(item)
-    if dm["is_toheo"]:
-        cap = 60000 if sale <= 150000 else (40000 if sale <= 250000 else 20000)
-        ltv_amt = min(int(round(sale * 0.40)), cap)
-        ltv_pct = 40
-    else:
-        ltv_pct = 70
-        ltv_amt = int(round(sale * 0.70))
-    live_total = (sale - ltv_amt) + dm["extra_cost_man"]
-    monthly = _calc_pmt_man(ltv_amt, 4.0, 30)
+    # 실부담·대출·월 원리금은 메인 앱과 같은 SSOT 공식(농특세·부가세 포함)으로 계산한다
+    ssot = detail_real_cash_info(item, dm)
+    ltv_amt = ssot["loan"]
+    ltv_pct = ssot["ltv_pct"]
+    live_total = ssot["real_cash"]
+    monthly = ssot["monthly"]
     rt = item.get("rt")
     if rt and rt.get("deal_amt"):
         rt_mismatch = (not is_rt) and _imjang_rt_area_mismatch(item, rt)
@@ -3850,8 +3893,8 @@ def build_imjang_payload(item, dm=None):
         "liveMan": int(round(live_total)),
         "monthlyMan": int(monthly),
         "liveTxt": fmt_eok(live_total),
-        "taxTxt": fmt_eok(dm["tax_man"]),
-        "feeTxt": fmt_eok(dm["fee_man"]),
+        "taxTxt": fmt_eok(ssot["tax_total"]),
+        "feeTxt": fmt_eok(ssot["fee_total"]),
         "monthlyTxt": fmt_eok(monthly),
         "ltvPct": ltv_pct,
         "checks": [[t, d] for t, d in checks],
@@ -3905,17 +3948,14 @@ def render_detail_html(item, title_extra="", nearby=None):
         title_geom = f"{area_title} "
     else:
         title_geom = ""
-    if dm["is_toheo"]:
-        cap_man = 60000 if rep["sale_avg"] <= 150000 else (40000 if rep["sale_avg"] <= 250000 else 20000)
-        ltv_amt = min(int(round(rep["sale_avg"] * 0.40)), cap_man)
-        ltv_rate = 0.40
-    else:
-        ltv_rate = 0.70
-        ltv_amt = int(round(rep["sale_avg"] * 0.70))
-    live_total = (rep["sale_avg"] - ltv_amt) + dm["extra_cost_man"]
-    monthly_man = _calc_pmt_man(ltv_amt, 4.0, 30)
+    # 실부담·대출·월 원리금은 메인 앱과 같은 SSOT 공식(detail_real_cash_info)으로 계산한다
+    ssot = detail_real_cash_info(item, dm)
+    ltv_amt = ssot["loan"]
+    ltv_rate = ssot["ltv_pct"] / 100.0
+    live_total = ssot["real_cash"]
+    monthly_man = ssot["monthly"]
     monthly_txt = fmt_eok(monthly_man) if monthly_man > 0 else "데이터 없음"
-    gap_total_txt = "토허제 · 갭투자 불가" if dm["is_toheo"] else (fmt_eok(item["gap_man"] + dm["extra_cost_man"]) if item["gap_man"] else "데이터 없음")
+    gap_total_txt = "토허제 · 갭투자 불가" if dm["is_toheo"] else (fmt_eok(item["gap_man"] + ssot["extra"]) if item["gap_man"] else "데이터 없음")
     j_ratio_txt = (f"{item['j_ratio']}%" if item['j_ratio'] > 0 else "데이터 없음")
     raw_title = (f"{item['nm']} ({item['sgg']} {item['emd']}) {title_geom}"
                  f"매매 {fmt_eok(rep['sale_avg'])} · 필요 현금 {fmt_eok(live_total)} · 실부담·대출·월 원리금 | 내집컷")
@@ -4049,14 +4089,9 @@ function isXmasSeason(nowMs) {
   var ymd = kstYmd(nowMs);
   return ymd >= XMAS_SEASON_START_YMD && ymd <= XMAS_SEASON_END_YMD;
 }
-(function() {
-  try {
-    if (isXmasSeason(Date.now())) document.body.classList.add("xmas-season");
-  } catch (e) {}
-})();
 
-/* 2027 정미년 새해 스킨: KST 2026-12-31 00:00 ~ 2027-01-07 23:59:59까지만 켜지고 1/8 00:00부터 자동 해제. ?ny2027=1 로 미리보기 강제 */
-var NY2027_SEASON_START_YMD = 20261231;
+/* 2027 정미년 새해 스킨: KST 2026-12-26 00:00 ~ 2027-01-07 23:59:59까지만 켜지고 1/8 00:00부터 자동 해제. ?ny2027=1 로 미리보기 강제 */
+var NY2027_SEASON_START_YMD = 20261226;
 var NY2027_SEASON_END_YMD = 20270107;
 function isNY2027Season(nowMs) {
   var ymd = kstYmd(nowMs);
@@ -4065,11 +4100,30 @@ function isNY2027Season(nowMs) {
 function isNY2027Preview(search) {
   return /[?&]ny2027=1(&|$)/.test(String(search == null ? "" : search));
 }
-(function() {
+/* 시즌 클래스는 한 번만 붙이고 끝내지 않고, 지금 시각 기준으로 매번 다시 판정해 켜고 끈다.
+   (12/25에 열어 둔 탭·PWA로 12/26에 돌아와도 크리스마스 배지가 남지 않고, 자정을 넘기면 새 시즌이 바로 켜진다) */
+function applySeasonClasses(nowMs, search) {
   try {
-    var s = (typeof location !== "undefined" && location && location.search) ? location.search : "";
-    if (isNY2027Preview(s) || isNY2027Season(Date.now())) document.body.classList.add("ny2027-season");
+    var ms = (typeof nowMs === "number") ? nowMs : Date.now();
+    var s = (typeof search === "string") ? search : ((typeof location !== "undefined" && location && location.search) ? location.search : "");
+    var body = (typeof document !== "undefined" && document && document.body) ? document.body : null;
+    if (!body || !body.classList) return;
+    body.classList.toggle("xmas-season", !!isXmasSeason(ms));
+    body.classList.toggle("ny2027-season", !!(isNY2027Preview(s) || isNY2027Season(ms)));
   } catch (e) {}
+}
+(function() {
+  applySeasonClasses(Date.now());
+  try {
+    if (typeof document !== "undefined" && document.addEventListener) {
+      document.addEventListener("visibilitychange", function() { if (!document.hidden) applySeasonClasses(Date.now()); });
+    }
+    if (typeof window !== "undefined" && window.addEventListener) {
+      window.addEventListener("pageshow", function() { applySeasonClasses(Date.now()); });
+      window.addEventListener("focus", function() { applySeasonClasses(Date.now()); });
+    }
+  } catch (e) {}
+  try { setInterval(function() { applySeasonClasses(Date.now()); }, 60000); } catch (e) {}
 })();
 
 var deferredPrompt = null;
@@ -7971,17 +8025,13 @@ function writeImjangStore(store) {
 function buildImjangMetaFromRow(cid, d) {
   if (!d) return null;
   var sale = Number(d[6]) || 0;
-  var isToheo = d[26] === 1;
-  var loan = 0;
-  if (sale > 0) {
-    if (isToheo) {
-      var cap = sale <= 150000 ? 60000 : (sale <= 250000 ? 40000 : 20000);
-      loan = Math.min(Math.round(sale * 0.40), cap);
-    } else {
-      loan = Math.round(sale * 0.70);
-    }
-  }
-  var needCash = sale > 0 ? (sale - loan) + (Number(d[11]) || 0) + (Number(d[12]) || 0) : 0;
+  // 상세 페이지·임장 비교표의 필요 현금·월 원리금은 메인 시트와 같은 SSOT(calcRealCashInfo)로 계산한다.
+  // (예전에는 round(매매가×0.4/0.7) + 행의 취득세·중개보수(부가세·농특세 없음)를 따로 계산해
+  //  시트의 '진짜 필요 현금'과 금액이 어긋났다)
+  var rcInfo = null;
+  if (sale > 0) { try { rcInfo = calcRealCashInfo(d, "LIVE"); } catch (e) { rcInfo = null; } }
+  var loan = rcInfo ? (Number(rcInfo.loan) || 0) : 0;
+  var needCash = (rcInfo && !rcInfo.blocked && !rcInfo.nodata) ? Math.round(rcInfo.realCash) : 0;
   var monthly = loan > 0 ? Math.round(calcPMTMan(loan, 4.0, 30)) : 0;
   var area = Number(d[25]) || 0;
   var areaTxt = area > 0 ? ("전용 " + area + "㎡" + (fmtSupplyPyeong(area) ? " · " + fmtSupplyPyeong(area) : "")) : "";
@@ -9465,15 +9515,63 @@ def build_rows_data(items):
     return rows_data
 
 
+# 크리스마스 시즌(KST) 종료일 — 이 날까지 배지·장식 마크업을 내보내고, 다음 날 빌드부터는 아예 싣지 않는다.
+XMAS_SEASON_END_ISO = "2026-12-25"
+XMAS_CSS_BLOCK_START = "  /* 크리스마스 시즌 테마: KST 2026-12-01 ~ 12-25 23:59:59 한정"
+XMAS_CSS_BLOCK_END = "  /* 2027 정미년 새해 스킨: KST 2026-12-26 ~ 2027-01-07 23:59:59 한정"
+XMAS_MARKUP_BLOCK_START = "  <!-- 크리스마스 시즌 한정:"
+XMAS_MARKUP_BLOCK_END = '  <div class="hero-in">'
+XMAS_HERO_EYEBROW = '<div class="hero-eyebrow hero-eyebrow-xmas"><span class="hero-eyebrow-kr">NAEJIPCUT · 직노20퍼센트 RESEARCH</span></div>'
+
+
+def is_xmas_build_day(iso_date=None):
+    """이 빌드가 크리스마스 시즌(≤ 2026-12-25 KST) 안에 만들어졌는지."""
+    return str(iso_date or ISO_DATE) <= XMAS_SEASON_END_ISO
+
+
+def strip_xmas_offseason_html(html, iso_date=None):
+    """크리스마스 시즌이 끝난 빌드에서는 배지·오너먼트·눈송이 마크업과 전용 CSS를 통째로 뺀다.
+
+    날짜 게이트(app.js)만으로는 HTML 소스에 'MERRY XMAS · ~12/25' 배지·장식이 계속 남고,
+    12/25에 열어 둔 탭·PWA는 다시 그리기 전까지 body.xmas-season이 유지돼 배지가 잔류한다.
+    → 런타임 재판정(applySeasonClasses)과 함께, 시즌이 지난 빌드는 마크업 자체를 싣지 않는다.
+    """
+    if is_xmas_build_day(iso_date):
+        return html
+    # 1) 크리스마스 전용 CSS 블록 제거 (히어로 레이아웃 기본 규칙 2줄은 남김)
+    css_start = html.find(XMAS_CSS_BLOCK_START)
+    css_end = html.find(XMAS_CSS_BLOCK_END, css_start) if css_start != -1 else -1
+    if css_start != -1 and css_end != -1:
+        html = (html[:css_start]
+                + "  .dark-hero { position: relative; overflow: hidden; }\n  .hero-in { position: relative; z-index: 1; }\n"
+                + html[css_end:])
+    # 2) 상단 코너 오너먼트 + 눈송이 블록 제거 (hero-in 직전까지)
+    mk_start = html.find(XMAS_MARKUP_BLOCK_START)
+    mk_end = html.find(XMAS_MARKUP_BLOCK_END, mk_start) if mk_start != -1 else -1
+    if mk_start != -1 and mk_end != -1:
+        html = html[:mk_start] + html[mk_end:]
+    # 3) 히어로 아이브로우: 크리스마스 전용 클래스 → 기본 클래스
+    html = html.replace(XMAS_HERO_EYEBROW, '<div class="hero-eyebrow">NAEJIPCUT · 직노20퍼센트 RESEARCH</div>')
+    # 4) 홀리데이 배지 줄 제거
+    badge_at = html.find('      <div class="xmas-badge-row">')
+    if badge_at != -1:
+        badge_end = html.find("\n", badge_at)
+        if badge_end != -1:
+            html = html[:badge_at] + html[badge_end + 1:]
+    return html
+
+
 def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=None):
     if rows_data is None:
         rows_data = build_rows_data(items)
     def _py_burden(r):
-        if r[26] == 1:
-            cap = 60000 if r[6] <= 150000 else (40000 if r[6] <= 250000 else 20000)
-            loan = min(int(round(r[6] * 0.40)), cap)
-            return (r[6] - loan) + r[11] + r[12]
-        return r[10] + r[11] + r[12]
+        # 시드 선별도 메인 앱과 같은 SSOT(calc_real_cash_info_man)로 계산한다
+        try:
+            area_arg = float(r[25] or 0) or 84
+        except (TypeError, ValueError):
+            area_arg = 84
+        return calc_real_burden_man(float(r[6] or 0), area_arg, r[26] == 1, str(r[1] or ""),
+                                    houses=1, first_home=0, income_man=0, mode="LIVE")
     seed_3eok = [r for r in rows_data if _py_burden(r) <= 30000][:150]
     seed_ids = {r[0] for r in seed_3eok}
     seed_rows = seed_3eok + [r for r in rows_data if r[0] not in seed_ids][:100]
@@ -9740,7 +9838,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
     body.xmas-season .xmas-snow .xs {{ animation: none; top: var(--t, 12%); opacity: var(--o, 0.6); }}
     body.xmas-season .xmas-ornament .tw {{ animation: none; }}
   }}
-  /* 2027 정미년 새해 스킨: KST 2026-12-31 ~ 2027-01-07 23:59:59 한정 (JS가 body.ny2027-season 부여, 1/8 자동 해제 · ?ny2027=1 미리보기) */
+  /* 2027 정미년 새해 스킨: KST 2026-12-26 ~ 2027-01-07 23:59:59 한정 (JS가 body.ny2027-season 부여, 1/8 자동 해제 · ?ny2027=1 미리보기) */
   .ny2027-badge-row, .ny2027-sub-line {{ display: none; }}
   body.ny2027-season .ny2027-badge-row {{ display: flex; align-items: center; margin: 1px 0 6px; }}
   .ny2027-badge {{ display: inline-flex; align-items: center; gap: 7px; height: 29px; padding: 0 13px 0 8px; border-radius: 999px; border: 1px solid transparent; background: linear-gradient(180deg, rgba(56,22,15,0.94) 0%, rgba(30,13,10,0.94) 100%) padding-box, linear-gradient(135deg, #EE9476 0%, #D46A4E 38%, #8F3A27 100%) border-box; box-shadow: 0 6px 16px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,208,186,0.22); color: #FFE4D5; font-size: 11.5px; font-weight: 800; letter-spacing: -0.15px; line-height: 1; white-space: nowrap; }}
@@ -10744,6 +10842,8 @@ window.SEED_ROWS = {seed_json};
 {lite_tag}<script src="data.js?v={data_js_ver}" defer onerror="window.onFullRowsFailed&&window.onFullRowsFailed()" type="text/plain" id="fullDataLazy" data-lazy="full-rows"></script>
 </body>
 </html>"""
+    # 크리스마스 시즌(KST 2026-12-25)이 끝난 빌드에서는 홀리데이 배지·장식 마크업·CSS를 내보내지 않는다
+    html = strip_xmas_offseason_html(html)
     return full_js, html
 
 def build_lite_data_js(rows_data):

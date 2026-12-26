@@ -2,13 +2,16 @@
 
 실행: python3 -m unittest discover -s tests -v  (저장소 루트에서)
 
-- 날짜 판별 함수(isXmasSeason)가 KST 기준 12/25 23:59:59까지 켜지고 12/26 00:00부터 꺼지는지 quickjs 로 실행해 확인
+- 날짜 판별 함수(isXmasSeason)가 KST 기준 12/25 23:59:59까지만 켜지고 12/26 00:00부터 꺼지는지 quickjs 로 실행해 확인
 - index.html: 루비 그라데이션+샴페인 골드 테두리 홀리데이 배지, 상단 코너 골드 오너먼트,
   낙하 눈송이 10~12개(6~10초, pointer-events none, prefers-reduced-motion 존중),
-  히어로 오로라·리서치 콘솔 골드 상단 라인 글로우
+  히어로 오로라·리서치 콘솔 골드 상단 라인 글로우 (※ 시즌이 끝난 빌드는 이 마크업·CSS를 아예 싣지 않는다 — 템플릿 원문으로 검증)
+- 2026-12-26 이후 빌드: 크리스마스 배지·장식 마크업/CSS 잔존 0건, 시즌 중 빌드에는 그대로 유지
+- 런타임(applySeasonClasses): 12/25에 열어 둔 탭·PWA라도 다음 날 다시 보면 크리스마스 클래스가 즉시 꺼지고 새 시즌이 켜짐
 - 기존 🎄 이모지·빨강/초록 배경·밋밋한 HOLIDAY 글래스 필이 남아 있지 않은지 확인
 """
 import datetime
+import json
 import os
 import re
 import sys
@@ -73,7 +76,10 @@ class XmasAppJsTest(unittest.TestCase):
     def test_app_js_uses_extracted_date_function(self):
         app = bs.APP_JS_CODE
         self.assertIn("function isXmasSeason(nowMs)", app)
-        self.assertIn('if (isXmasSeason(Date.now())) document.body.classList.add("xmas-season");', app)
+        # 한 번 붙이고 끝내지 않고, 현재 시각 기준으로 매번 다시 판정해 켜고 끈다(12/25에 열어 둔 탭도 12/26에 꺼짐)
+        self.assertIn('body.classList.toggle("xmas-season", !!isXmasSeason(ms));', app)
+        self.assertIn('document.addEventListener("visibilitychange"', app)
+        self.assertIn("window.addEventListener(\"pageshow\"", app)
         with open(os.path.join(DIST, "app.js"), encoding="utf-8") as f:
             dist_app = f.read()
         self.assertEqual(dist_app, app)
@@ -82,10 +88,16 @@ class XmasAppJsTest(unittest.TestCase):
 
 
 class XmasMarkupTest(unittest.TestCase):
+    """크리스마스 시즌 템플릿(시즌 중 빌드에만 실리는 마크업·CSS).
+
+    시즌이 끝난 빌드(2026-12-26~)는 이 마크업·CSS를 통째로 빼고 내보내므로(strip_xmas_offseason_html),
+    템플릿 원문(build_site.py)에서 검증한다. f-string의 중괄호 이중 표기는 되돌려 놓는다.
+    """
+
     @classmethod
     def setUpClass(cls):
-        with open(os.path.join(DIST, "index.html"), encoding="utf-8") as f:
-            cls.index = f.read()
+        with open(os.path.join(REPO_ROOT, "build_site.py"), encoding="utf-8-sig") as f:
+            cls.index = f.read().replace("{{", "{").replace("}}", "}")
 
     def test_holiday_badge_ruby_gold(self):
         html = self.index
@@ -169,6 +181,93 @@ class XmasMarkupTest(unittest.TestCase):
         self.assertNotIn("rgba(22,163,74,.10)", html)
         # 기본(비시즌)에는 장식 전부 숨김
         self.assertIn(".xmas-badge, .xmas-badge-row, .xmas-snow, .xmas-ornament { display: none; }", html)
+
+
+class XmasOffseasonCleanupTest(unittest.TestCase):
+    """2026-12-26 이후 빌드: 크리스마스 배지·마크업·CSS 잔존 0건 + 시즌 중 빌드는 그대로."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(DIST, "index.html"), encoding="utf-8") as f:
+            cls.index = f.read()
+
+    def test_build_day_gate(self):
+        self.assertTrue(bs.is_xmas_build_day("2026-12-01"))
+        self.assertTrue(bs.is_xmas_build_day("2026-12-25"))
+        self.assertFalse(bs.is_xmas_build_day("2026-12-26"))
+        self.assertFalse(bs.is_xmas_build_day("2027-01-01"))
+
+    def test_offseason_build_has_no_christmas_residue(self):
+        # 2026-12-26 이후 빌드는 크리스마스 배지·장식 마크업/CSS를 아예 싣지 않는다
+        if bs.is_xmas_build_day():
+            self.skipTest("크리스마스 시즌 중 빌드")
+        for needle in ("xmas-badge", "xmas-snow", "xmas-ornament", "hero-eyebrow-xmas",
+                       "MERRY XMAS", "~12/25", "xmas-season", "xoGold"):
+            self.assertNotIn(needle, self.index, needle)
+        # 히어로 레이아웃 기본 규칙과 hero-in은 남는다
+        self.assertIn('<div class="hero-in">', self.index)
+        self.assertIn(".hero-in { position: relative; z-index: 1; }", self.index)
+        self.assertIn('<div class="hero-eyebrow">NAEJIPCUT · 직노20퍼센트 RESEARCH</div>', self.index)
+
+    def test_inseason_untouched_and_offseason_strip(self):
+        sample = (
+            "<style>\n" + bs.XMAS_CSS_BLOCK_START + "\n"
+            "  .dark-hero { position: relative; overflow: hidden; }\n"
+            "  .hero-in { position: relative; z-index: 1; }\n"
+            "  .xmas-badge, .xmas-badge-row, .xmas-snow, .xmas-ornament { display: none; }\n"
+            "  body.xmas-season .xmas-badge { color: #FFEDB8; }\n"
+            + bs.XMAS_CSS_BLOCK_END + "\n.ny {}\n</style>\n"
+            "<div class=\"dark-hero\">\n" + bs.XMAS_MARKUP_BLOCK_START + " top -->\n"
+            "  <svg class=\"xmas-ornament xmas-ornament-l\"></svg>\n"
+            "  <div class=\"xmas-snow\"></div>\n  </div>\n"
+            + bs.XMAS_MARKUP_BLOCK_END + "\n"
+            "      " + bs.XMAS_HERO_EYEBROW + "\n"
+            "      <div class=\"xmas-badge-row\"><span class=\"xmas-badge\">MERRY XMAS · ~12/25</span></div>\n"
+            "      <div class=\"hero-title-wrap\"></div>\n</div>"
+        )
+        # 시즌 중(≤ 12/25) 빌드는 손대지 않는다
+        self.assertEqual(bs.strip_xmas_offseason_html(sample, "2026-12-25"), sample)
+        out = bs.strip_xmas_offseason_html(sample, "2026-12-26")
+        for needle in ("xmas-badge", "xmas-snow", "xmas-ornament", "hero-eyebrow-xmas", "MERRY XMAS", "body.xmas-season"):
+            self.assertNotIn(needle, out, needle)
+        self.assertIn('<div class="hero-eyebrow">NAEJIPCUT · 직노20퍼센트 RESEARCH</div>', out)
+        self.assertIn('<div class="hero-title-wrap"></div>', out)
+        self.assertIn('<div class="hero-in">', out)
+        self.assertIn(".dark-hero { position: relative; overflow: hidden; }", out)
+        self.assertIn(".ny {}", out)
+
+
+@unittest.skipIf(quickjs is None, "quickjs 패키지가 없어 실행 테스트를 건너뜁니다")
+class SeasonClassRuntimeTest(unittest.TestCase):
+    """applySeasonClasses(): 12/25에 열어 둔 탭·PWA라도 다시 볼 때 시즌 클래스를 현재 시각으로 다시 판정한다."""
+
+    @classmethod
+    def setUpClass(cls):
+        app = bs.APP_JS_CODE
+        s = app.index("var XMAS_SEASON_START_YMD")
+        e = app.index("(function() {", s)
+        cls.ctx = quickjs.Context()
+        cls.ctx.eval(
+            "var __cls = {};\n"
+            "var document = { body: { classList: { toggle: function(c, on) { if (on) __cls[c] = true; else delete __cls[c]; return !!on; } } } };\n"
+        )
+        cls.ctx.eval(app[s:e])
+
+    def _classes(self, ms, search=""):
+        self.ctx.eval("applySeasonClasses(%d, %s)" % (ms, json.dumps(search)))
+        return json.loads(self.ctx.eval("JSON.stringify(Object.keys(__cls).sort())"))
+
+    def test_christmas_off_after_midnight_even_in_open_tab(self):
+        self.assertEqual(self._classes(kst_ms(2026, 12, 25, 23, 59, 59)), ["xmas-season"])
+        # 12/26 00:00 KST: 크리스마스 클래스 제거 + 2027 새해 스킨 ON
+        self.assertEqual(self._classes(kst_ms(2026, 12, 26, 0, 0, 0)), ["ny2027-season"])
+        self.assertEqual(self._classes(kst_ms(2026, 12, 26, 10, 0, 0)), ["ny2027-season"])
+        # 2027-01-08 00:00 KST 이후 모두 OFF
+        self.assertEqual(self._classes(kst_ms(2027, 1, 8, 0, 0, 0)), [])
+
+    def test_preview_query_forces_ny2027_only(self):
+        self.assertEqual(self._classes(kst_ms(2027, 2, 1, 12, 0, 0), "?ny2027=1"), ["ny2027-season"])
+        self.assertEqual(self._classes(kst_ms(2027, 2, 1, 12, 0, 0), "?ny2027=0"), [])
 
 
 if __name__ == "__main__":
