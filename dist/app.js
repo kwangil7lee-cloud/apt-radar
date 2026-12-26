@@ -475,6 +475,8 @@ function saveFilterState() {
     // 무입력 share·tax 랜딩 첫 화면: 사용자가 조건을 건드리기 전에는 저장 조건도 주소창도 기본값으로 채우지 않는다.
     // (주소창이 기본 조건 cash·inc로 덮이면 새로고침·북마크·주소 복사 때 자동 결과 랜딩으로 바뀌고 안내가 사라진다)
     if (typeof pristineLanding !== "undefined" && pristineLanding) return;
+    // V2A 홈(첫화면)이 떠 있는 동안에는 기본 조건으로 주소창·저장 조건을 덮어쓰지 않는다 (새로고침해도 홈 유지)
+    if (typeof v2aHomeActive === "function" && v2aHomeActive()) return;
     var st = { mode: curMode, reg: curRegion, cash: curCash, goal: curGoal, inc: curIncome, net: curNetMonthly, houses: curHouses, first: curFirstHome ? 1 : 0, hh300: curHh300 ? 1 : 0 };
     localStorage.setItem("jikno_filter_state", JSON.stringify(st));
     var params = new URLSearchParams(location.search);
@@ -2307,6 +2309,7 @@ function renderAll() {
   container.innerHTML = htmlArr.join("");
   document.getElementById("moreBtn").style.display = list.length > showLimit ? "block" : "none";
   updateCompareBar();
+  if (typeof v2aRender === "function" && typeof v2aHomeActive === "function" && v2aHomeActive()) v2aRender();
 }
 
 function loadMore() {
@@ -4477,6 +4480,244 @@ if (__thrEl && __thrEl.addEventListener) {
   } catch (e) { /* 기록 실패가 앱 동작을 막지 않는다 */ }
 })();
 
+
+/* ── V2A 홈(첫 화면 A안): 처음 방문 판정 티저 · 저장 후 재방문 대시보드 ──
+   37행 3인 합의: ① 담백한 '내 월급 기준 컷' 톤 ② 성적표 카드 닥은 입력·저장 전 맨 뒤 비활성 → 저장 후 골드 활성
+   ③ 단지 수는 ROWS.length 실데이터 바인딩(하드코딩 금지). 조건 쿼리·share/tax 무입력 랜딩·검색(q) 유입은 기존 흐름 유지. */
+var V2A_ON = false;
+var V2A_MGMT_MAN = 60; // 관리비 월 가정(만 원) — build_site.py V2A_MGMT_MAN과 같은 값
+var __v2aCache = { rowsRef: null, key: "", data: null };
+
+function v2aHomeActive() { return V2A_ON === true; }
+function v2aDataReady() {
+  return (typeof isFullLoaded !== "undefined" && isFullLoaded) || (typeof isLiteLoaded !== "undefined" && isLiteLoaded);
+}
+function v2aShouldShow() {
+  if (typeof hasFilterQuery !== "undefined" && hasFilterQuery) return false;
+  if (typeof needsOwnConditionLanding !== "undefined" && needsOwnConditionLanding) return false;
+  if (typeof initQ !== "undefined" && initQ) return false;
+  return true;
+}
+function v2aVerdictFor(pct) {
+  pct = Number(pct) || 0;
+  if (pct <= 25) return { key: "safe", txt: "안정" };
+  if (pct <= 42) return { key: "warn", txt: "주의" };
+  return { key: "risk", txt: "위험" };
+}
+function v2aVerdictSvg(key) {
+  if (key === "safe") return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5 9.6 17.5 19.5 6.8"/></svg>';
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.2 3.2 19.4h17.6L12 4.2Z"/><path d="M12 10v4.2"/><circle cx="12" cy="16.9" r=".6" fill="currentColor"/></svg>';
+}
+function v2aNetRatePct(a) {
+  a = Number(a) || 0;
+  return a <= 4000 ? 88 : (a <= 6000 ? 84 : (a <= 8000 ? 81 : (a <= 10000 ? 78 : (a <= 15000 ? 73 : 68))));
+}
+function v2aUpdLabel() {
+  var ds = (typeof window !== "undefined" && window.DATA_DATE) ? String(window.DATA_DATE) : "";
+  var m = ds.match(/^(\d{4})\.(\d{1,2})\.(\d{1,2})$/);
+  return m ? ("내 조건 기준 · " + parseInt(m[2], 10) + "/" + parseInt(m[3], 10) + " 08:30 갱신") : "내 조건 기준 · 실데이터 갱신";
+}
+// 저장 조건(jikno_saved_condition)으로 지금 버틸 수 있는 최고가 단지·가능 단지 수·급매 수·월 부담 판정을 다시 계산한다.
+// 원리금·실부담은 calcRealCashInfo / calcStressInfo(calcPMTMan 4.0%·30년) 단일 공식만 쓴다.
+function v2aReturningData(saved) {
+  var cond = sanitizeCond(saved.cond);
+  var key = condKey(cond) + "|" + ROWS.length;
+  if (__v2aCache.rowsRef === ROWS && __v2aCache.key === key && __v2aCache.data) return __v2aCache.data;
+  var netMan = cond.net > 0 ? cond.net : estimateNetMonthlyMan(cond.inc);
+  var out = { cond: cond, netMan: netMan, cnt: 0, bargain: 0, topRow: null, topSale: 0, topReq: 0, pmt: 0, hasLoan: false, pct: 0, remain: 0, verdict: v2aVerdictFor(0), note: "", newOnes: 0 };
+  withCond(cond, function() {
+    for (var i = 0; i < ROWS.length; i++) {
+      var d = ROWS[i];
+      if (!passCoreFilters(d, cond)) continue;
+      var req = calcRealBurden(d, cond.mode);
+      if (!(req > 0) || req > cond.cash) continue;
+      out.cnt++;
+      if (Number(d[13]) >= 70 || d[17] === "DROP" || d[17] === "KB_LOW") out.bargain++;
+      var sale = Number(d[6]) || 0;
+      if (sale > out.topSale) { out.topSale = sale; out.topRow = d; out.topReq = req; }
+    }
+    if (out.topRow && cond.mode === "LIVE") {
+      var psi = calcStressInfo(out.topRow);
+      if (psi) { out.hasLoan = !!psi.hasLoan; out.pmt = (psi.hasLoan && psi.m4 > 0) ? psi.m4 : 0; }
+    }
+  });
+  out.remain = netMan > 0 ? (netMan - out.pmt - V2A_MGMT_MAN) : 0;
+  out.pct = netMan > 0 ? Math.round((out.pmt / netMan) * 100) : 0;
+  out.verdict = cond.mode === "GAP" ? { key: "warn", txt: "갭투자" } : v2aVerdictFor(out.pct);
+  if (netMan <= 0) out.note = "연소득 미입력 · 연봉을 넣으면 월 부담 판정이 나와요";
+  else if (cond.mode === "GAP") out.note = "전세 낀 갭투자는 월 원리금 0(관리비만 반영) · 관리비 " + V2A_MGMT_MAN + "만 가정";
+  else if (cond.net > 0) out.note = "입력한 월 실수령 " + netMan.toLocaleString() + "만 적용 · 관리비 " + V2A_MGMT_MAN + "만 가정";
+  else out.note = shortIncomeText(cond.inc) + " × " + v2aNetRatePct(cond.inc) + "% ÷ 12 = 세후 월 " + netMan.toLocaleString() + "만 추정 · 관리비 " + V2A_MGMT_MAN + "만 가정";
+  try { var cmp = compareSavedCondition(); if (cmp && cmp.newOnes) out.newOnes = cmp.newOnes.length; } catch (e) {}
+  __v2aCache = { rowsRef: ROWS, key: key, data: out };
+  return out;
+}
+function v2aRender() {
+  if (!V2A_ON) return;
+  var sv = null;
+  try { sv = getSavedCondition(); } catch (e) { sv = null; }
+  var isRet = !!sv;
+  try { if (document.body && document.body.classList) document.body.classList.toggle("v2a-returning", isRet); } catch (e) {}
+  var rc = document.getElementById("v2aDockRc");
+  if (rc) rc.setAttribute("aria-disabled", isRet ? "false" : "true");
+  if (!v2aDataReady()) return;
+  var nTotal = (typeof ROWS !== "undefined" && ROWS) ? ROWS.length : 0;
+  var nodes = document.querySelectorAll ? document.querySelectorAll("[data-v2a-rows]") : [];
+  for (var k = 0; k < nodes.length; k++) nodes[k].textContent = nTotal.toLocaleString() + "개 단지";
+  if (!isRet) return;
+  var d = v2aReturningData(sv);
+  function setTxt(id, txt) { var el = document.getElementById(id); if (el) el.textContent = txt; }
+  setTxt("v2aUpdTxt", v2aUpdLabel());
+  setTxt("v2aCondLine", "현금 " + shortCashText(d.cond.cash) + (d.netMan > 0 ? (" · 월 " + d.netMan.toLocaleString() + "만") : " · 소득 미입력"));
+  setTxt("v2aNote", d.note);
+  var proofEl = document.getElementById("v2aProof"), verdictEl = document.getElementById("v2aVerdict");
+  var gaugePctEl = document.getElementById("v2aGaugePct"), gaugeFillEl = document.getElementById("v2aGaugeFill");
+  var numEl = document.getElementById("v2aRemainNum"), ledgerEl = document.getElementById("v2aLedger");
+  var newWrap = document.getElementById("v2aNewWrap");
+  if (d.cnt <= 0 || !d.topRow) {
+    setTxt("v2aTopSale", "조건에 맞는 단지 없음");
+    if (verdictEl) { verdictEl.className = "v2a-verdict v2a-v-warn"; verdictEl.textContent = "—"; }
+    if (proofEl) proofEl.className = "v2a-proof";
+    if (numEl) { numEl.textContent = "0"; numEl.className = "v2a-num"; }
+    if (gaugePctEl) gaugePctEl.textContent = "0%";
+    if (gaugeFillEl) gaugeFillEl.style.width = "0%";
+    if (ledgerEl) ledgerEl.innerHTML = '<span>조건을 넓히면 다시 계산돼요</span>';
+    setTxt("v2aElig", "0곳"); setTxt("v2aBargain", "급매 0곳");
+    if (newWrap) newWrap.hidden = true;
+    return;
+  }
+  setTxt("v2aTopSale", "최고 " + fmtEok(d.topSale));
+  if (verdictEl) { verdictEl.className = "v2a-verdict v2a-v-" + d.verdict.key; verdictEl.innerHTML = v2aVerdictSvg(d.verdict.key) + d.verdict.txt; }
+  if (proofEl) proofEl.className = "v2a-proof v2a-is-" + d.verdict.key;
+  var remTxt = (d.remain < 0 ? "−" : "") + Math.abs(d.remain).toLocaleString();
+  if (numEl) { numEl.textContent = remTxt; numEl.className = "v2a-num" + (remTxt.length >= 4 ? " is-sm" : ""); }
+  var pctClamped = Math.max(0, Math.min(100, d.pct));
+  if (gaugePctEl) gaugePctEl.textContent = d.pct + "%";
+  if (gaugeFillEl) gaugeFillEl.style.width = pctClamped + "%";
+  if (ledgerEl) {
+    ledgerEl.innerHTML = '<span>월급 <b>' + d.netMan.toLocaleString() + '</b></span><span class="op">−</span><span>원리금 <b>' + d.pmt.toLocaleString() + '</b></span><span class="op">−</span><span>관리비 <b>' + V2A_MGMT_MAN + '</b></span><span class="op">=</span><span class="res">' + (d.remain < 0 ? "−" : "") + Math.abs(d.remain).toLocaleString() + '만</span>';
+  }
+  setTxt("v2aElig", d.cnt.toLocaleString() + "곳");
+  setTxt("v2aBargain", "급매 " + d.bargain.toLocaleString() + "곳");
+  if (newWrap) {
+    if (d.newOnes > 0) { newWrap.hidden = false; newWrap.innerHTML = '<span class="v2a-dotsep" aria-hidden="true"></span>새로 열린 집 <b>' + d.newOnes.toLocaleString() + '곳</b>'; }
+    else { newWrap.hidden = true; newWrap.innerHTML = ""; }
+  }
+}
+function v2aScrollTo(el) {
+  if (!el) return;
+  try { el.scrollIntoView({ behavior: "smooth", block: "start" }); }
+  catch (e) { try { el.scrollIntoView(true); } catch (e2) {} }
+}
+function v2aExitHome() {
+  if (!V2A_ON) return;
+  V2A_ON = false;
+  try {
+    if (document.body && document.body.classList) {
+      document.body.classList.remove("v2a-on");
+      document.body.classList.remove("v2a-returning");
+    }
+  } catch (e) {}
+}
+function v2aHomeBoot() {
+  if (!(typeof document !== "undefined" && document.body && document.body.classList)) return;
+  if (!document.getElementById("v2aHome")) return;
+  if (!v2aShouldShow()) return;
+  V2A_ON = true;
+  document.body.classList.add("v2a-on");
+  try { window.scrollTo(0, 0); } catch (e) {}
+  v2aRender();
+}
+// 처음 방문 CTA · 내 정보: 기존 조건 패널로 이동 → 보유 현금 입력칸·슬라이더를 열고 포커스
+function v2aOpenCondition() {
+  var sv = null; try { sv = getSavedCondition(); } catch (e) { sv = null; }
+  v2aExitHome();
+  if (typeof pristineLanding !== "undefined") pristineLanding = false;
+  if (sv) applyCondToCurrent(sv.cond);
+  setFilterCollapsed(false);
+  renderAll();
+  setTimeout(function() {
+    var wrap = document.getElementById("customCashWrap");
+    if (wrap && wrap.style && wrap.style.display !== "block") {
+      wrap.style.display = "block";
+      var custBtn = document.getElementById("btnCustomCash");
+      if (custBtn) custBtn.classList.add("active");
+      var buds = document.querySelectorAll(".bud-btn");
+      for (var i = 0; i < buds.length; i++) { if (buds[i].getAttribute("data-v") != null) buds[i].classList.remove("active"); }
+      var lbl = document.getElementById("customCashLabel"); if (lbl) lbl.innerText = curCash > 0 ? fmtEok(curCash) : "0원";
+      var cn0 = document.getElementById("cashNum"); if (cn0) cn0.value = curCash;
+      var cr0 = document.getElementById("cashRange"); if (cr0) cr0.value = clampCashValue(curCash);
+    }
+    var cn = document.getElementById("cashNum");
+    var anchor = (cn && cn.closest) ? cn.closest(".step-block") : null;
+    v2aScrollTo(anchor || document.getElementById("filterPanel"));
+    var rng = document.getElementById("cashRange");
+    if (rng) { try { rng.focus({ preventScroll: true }); } catch (e) { try { rng.focus(); } catch (e2) {} } }
+  }, 90);
+}
+function v2aStart() {
+  try { if (window.radarTrack) window.radarTrack("input_start", {}, true); } catch (e) {}
+  v2aOpenCondition();
+}
+// CTA · 도크 '버틸 수 있는 집/살 수 있는 집/성적표 카드': 저장 조건(있으면)으로 목록·성적표 결과로 이동 (input_complete 가짜 기록 없음)
+function v2aOpenResults(mode) {
+  var sv = null; try { sv = getSavedCondition(); } catch (e) { sv = null; }
+  v2aExitHome();
+  if (typeof pristineLanding !== "undefined") pristineLanding = false;
+  if (sv) applyCondToCurrent(sv.cond);
+  setFilterCollapsed(true);
+  renderAll();
+  setTimeout(function() {
+    var target = null;
+    if (mode === "card") target = document.getElementById("flexCard");
+    if (!target) target = document.getElementById("filterSummaryBar");
+    if (target && target.classList && !target.classList.contains("show")) target = document.getElementById("listSection");
+    v2aScrollTo(target || document.getElementById("listSection"));
+  }, 90);
+}
+function v2aDock(item) {
+  var sv = null; try { sv = getSavedCondition(); } catch (e) { sv = null; }
+  if (item === "survive") { if (sv) v2aOpenResults("list"); else v2aStart(); return; }
+  if (item === "buy") { v2aOpenResults("list"); return; }
+  if (item === "info") { v2aOpenCondition(); return; }
+  if (item === "rc") {
+    if (sv) { v2aOpenResults("card"); return; }
+    showAppToast("현금·연봉을 넣으면 내 성적표 카드가 열려요");
+    v2aOpenCondition();
+  }
+}
+function v2aLink(kind) {
+  if (kind === "copycond") {
+    var sc = null; try { sc = getSavedCondition(); } catch (e) { sc = null; }
+    if (!sc) return;
+    shareOrCopyLink(buildConditionLinkForCond(sc.cond), "내집컷 · " + buildConditionSummaryBase(sc.cond));
+    return;
+  }
+  if (kind === "bargain") {
+    var sb = null; try { sb = getSavedCondition(); } catch (e) { sb = null; }
+    v2aExitHome();
+    if (typeof pristineLanding !== "undefined") pristineLanding = false;
+    if (sb) applyCondToCurrent(sb.cond);
+    try { setGoal("BARGAIN"); } catch (e) {}
+    setFilterCollapsed(true);
+    renderAll();
+    setTimeout(function() {
+      var t = document.getElementById("filterSummaryBar");
+      if (t && t.classList && !t.classList.contains("show")) t = document.getElementById("listSection");
+      v2aScrollTo(t || document.getElementById("listSection"));
+    }, 90);
+    return;
+  }
+  if (kind === "imjang") {
+    v2aExitHome();
+    var bar = document.getElementById("imjangQuickWrap"), qb = document.getElementById("imjangQuickBtn");
+    if (bar && !bar.hidden && qb) { setTimeout(function() { v2aScrollTo(bar); try { qb.click(); } catch (e) {} }, 140); return; }
+    try { setView("SEARCH"); } catch (e) {}
+    showAppToast("단지를 열면 '이 집, 임장 준비하기'에서 현장 체크 10개를 볼 수 있어요");
+    return;
+  }
+}
+
 var initQ = new URLSearchParams(location.search).get("q");
 var initParams = new URLSearchParams(location.search);
 var hasFilterQuery = ["mode", "reg", "cash", "goal", "inc", "net", "houses", "first", "hh300"].some(function(k) { return initParams.has(k); });
@@ -4509,5 +4750,7 @@ if (initQ) {
   curFilterCollapsed = autoResultLanding;
   updateFilterSummary();
   if (autoResultLanding && __fw && __fw.style) setTimeout(function() { __fw.style.transition = ""; }, 60);
+  // V2A 홈은 첫 renderAll()보다 먼저 켠다 — 기본 조건으로 주소창·저장 조건을 덮어쓰지 않도록(saveFilterState 가드)
+  try { v2aHomeBoot(); } catch (e) {}
   renderAll();
 }
