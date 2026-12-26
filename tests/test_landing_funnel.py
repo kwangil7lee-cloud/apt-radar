@@ -72,6 +72,10 @@ class LandingFunnelStaticTest(unittest.TestCase):
             self.assertIn("내 현금·연봉 넣기", html)
             self.assertIn("<b>현금 1억 · 생애최초</b>", html)
             self.assertIn("<b>현금 2억 · 연봉 6천</b>", html)
+            # 저장 조건이 없는 첫 방문에는 지금 아래 등급표가 기본 조건 예시임을 안내 안에 밝힌다
+            self.assertIn('id="landingGuideExample"', html)
+            self.assertIn("입력한 적 없는", html)
+            self.assertIn("<b>기본 조건(현금 3억 · 연봉 1억)</b>", html)
         # 안내는 대표 프리셋 박스 안, 프리셋 칩 위에 있다 (첫 화면 상단)
         box_idx = self.index.index('id="presetBox"')
         guide_idx = self.index.index('id="landingGuide"')
@@ -88,8 +92,9 @@ class LandingFunnelStaticTest(unittest.TestCase):
             ".lg-title {{ min-width: 0; font-size: 13px; font-weight: 900; color: #FFE9B0;",
             ".lg-cta {{ flex: 0 0 auto; min-height: 36px;",
             ".lg-desc b {{ color: #F6DFA0; font-weight: 800; }}",
+            ".lg-example {{ margin-top: 4px; color: #F6DFA0; }}",
             "body.xmas-season .landing-guide {{ border-color: rgba(246,223,160,0.60); }}",
-            "#listSection, #filterPanel {{ scroll-margin-top: 56px; }}",
+            "#listSection, #filterPanel, #filterSummaryBar {{ scroll-margin-top: 56px; }}",
             ".flex-card:focus {{ outline: none; }}",
         ]:
             self.assertIn(needle, self.source)
@@ -101,6 +106,9 @@ class LandingFunnelStaticTest(unittest.TestCase):
             'var isShareLanding = initUtmSource === "share" || initUtmCampaign === "max_card" || initUtmCampaign === "compare_link";',
             'var isTaxLanding = initUtmSource === "tax" || initUtmCampaign === "salary_to_tier";',
             "needsOwnConditionLanding = (isShareLanding || isTaxLanding) && !hasBudgetQuery;",
+            "pristineLanding = needsOwnConditionLanding;",
+            "if (typeof pristineLanding !== \"undefined\" && pristineLanding) return;",
+            "if (bar && bar.classList && bar.classList.contains(\"show\")) sec = bar;",
             "var autoResultLanding = hasFilterQuery || needsOwnConditionLanding;",
             "landingFocusPending = autoResultLanding;",
             "if (needsOwnConditionLanding) showLandingGuide();",
@@ -143,6 +151,8 @@ class LandingFunnelStaticTest(unittest.TestCase):
             "내 조건 10초 비교하기",
             "`compare_link`·`max_card`·단순 `utm_source=share`·`tax` 유입",
             "cash1_inc5_first",
+            "기본 조건 예시",
+            "주소창",
         ]:
             self.assertIn(needle, self.doc)
 
@@ -192,6 +202,7 @@ var window = { radarTrack: function () { __boot.tracked++; } };
 var curFilterCollapsed = false;
 var landingFocusPending = false;
 var needsOwnConditionLanding = false;
+var pristineLanding = false;
 function showLandingGuide() {
   var g = document.getElementById("landingGuide");
   if (g) g.classList.add("show");
@@ -207,6 +218,7 @@ def _run_boot(search):
     return json.loads(ctx.eval(
         "JSON.stringify({"
         "collapsed: curFilterCollapsed, pending: landingFocusPending, needsOwn: needsOwnConditionLanding,"
+        " pristine: pristineLanding,"
         " auto: (typeof autoResultLanding !== 'undefined') ? autoResultLanding : null,"
         " guideShown: __ids.landingGuide ? !!__ids.landingGuide.classes.show : false,"
         " boot: __boot })"
@@ -232,6 +244,8 @@ class LandingBootClassificationTest(unittest.TestCase):
             # 자동 랜딩은 input_complete(input_complete는 collapseFilterPanel 래퍼에서 기록)를 부르지 않는다
             self.assertEqual(res["boot"]["collapsedCalls"], 0, qs)
             self.assertEqual(res["boot"]["tracked"], 0, qs)
+            # 조건이 URL에 있는 자동 결과 랜딩은 무입력 랜딩(pristine)이 아니다 — 주소·저장 조건을 평소처럼 유지한다
+            self.assertFalse(res["pristine"], qs)
 
     def test_compare_link_without_cash_shows_guide_and_collapses_result(self):
         qs = "?mode=LIVE&reg=SEOUL&goal=MAX&hh300=1&utm_source=share&utm_campaign=compare_link"
@@ -257,6 +271,8 @@ class LandingBootClassificationTest(unittest.TestCase):
             self.assertTrue(res["guideShown"], qs)
             self.assertEqual(res["boot"]["collapsedCalls"], 0, qs)
             self.assertEqual(res["boot"]["tracked"], 0, qs)
+            # 무입력 share·tax 랜딩은 사용자가 조건을 건드리기 전까지 주소창·저장 조건을 기본값으로 덮지 않는다
+            self.assertTrue(res["pristine"], qs)
 
     def test_detail_and_seo_list_cta_auto_open_result_without_guide(self):
         for qs in (
@@ -277,6 +293,7 @@ class LandingBootClassificationTest(unittest.TestCase):
             self.assertFalse(res["needsOwn"], qs)
             self.assertFalse(res["guideShown"], qs)
             self.assertEqual(res["boot"]["renders"], 1, qs)
+            self.assertFalse(res["pristine"], qs)
 
     def test_search_query_still_opens_search_view(self):
         res = _run_boot("?q=%EB%9E%98%EB%AF%B8%EC%95%88&vt=1")
@@ -333,17 +350,86 @@ class LandingFocusBehaviorTest(unittest.TestCase):
         self.assertEqual(calls["focus"], [["landingGuide", True]])
         self.assertEqual(ctx.eval('document.getElementById("landingGuide").getAttribute("tabindex")'), "-1")
 
+    def test_focus_landing_result_starts_at_summary_bar_when_it_is_shown(self):
+        ctx = quickjs.Context()
+        ctx.eval(FOCUS_SHIM)
+        ctx.eval(_extract_landing_block(bs.APP_JS_CODE))
+        # 조건 요약 바(조건 변경 버튼)가 보이면 거기부터 — 요약 + 등급 카드가 첫 화면에 함께 온다
+        ctx.eval('document.getElementById("filterSummaryBar").classList.add("show"); needsOwnConditionLanding = false; focusLandingResult();')
+        calls = json.loads(ctx.eval("JSON.stringify(__calls)"))
+        self.assertEqual(calls["focus"], [["flexCard", True]])
+        self.assertEqual(calls["scroll"], [["filterSummaryBar", "smooth"]])
+
     def test_show_guide_and_open_condition_from_guide(self):
         ctx = quickjs.Context()
         ctx.eval(FOCUS_SHIM)
         ctx.eval(_extract_landing_block(bs.APP_JS_CODE))
         ctx.eval("showLandingGuide();")
         self.assertTrue(ctx.eval('document.getElementById("landingGuide").classList.contains("show")'))
+        # 저장 조건이 없는 첫 방문이면 기본 조건 예시 문구를 보여 준다
+        self.assertEqual(ctx.eval('document.getElementById("landingGuideExample").style.display'), "")
         ctx.eval("openConditionFromGuide();")
         calls = json.loads(ctx.eval("JSON.stringify(__calls)"))
         self.assertEqual(calls["filterCollapsed"], [False])
         self.assertEqual(ctx.eval("curFilterCollapsed"), False)
         self.assertEqual(calls["scroll"], [["filterPanel", "smooth"]])
+
+    def test_guide_example_note_hidden_when_saved_condition_exists(self):
+        ctx = quickjs.Context()
+        ctx.eval(FOCUS_SHIM)
+        ctx.eval(_extract_landing_block(bs.APP_JS_CODE))
+        # 저장 조건이 있으면 아래 카드는 방문자 자신의 저장 조건 기준이므로 예시 문구를 숨긴다
+        ctx.eval('var localStorage = { getItem: function (k) { return k === "jikno_filter_state" ? "{}" : null; } }; showLandingGuide();')
+        self.assertEqual(ctx.eval('document.getElementById("landingGuideExample").style.display'), "none")
+        self.assertTrue(ctx.eval('document.getElementById("landingGuide").classList.contains("show")'))
+
+
+@unittest.skipIf(quickjs is None, "quickjs 없음")
+class PristineLandingUrlTest(unittest.TestCase):
+    """무입력 share·tax 랜딩 첫 화면은 사용자가 조건을 건드리기 전까지 주소·저장 조건을 기본값으로 덮지 않는다."""
+
+    def _run(self, search, body):
+        from test_first_home_ltv import _run_filter  # type: ignore
+
+        setup = (
+            'var location = { search: ' + json.dumps(search) + ', origin: "x", pathname: "/" };'
+            'var history = { replaceState: function (a, b, url) { __out.lastUrl = url; } };'
+        )
+        return _run_filter(setup, body)
+
+    def test_pristine_share_landing_keeps_url_and_storage_clean_until_engaged(self):
+        body = r'''
+        restoreFilterState();
+        pristineLanding = true;
+        __out.cond = { cash: curCash, inc: curIncome };
+        saveFilterState();
+        __out.cleanSaved = localStorage.getItem("jikno_filter_state");
+        __out.cleanUrl = __out.lastUrl || null;
+        pristineLanding = false;
+        saveFilterState();
+        __out.afterUrl = __out.lastUrl;
+        __out.savedAfter = JSON.parse(localStorage.getItem("jikno_filter_state"));
+        '''
+        res = self._run("?utm_source=share&utm_campaign=max_card", body)
+        self.assertEqual(res["cond"]["cash"], 30000)
+        # 사용자가 조건을 건드리기 전: 저장 조건도 주소창도 그대로다 (새로고침해도 안내·프리셋 랜딩 유지)
+        self.assertIsNone(res["cleanSaved"])
+        self.assertIsNone(res["cleanUrl"])
+        # 조건을 건드린 뒤에는 평소처럼 현재 조건이 주소에 쓰인다
+        self.assertIn("utm_source=share", res["afterUrl"])
+        self.assertIn("cash=30000", res["afterUrl"])
+        self.assertIn("inc=10000", res["afterUrl"])
+        self.assertEqual(res["savedAfter"]["cash"], 30000)
+
+    def test_pristine_flag_off_keeps_old_behaviour(self):
+        body = r'''
+        restoreFilterState();
+        saveFilterState();
+        __out.lastUrl = __out.lastUrl || null;
+        '''
+        res = self._run("?utm_source=share&utm_campaign=max_card", body)
+        # 기본값(pristineLanding 없음/false)에서는 기존과 같이 주소·저장 조건을 갱신한다
+        self.assertIn("cash=30000", res["lastUrl"])
 
 
 @unittest.skipIf(quickjs is None, "quickjs 없음")

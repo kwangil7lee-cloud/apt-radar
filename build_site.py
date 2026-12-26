@@ -4463,10 +4463,14 @@ var curHh300 = true;
 var curFilterCollapsed = false;
 var landingFocusPending = false; // 쿼리 조건 유입: data-lite 로딩 후 첫 렌더에서 결과로 한 번만 스크롤·포커스
 var needsOwnConditionLanding = false; // cash·inc 없는 share·tax 유입: 대표 프리셋 + "내 조건 10초 비교하기" 안내
+var pristineLanding = false; // cash·inc 없는 share·tax 유입 첫 화면: 사용자가 조건을 만지기 전에는 기본 조건을 저장·주소창에 써 넣지 않는다
 var compareList = [];
 
 function saveFilterState() {
   try {
+    // 무입력 share·tax 랜딩 첫 화면: 사용자가 조건을 건드리기 전에는 저장 조건도 주소창도 기본값으로 채우지 않는다.
+    // (주소창이 기본 조건 cash·inc로 덮이면 새로고침·북마크·주소 복사 때 자동 결과 랜딩으로 바뀌고 안내가 사라진다)
+    if (typeof pristineLanding !== "undefined" && pristineLanding) return;
     var st = { mode: curMode, reg: curRegion, cash: curCash, goal: curGoal, inc: curIncome, net: curNetMonthly, houses: curHouses, first: curFirstHome ? 1 : 0, hh300: curHh300 ? 1 : 0 };
     localStorage.setItem("jikno_filter_state", JSON.stringify(st));
     var params = new URLSearchParams(location.search);
@@ -4952,6 +4956,7 @@ function setFilterCollapsed(collapsed) {
   updateFilterSummary();
 }
 function collapseFilterPanel() {
+  if (typeof pristineLanding !== "undefined") pristineLanding = false;
   var wrap = document.getElementById("filterPanelWrap");
   var wasExpanded = !!(wrap && !(wrap.classList && wrap.classList.contains("collapsed")));
   setFilterCollapsed(true);
@@ -4966,6 +4971,7 @@ function collapseFilterPanel() {
   else scrollToResults();
 }
 function expandFilterPanel() {
+  if (typeof pristineLanding !== "undefined") pristineLanding = false;
   setFilterCollapsed(false);
   var vf = document.getElementById("viewFilter");
   if (vf) {
@@ -4977,9 +4983,16 @@ function expandFilterPanel() {
 // cash·inc 없는 유입(compare_link·max_card·단순 share·tax): 빈 입력 화면 대신 대표 프리셋과 "내 조건 10초 비교하기" 안내를 먼저 보여 준다.
 function showLandingGuide() {
   var g = document.getElementById("landingGuide");
-  if (g) g.classList.add("show");
+  if (!g) return;
+  // 저장 조건이 없는 첫 방문이면 지금 아래 등급표는 입력한 적 없는 기본 조건(현금 3억·연봉 1억) 예시다 — 내 조건을 넣어야 할 이유를 분명히 밝힌다
+  var hasSaved = false;
+  try { hasSaved = !!(typeof localStorage !== "undefined" && localStorage.getItem("jikno_filter_state")); } catch (e) {}
+  var ex = document.getElementById("landingGuideExample");
+  if (ex && ex.style) ex.style.display = hasSaved ? "none" : "";
+  g.classList.add("show");
 }
 function openConditionFromGuide() {
+  if (typeof pristineLanding !== "undefined") pristineLanding = false;
   setFilterCollapsed(false);
   var panel = document.getElementById("filterPanel");
   if (panel) {
@@ -5004,7 +5017,10 @@ function focusLandingResult() {
     card.setAttribute("tabindex", "-1");
     try { card.focus({ preventScroll: true }); } catch (e) {}
   }
+  // 조건 요약 바(지금 조건 + 조건 변경 버튼)가 등급 카드 바로 위에 있다 — 요약 바가 보이면 거기부터 내려와 요약·조건 변경·등급 카드가 첫 화면에 함께 온다
   var sec = document.getElementById("listSection");
+  var bar = document.getElementById("filterSummaryBar");
+  if (bar && bar.classList && bar.classList.contains("show")) sec = bar;
   if (sec) {
     try { sec.scrollIntoView({ behavior: "smooth", block: "start" }); }
     catch (e) { try { sec.scrollIntoView(true); } catch (e2) {} }
@@ -5536,6 +5552,7 @@ function applyQuickPreset(id) {
     el.classList.toggle("active", parseInt(el.getAttribute("data-inc"), 10) === curIncome);
   });
   showLimit = 25;
+  if (typeof pristineLanding !== "undefined") pristineLanding = false;
   renderAll();
   if (window && typeof window.radarTrack === "function") {
     window.radarTrack("input_start", {}, true);
@@ -5568,6 +5585,7 @@ function applyCashStripPreset(id) {
     el.classList.toggle("active", parseInt(el.getAttribute("data-inc"), 10) === curIncome);
   });
   showLimit = 25;
+  if (typeof pristineLanding !== "undefined") pristineLanding = false;
   renderAll();
   if (window && typeof window.radarTrack === "function") {
     window.radarTrack("input_start", {}, true);
@@ -8321,6 +8339,8 @@ var isShareLanding = initUtmSource === "share" || initUtmCampaign === "max_card"
 var isTaxLanding = initUtmSource === "tax" || initUtmCampaign === "salary_to_tier";
 // cash·inc 없는 share·tax 유입(compare_link·max_card·단순 share·tax): 대표 프리셋 + "내 조건 10초 비교하기" 안내를 먼저 보여 준다
 needsOwnConditionLanding = (isShareLanding || isTaxLanding) && !hasBudgetQuery;
+// 무입력 랜딩은 사용자가 조건을 건드리기 전까지 주소창·저장 조건을 기본값으로 덮어쓰지 않는다 (새로고침해도 안내·프리셋 유지)
+pristineLanding = needsOwnConditionLanding;
 // 조건 쿼리(cash·inc·mode·reg…) 유입: localStorage 저장 조건보다 URL 쿼리를 우선해 패널을 접고 결과·등급 성적표를 바로 펼친다
 var autoResultLanding = hasFilterQuery || needsOwnConditionLanding;
 landingFocusPending = autoResultLanding;
@@ -9417,6 +9437,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
   .lg-cta:active {{ transform: scale(0.98); }}
   .lg-desc {{ margin-top: 5px; font-size: 11px; font-weight: 600; color: #C7D2E2; line-height: 1.45; word-break: keep-all; }}
   .lg-desc b {{ color: #F6DFA0; font-weight: 800; }}
+  .lg-example {{ margin-top: 4px; color: #F6DFA0; }}
   .preset-chips {{ position: relative; z-index: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }}
   .preset-chip {{ position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 62px; padding: 9px 6px 8px; border-radius: 12px; border: 1px solid rgba(212,175,55,0.28); background: linear-gradient(180deg, rgba(255,255,255,0.075) 0%, rgba(255,255,255,0.022) 46%, rgba(255,255,255,0.012) 100%); color: #E2E8F0; cursor: pointer; font-family: inherit; line-height: 1.2; white-space: nowrap; -webkit-tap-highlight-color: transparent; box-shadow: inset 0 1px 0 rgba(255,244,214,0.16), 0 1px 0 rgba(0,0,0,0.25); transition: border-color .15s ease, background .15s ease, transform .12s ease, box-shadow .15s ease; }}
   .preset-chip .pc-tag {{ display: inline-flex; align-items: center; gap: 3.5px; margin-bottom: 3px; font-size: 9.5px; font-weight: 700; letter-spacing: 0.2px; color: #E4C982; line-height: 1.15; }}
@@ -9554,7 +9575,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
 
   /* 하단 결과 목록 영역 */
   .container {{ max-width: 480px; margin: 0 auto; padding: 14px 16px 84px; }}
-  #listSection, #filterPanel {{ scroll-margin-top: 56px; }}
+  #listSection, #filterPanel, #filterSummaryBar {{ scroll-margin-top: 56px; }}
   .flex-card:focus {{ outline: none; }}
   .new-open-banner {{ display: none; background: rgba(15,23,42,0.94); border: 1px solid rgba(251,191,36,0.45); border-radius: 18px; padding: 16px; margin-bottom: 12px; color: #FFFFFF; box-shadow: 0 8px 24px rgba(15,23,42,0.18); }}
   .no-eyebrow {{ display: inline-block; font-size: 11px; font-weight: 900; letter-spacing: 0.6px; color: var(--gold); border: 1px solid rgba(251,191,36,0.45); background: rgba(251,191,36,0.12); border-radius: 999px; padding: 3px 10px; margin-bottom: 10px; }}
@@ -10027,6 +10048,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
             <button type="button" class="lg-cta" id="landingGuideCta" onclick="openConditionFromGuide()">내 현금·연봉 넣기</button>
           </div>
           <p class="lg-desc">아래 <b>현금 1억 · 생애최초</b>나 <b>현금 2억 · 연봉 6천</b>을 탭하면 바로 내 등급 성적표가 나와요.</p>
+          <p class="lg-desc lg-example" id="landingGuideExample">지금 아래 등급표는 입력한 적 없는 <b>기본 조건(현금 3억 · 연봉 1억)</b>으로 계산한 예시예요. 내 현금·연봉을 넣으면 바로 내 등급으로 바뀌어요.</p>
         </div>
         <div class="preset-head"><span class="preset-title">대표 조건 바로 보기</span><span class="preset-hint">탭하면 바로 계산</span></div>
         <div class="preset-chips" role="group" aria-label="대표 조건 바로 보기">

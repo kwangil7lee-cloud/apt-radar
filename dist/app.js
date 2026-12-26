@@ -436,10 +436,14 @@ var curHh300 = true;
 var curFilterCollapsed = false;
 var landingFocusPending = false; // 쿼리 조건 유입: data-lite 로딩 후 첫 렌더에서 결과로 한 번만 스크롤·포커스
 var needsOwnConditionLanding = false; // cash·inc 없는 share·tax 유입: 대표 프리셋 + "내 조건 10초 비교하기" 안내
+var pristineLanding = false; // cash·inc 없는 share·tax 유입 첫 화면: 사용자가 조건을 만지기 전에는 기본 조건을 저장·주소창에 써 넣지 않는다
 var compareList = [];
 
 function saveFilterState() {
   try {
+    // 무입력 share·tax 랜딩 첫 화면: 사용자가 조건을 건드리기 전에는 저장 조건도 주소창도 기본값으로 채우지 않는다.
+    // (주소창이 기본 조건 cash·inc로 덮이면 새로고침·북마크·주소 복사 때 자동 결과 랜딩으로 바뀌고 안내가 사라진다)
+    if (typeof pristineLanding !== "undefined" && pristineLanding) return;
     var st = { mode: curMode, reg: curRegion, cash: curCash, goal: curGoal, inc: curIncome, net: curNetMonthly, houses: curHouses, first: curFirstHome ? 1 : 0, hh300: curHh300 ? 1 : 0 };
     localStorage.setItem("jikno_filter_state", JSON.stringify(st));
     var params = new URLSearchParams(location.search);
@@ -925,6 +929,7 @@ function setFilterCollapsed(collapsed) {
   updateFilterSummary();
 }
 function collapseFilterPanel() {
+  if (typeof pristineLanding !== "undefined") pristineLanding = false;
   var wrap = document.getElementById("filterPanelWrap");
   var wasExpanded = !!(wrap && !(wrap.classList && wrap.classList.contains("collapsed")));
   setFilterCollapsed(true);
@@ -939,6 +944,7 @@ function collapseFilterPanel() {
   else scrollToResults();
 }
 function expandFilterPanel() {
+  if (typeof pristineLanding !== "undefined") pristineLanding = false;
   setFilterCollapsed(false);
   var vf = document.getElementById("viewFilter");
   if (vf) {
@@ -950,9 +956,16 @@ function expandFilterPanel() {
 // cash·inc 없는 유입(compare_link·max_card·단순 share·tax): 빈 입력 화면 대신 대표 프리셋과 "내 조건 10초 비교하기" 안내를 먼저 보여 준다.
 function showLandingGuide() {
   var g = document.getElementById("landingGuide");
-  if (g) g.classList.add("show");
+  if (!g) return;
+  // 저장 조건이 없는 첫 방문이면 지금 아래 등급표는 입력한 적 없는 기본 조건(현금 3억·연봉 1억) 예시다 — 내 조건을 넣어야 할 이유를 분명히 밝힌다
+  var hasSaved = false;
+  try { hasSaved = !!(typeof localStorage !== "undefined" && localStorage.getItem("jikno_filter_state")); } catch (e) {}
+  var ex = document.getElementById("landingGuideExample");
+  if (ex && ex.style) ex.style.display = hasSaved ? "none" : "";
+  g.classList.add("show");
 }
 function openConditionFromGuide() {
+  if (typeof pristineLanding !== "undefined") pristineLanding = false;
   setFilterCollapsed(false);
   var panel = document.getElementById("filterPanel");
   if (panel) {
@@ -977,7 +990,10 @@ function focusLandingResult() {
     card.setAttribute("tabindex", "-1");
     try { card.focus({ preventScroll: true }); } catch (e) {}
   }
+  // 조건 요약 바(지금 조건 + 조건 변경 버튼)가 등급 카드 바로 위에 있다 — 요약 바가 보이면 거기부터 내려와 요약·조건 변경·등급 카드가 첫 화면에 함께 온다
   var sec = document.getElementById("listSection");
+  var bar = document.getElementById("filterSummaryBar");
+  if (bar && bar.classList && bar.classList.contains("show")) sec = bar;
   if (sec) {
     try { sec.scrollIntoView({ behavior: "smooth", block: "start" }); }
     catch (e) { try { sec.scrollIntoView(true); } catch (e2) {} }
@@ -1509,6 +1525,7 @@ function applyQuickPreset(id) {
     el.classList.toggle("active", parseInt(el.getAttribute("data-inc"), 10) === curIncome);
   });
   showLimit = 25;
+  if (typeof pristineLanding !== "undefined") pristineLanding = false;
   renderAll();
   if (window && typeof window.radarTrack === "function") {
     window.radarTrack("input_start", {}, true);
@@ -1541,6 +1558,7 @@ function applyCashStripPreset(id) {
     el.classList.toggle("active", parseInt(el.getAttribute("data-inc"), 10) === curIncome);
   });
   showLimit = 25;
+  if (typeof pristineLanding !== "undefined") pristineLanding = false;
   renderAll();
   if (window && typeof window.radarTrack === "function") {
     window.radarTrack("input_start", {}, true);
@@ -4294,6 +4312,8 @@ var isShareLanding = initUtmSource === "share" || initUtmCampaign === "max_card"
 var isTaxLanding = initUtmSource === "tax" || initUtmCampaign === "salary_to_tier";
 // cash·inc 없는 share·tax 유입(compare_link·max_card·단순 share·tax): 대표 프리셋 + "내 조건 10초 비교하기" 안내를 먼저 보여 준다
 needsOwnConditionLanding = (isShareLanding || isTaxLanding) && !hasBudgetQuery;
+// 무입력 랜딩은 사용자가 조건을 건드리기 전까지 주소창·저장 조건을 기본값으로 덮어쓰지 않는다 (새로고침해도 안내·프리셋 유지)
+pristineLanding = needsOwnConditionLanding;
 // 조건 쿼리(cash·inc·mode·reg…) 유입: localStorage 저장 조건보다 URL 쿼리를 우선해 패널을 접고 결과·등급 성적표를 바로 펼친다
 var autoResultLanding = hasFilterQuery || needsOwnConditionLanding;
 landingFocusPending = autoResultLanding;
