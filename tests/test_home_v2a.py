@@ -217,9 +217,15 @@ class V2AStaticMarkupTest(unittest.TestCase):
             "var psi = calcStressInfo(out.topRow);",
         ]:
             self.assertIn(needle, app, needle)
-        # 재방문 CTA·도크 이동은 input_complete 를 가짜로 남기지 않는다(collapseFilterPanel 호출 없음)
+        # 42행: 도크·재방문 CTA(v2aDock·v2aOpenResults·v2aOpenView)는 전용 화면만 열고 input_complete 를 가짜로 남기지 않는다.
+        # input_complete(collapseFilterPanel)는 '내 정보 입력' 화면의 저장 CTA(v2aSaveInput)에서만 실제 입력 완료로 실행한다.
         block = _v2a_js(app)
-        self.assertNotIn("collapseFilterPanel", block)
+        for fn_name, nxt in [("function v2aDock(item)", "function v2aLink(kind)"), ("function v2aOpenResults(mode)", "function v2aDock(item)"), ("function v2aOpenView(view, opts)", "function v2aGoHome()")]:
+            fn_src = block[block.index(fn_name):block.index(nxt, block.index(fn_name))]
+            self.assertNotIn("collapseFilterPanel", fn_src, fn_name)
+        save_src = block[block.index("function v2aSaveInput()"):block.index("function v2aScrollTo(el)")]
+        self.assertIn("saveMyCondition()", save_src)
+        self.assertIn("collapseFilterPanel()", save_src)
         # 견적 링크 복사는 저장 조건의 링크를 그대로 쓴다
         self.assertIn("shareOrCopyLink(buildConditionLinkForCond(sc.cond),", block)
 
@@ -494,26 +500,29 @@ class V2ARuntimeTest(unittest.TestCase):
         out = _run_v2a("""
           hasFilterQuery = true; v2aHomeBoot(); __out.a = { on: !!__bodyCls["v2a-on"] };
           hasFilterQuery = false; v2aHomeBoot(); __out.b = !!__bodyCls["v2a-on"];
-          v2aStart(); __out.c = { on: !!__bodyCls["v2a-on"], tracked: __tracked.slice(), log: __log.slice() };
+          v2aStart(); __out.c = { on: !!__bodyCls["v2a-on"], view: V2A_VIEW, tracked: __tracked.slice(), log: __log.slice() };
         """)
         self.assertFalse(out["a"]["on"])
         self.assertTrue(out["b"])
-        self.assertFalse(out["c"]["on"])
+        # 42행: 처음 방문 CTA(v2aStart)는 홈을 끄지 않고 전용 '내 정보 입력' 화면(input)을 연다
+        self.assertTrue(out["c"]["on"])
+        self.assertEqual(out["c"]["view"], "input")
         self.assertEqual(out["c"]["tracked"], ["input_start"])
         self.assertIn("collapse:false", out["c"]["log"])
-        self.assertIn("render", out["c"]["log"])
 
     def test_open_results_applies_saved_condition_without_input_complete(self):
         out = _run_v2a("""
           v2aHomeBoot();
           __saved = { cond: { mode: "LIVE", reg: "ALL", cash: 20000, inc: 10000, houses: 1, first: 0, hh300: 1 } };
           v2aOpenResults("list");
-          __out = { on: !!__bodyCls["v2a-on"], log: __log.slice(), tracked: __tracked.slice() };
+          __out = { on: !!__bodyCls["v2a-on"], view: V2A_VIEW, log: __log.slice(), tracked: __tracked.slice() };
         """)
-        self.assertFalse(out["on"])
+        # 42행: 재방문 CTA(v2aOpenResults)는 전용 '버틸 수 있는 집'(survive) 화면을 열고 저장 조건을 적용한다
+        self.assertTrue(out["on"])
+        self.assertEqual(out["view"], "survive")
         self.assertEqual(out["tracked"], [])  # 자동 표시 경로는 input_start/complete 를 남기지 않는다
         self.assertIn("apply", out["log"])
-        self.assertIn("collapse:true", out["log"])
+        self.assertNotIn("collapse:true", out["log"])
         # v2aOpenResults 경로는 input_start(radarTrack) 를 부르지 않는다
         self.assertNotIn("v2aStart", bs.APP_JS_CODE[bs.APP_JS_CODE.index("function v2aOpenResults(mode)"):bs.APP_JS_CODE.index("function v2aDock(item)")])
 
@@ -521,15 +530,17 @@ class V2ARuntimeTest(unittest.TestCase):
         out = _run_v2a("""
           v2aHomeBoot();
           v2aDock("rc");
-          __out.a = { log: __log.slice(), on: !!__bodyCls["v2a-on"] };
+          __out.a = { log: __log.slice(), on: !!__bodyCls["v2a-on"], view: V2A_VIEW };
           __log = [];
           __saved = { cond: { mode: "LIVE", reg: "ALL", cash: 20000, inc: 10000, houses: 1, first: 0, hh300: 1 } };
           v2aHomeBoot();
           v2aLink("copycond");
-          __out.b = { log: __log.slice(), on: !!__bodyCls["v2a-on"] };
+          __out.b = { log: __log.slice(), on: !!__bodyCls["v2a-on"], view: V2A_VIEW };
         """, _mk_rows_js())
         self.assertTrue(any(x.startswith("toast:") for x in out["a"]["log"]))
-        self.assertFalse(out["a"]["on"])
+        # 42행: 입력 전 성적표 카드는 잠겨 있고, 누르면 안내 후 '내 정보 입력'(input) 화면으로 간다
+        self.assertTrue(out["a"]["on"])
+        self.assertEqual(out["a"]["view"], "input")
         self.assertIn("collapse:false", out["a"]["log"])
         # 조건 링크 복사는 저장 조건 링크를 공유하고 화면(재방문 홈)은 그대로 둔다
         self.assertTrue(out["b"]["on"])

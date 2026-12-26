@@ -8592,10 +8592,25 @@ if (initQ) {
 V2A_JS = r'''
 /* ── V2A 홈(첫 화면 A안): 처음 방문 판정 티저 · 저장 후 재방문 대시보드 ──
    37행 3인 합의: ① 담백한 '내 월급 기준 컷' 톤 ② 성적표 카드 닥은 입력·저장 전 맨 뒤 비활성 → 저장 후 골드 활성
-   ③ 단지 수는 ROWS.length 실데이터 바인딩(하드코딩 금지). 조건 쿼리·share/tax 무입력 랜딩·검색(q) 유입은 기존 흐름 유지. */
+   ③ 단지 수는 ROWS.length 실데이터 바인딩(하드코딩 금지). 조건 쿼리·share/tax 무입력 랜딩·검색(q) 유입은 기존 흐름 유지.
+   42행: 도크 4개는 body[data-v2a-view] 전용 화면(home | buy | survive | input | card)으로만 열고,
+   모든 서브 화면에 ← 홈(#v2aSubBar) 고정 · history.pushState/popstate 로 폰 물리 뒤로가기도 홈 복귀. */
 var V2A_ON = false;
 var V2A_MGMT_MAN = 60; // 관리비 월 가정(만 원) — build_site.py V2A_MGMT_MAN과 같은 값
 var __v2aCache = { rowsRef: null, key: "", data: null };
+var V2A_VIEW = "home"; // home | buy | survive | input | card — body[data-v2a-view] 단일 뷰 상태 머신
+var V2A_VIEW_TITLES = { buy: "살 수 있는 집", survive: "버틸 수 있는 집", input: "내 정보 입력", card: "성적표 카드" };
+var V2A_BUY_REGION = "ALL";
+var V2A_BUY_DETAIL = false;
+var V2A_BUY_LIMIT = 20;
+var V2A_SURVIVE_BAND = "ALL";
+var V2A_SURV_LIMIT = 20;
+var __v2aViewCache = { rowsRef: null, key: "", data: null };
+var V2A_REGION_ORDER = ["SEOUL", "GYEONGGI", "INCHEON", "BUSAN", "ETC"];
+var V2A_REGION_LABEL = { SEOUL: "서울", GYEONGGI: "경기", INCHEON: "인천", BUSAN: "부산", ETC: "기타" };
+var V2A_BAND_ORDER = ["safe", "warn", "risk"];
+var V2A_BAND_LABEL = { safe: "안정", warn: "주의", risk: "위험" };
+var V2A_ICO_CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg>';
 
 function v2aHomeActive() { return V2A_ON === true; }
 function v2aDataReady() {
@@ -8625,6 +8640,10 @@ function v2aUpdLabel() {
   var ds = (typeof window !== "undefined" && window.DATA_DATE) ? String(window.DATA_DATE) : "";
   var m = ds.match(/^(\d{4})\.(\d{1,2})\.(\d{1,2})$/);
   return m ? ("내 조건 기준 · " + parseInt(m[2], 10) + "/" + parseInt(m[3], 10) + " 08:30 갱신") : "내 조건 기준 · 실데이터 갱신";
+}
+function v2aEsc(s) {
+  if (typeof escHtml === "function") return escHtml(s);
+  return String(s == null ? "" : s).replace(/[&<>"']/g, function(c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]; });
 }
 // 저장 조건(jikno_saved_condition)으로 지금 버틸 수 있는 최고가 단지·가능 단지 수·급매 수·월 부담 판정을 다시 계산한다.
 // 원리금·실부담은 calcRealCashInfo / calcStressInfo(calcPMTMan 4.0%·30년) 단일 공식만 쓴다.
@@ -8663,6 +8682,10 @@ function v2aReturningData(saved) {
 }
 function v2aRender() {
   if (!V2A_ON) return;
+  v2aRenderHome();
+  if (V2A_VIEW !== "home") v2aRenderView(V2A_VIEW);
+}
+function v2aRenderHome() {
   var sv = null;
   try { sv = getSavedCondition(); } catch (e) { sv = null; }
   var isRet = !!sv;
@@ -8713,6 +8736,427 @@ function v2aRender() {
     else { newWrap.hidden = true; newWrap.innerHTML = ""; }
   }
 }
+
+/* ── 42행 전용 화면: 조건·데이터·3단 판정 계산 ── */
+function v2aHasSaved() {
+  try { return !!getSavedCondition(); } catch (e) { return false; }
+}
+// 화면에 쓸 조건: 저장 조건이 있으면 저장 조건, 없으면 지금 화면의 조건(처음 방문이면 예시 기본 조건)
+function v2aViewCond() {
+  var sv = null; try { sv = getSavedCondition(); } catch (e) { sv = null; }
+  return sanitizeCond(sv ? sv.cond : currentCond());
+}
+function v2aCondLabel(cond, netMan) {
+  return "현금 " + shortCashText(cond.cash) + (netMan > 0 ? (" · 월 " + netMan.toLocaleString() + "만") : " · 소득 미입력");
+}
+function v2aRegionKey(d) {
+  var g = d && d[1];
+  if (g === "SEOUL") return "SEOUL";
+  if (g === "BUSAN") return "BUSAN";
+  if (g === "METRO") {
+    var sgg = String(d[2] || "");
+    if (typeof regionHasPrefix === "function" && typeof REGION_INCHEON_PREFIXES !== "undefined" && typeof REGION_GYEONGGI_PREFIXES !== "undefined") {
+      if (regionHasPrefix(sgg, REGION_INCHEON_PREFIXES) && !regionHasPrefix(sgg, REGION_GYEONGGI_PREFIXES)) return "INCHEON";
+    }
+    return "GYEONGGI";
+  }
+  return "ETC";
+}
+// 살 수 있는 집 = 실부담금(대출·취득세·중개비 반영)이 보유 현금 이하인 단지. 매매가 높은순 → 급매점수순 → 세대수순.
+function v2aEligible(cond) {
+  var list = [];
+  withCond(cond, function() {
+    for (var i = 0; i < ROWS.length; i++) {
+      var d = ROWS[i];
+      if (!d) continue;
+      if (!passCoreFilters(d, cond)) continue;
+      var req = calcRealBurden(d, cond.mode);
+      if (!(req > 0) || req > cond.cash) continue;
+      var sale = Number(d[6]) || 0;
+      list.push({ d: d, cid: d[0], req: req, sale: sale, pct: 0, pmt: 0, vkey: "", vtxt: "", bargain: (Number(d[13]) >= 70 || d[17] === "DROP" || d[17] === "KB_LOW") });
+    }
+  });
+  list.sort(function(a, b) {
+    if (b.sale !== a.sale) return b.sale - a.sale;
+    var sa = Number(a.d[13]) || 0, sb = Number(b.d[13]) || 0;
+    if (sb !== sa) return sb - sa;
+    return (Number(b.d[5]) || 0) - (Number(a.d[5]) || 0);
+  });
+  return list;
+}
+function v2aBuyData(cond) {
+  cond = sanitizeCond(cond);
+  var key = "buy|" + condKey(cond) + "|" + ROWS.length;
+  if (__v2aViewCache.rowsRef === ROWS && __v2aViewCache.key === key) return __v2aViewCache.data;
+  var items = v2aEligible(cond);
+  var regs = {}, i, k;
+  for (i = 0; i < V2A_REGION_ORDER.length; i++) {
+    k = V2A_REGION_ORDER[i];
+    regs[k] = { key: k, label: V2A_REGION_LABEL[k], count: 0, items: [] };
+  }
+  var topSale = 0, bargain = 0;
+  for (i = 0; i < items.length; i++) {
+    k = v2aRegionKey(items[i].d);
+    if (!regs[k]) k = "ETC";
+    regs[k].count++; regs[k].items.push(items[i]);
+    if (items[i].sale > topSale) topSale = items[i].sale;
+    if (items[i].bargain) bargain++;
+  }
+  var regions = [];
+  for (i = 0; i < V2A_REGION_ORDER.length; i++) if (regs[V2A_REGION_ORDER[i]].count > 0) regions.push(regs[V2A_REGION_ORDER[i]]);
+  var data = { cond: cond, total: items.length, topSale: topSale, bargain: bargain, items: items, regions: regions, allRegions: regs };
+  __v2aViewCache = { rowsRef: ROWS, key: key, data: data };
+  return data;
+}
+// 버틸 수 있는 집 = 살 수 있는 집 각각의 월 원리금을 세후 월급과 비교해 안정(≤25%)·주의(≤42%)·위험(>42%) 3단으로 나눈다.
+function v2aSurviveData(cond) {
+  cond = sanitizeCond(cond);
+  var key = "survive|" + condKey(cond) + "|" + ROWS.length;
+  if (__v2aViewCache.rowsRef === ROWS && __v2aViewCache.key === key) return __v2aViewCache.data;
+  var items = v2aEligible(cond);
+  var netMan = cond.net > 0 ? cond.net : estimateNetMonthlyMan(cond.inc);
+  var counts = { safe: 0, warn: 0, risk: 0, all: items.length };
+  var i;
+  withCond(cond, function() {
+    for (i = 0; i < items.length; i++) {
+      var it = items[i];
+      var pmt = 0;
+      if (cond.mode === "LIVE") {
+        var psi = null;
+        try { psi = calcStressInfo(it.d); } catch (e) { psi = null; }
+        if (psi && psi.hasLoan && psi.m4 > 0) pmt = psi.m4;
+      }
+      it.pmt = pmt;
+      if (netMan > 0) {
+        it.pct = Math.round((pmt / netMan) * 100);
+        var v = v2aVerdictFor(it.pct);
+        it.vkey = v.key; it.vtxt = v.txt;
+        counts[v.key]++;
+      } else { it.pct = 0; it.vkey = "na"; it.vtxt = ""; }
+    }
+  });
+  var rank = { safe: 0, warn: 1, risk: 2, na: 0 };
+  items.sort(function(a, b) {
+    var ra = rank[a.vkey] || 0, rb = rank[b.vkey] || 0;
+    if (ra !== rb) return ra - rb;
+    if (b.sale !== a.sale) return b.sale - a.sale;
+    return (Number(b.d[13]) || 0) - (Number(a.d[13]) || 0);
+  });
+  var data = { cond: cond, netMan: netMan, items: items, counts: counts };
+  __v2aViewCache = { rowsRef: ROWS, key: key, data: data };
+  return data;
+}
+function v2aRowFoot(d) {
+  var jr = Number(d[8]) > 0 ? (Number(d[8]) + "%") : "—";
+  var area = (d[25] != null && d[25] !== "") ? (" · 전용 " + v2aEsc(d[25]) + "㎡") : "";
+  var ym = d[27] ? (" · " + v2aEsc(String(d[27]))) : "";
+  return "전세가율 " + jr + area + ym;
+}
+function v2aRowHtml(it, mode) {
+  var d = it.d;
+  var cid = v2aEsc(String(it.cid));
+  var loc = v2aEsc(String(d[2] || "") + " " + String(d[3] || "")) + " · " + fmtHhCount(d[5]);
+  var tag = "";
+  if (mode === "survive") {
+    if (it.vkey === "safe" || it.vkey === "warn" || it.vkey === "risk") tag = '<span class="v2a-vchip v2a-vc-' + it.vkey + '">' + it.vtxt + '</span>';
+  } else if (it.bargain) {
+    tag = '<span class="v2a-tag v2a-tag-bargain">급매</span>';
+  }
+  var reqTxt;
+  if (mode === "survive") {
+    if (it.vkey === "na") reqTxt = "실부담 " + fmtEok(it.req) + " · 가능";
+    else if (it.pmt > 0) reqTxt = "월 원리금 " + it.pmt.toLocaleString() + "만 · 부담률 " + it.pct + "%";
+    else reqTxt = "월 원리금 없음 · 부담률 0%";
+  } else {
+    reqTxt = "실부담 " + fmtEok(it.req) + " · 가능";
+  }
+  return '<button type="button" class="v2a-row" data-v2a-open="' + cid + '">' +
+    '<span class="v2a-row-l1"><span class="v2a-row-loc">' + loc + '</span>' + tag + '</span>' +
+    '<span class="v2a-row-name">' + v2aEsc(d[4] || "") + '</span>' +
+    '<span class="v2a-row-l2"><span class="v2a-row-price">' + fmtEok(it.sale) + '</span><span class="v2a-row-req">' + reqTxt + '</span></span>' +
+    '<span class="v2a-row-l3">' + v2aRowFoot(d) + '</span>' +
+    '</button>';
+}
+function v2aEmptyHtml() {
+  return '<div class="v2a-empty"><b>조건에 맞는 집이 없어요</b><p>현금을 넓히거나 지역을 바꾸면 다시 찾아드릴게요.</p>' +
+    '<button type="button" class="v2a-cta v2a-cta-go" onclick="v2aOpenView(\'input\')">조건 수정하기 →</button></div>';
+}
+function v2aBuyDetailHtml(data) {
+  var reg = V2A_BUY_REGION;
+  var list = (reg === "ALL") ? data.items : (data.allRegions[reg] ? data.allRegions[reg].items : []);
+  var regLabel = reg === "ALL" ? "전체" : (V2A_REGION_LABEL[reg] || "전체");
+  var out = [];
+  out.push('<div class="v2a-detbar"><button type="button" class="v2a-backbtn" id="v2aBuyBackBtn" onclick="v2aBuyBack()">← 요약으로</button></div>');
+  out.push('<div class="v2a-chiprow" role="group" aria-label="지역 선택">');
+  out.push('<button type="button" class="v2a-chip' + (reg === "ALL" ? " on" : "") + '" onclick="v2aBuyRegion(\'ALL\')">전체 <b>' + data.total.toLocaleString() + '</b></button>');
+  for (var i = 0; i < data.regions.length; i++) {
+    var r = data.regions[i];
+    out.push('<button type="button" class="v2a-chip' + (reg === r.key ? " on" : "") + '" onclick="v2aBuyRegion(\'' + r.key + '\')">' + r.label + ' <b>' + r.count.toLocaleString() + '</b></button>');
+  }
+  out.push('</div>');
+  out.push('<div class="v2a-detmeta"><b>' + regLabel + '</b> ' + list.length.toLocaleString() + '곳 · 매매가 높은순 · 단지를 누르면 상세</div>');
+  var lim = Math.min(list.length, V2A_BUY_LIMIT);
+  out.push('<div class="v2a-rows">');
+  for (var k = 0; k < lim; k++) out.push(v2aRowHtml(list[k], "buy"));
+  out.push('</div>');
+  if (list.length > lim) out.push('<button type="button" class="v2a-more" onclick="v2aMore(\'buy\')">더 보기 (' + (list.length - lim).toLocaleString() + '곳 남음)</button>');
+  return out.join("");
+}
+function v2aRenderBuy() {
+  var sumEl = document.getElementById("v2aBuySummary"), detEl = document.getElementById("v2aBuyDetail");
+  if (!sumEl || !detEl) return;
+  if (!v2aDataReady()) {
+    sumEl.innerHTML = '<div class="v2a-loading">불러오는 중…</div>';
+    sumEl.hidden = false; detEl.hidden = true; detEl.innerHTML = "";
+    return;
+  }
+  var cond = v2aViewCond();
+  var data = v2aBuyData(cond);
+  var hasSaved = v2aHasSaved();
+  var d = v2aReturningData({ cond: cond });
+  var s = [];
+  s.push('<div class="v2a-sumcard v2a-bycard">');
+  s.push('<div class="v2a-kick"><span class="v2a-live" aria-hidden="true"></span>' + v2aEsc(v2aUpdLabel()) + '</div>');
+  s.push('<div class="v2a-by-tag"><span class="' + (hasSaved ? 'v2a-mine' : 'v2a-demo') + '">' + (hasSaved ? '내 기준' : '예시') + '</span><span class="v2a-by-cond">' + v2aEsc(v2aCondLabel(cond, d.netMan)) + '</span></div>');
+  if (data.total <= 0) {
+    s.push(v2aEmptyHtml());
+  } else {
+    s.push('<div class="v2a-by-lbl">내 조건으로 살 수 있는 집</div>');
+    s.push('<div class="v2a-by-num"><b>' + data.total.toLocaleString() + '</b><span>곳</span></div>');
+    s.push('<div class="v2a-by-meta">');
+    s.push('<div class="v2a-by-m"><span>최고 도달가</span><b>' + v2aEsc(fmtEok(data.topSale)) + '</b></div>');
+    s.push('<div class="v2a-by-m"><span>급매</span><b>' + data.bargain.toLocaleString() + '곳</b></div>');
+    s.push('</div>');
+    s.push('<div class="v2a-by-regttl">지역별로 보기</div>');
+    s.push('<div class="v2a-by-regs">');
+    for (var i = 0; i < data.regions.length; i++) {
+      var r = data.regions[i];
+      s.push('<button type="button" class="v2a-regrow" onclick="v2aBuyRegion(\'' + r.key + '\')"><span class="v2a-regname">' + r.label + '</span><span class="v2a-regcnt">' + r.count.toLocaleString() + '곳</span>' + V2A_ICO_CHEV + '</button>');
+    }
+    s.push('</div>');
+    s.push('<button type="button" class="v2a-cta v2a-cta-go" id="v2aBuyAllBtn" onclick="v2aBuyRegion(\'ALL\')">전체 세부 목록 보기 →</button>');
+  }
+  s.push('</div>');
+  sumEl.innerHTML = s.join("");
+  sumEl.hidden = !!V2A_BUY_DETAIL;
+  detEl.hidden = !V2A_BUY_DETAIL;
+  detEl.innerHTML = V2A_BUY_DETAIL ? v2aBuyDetailHtml(data) : "";
+}
+function v2aRenderSurvive() {
+  var el = document.getElementById("v2aSurviveBody");
+  if (!el) return;
+  if (!v2aDataReady()) { el.innerHTML = '<div class="v2a-loading">불러오는 중…</div>'; return; }
+  var cond = v2aViewCond();
+  var sd = v2aSurviveData(cond);
+  var d = v2aReturningData({ cond: cond });
+  var hasSaved = v2aHasSaved();
+  var netMan = sd.netMan;
+  var hasNet = netMan > 0;
+  var out = [];
+  out.push('<div class="v2a-sumcard v2a-svcard" id="v2aSurviveSum">');
+  out.push('<div class="v2a-kick"><span class="v2a-live" aria-hidden="true"></span>' + v2aEsc(v2aUpdLabel()) + '</div>');
+  var vcls = "v2a-verdict v2a-v-" + d.verdict.key;
+  var vhtml = (hasNet && d.cnt > 0) ? v2aVerdictSvg(d.verdict.key) + v2aEsc(d.verdict.txt) : "—";
+  out.push('<div class="v2a-sv-head"><span class="' + (hasSaved ? 'v2a-mine' : 'v2a-demo') + '">' + (hasSaved ? '내 기준' : '예시') + '</span><span class="v2a-by-cond">' + v2aEsc(v2aCondLabel(cond, netMan)) + '</span><span class="' + vcls + '" id="v2aSvVerdict">' + vhtml + '</span></div>');
+  if (d.cnt <= 0 || !d.topRow) {
+    out.push(v2aEmptyHtml());
+  } else if (!hasNet) {
+    out.push('<div class="v2a-sv-mid"><div><div class="v2a-plbl">최고 도달가</div><div class="v2a-sv-price">' + v2aEsc(fmtEok(d.topSale)) + '</div></div></div>');
+    out.push('<div class="v2a-sv-note">연봉(또는 월 실수령)을 넣으면 이 집들을 안정·주의·위험 3단으로 나눠 드려요.</div>');
+    out.push('<button type="button" class="v2a-cta v2a-cta-go" onclick="v2aOpenView(\'input\')">연봉 넣고 판정하기 →</button>');
+  } else {
+    var remTxt = (d.remain < 0 ? "−" : "") + Math.abs(d.remain).toLocaleString();
+    var pctClamped = Math.max(0, Math.min(100, d.pct));
+    out.push('<div class="v2a-sv-mid"><div><div class="v2a-plbl">진짜 남는 돈</div><div class="v2a-sv-num"><b id="v2aSvRemain">' + remTxt + '</b><small>만 원 / 월</small></div></div><div class="v2a-sv-pct"><span>월급 부담률</span><b id="v2aSvPct">' + d.pct + '%</b></div></div>');
+    out.push('<div class="v2a-sv-gauge" role="img" aria-label="월급 부담률 ' + d.pct + '%"><i style="width:' + pctClamped + '%"></i><s></s></div>');
+    out.push('<div class="v2a-ledger v2a-sv-ledger"><span>월급 <b>' + d.netMan.toLocaleString() + '</b></span><span class="op">−</span><span>원리금 <b>' + d.pmt.toLocaleString() + '</b></span><span class="op">−</span><span>관리비 <b>' + V2A_MGMT_MAN + '</b></span><span class="op">=</span><span class="res">' + remTxt + '만</span></div>');
+    out.push('<div class="v2a-sv-bands">');
+    for (var b = 0; b < V2A_BAND_ORDER.length; b++) {
+      var bk = V2A_BAND_ORDER[b];
+      out.push('<button type="button" class="v2a-band v2a-bs-' + bk + (V2A_SURVIVE_BAND === bk ? ' on' : '') + '" data-v2a-band="' + bk + '" onclick="v2aSurviveBand(\'' + bk + '\')"><span>' + V2A_BAND_LABEL[bk] + '</span><b>' + sd.counts[bk].toLocaleString() + '곳</b></button>');
+    }
+    out.push('</div>');
+  }
+  out.push('<div class="v2a-pnote">' + v2aEsc(d.note) + '</div>');
+  out.push('</div>');
+  if (d.cnt > 0 && d.topRow) {
+    if (hasNet) {
+      out.push('<div class="v2a-chiprow" id="v2aSvChips" role="group" aria-label="3단 상태 필터">');
+      out.push('<button type="button" class="v2a-chip' + (V2A_SURVIVE_BAND === "ALL" ? " on" : "") + '" onclick="v2aSurviveBand(\'ALL\')">전체 <b>' + sd.counts.all.toLocaleString() + '</b></button>');
+      for (var c = 0; c < V2A_BAND_ORDER.length; c++) {
+        var ck = V2A_BAND_ORDER[c];
+        out.push('<button type="button" class="v2a-chip' + (V2A_SURVIVE_BAND === ck ? " on" : "") + '" onclick="v2aSurviveBand(\'' + ck + '\')">' + V2A_BAND_LABEL[ck] + ' <b>' + sd.counts[ck].toLocaleString() + '</b></button>');
+      }
+      out.push('</div>');
+    }
+    var band = (V2A_SURVIVE_BAND === "safe" || V2A_SURVIVE_BAND === "warn" || V2A_SURVIVE_BAND === "risk") && hasNet ? V2A_SURVIVE_BAND : "ALL";
+    var list = [];
+    for (var i = 0; i < sd.items.length; i++) { if (band === "ALL" || sd.items[i].vkey === band) list.push(sd.items[i]); }
+    var meta = band === "ALL" ? "전체" : V2A_BAND_LABEL[band];
+    out.push('<div class="v2a-detmeta"><b>' + meta + '</b> ' + list.length.toLocaleString() + '곳' + (hasNet ? ' · 안정부터 · 같은 판정 안은 매매가 높은순' : ' · 매매가 높은순') + ' · 단지를 누르면 상세</div>');
+    var lim = Math.min(list.length, V2A_SURV_LIMIT);
+    out.push('<div class="v2a-rows">');
+    for (var k = 0; k < lim; k++) out.push(v2aRowHtml(list[k], "survive"));
+    out.push('</div>');
+    if (list.length > lim) out.push('<button type="button" class="v2a-more" onclick="v2aMore(\'survive\')">더 보기 (' + (list.length - lim).toLocaleString() + '곳 남음)</button>');
+  }
+  el.innerHTML = out.join("");
+}
+function v2aRenderView(view) {
+  if (view === "buy") v2aRenderBuy();
+  else if (view === "survive") v2aRenderSurvive();
+  else if (view === "card") { try { if (typeof renderFlexCard === "function") renderFlexCard(); } catch (e) {} }
+}
+
+/* ── 42행 화면 이동(상태 머신) · ← 홈 · 뒤로가기 ── */
+function v2aRelocate(el, host) {
+  if (!el || !host || !host.appendChild || !el.parentNode) return;
+  if (!el.__v2aOrigin) el.__v2aOrigin = { parent: el.parentNode, next: el.nextSibling || null };
+  host.appendChild(el);
+}
+function v2aRestore(el) {
+  if (!el || !el.__v2aOrigin) return;
+  var o = el.__v2aOrigin;
+  el.__v2aOrigin = null;
+  if (!o.parent) return;
+  try {
+    if (o.next && o.next.parentNode === o.parent) o.parent.insertBefore(el, o.next);
+    else o.parent.appendChild(el);
+  } catch (e) {}
+}
+function v2aRestoreRelocated(prev) {
+  if (prev === "input") v2aRestore(document.getElementById("filterPanel"));
+  if (prev === "card") {
+    // #flexCard 원래 next 가 #flexShareBar 이므로 공유 바를 먼저 제자리(#ruleBanner 앞)로 돌린다
+    v2aRestore(document.getElementById("flexShareBar"));
+    v2aRestore(document.getElementById("flexCard"));
+  }
+}
+function v2aPrepareInput() {
+  var host = document.getElementById("v2aInputHost");
+  var panel = document.getElementById("filterPanel");
+  if (host && panel) v2aRelocate(panel, host);
+  try { if (typeof setFilterCollapsed === "function") setFilterCollapsed(false); } catch (e) {}
+  try { if (typeof pristineLanding !== "undefined") pristineLanding = false; } catch (e) {}
+}
+function v2aPrepareCard() {
+  var host = document.getElementById("v2aCardHost");
+  var card = document.getElementById("flexCard");
+  var bar = document.getElementById("flexShareBar");
+  if (!host || !card) return;
+  v2aRelocate(card, host);
+  v2aRelocate(bar, host);
+  try { if (typeof pristineLanding !== "undefined") pristineLanding = false; } catch (e) {}
+}
+// 저장 조건이 있으면 항상 저장 조건 기준으로 맞춘다(전용 화면의 숫자 = 저장한 내 조건)
+function v2aApplySavedForView() {
+  var sv = null; try { sv = getSavedCondition(); } catch (e) { sv = null; }
+  if (!sv) return;
+  if (typeof pristineLanding !== "undefined") pristineLanding = false;
+  var cur = null; try { cur = currentCond(); } catch (e) { cur = null; }
+  if (!cur || condKey(cur) !== condKey(sv.cond)) { try { applyCondToCurrent(sv.cond); } catch (e) {} }
+}
+function v2aSyncSubBar() {
+  var t = document.getElementById("v2aSubTitle");
+  var title = V2A_VIEW_TITLES[V2A_VIEW] || "내집컷";
+  if (t) t.textContent = title;
+  var act = document.getElementById("v2aSubAct");
+  if (act) {
+    var showAct = (V2A_VIEW === "buy" || V2A_VIEW === "survive");
+    act.hidden = !showAct;
+    if (showAct) act.textContent = "조건 수정";
+  }
+}
+function v2aSubAction() {
+  if (V2A_VIEW === "buy" || V2A_VIEW === "survive") v2aOpenView("input");
+}
+function v2aHistoryEnter(view) {
+  try {
+    if (typeof window === "undefined" || !window.history) return;
+    var h = window.history;
+    var st = h.state;
+    var ours = !!(st && st.v2aView);
+    if (ours) { if (h.replaceState) h.replaceState({ v2aView: view }, ""); return; }
+    if (h.pushState) h.pushState({ v2aView: view }, "");
+  } catch (e) {}
+}
+function v2aSetView(view, opts) {
+  opts = opts || {};
+  var prev = V2A_VIEW;
+  if (prev !== view) v2aRestoreRelocated(prev);
+  V2A_VIEW = view;
+  try { if (document.body && document.body.setAttribute) document.body.setAttribute("data-v2a-view", view); } catch (e) {}
+  var sub = document.getElementById("v2aSub");
+  if (sub) sub.hidden = (view === "home");
+  if (view !== prev) {
+    if (view === "buy") { V2A_BUY_DETAIL = false; V2A_BUY_REGION = "ALL"; V2A_BUY_LIMIT = 20; }
+    if (view === "survive") { V2A_SURVIVE_BAND = "ALL"; V2A_SURV_LIMIT = 20; }
+    if (view === "input") v2aPrepareInput();
+    if (view === "card") v2aPrepareCard();
+    if (view !== "home") v2aApplySavedForView();
+  }
+  v2aSyncSubBar();
+  if (!opts.noScroll) { try { if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0); } catch (e) {} }
+  if (view !== "home") v2aRenderView(view);
+  else if (prev !== "home") v2aRender();
+}
+function v2aOpenView(view, opts) {
+  opts = opts || {};
+  if (!V2A_ON) return;
+  if (view !== "survive" && view !== "buy" && view !== "input" && view !== "card") view = "home";
+  if (view === "home") { v2aGoHome(); return; }
+  if (!opts.fromPop) v2aHistoryEnter(view);
+  v2aSetView(view, opts);
+}
+function v2aGoHome() {
+  if (V2A_VIEW === "home") { v2aRender(); return; }
+  var st = null;
+  try { st = (typeof window !== "undefined" && window.history) ? window.history.state : null; } catch (e) { st = null; }
+  if (st && st.v2aView && typeof window.history.back === "function") { try { window.history.back(); return; } catch (e) {} }
+  v2aSetView("home");
+}
+function v2aOnPopState(e) {
+  if (!V2A_ON) return;
+  var st = e ? e.state : null;
+  if (!st) { try { st = (typeof window !== "undefined" && window.history) ? window.history.state : null; } catch (e2) { st = null; } }
+  var v = (st && st.v2aView && V2A_VIEW_TITLES[st.v2aView]) ? st.v2aView : "home";
+  v2aSetView(v, { fromPop: true });
+}
+function v2aBuyRegion(key) {
+  if (!key || !(key === "ALL" || V2A_REGION_LABEL[key])) key = "ALL";
+  V2A_BUY_REGION = key;
+  V2A_BUY_DETAIL = true;
+  V2A_BUY_LIMIT = 20;
+  v2aRenderView("buy");
+  try { if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0); } catch (e) {}
+}
+function v2aBuyBack() {
+  V2A_BUY_DETAIL = false;
+  v2aRenderView("buy");
+  try { if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0); } catch (e) {}
+}
+function v2aSurviveBand(band) {
+  if (band !== "safe" && band !== "warn" && band !== "risk") band = "ALL";
+  V2A_SURVIVE_BAND = band;
+  V2A_SURV_LIMIT = 20;
+  v2aRenderView("survive");
+}
+function v2aMore(which) {
+  if (which === "buy") { V2A_BUY_LIMIT += 20; v2aRenderView("buy"); }
+  else if (which === "survive") { V2A_SURV_LIMIT += 20; v2aRenderView("survive"); }
+}
+function v2aOpenRow(cid) {
+  if (!cid) return;
+  try { if (typeof openSheet === "function") openSheet(cid); } catch (e) {}
+}
+// 내 정보 입력 CTA: 기존 저장(saveMyCondition) + 기존 입력 완료 로직(collapseFilterPanel → input_complete 추적)을 그대로 실행
+function v2aSaveInput() {
+  var ok = false;
+  try { ok = saveMyCondition(); } catch (e) { ok = false; }
+  try { if (typeof collapseFilterPanel === "function") collapseFilterPanel(); } catch (e) {}
+  if (ok) { v2aOpenView("home"); return; }
+  v2aOpenView("survive");
+}
 function v2aScrollTo(el) {
   if (!el) return;
   try { el.scrollIntoView({ behavior: "smooth", block: "start" }); }
@@ -8721,12 +9165,16 @@ function v2aScrollTo(el) {
 function v2aExitHome() {
   if (!V2A_ON) return;
   V2A_ON = false;
+  if (V2A_VIEW !== "home") { v2aRestoreRelocated(V2A_VIEW); V2A_VIEW = "home"; }
+  try { if (document.body && document.body.setAttribute) document.body.setAttribute("data-v2a-view", "home"); } catch (e) {}
   try {
     if (document.body && document.body.classList) {
       document.body.classList.remove("v2a-on");
       document.body.classList.remove("v2a-returning");
     }
   } catch (e) {}
+  var sub = document.getElementById("v2aSub");
+  if (sub) sub.hidden = true;
 }
 function v2aHomeBoot() {
   if (!(typeof document !== "undefined" && document.body && document.body.classList)) return;
@@ -8734,65 +9182,32 @@ function v2aHomeBoot() {
   if (!v2aShouldShow()) return;
   V2A_ON = true;
   document.body.classList.add("v2a-on");
+  v2aSetView("home", { noScroll: true });
   try { window.scrollTo(0, 0); } catch (e) {}
   v2aRender();
 }
-// 처음 방문 CTA · 내 정보: 기존 조건 패널로 이동 → 보유 현금 입력칸·슬라이더를 열고 포커스
+// 처음 방문 CTA · 내 정보: 전용 '내 정보 입력' 화면을 연다(기존 조건 입력 카드를 그대로 옮겨 온다)
 function v2aOpenCondition() {
-  var sv = null; try { sv = getSavedCondition(); } catch (e) { sv = null; }
-  v2aExitHome();
-  if (typeof pristineLanding !== "undefined") pristineLanding = false;
-  if (sv) applyCondToCurrent(sv.cond);
-  setFilterCollapsed(false);
-  renderAll();
-  setTimeout(function() {
-    var wrap = document.getElementById("customCashWrap");
-    if (wrap && wrap.style && wrap.style.display !== "block") {
-      wrap.style.display = "block";
-      var custBtn = document.getElementById("btnCustomCash");
-      if (custBtn) custBtn.classList.add("active");
-      var buds = document.querySelectorAll(".bud-btn");
-      for (var i = 0; i < buds.length; i++) { if (buds[i].getAttribute("data-v") != null) buds[i].classList.remove("active"); }
-      var lbl = document.getElementById("customCashLabel"); if (lbl) lbl.innerText = curCash > 0 ? fmtEok(curCash) : "0원";
-      var cn0 = document.getElementById("cashNum"); if (cn0) cn0.value = curCash;
-      var cr0 = document.getElementById("cashRange"); if (cr0) cr0.value = clampCashValue(curCash);
-    }
-    var cn = document.getElementById("cashNum");
-    var anchor = (cn && cn.closest) ? cn.closest(".step-block") : null;
-    v2aScrollTo(anchor || document.getElementById("filterPanel"));
-    var rng = document.getElementById("cashRange");
-    if (rng) { try { rng.focus({ preventScroll: true }); } catch (e) { try { rng.focus(); } catch (e2) {} } }
-  }, 90);
+  v2aOpenView("input");
 }
 function v2aStart() {
   try { if (window.radarTrack) window.radarTrack("input_start", {}, true); } catch (e) {}
-  v2aOpenCondition();
+  v2aOpenView("input");
 }
-// CTA · 도크 '버틸 수 있는 집/살 수 있는 집/성적표 카드': 저장 조건(있으면)으로 목록·성적표 결과로 이동 (input_complete 가짜 기록 없음)
+// CTA · 도크: 저장 조건(있으면)으로 전용 화면을 연다 (input_complete 가짜 기록 없음)
 function v2aOpenResults(mode) {
-  var sv = null; try { sv = getSavedCondition(); } catch (e) { sv = null; }
-  v2aExitHome();
-  if (typeof pristineLanding !== "undefined") pristineLanding = false;
-  if (sv) applyCondToCurrent(sv.cond);
-  setFilterCollapsed(true);
-  renderAll();
-  setTimeout(function() {
-    var target = null;
-    if (mode === "card") target = document.getElementById("flexCard");
-    if (!target) target = document.getElementById("filterSummaryBar");
-    if (target && target.classList && !target.classList.contains("show")) target = document.getElementById("listSection");
-    v2aScrollTo(target || document.getElementById("listSection"));
-  }, 90);
+  if (mode === "card") { v2aOpenView("card"); return; }
+  v2aOpenView("survive");
 }
 function v2aDock(item) {
-  var sv = null; try { sv = getSavedCondition(); } catch (e) { sv = null; }
-  if (item === "survive") { if (sv) v2aOpenResults("list"); else v2aStart(); return; }
-  if (item === "buy") { v2aOpenResults("list"); return; }
-  if (item === "info") { v2aOpenCondition(); return; }
+  if (item === "survive") { v2aOpenView("survive"); return; }
+  if (item === "buy") { v2aOpenView("buy"); return; }
+  if (item === "info") { v2aOpenView("input"); return; }
   if (item === "rc") {
-    if (sv) { v2aOpenResults("card"); return; }
+    var sv = null; try { sv = getSavedCondition(); } catch (e) { sv = null; }
+    if (sv) { v2aOpenView("card"); return; }
     showAppToast("현금·연봉을 넣으면 내 성적표 카드가 열려요");
-    v2aOpenCondition();
+    v2aOpenView("input");
   }
 }
 function v2aLink(kind) {
@@ -8826,6 +9241,22 @@ function v2aLink(kind) {
     return;
   }
 }
+(function() {
+  try {
+    var sub = document.getElementById ? document.getElementById("v2aSub") : null;
+    if (sub && sub.addEventListener) {
+      sub.addEventListener("click", function(e) {
+        var t = e && e.target && e.target.closest ? e.target.closest("[data-v2a-open]") : null;
+        if (!t) return;
+        var cid = t.getAttribute("data-v2a-open");
+        if (cid) v2aOpenRow(cid);
+      });
+    }
+  } catch (e) {}
+  try {
+    if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("popstate", v2aOnPopState);
+  } catch (e) {}
+})();
 '''
 APP_JS_CODE = APP_JS_CODE.replace("/* __V2A_HOME_JS__ */", V2A_JS, 1)
 
@@ -9111,7 +9542,53 @@ def build_v2a_home_html(n_items, t):
     </footer>
   </div>
 </section>
+''' + build_v2a_views_html()
 
+
+def build_v2a_views_html():
+    """V2A 전용 서브 화면(살 수 있는 집 · 버틸 수 있는 집 · 내 정보 입력 · 성적표 카드).
+    body[data-v2a-view] 로 한 화면만 보여 주고, 모든 서브 화면 위에 ← 홈 공통 상단 바(#v2aSubBar)를 고정한다.
+    - buy: 요약(개수·최고 도달가·급매·지역별) → 지역/전체 클릭 시 세부 목록
+    - survive: 부담률·남는 돈 요약 + 안정/주의/위험 3단 필터 목록
+    - input: 기존 조건 입력 카드(#filterPanel)를 JS가 이 자리로 옮겨 온다(기존 ID·로직 보존)
+    - card: 기존 성적표 카드(#flexCard · #flexShareBar)를 JS가 이 자리로 옮겨 온다
+    """
+    back_ico = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>'
+    return f'''
+<!-- ── V2A 전용 서브 화면: body[data-v2a-view] 상태 머신 · 모든 화면 공통 ← 홈 상단 바 ── -->
+<div id="v2aSub" class="v2a-views" hidden>
+  <div class="v2a-sub-in">
+    <header id="v2aSubBar" class="v2a-subbar">
+      <button type="button" class="v2a-back" id="v2aBackBtn" onclick="v2aGoHome()" aria-label="홈으로 돌아가기">{back_ico}<span>홈</span></button>
+      <h2 class="v2a-subtitle" id="v2aSubTitle">살 수 있는 집</h2>
+      <button type="button" class="v2a-subact" id="v2aSubAct" onclick="v2aSubAction()" hidden>조건 수정</button>
+    </header>
+
+    <section class="v2a-view" id="v2aViewBuy" aria-label="살 수 있는 집">
+      <div id="v2aBuySummary" class="v2a-buysum"><div class="v2a-loading">불러오는 중…</div></div>
+      <div id="v2aBuyDetail" class="v2a-buydet" hidden></div>
+    </section>
+
+    <section class="v2a-view" id="v2aViewSurvive" aria-label="버틸 수 있는 집">
+      <div id="v2aSurviveBody" class="v2a-survive"><div class="v2a-loading">불러오는 중…</div></div>
+    </section>
+
+    <section class="v2a-view" id="v2aViewInput" aria-label="내 정보 입력">
+      <div class="v2a-inlead">
+        <span class="v2a-inkick">내 현금 · 연봉 · 주택수</span>
+        <p>값을 고르고 저장하면 바뀐 조건으로 바로 다시 계산해요.</p>
+      </div>
+      <div id="v2aInputHost" class="v2a-inhost"></div>
+      <div class="v2a-incta">
+        <button type="button" class="v2a-cta" id="v2aInputCta" onclick="v2aSaveInput()">저장하고 결과 보기 →</button>
+      </div>
+    </section>
+
+    <section class="v2a-view" id="v2aViewCard" aria-label="성적표 카드">
+      <div id="v2aCardHost" class="v2a-cardhost"></div>
+    </section>
+  </div>
+</div>
 '''
 
 
@@ -9313,6 +9790,171 @@ V2A_CSS = r'''
     .v2a-lb { font-size: 10px; letter-spacing: -0.55px; }
     .v2a-year-txt { font-size: 10.5px; }
     .v2a-year-txt b { font-size: 12px; }
+  }
+
+  /* ══ V2A 전용 서브 화면(42행): body[data-v2a-view] 상태 머신 · ← 홈 고정 상단 바 ══ */
+  #v2aSub { display: none; }
+  #v2aSub[hidden] { display: none !important; }
+  body.v2a-on[data-v2a-view="buy"] #v2aSub,
+  body.v2a-on[data-v2a-view="survive"] #v2aSub,
+  body.v2a-on[data-v2a-view="input"] #v2aSub,
+  body.v2a-on[data-v2a-view="card"] #v2aSub { display: block; }
+  body.v2a-on[data-v2a-view="buy"] #v2aHome,
+  body.v2a-on[data-v2a-view="survive"] #v2aHome,
+  body.v2a-on[data-v2a-view="input"] #v2aHome,
+  body.v2a-on[data-v2a-view="card"] #v2aHome { display: none !important; }
+  .v2a-views, .v2a-views * { box-sizing: border-box; }
+  #v2aSub { position: relative; min-height: 100vh; min-height: 100dvh; color: #0F1B2D;
+    background:
+      radial-gradient(120% 44% at 100% 0%, rgba(216, 184, 120, .22), rgba(216, 184, 120, 0) 62%),
+      radial-gradient(90% 34% at 0% 100%, rgba(198, 93, 59, .06), rgba(198, 93, 59, 0) 60%),
+      linear-gradient(180deg, #F8F4EB 0%, #F1EBDE 100%); }
+  .v2a-sub-in { max-width: 480px; margin: 0 auto; padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)); }
+  .v2a-subbar { position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px;
+    height: calc(56px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 14px 0;
+    background: rgba(250, 246, 238, .93); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(15, 27, 45, .08); }
+  .v2a-back { justify-self: start; display: inline-flex; align-items: center; gap: 3px; height: 36px; padding: 0 12px 0 8px;
+    border: 1px solid rgba(15, 27, 45, .16); border-radius: 999px; background: linear-gradient(180deg, #1B2E48 0%, #101D32 100%);
+    color: #F0D9A8; font-family: inherit; font-size: 13.5px; font-weight: 800; letter-spacing: -0.2px; cursor: pointer;
+    box-shadow: 0 6px 14px -8px rgba(10, 18, 32, .6), inset 0 1px 0 rgba(255, 255, 255, .12); -webkit-tap-highlight-color: transparent; }
+  .v2a-back svg { width: 16px; height: 16px; display: block; }
+  .v2a-back:active { transform: scale(0.97); }
+  .v2a-subtitle { font-size: 16px; font-weight: 900; letter-spacing: -0.5px; color: #0F1B2D; white-space: nowrap; line-height: 1; }
+  .v2a-subact { justify-self: end; height: 32px; padding: 0 11px; border-radius: 999px; border: 1px solid rgba(198, 93, 59, .38);
+    background: rgba(198, 93, 59, .08); color: #A4452A; font-family: inherit; font-size: 12px; font-weight: 800; letter-spacing: -0.2px; cursor: pointer; white-space: nowrap; }
+  .v2a-subact[hidden] { display: none; }
+  .v2a-view { display: none; padding: 14px 16px 0; }
+  .v2a-view [hidden] { display: none !important; }
+  body[data-v2a-view="buy"] #v2aViewBuy,
+  body[data-v2a-view="survive"] #v2aViewSurvive,
+  body[data-v2a-view="input"] #v2aViewInput,
+  body[data-v2a-view="card"] #v2aViewCard { display: block; }
+  .v2a-loading { padding: 44px 0; text-align: center; font-size: 13px; font-weight: 700; color: #7A8494; }
+
+  /* 공통 다크 요약 카드 */
+  .v2a-sumcard { position: relative; overflow: hidden; border-radius: 26px; padding: 22px 18px 18px; color: #FFFFFF;
+    background:
+      radial-gradient(88% 56% at 100% 0%, rgba(198, 93, 59, .30), rgba(198, 93, 59, 0) 60%),
+      radial-gradient(70% 48% at 0% 100%, rgba(216, 184, 120, .13), rgba(216, 184, 120, 0) 64%),
+      linear-gradient(158deg, #17283F 0%, #0F1B2D 52%, #0A1220 100%);
+    box-shadow: 0 24px 40px -22px rgba(10, 18, 32, .78), inset 0 0 0 1px rgba(255, 255, 255, .05); }
+  .v2a-sumcard::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px;
+    background: linear-gradient(90deg, rgba(198, 93, 59, 0) 0%, #C65D3B 14%, #E9A377 42%, #EFD49E 55%, #D07A50 74%, rgba(198, 93, 59, 0) 100%); }
+  .v2a-by-tag { margin-top: 12px; display: flex; align-items: center; gap: 8px; }
+  .v2a-by-cond { flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 800; letter-spacing: -0.3px; color: #E4EAF2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v2a-by-lbl { margin-top: 22px; font-size: 13px; font-weight: 800; letter-spacing: -0.2px; color: #D8B878; }
+  .v2a-by-num { margin-top: 4px; display: flex; align-items: baseline; gap: 8px; }
+  .v2a-by-num b { font-size: 64px; font-weight: 900; letter-spacing: -2.4px; line-height: 0.95; color: #FFFFFF; font-variant-numeric: tabular-nums; }
+  .v2a-by-num span { font-size: 20px; font-weight: 800; color: #EBCB93; }
+  .v2a-by-meta { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .v2a-by-m { padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(216, 184, 120, .2); display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .v2a-by-m span { font-size: 11px; font-weight: 700; color: #93A5BC; }
+  .v2a-by-m b { font-size: 15.5px; font-weight: 900; color: #F4E7CB; letter-spacing: -0.3px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .v2a-by-regttl { margin-top: 18px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.1px; color: #93A5BC; }
+  .v2a-by-regs { margin-top: 6px; border-top: 1px solid rgba(255, 255, 255, .09); }
+  .v2a-regrow { width: 100%; display: flex; align-items: center; gap: 8px; height: 50px; padding: 0 2px; border: none; border-bottom: 1px solid rgba(255, 255, 255, .07); background: transparent; color: #FFFFFF; font-family: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .v2a-regrow:active { background: rgba(255, 255, 255, .04); }
+  .v2a-regname { flex: 1 1 auto; text-align: left; font-size: 15px; font-weight: 800; letter-spacing: -0.3px; color: #F2F5F9; }
+  .v2a-regcnt { font-size: 14px; font-weight: 900; color: #EBCB93; font-variant-numeric: tabular-nums; }
+  .v2a-regrow svg { width: 16px; height: 16px; display: block; color: #6F8098; flex: 0 0 auto; }
+  .v2a-cta-go { margin-top: 18px; }
+
+  /* 세부 목록 · 칩 · 단지 행 */
+  .v2a-detbar { display: flex; align-items: center; justify-content: space-between; }
+  .v2a-backbtn { height: 36px; padding: 0 13px; border-radius: 999px; border: 1px solid rgba(15, 27, 45, .14); background: #FFFDF8; color: #0F1B2D; font-family: inherit; font-size: 13px; font-weight: 800; letter-spacing: -0.2px; cursor: pointer; box-shadow: 0 6px 14px -10px rgba(15, 27, 45, .35); }
+  .v2a-chiprow { margin-top: 12px; display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .v2a-chiprow::-webkit-scrollbar { display: none; }
+  .v2a-chip { flex: 0 0 auto; height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(15, 27, 45, .12); background: #FFFDF8; color: #33415A; font-family: inherit; font-size: 13px; font-weight: 800; letter-spacing: -0.2px; cursor: pointer; white-space: nowrap; }
+  .v2a-chip b { font-weight: 900; color: #9A3E24; margin-left: 3px; font-variant-numeric: tabular-nums; }
+  .v2a-chip.on { background: linear-gradient(180deg, #1B2E48 0%, #101D32 100%); border-color: #101D32; color: #F6E7C6; }
+  .v2a-chip.on b { color: #EBCB93; }
+  .v2a-detmeta { margin-top: 12px; font-size: 12px; font-weight: 700; color: #6B7684; letter-spacing: -0.15px; }
+  .v2a-detmeta b { color: #0F1B2D; font-weight: 900; }
+  .v2a-rows { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+  .v2a-row { display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left; padding: 13px 14px 12px; border-radius: 16px; border: 1px solid rgba(15, 27, 45, .09); background: linear-gradient(180deg, #FFFDF8 0%, #FBF7EE 100%); font-family: inherit; color: #0F1B2D; cursor: pointer; box-shadow: 0 8px 18px -14px rgba(15, 27, 45, .35), inset 0 1px 0 rgba(255, 255, 255, .85); -webkit-tap-highlight-color: transparent; }
+  .v2a-row:active { transform: scale(0.99); }
+  .v2a-row-l1 { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .v2a-row-loc { font-size: 11.5px; font-weight: 700; color: #7A8494; letter-spacing: -0.15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v2a-row-name { font-size: 15.5px; font-weight: 900; letter-spacing: -0.4px; color: #0F1B2D; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v2a-row-l2 { display: flex; align-items: baseline; gap: 8px; margin-top: 2px; }
+  .v2a-row-price { font-size: 15px; font-weight: 900; color: #0F1B2D; letter-spacing: -0.3px; font-variant-numeric: tabular-nums; }
+  .v2a-row-req { font-size: 12px; font-weight: 800; color: #9A3E24; letter-spacing: -0.2px; font-variant-numeric: tabular-nums; }
+  .v2a-row-l3 { font-size: 11px; font-weight: 600; color: #7A8494; letter-spacing: -0.1px; }
+  .v2a-tag { flex: 0 0 auto; display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px; font-size: 10.5px; font-weight: 800; }
+  .v2a-tag-bargain { border: 1px solid rgba(198, 93, 59, .34); background: rgba(198, 93, 59, .10); color: #A4452A; }
+  .v2a-vchip { flex: 0 0 auto; display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 11px; font-weight: 900; letter-spacing: 0.1px; }
+  .v2a-vc-safe { background: linear-gradient(180deg, #2F9E6B 0%, #237E55 60%, #1B6645 100%); color: #F0FFF7; }
+  .v2a-vc-warn { background: linear-gradient(180deg, #D36A44 0%, #BC5331 60%, #A8462A 100%); color: #FFF5EE; }
+  .v2a-vc-risk { background: linear-gradient(180deg, #B7362F 0%, #96261F 60%, #7A1A15 100%); color: #FFF3F1; }
+  .v2a-more { width: 100%; height: 48px; margin-top: 10px; border-radius: 15px; border: 1px solid rgba(15, 27, 45, .14); background: #FFFDF8; color: #0F1B2D; font-family: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; }
+  .v2a-empty { padding: 14px 0 4px; }
+  .v2a-empty b { display: block; font-size: 18px; font-weight: 900; color: #FFFFFF; letter-spacing: -0.4px; }
+  .v2a-empty p { margin-top: 6px; font-size: 13px; font-weight: 600; color: #93A5BC; }
+  .v2a-empty .v2a-cta { margin-top: 16px; }
+
+  /* 버틸 수 있는 집 요약 */
+  .v2a-sv-head { margin-top: 12px; display: flex; align-items: center; gap: 8px; }
+  .v2a-sv-head .v2a-verdict { margin-left: auto; }
+  .v2a-sv-mid { margin-top: 18px; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+  .v2a-sv-num b { font-size: 62px; font-weight: 900; letter-spacing: -2.4px; line-height: 0.95; color: #FFFFFF; font-variant-numeric: tabular-nums; }
+  .v2a-sv-num small { font-size: 15px; font-weight: 800; color: #D8B878; margin-left: 6px; letter-spacing: -0.2px; }
+  .v2a-sv-pct { text-align: right; padding-bottom: 4px; flex: 0 0 auto; }
+  .v2a-sv-pct span { display: block; font-size: 11.5px; font-weight: 700; color: #93A5BC; }
+  .v2a-sv-pct b { font-size: 24px; font-weight: 900; color: #FF9E7C; letter-spacing: -0.6px; font-variant-numeric: tabular-nums; }
+  .v2a-sv-gauge { position: relative; margin-top: 12px; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .12); }
+  .v2a-sv-gauge i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: linear-gradient(90deg, #B64C2D 0%, #E58A63 100%); }
+  .v2a-sv-gauge s { position: absolute; left: 42%; top: -3px; bottom: -3px; width: 1.5px; background: rgba(240, 217, 168, .9); border-radius: 2px; }
+  .v2a-sv-ledger { margin-top: 12px; }
+  .v2a-sv-bands { margin-top: 16px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .v2a-band { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 4px 9px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .045); font-family: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .v2a-band span { font-size: 11.5px; font-weight: 800; color: #C9D4E2; }
+  .v2a-band b { font-size: 15px; font-weight: 900; letter-spacing: -0.3px; color: #FFFFFF; font-variant-numeric: tabular-nums; }
+  .v2a-band.on { border-color: rgba(216, 184, 120, .8); background: rgba(216, 184, 120, .14); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1); }
+  .v2a-band.v2a-bs-safe b { color: #8BD8AC; }
+  .v2a-band.v2a-bs-warn b { color: #FFB48F; }
+  .v2a-band.v2a-bs-risk b { color: #FF9C93; }
+  .v2a-sv-price { font-size: 34px; font-weight: 900; letter-spacing: -1.2px; color: #FFFFFF; margin-top: 2px; }
+  .v2a-sv-note { margin-top: 10px; font-size: 12.5px; font-weight: 700; color: #C3CFDF; line-height: 1.5; word-break: keep-all; }
+  .v2a-svcard .v2a-ledger { color: #8FA1B8; }
+  .v2a-svcard .v2a-ledger b { color: #E4EAF2; }
+  .v2a-svcard .v2a-ledger .op { color: #5F7089; }
+  .v2a-svcard .v2a-ledger .res { color: #EBCB93; }
+
+  /* 내 정보 입력: 기존 #filterPanel 을 이 자리로 옮겨 V2A 톤으로 입힌다 */
+  .v2a-inlead { padding: 4px 4px 10px; }
+  .v2a-inkick { display: inline-block; font-size: 11.5px; font-weight: 800; letter-spacing: 0.1px; color: #9C7B3C; }
+  .v2a-inlead p { margin-top: 4px; font-size: 13px; font-weight: 700; color: #5B6576; letter-spacing: -0.2px; }
+  .v2a-inhost { min-height: 80px; }
+  .v2a-incta { position: sticky; bottom: 0; z-index: 5; margin: 14px -16px 0; padding: 16px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+    background: linear-gradient(180deg, rgba(244, 239, 230, 0) 0%, rgba(244, 239, 230, .96) 34%, #F4EFE6 100%); }
+  #v2aViewInput #filterPanel { background: linear-gradient(160deg, #17283F 0%, #0F1B2D 55%, #0A1220 100%); border: 1px solid rgba(216, 184, 120, .26); border-radius: 22px; padding: 18px 15px 16px;
+    box-shadow: 0 18px 32px -20px rgba(10, 18, 32, .7), inset 0 1px 0 rgba(255, 255, 255, .07); }
+  #v2aViewInput #filterPanel .step-num { background: rgba(216, 184, 120, .14); color: #EBCB93; border-color: rgba(216, 184, 120, .44); }
+  #v2aViewInput #filterPanel .step-lbl { color: #DCE4EE; }
+  #v2aViewInput #filterPanel .seg-btn, #v2aViewInput #filterPanel .reg-btn, #v2aViewInput #filterPanel .bud-btn { border-color: rgba(255, 255, 255, .13); background: rgba(255, 255, 255, .045); color: #DCE4EE; }
+  #v2aViewInput #filterPanel .seg-btn.active, #v2aViewInput #filterPanel .reg-btn.active, #v2aViewInput #filterPanel .bud-btn.active { background: linear-gradient(135deg, #F0D9A8 0%, #D8B878 55%, #B78D46 100%); border-color: #E9CD96; color: #2A1C07; box-shadow: 0 6px 14px -8px rgba(216, 184, 120, .6); }
+  #v2aViewInput #filterPanel .goal-btn { border-color: rgba(255, 255, 255, .13); background: rgba(255, 255, 255, .045); color: #DCE4EE; }
+  #v2aViewInput #filterPanel .goal-btn.active { border-color: #D8B878; background: rgba(216, 184, 120, .16); color: #EBCB93; }
+  #v2aViewInput #filterPanel .first-home-btn { border-color: rgba(216, 184, 120, .34); background: rgba(216, 184, 120, .08); color: #F3E7C8; }
+  #v2aViewInput #filterPanel .first-home-btn.active { background: linear-gradient(135deg, #FBE7AC 0%, #E8C56A 100%); border-color: #FBE7AC; color: #241707; }
+  #v2aViewInput #filterPanel .loan-hint { color: #8FA1B8; white-space: normal !important; line-height: 1.5; }
+  #v2aViewInput #filterPanel .hh300-toggle { border-color: rgba(255, 255, 255, .13); background: rgba(255, 255, 255, .045); color: #DCE4EE; }
+  #v2aViewInput #filterPanel .hh300-toggle.active { border-color: #D8B878; background: rgba(216, 184, 120, .16); color: #EBCB93; }
+  #v2aViewInput #filterPanel .hh300-hint { color: #8FA1B8; }
+  #v2aViewInput #filterPanel .custom-cash-wrap { background: rgba(7, 12, 22, .85); border-color: rgba(216, 184, 120, .34); }
+  #v2aViewInput #filterPanel .custom-cash-wrap input[type="range"] { accent-color: #D8B878; }
+  #v2aViewInput #filterPanel .filter-apply-row { display: none; }
+  #v2aViewInput #filterPanel > div:last-child { color: #7E90A8 !important; white-space: normal !important; padding: 0 2px; }
+
+  /* 성적표 카드: 기존 #flexCard · #flexShareBar 를 이 자리로 옮겨 온다 */
+  #v2aViewCard { padding-top: 16px; }
+  #v2aCardHost { min-height: 120px; }
+
+  @media (max-width: 360px) {
+    .v2a-by-num b { font-size: 56px; }
+    .v2a-sv-num b { font-size: 54px; }
+    .v2a-subtitle { font-size: 15px; }
   }
 '''
 
