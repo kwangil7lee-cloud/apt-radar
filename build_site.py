@@ -4544,11 +4544,13 @@ function saveFilterState() {
     if (typeof pristineLanding !== "undefined" && pristineLanding) return;
     // V2A 홈(첫화면)이 떠 있는 동안에는 기본 조건으로 주소창·저장 조건을 덮어쓰지 않는다 (새로고침해도 홈 유지)
     if (typeof v2aHomeActive === "function" && v2aHomeActive()) return;
-    var st = { mode: curMode, reg: curRegion, cash: curCash, goal: curGoal, inc: curIncome, net: curNetMonthly, houses: curHouses, first: curFirstHome ? 1 : 0, hh300: curHh300 ? 1 : 0 };
+    var st = { mode: curMode, reg: curRegion, cash: curCash, goal: curGoal, inc: curIncome, net: curNetMonthly, houses: curHouses, first: curFirstHome ? 1 : 0, hh300: curHh300 ? 1 : 0, sggs: (typeof curSggs !== "undefined" && curSggs) ? curSggs.slice() : [] };
     localStorage.setItem("jikno_filter_state", JSON.stringify(st));
     var params = new URLSearchParams(location.search);
     params.set("mode", curMode);
     params.set("reg", curRegion);
+    if (typeof curSggs !== "undefined" && curSggs && curSggs.length) params.set("sggs", curSggs.join(","));
+    else params.delete("sggs");
     params.set("cash", String(curCash));
     params.set("goal", curGoal);
     params.set("houses", String(curHouses));
@@ -4571,8 +4573,22 @@ function restoreFilterState() {
     var rawMode = params.get("mode") || saved.mode || "LIVE";
     curMode = rawMode === "GAP" ? "GAP" : "LIVE";
     var rawReg = params.get("reg") || saved.reg || "ALL";
-    if (["ALL", "SEOUL", "METRO", "BUSAN", "DAEGU", "DAEJEON", "GWANGJU", "ULSAN", "LOCAL", "GYEONGGI", "INCHEON"].indexOf(rawReg) === -1) rawReg = "ALL";
+    if (typeof canonicalRegion === "function") {
+      rawReg = canonicalRegion(rawReg);
+    } else if (["ALL", "SEOUL", "METRO", "BUSAN", "DAEGU", "DAEJEON", "GWANGJU", "ULSAN", "LOCAL", "GYEONGGI", "INCHEON"].indexOf(rawReg) === -1) {
+      rawReg = "ALL";
+    }
     curRegion = rawReg;
+    // 43행: 시·군·구 다중 선택 복원 — URL 에 reg 만 명시되고 sggs 가 없으면 저장 sggs 는 이어받지 않는다
+    var rawSggs = params.get("sggs");
+    if (rawSggs === null) rawSggs = (params.get("reg") !== null) ? "" : (saved.sggs || "");
+    if (Object.prototype.toString.call(rawSggs) === "[object Array]") rawSggs = rawSggs.join(",");
+    var __sggParsed = [];
+    String(rawSggs || "").split(",").forEach(function(sg) {
+      sg = String(sg || "").replace(/[<>"'`]/g, "").trim().slice(0, 24);
+      if (sg && __sggParsed.indexOf(sg) === -1 && __sggParsed.length < 80) __sggParsed.push(sg);
+    });
+    curSggs = __sggParsed.sort();
     // URL 쿼리가 명시돼 있으면 localStorage 저장 조건보다 우선 적용한다 (cash=0도 그대로 인정)
     var cashRaw = params.get("cash");
     if (cashRaw === null || cashRaw === "") cashRaw = (saved.cash !== undefined && saved.cash !== null) ? String(saved.cash) : "30000";
@@ -4601,8 +4617,11 @@ function restoreFilterState() {
 
     document.getElementById("m-LIVE").classList.toggle("active", curMode === "LIVE");
     document.getElementById("m-GAP").classList.toggle("active", curMode === "GAP");
+    var __regCodes = (typeof parseRegionCodes === "function") ? parseRegionCodes(curRegion) : [];
+    var __regOn = __regCodes.length ? __regCodes : ["ALL"];
     document.querySelectorAll(".reg-btn").forEach(function(el) {
-      el.classList.toggle("active", el.getAttribute("data-r") === curRegion);
+      var __r = el.getAttribute("data-r");
+      el.classList.toggle("active", (__r === "ALL") ? __regOn.indexOf("ALL") !== -1 : __regOn.indexOf(__r) !== -1);
     });
     document.querySelectorAll(".goal-btn").forEach(function(el) {
       el.classList.toggle("active", el.getAttribute("data-g") === curGoal);
@@ -4632,6 +4651,7 @@ function restoreFilterState() {
     document.getElementById("cashNum").value = curCash;
     document.getElementById("cashRange").value = clampCashValue(curCash);
     document.getElementById("customCashLabel").innerText = fmtEok(curCash);
+    try { if (typeof renderRegionPicker === "function") renderRegionPicker(); } catch (e3) {}
   } catch (e) {}
 }
 
@@ -4801,6 +4821,7 @@ function buildConditionLinkForCond(cond, opts) {
   var params = new URLSearchParams();
   params.set("mode", cond.mode);
   params.set("reg", cond.reg);
+  if (cond.sggs && cond.sggs.length) params.set("sggs", cond.sggs.join(","));
   params.set("cash", String(cond.cash));
   params.set("goal", cond.goal);
   params.set("inc", String(cond.inc));
@@ -4891,6 +4912,7 @@ function shareSheetLink() {
 
 
 var curSgg = "ALL";
+var curSggs = []; // 43행: 시·군·구 다중 선택(경기·인천 분리) — 저장 조건(jikno_saved_condition.sggs)에 함께 저장
 var curAreaF = "ALL";
 var curAgeF = "ALL";
 var curHhF = 0;
@@ -4899,6 +4921,7 @@ var curSortF = "DEFAULT";
 
 var REGION_GYEONGGI_PREFIXES = ["수원시","용인시","성남시","화성시","하남시","고양시","안양시","안산시","광명시","부천시","평택시","남양주시","김포시","파주시","시흥시","의정부시","구리시","군포시","의왕시","광주시","오산시","이천시","안성시","양주시","포천시","여주시","동두천시","과천시","가평군","양평군","연천군"];
 var REGION_INCHEON_PREFIXES = ["연수구","남동구","부평구","계양구","미추홀구","강화군","옹진군","검단구","영종구","제물포구","서해구","서구","중구","동구"];
+var REGION_CODES = ["SEOUL", "GYEONGGI", "INCHEON", "BUSAN", "DAEGU", "DAEJEON", "GWANGJU", "ULSAN", "LOCAL"];
 function regionHasPrefix(sgg, prefixes) {
   var s = String(sgg || "");
   for (var i = 0; i < prefixes.length; i++) {
@@ -4907,7 +4930,32 @@ function regionHasPrefix(sgg, prefixes) {
   }
   return false;
 }
-function matchRegion(d, reg) {
+// 43행: 지역 다중 선택 — 예전 저장값·기존 링크의 "METRO" 는 경기+인천 둘 다 선택한 것으로 해석하고,
+// 경기+인천이 함께 선택된 상태는 다시 "METRO" 로 정규화해 구 링크·구 저장값과 호환한다.
+function parseRegionCodes(reg) {
+  var s = String(reg == null ? "" : reg).toUpperCase().trim();
+  if (!s || s === "ALL") return [];
+  var picked = {};
+  var parts = s.split(/[+,]/);
+  for (var i = 0; i < parts.length; i++) {
+    var p = parts[i].replace(/[^A-Z]/g, "");
+    if (!p || p === "ALL") continue;
+    if (p === "METRO") { picked.GYEONGGI = true; picked.INCHEON = true; }
+    else if (p === "ETC") picked.LOCAL = true;
+    else if (REGION_CODES.indexOf(p) !== -1) picked[p] = true;
+  }
+  var out = [];
+  for (var c = 0; c < REGION_CODES.length; c++) if (picked[REGION_CODES[c]]) out.push(REGION_CODES[c]);
+  if (out.length >= REGION_CODES.length) return [];
+  return out;
+}
+function canonicalRegion(reg) {
+  var codes = parseRegionCodes(reg);
+  if (!codes.length) return "ALL";
+  if (codes.length === 2 && codes.indexOf("GYEONGGI") !== -1 && codes.indexOf("INCHEON") !== -1) return "METRO";
+  return codes.join(",");
+}
+function matchSingleRegion(d, reg) {
   if (reg === "ALL") return true;
   if (reg === "SEOUL" || reg === "BUSAN") return d[1] === reg;
   if (reg === "GYEONGGI") return d[1] === "METRO" && regionHasPrefix(d[2], REGION_GYEONGGI_PREFIXES);
@@ -4927,6 +4975,19 @@ function matchRegion(d, reg) {
   }
   return d[1] === reg;
 }
+function matchRegion(d, reg) {
+  var codes = parseRegionCodes(reg);
+  if (!codes.length) return true;
+  for (var i = 0; i < codes.length; i++) if (matchSingleRegion(d, codes[i])) return true;
+  return false;
+}
+// 43행: 시·군·구 다중 선택 — 선택이 없으면 모두 통과, 있으면 고른 시·군·구만 통과.
+function matchSgg(d, sggs) {
+  if (!sggs || !sggs.length) return true;
+  var sg = String((d && d[2]) || "").trim();
+  for (var i = 0; i < sggs.length; i++) if (String(sggs[i]) === sg) return true;
+  return false;
+}
 
 function updateSggOptions() {
   var sel = document.getElementById("sggSelect");
@@ -4943,6 +5004,119 @@ function updateSggOptions() {
     html += '<option value="' + keys[j] + '"' + (curSgg === keys[j] ? ' selected' : '') + '>' + keys[j] + '</option>';
   }
   sel.innerHTML = html;
+}
+
+/* ── 43행: 지역 선택 UI — 경기/인천 분리 버튼 · 시·군·구 다중 선택 칩(저장 조건 반영) ── */
+function regionActiveCodes() {
+  var codes = parseRegionCodes(curRegion);
+  return codes.length ? codes : ["ALL"];
+}
+function syncRegionButtons() {
+  if (typeof document === "undefined" || !document.querySelectorAll) return;
+  var codes = regionActiveCodes();
+  var allOn = codes.indexOf("ALL") !== -1;
+  var nodes = document.querySelectorAll(".reg-btn");
+  for (var i = 0; i < nodes.length; i++) {
+    var el = nodes[i];
+    var r = el.getAttribute ? el.getAttribute("data-r") : "";
+    var on = (r === "ALL") ? allOn : (!allOn && codes.indexOf(r) !== -1);
+    if (el.classList) el.classList.toggle("active", on);
+    if (el.setAttribute) el.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+}
+function regionSggList() {
+  var counts = {}, names = [];
+  if (typeof ROWS === "undefined" || !ROWS || !ROWS.length) return [];
+  if (!parseRegionCodes(curRegion).length) return [];
+  for (var i = 0; i < ROWS.length; i++) {
+    var d = ROWS[i];
+    if (!d || !d[2]) continue;
+    if (!matchRegion(d, curRegion)) continue;
+    var sg = String(d[2]);
+    if (!counts[sg]) { counts[sg] = 0; names.push(sg); }
+    counts[sg]++;
+  }
+  names.sort(function(a, b) { return (counts[b] - counts[a]) || (a < b ? -1 : (a > b ? 1 : 0)); });
+  var out = [];
+  for (var j = 0; j < names.length; j++) out.push({ sgg: names[j], count: counts[names[j]] });
+  return out;
+}
+function renderRegionPicker() {
+  if (typeof document === "undefined" || !document.getElementById) return;
+  syncRegionButtons();
+  var box = document.getElementById("regSggBox");
+  var chips = document.getElementById("regSggChips");
+  if (!box || !chips) return;
+  var codes = parseRegionCodes(curRegion);
+  if (!codes.length) { box.hidden = true; chips.innerHTML = ""; return; }
+  var list = regionSggList();
+  var sel = (typeof curSggs !== "undefined" && curSggs && curSggs.length) ? curSggs : [];
+  function esc(s) { return (typeof escHtml === "function") ? escHtml(String(s)) : String(s); }
+  var html = [];
+  for (var i = 0; i < list.length; i++) {
+    var sg = list[i].sgg;
+    var on = sel.indexOf(sg) !== -1;
+    html.push('<button type="button" class="sgg-chip' + (on ? " on" : "") + '" data-sgg="' + esc(sg) + '" aria-pressed="' + (on ? "true" : "false") + '" onclick="toggleSgg(this.getAttribute(\'data-sgg\'))">' + esc(sg) + ' <b>' + list[i].count.toLocaleString() + '</b></button>');
+  }
+  box.hidden = false;
+  chips.innerHTML = html.join("");
+  var lbl = document.getElementById("regSggLbl");
+  if (lbl) lbl.textContent = (typeof filterRegionLabel === "function" ? filterRegionLabel(curRegion) : "") + " 시·군·구";
+  var clr = document.getElementById("regSggClear");
+  if (clr) { clr.hidden = !sel.length; clr.textContent = sel.length ? ("선택 해제 (" + sel.length + ")") : "선택 해제"; }
+  var sum = document.getElementById("regSggSum");
+  if (sum) sum.textContent = sel.length ? (sel.length + "곳 선택 · " + sel.join(", ")) : "";
+}
+function sggsStillInRegion(sggs, reg) {
+  if (!sggs || !sggs.length) return [];
+  if (typeof ROWS === "undefined" || !ROWS) return [];
+  var keep = [];
+  for (var i = 0; i < ROWS.length; i++) {
+    var d = ROWS[i];
+    if (!d || !d[2]) continue;
+    var sg = String(d[2]);
+    if (sggs.indexOf(sg) === -1) continue;
+    if (matchRegion(d, reg) && keep.indexOf(sg) === -1) keep.push(sg);
+  }
+  return keep;
+}
+function toggleRegion(code) {
+  code = String(code || "ALL").toUpperCase();
+  if (code === "ALL") {
+    curRegion = "ALL";
+    curSggs = [];
+  } else {
+    if (code === "METRO") code = "GYEONGGI";
+    var cur = parseRegionCodes(curRegion);
+    var idx = cur.indexOf(code);
+    if (idx !== -1) cur.splice(idx, 1); else cur.push(code);
+    curRegion = canonicalRegion(cur.join(","));
+    curSggs = sggsStillInRegion(curSggs, curRegion);
+  }
+  curSgg = "ALL";
+  try { updateSggOptions(); } catch (e) {}
+  renderRegionPicker();
+  showLimit = 25;
+  renderAll();
+}
+function toggleSgg(name) {
+  name = String(name || "").trim();
+  if (!name) return;
+  if (typeof curSggs === "undefined" || !curSggs) curSggs = [];
+  var idx = curSggs.indexOf(name);
+  if (idx !== -1) curSggs.splice(idx, 1); else curSggs.push(name);
+  curSggs = curSggs.slice().sort();
+  curSgg = "ALL";
+  renderRegionPicker();
+  showLimit = 25;
+  renderAll();
+}
+function clearSggs() {
+  curSggs = [];
+  curSgg = "ALL";
+  renderRegionPicker();
+  showLimit = 25;
+  renderAll();
 }
 
 function toggleAdvPanel() {
@@ -4965,8 +5139,28 @@ function toggleHh300() {
 }
 
 function filterRegionLabel(r) {
-  var m = { ALL: "전국", SEOUL: "서울", METRO: "경기·인천", BUSAN: "부산", DAEGU: "대구", DAEJEON: "대전", GWANGJU: "광주", ULSAN: "울산", LOCAL: "기타 지방", GYEONGGI: "경기", INCHEON: "인천" };
-  return m[r] || r;
+  var m = { ALL: "전국", SEOUL: "서울", METRO: "경기·인천", BUSAN: "부산", DAEGU: "대구", DAEJEON: "대전", GWANGJU: "광주", ULSAN: "울산", LOCAL: "기타 지방", ETC: "기타 지방", GYEONGGI: "경기", INCHEON: "인천" };
+  var s = String(r == null ? "ALL" : r).toUpperCase().trim();
+  if (!s || s === "ALL") return m.ALL;
+  if (m[s]) return m[s];
+  var out = [];
+  var parts = s.split(/[+,]/);
+  for (var i = 0; i < parts.length; i++) {
+    var p = parts[i].trim();
+    if (!p) continue;
+    if (p === "METRO") { if (out.indexOf("경기") === -1) out.push("경기"); if (out.indexOf("인천") === -1) out.push("인천"); }
+    else if (m[p]) { if (out.indexOf(m[p]) === -1) out.push(m[p]); }
+    else if (out.indexOf(p) === -1) out.push(p);
+  }
+  return out.length ? out.join("·") : s;
+}
+function filterSggLabel(sggs) {
+  if (!sggs || !sggs.length) return "";
+  if (typeof sggs === "string") sggs = sggs.split(",");
+  var list = [];
+  for (var i = 0; i < sggs.length; i++) { var s = String(sggs[i] || "").trim(); if (s) list.push(s); }
+  if (!list.length) return "";
+  return list.length === 1 ? list[0] : (list[0] + " 외 " + (list.length - 1) + "곳");
 }
 function filterGoalLabel(g) {
   var m = { MAX: "최대 가능", REBOUND: "알짜반등", BARGAIN: "급매", SURGE: "상한돌파", SAFE: "전세가율 안전", NEWBIG: "신축·대단지" };
@@ -5001,6 +5195,7 @@ function buildFilterSummary() {
   parts.push(curMode === "LIVE" ? "실거주" : "전세 낀 갭");
   var regTxt = filterRegionLabel(curRegion);
   if (curSgg && curSgg !== "ALL") regTxt += " " + curSgg;
+  else if (typeof curSggs !== "undefined" && curSggs && curSggs.length) regTxt += " " + filterSggLabel(curSggs);
   parts.push(regTxt);
   parts.push(filterCashLabel(curCash));
   parts.push(houseCondLabel(curHouses, curFirstHome));
@@ -5122,6 +5317,7 @@ function onSubFilterChange() {
 
 function passAdvFilters(d) {
   if (curSgg !== "ALL" && d[2] !== curSgg) return false;
+  if (typeof curSggs !== "undefined" && curSggs && curSggs.length && typeof matchSgg === "function" && !matchSgg(d, curSggs)) return false;
   var area = Number(d[25] || 0);
   if (curAreaF === "S" && !(area > 0 && area <= 59.99)) return false;
   if (curAreaF === "M" && !(area > 59.99 && area <= 84.99)) return false;
@@ -5157,6 +5353,7 @@ window.onFullRowsLoaded = function() {
     isFullLoaded = true;
     if (typeof __flexCache !== "undefined") { __flexCache = { rowsRef: null, key: "", report: null }; }
     updateSggOptions();
+    try { if (typeof renderRegionPicker === "function") renderRegionPicker(); } catch (e) {}
     renderAll();
     // 등급 카드(로딩 스켈레톤 → 실제 카드)는 데이터 로딩이 끝난 즉시 다시 그린다
     if (typeof renderFlexCard === "function") renderFlexCard();
@@ -5189,6 +5386,7 @@ window.onLiteRowsLoaded = function() {
     rebuildMap();
     if (typeof __flexCache !== "undefined") { __flexCache = { rowsRef: null, key: "", report: null }; }
     updateSggOptions();
+    try { if (typeof renderRegionPicker === "function") renderRegionPicker(); } catch (e) {}
     renderAll();
     if (typeof renderFlexCard === "function") renderFlexCard();
   } catch (e) {}
@@ -5291,14 +5489,11 @@ function setMode(m) {
 }
 
 function setRegion(r) {
-  curRegion = r;
+  curRegion = canonicalRegion(r);
   curSgg = "ALL";
-  updateSggOptions();
-  curSgg = "ALL";
-  updateSggOptions();
-  document.querySelectorAll(".reg-btn").forEach(function(el) {
-    el.classList.toggle("active", el.getAttribute("data-r") === r);
-  });
+  curSggs = [];
+  try { updateSggOptions(); } catch (e) {}
+  renderRegionPicker();
   showLimit = 25;
   renderAll();
 }
@@ -5735,8 +5930,25 @@ function fmtSavedDate(iso) {
 function sanitizeCond(c) {
   c = (c && typeof c === "object") ? c : {};
   var mode = (c.mode === "GAP") ? "GAP" : "LIVE";
-  var reg = String(c.reg == null ? "ALL" : c.reg).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 20) || "ALL";
-  if (["ALL", "SEOUL", "METRO", "BUSAN", "DAEGU", "DAEJEON", "GWANGJU", "ULSAN", "LOCAL", "GYEONGGI", "INCHEON"].indexOf(reg) === -1) reg = "ALL";
+  var regRaw = String(c.reg == null ? "ALL" : c.reg);
+  var reg = (typeof canonicalRegion === "function") ? canonicalRegion(regRaw) : regRaw.replace(/[^A-Za-z0-9_,-]/g, "").slice(0, 80).toUpperCase();
+  if (["ALL", "SEOUL", "METRO", "BUSAN", "DAEGU", "DAEJEON", "GWANGJU", "ULSAN", "LOCAL", "GYEONGGI", "INCHEON"].indexOf(reg) === -1) {
+    if (reg.indexOf(",") !== -1) {
+      var okRegs = ["SEOUL", "GYEONGGI", "INCHEON", "BUSAN", "DAEGU", "DAEJEON", "GWANGJU", "ULSAN", "LOCAL"];
+      var validRegs = reg.split(",").filter(function(x) { return okRegs.indexOf(x) !== -1; });
+      reg = validRegs.length ? validRegs.join(",") : "ALL";
+    } else reg = "ALL";
+  }
+  var sggs = [];
+  var rawSggs = c.sggs;
+  if (typeof rawSggs === "string") rawSggs = rawSggs.split(",");
+  if (rawSggs && rawSggs.length) {
+    for (var si = 0; si < rawSggs.length && sggs.length < 80; si++) {
+      var sg = String(rawSggs[si] == null ? "" : rawSggs[si]).replace(/[<>"'`]/g, "").trim().slice(0, 24);
+      if (sg && sggs.indexOf(sg) === -1) sggs.push(sg);
+    }
+    sggs.sort();
+  }
   var cash = Number(c.cash);
   if (!isFinite(cash) || cash < 0) cash = 0;
   cash = Math.round(cash);
@@ -5751,14 +5963,15 @@ function sanitizeCond(c) {
   var hh300 = (c.hh300 === undefined || c.hh300 === null) ? true : !(c.hh300 === 0 || c.hh300 === "0" || c.hh300 === false || c.hh300 === "false");
   var net = Number(c.net);
   if (!isFinite(net) || net < 0) net = 0;
-  return { mode: mode, reg: reg, cash: cash, houses: houses, first: first, inc: inc, goal: goal, hh300: hh300, net: Math.round(net) };
+  return { mode: mode, reg: reg, sggs: sggs, cash: cash, houses: houses, first: first, inc: inc, goal: goal, hh300: hh300, net: Math.round(net) };
 }
 function currentCond() {
-  return sanitizeCond({ mode: curMode, reg: curRegion, cash: curCash, houses: curHouses, first: curFirstHome, inc: curIncome, goal: curGoal, hh300: curHh300, net: curNetMonthly });
+  return sanitizeCond({ mode: curMode, reg: curRegion, cash: curCash, houses: curHouses, first: curFirstHome, inc: curIncome, goal: curGoal, hh300: curHh300, net: curNetMonthly,
+    sggs: (typeof curSggs !== "undefined" && curSggs) ? curSggs : [] });
 }
 function condKey(c) {
   c = sanitizeCond(c);
-  return [c.mode, c.reg, c.cash, c.houses, c.first ? 1 : 0, c.inc, c.goal, c.hh300 ? 1 : 0, c.net].join("|");
+  return [c.mode, c.reg, c.cash, c.houses, c.first ? 1 : 0, c.inc, c.goal, c.hh300 ? 1 : 0, c.net, (c.sggs || []).join(",")].join("|");
 }
 function shortCashText(v) {
   v = Math.round(Number(v) || 0);
@@ -5803,6 +6016,7 @@ function passGoalFilter(d, goal) {
 function passCoreFilters(d, cond) {
   if (!d) return false;
   if (!matchRegion(d, cond.reg)) return false;
+  if (typeof matchSgg === "function" && !matchSgg(d, cond.sggs)) return false;
   if (cond.hh300 && Number(d[5] || 0) < 300) return false;
   if (cond.mode === "GAP" && Number(d[8] || 0) <= 0) return false;
   if (!passGoalFilter(d, cond.goal)) return false;
@@ -5878,6 +6092,7 @@ function buildConditionSnapshot(cond) {
     var d = ROWS[i];
     if (!d) continue;
     if (!matchRegion(d, c.reg)) continue;
+    if (typeof matchSgg === "function" && !matchSgg(d, c.sggs)) continue;
     if (c.hh300 && Number(d[5] || 0) < 300) continue;
     var sale = Number(d[6]) || 0;
     var jeonse = Number(d[7]) || 0;
@@ -6073,10 +6288,11 @@ function renderThresholdCard() {
 function applyCondToCurrent(c) {
   c = sanitizeCond(c);
   curMode = c.mode; curRegion = c.reg; curCash = c.cash; curHouses = c.houses; curFirstHome = c.first ? 1 : 0; curIncome = c.inc; curGoal = c.goal; curNetMonthly = c.net; curHh300 = c.hh300;
+  curSggs = (c.sggs && c.sggs.length) ? c.sggs.slice() : [];
   curSgg = "ALL"; curAreaF = "ALL"; curAgeF = "ALL"; curHhF = 0; curPriceF = "ALL"; curSortF = "DEFAULT";
   var elM = document.getElementById("m-LIVE"); if (elM) elM.classList.toggle("active", curMode === "LIVE");
   var elG = document.getElementById("m-GAP"); if (elG) elG.classList.toggle("active", curMode === "GAP");
-  document.querySelectorAll(".reg-btn").forEach(function(el) { el.classList.toggle("active", el.getAttribute("data-r") === curRegion); });
+  syncRegionButtons();
   document.querySelectorAll(".goal-btn").forEach(function(el) { el.classList.toggle("active", el.getAttribute("data-g") === curGoal); });
   document.querySelectorAll(".house-btn").forEach(function(el) { el.classList.toggle("active", parseInt(el.getAttribute("data-h"), 10) === curHouses); });
   syncFirstHomeBtn();
@@ -6097,6 +6313,7 @@ function applyCondToCurrent(c) {
   var sortSel = document.getElementById("sortSelect"); if (sortSel) sortSel.value = "DEFAULT";
   var advBtn = document.getElementById("advToggleBtn"); if (advBtn) advBtn.innerText = "세부 필터 ▾";
   updateSggOptions();
+  renderRegionPicker();
   showLimit = 25;
   renderAll();
 }
@@ -6108,7 +6325,7 @@ function applySavedCondition() {
 }
 function buildConditionSummaryBase(cond) {
   cond = sanitizeCond(cond);
-  var head = (cond.mode === "LIVE" ? "실거주" : "갭투자") + " · " + filterRegionLabel(cond.reg) + (cond.first ? " · 생애최초" : (cond.houses >= 2 ? " · " + filterHouseLabel(cond.houses) : ""));
+  var head = (cond.mode === "LIVE" ? "실거주" : "갭투자") + " · " + filterRegionLabel(cond.reg) + ((cond.sggs && cond.sggs.length && typeof filterSggLabel === "function") ? " " + filterSggLabel(cond.sggs) : "") + (cond.first ? " · 생애최초" : (cond.houses >= 2 ? " · " + filterHouseLabel(cond.houses) : ""));
   return head + " | 현금 " + shortCashText(cond.cash) + "·" + shortIncomeText(cond.inc) + " 기준";
 }
 function copyConditionSummary() {
@@ -6139,6 +6356,10 @@ try {
         __savedCondLoaded = false;
         __cmpCache = { savedRef: null, rowsRef: null, key: "", result: null };
         renderNewOpenBanner();
+      }
+      if (e && e.key === "jikno_favs") {
+        updateFavBadge();
+        try { if (typeof V2A_ON !== "undefined" && V2A_ON && typeof V2A_VIEW !== "undefined" && V2A_VIEW === "watch") v2aRenderView("watch"); } catch (e2) {}
       }
     });
   }
@@ -6509,11 +6730,13 @@ function computeFlexReport(cond) {
   var report = null;
   withCond(cond, function() {
     var total = 0, regionTotal = 0, i, d;
+    var hasSggs = !!(cond.sggs && cond.sggs.length && typeof matchSgg === "function");
+    var isAllScope = (cond.reg === "ALL") && !hasSggs;
     for (i = 0; i < rows.length; i++) {
       d = rows[i];
       if (!flexUniverseOk(d, cond)) continue;
       total++;
-      if (cond.reg === "ALL" || matchRegion(d, cond.reg)) regionTotal++;
+      if (isAllScope || (matchRegion(d, cond.reg) && (!hasSggs || matchSgg(d, cond.sggs)))) regionTotal++;
     }
     if (total <= 0) return;
     var eligibleCount = 0, maxSale = 0, topRow = null, maxReq = 0, bargainCount = 0;
@@ -6538,17 +6761,17 @@ function computeFlexReport(cond) {
     var grade = flexGradeForPct(topPct);
     var nationalPct = (eligibleCount / total) * 100;
     var regionPct = regionTotal > 0 ? (eligibleCount / regionTotal) * 100 : 0;
-    var scopeLabel = (cond.reg === "ALL") ? "전국" : filterRegionLabel(cond.reg);
+    var scopeLabel = isAllScope ? "전국" : (filterRegionLabel(cond.reg) + (hasSggs && typeof filterSggLabel === "function" ? " " + filterSggLabel(cond.sggs) : ""));
     var reachEm = (topPct < 1) ? "1% 이내" : (Math.max(1, Math.round(topPct)) + "%");
     var reachText = "상위 " + reachEm + " 가격대까지 도달";
     var nationalText = "전국 " + total.toLocaleString() + "단지 중 " + flexPctText(nationalPct) + " 선택 가능";
-    var regionText = (cond.reg === "ALL") ? "" : (scopeLabel + " 단지 중 " + flexPctText(regionPct) + " 선택 가능");
+    var regionText = isAllScope ? "" : (scopeLabel + " 단지 중 " + flexPctText(regionPct) + " 선택 가능");
     // 긍정 타이틀: 지역 내 선택권 % → 월 상환 여유 → 전세가율 안전 → 급매 발견. 불안·감점 표현은 넣지 않는다.
     // 지역을 고르면 '지역 단지 중 OO% 선택 가능'을 항상 첫 타이틀로 보장하고,
     // 전국이면 다른 긍정 신호가 하나도 없을 때 선택권 타이틀을 최소 보장으로 넣는다(전국 선택률 문장 중복 방지).
     var positives = [];
-    var scopeTitle = (cond.reg === "ALL") ? ("전국 단지 중 " + flexPctText(nationalPct) + " 선택 가능") : regionText;
-    if (cond.reg !== "ALL") positives.push(scopeTitle);
+    var scopeTitle = isAllScope ? ("전국 단지 중 " + flexPctText(nationalPct) + " 선택 가능") : regionText;
+    if (!isAllScope) positives.push(scopeTitle);
     var psi = null;
     if (mode === "LIVE") { try { psi = calcStressInfo(topRow); } catch (e) { psi = null; } }
     if (psi) {
@@ -6573,7 +6796,7 @@ function computeFlexReport(cond) {
       topPct: topPct, reachEm: reachEm, reachText: reachText,
       nationalPct: nationalPct, nationalText: nationalText,
       regionPct: regionPct, regionText: regionText, scopeLabel: scopeLabel,
-      scopePct: (cond.reg === "ALL") ? nationalPct : regionPct,
+      scopePct: isAllScope ? nationalPct : regionPct,
       positives: positives,
       location: flexRegionLabel(topRow[2], topRow[1]),
       eligibleCount: eligibleCount, total: total, regionTotal: regionTotal,
@@ -7406,7 +7629,10 @@ function buildFlexCompareLink(cond) {
     "utm_source=share",
     "utm_campaign=compare_link"
   ];
-  var slug = String(c.reg).toLowerCase() + "-" + String(c.mode).toLowerCase() + (g ? "-" + g.toLowerCase() : "");
+  // 43행: 여러 지역을 함께 고른 경우(쉼표)는 정적 비교 페이지가 없으므로 전국(all) 페이지로 보낸다
+  var regSlug = String(c.reg).toLowerCase();
+  if (regSlug.indexOf(",") !== -1) regSlug = "all";
+  var slug = regSlug + "-" + String(c.mode).toLowerCase() + (g ? "-" + g.toLowerCase() : "");
   return FLEX_COMPARE_URL_BASE + "compare/" + slug + "?" + parts.join("&");
 }
 function buildFlexCompareText(r, cond, link) {
@@ -8011,6 +8237,7 @@ function toggleSheetFav() {
   updateFavBadge();
   syncSheetFavBtn();
   if (curView === "FAV") renderAll();
+  try { if (typeof V2A_ON !== "undefined" && V2A_ON && typeof V2A_VIEW !== "undefined" && V2A_VIEW === "watch") v2aRenderView("watch"); } catch (e) {}
 }
 
 // ── 임장 준비팩 Stage 2: 메인 상세 시트에서 임장 대상 저장 + 비교용 메타 스냅샷 ──
@@ -8594,12 +8821,17 @@ V2A_JS = r'''
    37행 3인 합의: ① 담백한 '내 월급 기준 컷' 톤 ② 성적표 카드 닥은 입력·저장 전 맨 뒤 비활성 → 저장 후 골드 활성
    ③ 단지 수는 ROWS.length 실데이터 바인딩(하드코딩 금지). 조건 쿼리·share/tax 무입력 랜딩·검색(q) 유입은 기존 흐름 유지.
    42행: 도크 4개는 body[data-v2a-view] 전용 화면(home | buy | survive | input | card)으로만 열고,
-   모든 서브 화면에 ← 홈(#v2aSubBar) 고정 · history.pushState/popstate 로 폰 물리 뒤로가기도 홈 복귀. */
+   모든 서브 화면에 ← 홈(#v2aSubBar) 고정 · history.pushState/popstate 로 폰 물리 뒤로가기도 홈 복귀.
+   43행: 단지 검색(search) · 관심 단지(watch) · 건의하기(feedback) 전용 화면과 홈 돋보기 · 하단 관심/임장/건의 · 1회성 업데이트 칩. */
 var V2A_ON = false;
 var V2A_MGMT_MAN = 60; // 관리비 월 가정(만 원) — build_site.py V2A_MGMT_MAN과 같은 값
 var __v2aCache = { rowsRef: null, key: "", data: null };
-var V2A_VIEW = "home"; // home | buy | survive | input | card — body[data-v2a-view] 단일 뷰 상태 머신
-var V2A_VIEW_TITLES = { buy: "살 수 있는 집", survive: "버틸 수 있는 집", input: "내 정보 입력", card: "성적표 카드" };
+var V2A_VIEW = "home"; // home | buy | survive | input | card | search | watch | feedback — body[data-v2a-view] 단일 뷰 상태 머신
+var V2A_VIEW_TITLES = { buy: "살 수 있는 집", survive: "버틸 수 있는 집", input: "내 정보 입력", card: "성적표 카드", search: "단지 검색", watch: "관심 단지", feedback: "건의하기" };
+var V2A_SEARCH_LIMIT = 20;
+var __v2aSearchCache = { rowsRef: null, q: null, data: null };
+var V2A_FB_CAT = "feature";
+var V2A_FB_SENDING = false;
 var V2A_BUY_REGION = "ALL";
 var V2A_BUY_DETAIL = false;
 var V2A_BUY_LIMIT = 20;
@@ -8747,7 +8979,9 @@ function v2aViewCond() {
   return sanitizeCond(sv ? sv.cond : currentCond());
 }
 function v2aCondLabel(cond, netMan) {
-  return "현금 " + shortCashText(cond.cash) + (netMan > 0 ? (" · 월 " + netMan.toLocaleString() + "만") : " · 소득 미입력");
+  var extra = "";
+  if (cond && cond.sggs && cond.sggs.length && typeof filterSggLabel === "function") extra = " · " + filterSggLabel(cond.sggs);
+  return "현금 " + shortCashText(cond.cash) + (netMan > 0 ? (" · 월 " + netMan.toLocaleString() + "만") : " · 소득 미입력") + extra;
 }
 function v2aRegionKey(d) {
   var g = d && d[1];
@@ -9005,7 +9239,249 @@ function v2aRenderSurvive() {
 function v2aRenderView(view) {
   if (view === "buy") v2aRenderBuy();
   else if (view === "survive") v2aRenderSurvive();
+  else if (view === "search") v2aRenderSearch();
+  else if (view === "watch") v2aRenderWatch();
+  else if (view === "feedback") v2aRenderFeedback();
   else if (view === "card") { try { if (typeof renderFlexCard === "function") renderFlexCard(); } catch (e) {} }
+}
+
+/* ── 43행: 단지 검색 전용 화면 ── */
+function v2aSearchRows(q) {
+  q = String(q || "").trim();
+  if (!q) {
+    var pop = [];
+    for (var i = 0; i < ROWS.length; i++) { var d = ROWS[i]; if (d && Number(d[5]) >= 1000) pop.push(d); }
+    pop.sort(function(a, b) {
+      if (Number(b[5]) !== Number(a[5])) return Number(b[5]) - Number(a[5]);
+      return Number(b[6] || 0) - Number(a[6] || 0);
+    });
+    return { popular: true, list: pop.slice(0, 30) };
+  }
+  var tokens = q.split(" ").map(cleanStr).filter(Boolean);
+  function isSubseq(query, str) {
+    var i = 0, j = 0;
+    while (i < query.length && j < str.length) { if (query[i] === str[j]) i++; j++; }
+    return i === query.length;
+  }
+  var out = [];
+  for (var k = 0; k < ROWS.length; k++) {
+    var r = ROWS[k];
+    if (!r) continue;
+    var guShort = String(r[2] || "").replace("구", "").replace("시", "");
+    var hay = cleanStr(String(r[2] || "") + " " + guShort + " " + String(r[3] || "") + " " + String(r[4] || ""));
+    var ok = true;
+    for (var t = 0; t < tokens.length; t++) {
+      var tk = tokens[t];
+      if (hay.indexOf(tk) !== -1) continue;
+      if (tk.length >= 2 && isSubseq(tk, hay)) continue;
+      ok = false; break;
+    }
+    if (ok) out.push(r);
+  }
+  out.sort(function(a, b) {
+    var sa = Number(a[6]) || 0, sb = Number(b[6]) || 0;
+    if (sb !== sa) return sb - sa;
+    return (Number(b[13]) || 0) - (Number(a[13]) || 0) || (Number(b[5]) || 0) - (Number(a[5]) || 0);
+  });
+  return { popular: false, list: out };
+}
+function v2aSearchRowHtml(d) {
+  var tag = (Number(d[13]) >= 70 || d[17] === "DROP" || d[17] === "KB_LOW") ? '<span class="v2a-tag v2a-tag-bargain">급매 ' + (Number(d[13]) || 0) + '점</span>' : "";
+  var area = (d[25] != null && d[25] !== "") ? ("전용 " + v2aEsc(d[25]) + "㎡") : "";
+  var ym = d[27] ? v2aEsc(String(d[27])) : "";
+  var foot = [area, ym].filter(Boolean).join(" · ");
+  var jr = Number(d[8]) > 0 ? ("전세가율 " + Number(d[8]) + "%") : "전세 없음";
+  return '<button type="button" class="v2a-row" data-v2a-open="' + v2aEsc(String(d[0])) + '">' +
+    '<span class="v2a-row-l1"><span class="v2a-row-loc">' + v2aEsc(String(d[2] || "") + " " + String(d[3] || "")) + " · " + fmtHhCount(d[5]) + '</span>' + tag + '</span>' +
+    '<span class="v2a-row-name">' + v2aEsc(d[4] || "") + '</span>' +
+    '<span class="v2a-row-l2"><span class="v2a-row-price">' + fmtEok(d[6]) + '</span><span class="v2a-row-req">' + jr + '</span></span>' +
+    '<span class="v2a-row-l3">' + foot + '</span>' +
+    '</button>';
+}
+function v2aRenderSearch() {
+  var resEl = document.getElementById("v2aSearchResults");
+  var metaEl = document.getElementById("v2aSearchMeta");
+  if (!resEl) return;
+  if (!v2aDataReady()) {
+    if (metaEl) metaEl.textContent = "";
+    resEl.innerHTML = '<div class="v2a-loading">불러오는 중…</div>';
+    return;
+  }
+  var inp = document.getElementById("v2aSearchInput");
+  var q = inp ? String(inp.value || "").trim() : "";
+  var clr = document.getElementById("v2aSearchClear");
+  if (clr) clr.hidden = !q;
+  if (__v2aSearchCache.rowsRef !== ROWS || __v2aSearchCache.q !== q) {
+    __v2aSearchCache = { rowsRef: ROWS, q: q, data: v2aSearchRows(q) };
+  }
+  var data = __v2aSearchCache.data;
+  var list = data.list || [];
+  var total = list.length;
+  if (metaEl) {
+    metaEl.innerHTML = data.popular
+      ? '<b>인기 대단지 TOP ' + total + '</b> · 1,000세대 이상 · 단지명·구·동을 입력해 보세요'
+      : '<b>검색 결과 ' + total.toLocaleString() + '곳</b> · 매매가 높은순 · 단지를 누르면 상세';
+  }
+  if (!total) {
+    resEl.innerHTML = '<div class="v2a-s-empty"><b>검색 결과가 없어요</b><p>띄어쓰기 없이 단지명이나 구·동 이름으로 다시 찾아보세요.</p></div>';
+    return;
+  }
+  var lim = Math.min(total, V2A_SEARCH_LIMIT);
+  var out = [];
+  for (var i = 0; i < lim; i++) out.push(v2aSearchRowHtml(list[i]));
+  var html = out.join("");
+  if (total > lim) html += '<button type="button" class="v2a-more" onclick="v2aMore(\'search\')">더 보기 (' + (total - lim).toLocaleString() + '곳 남음)</button>';
+  resEl.innerHTML = html;
+}
+function v2aSearchInput(val) {
+  var inp = document.getElementById("v2aSearchInput");
+  if (inp) inp.value = String(val == null ? "" : val);
+  V2A_SEARCH_LIMIT = 20;
+  v2aRenderSearch();
+}
+function v2aSearchTag(word) {
+  var inp = document.getElementById("v2aSearchInput");
+  if (inp) inp.value = String(word || "");
+  V2A_SEARCH_LIMIT = 20;
+  v2aRenderSearch();
+  try { if (inp && inp.focus) inp.focus(); } catch (e) {}
+}
+function v2aSearchClear() {
+  var inp = document.getElementById("v2aSearchInput");
+  if (inp) inp.value = "";
+  V2A_SEARCH_LIMIT = 20;
+  v2aRenderSearch();
+  try { if (inp && inp.focus) inp.focus(); } catch (e) {}
+}
+
+/* ── 43행: 관심 단지 전용 화면 ── */
+function v2aWatchRows() {
+  var favs = [];
+  try { favs = getFavs() || []; } catch (e) { favs = []; }
+  var out = [];
+  for (var i = 0; i < favs.length; i++) {
+    var cid = String(favs[i]);
+    var d = null;
+    if (typeof ROW_MAP !== "undefined" && ROW_MAP && ROW_MAP.get) d = ROW_MAP.get(cid);
+    if (!d && typeof ROWS !== "undefined" && ROWS) {
+      for (var k = 0; k < ROWS.length; k++) { if (ROWS[k] && String(ROWS[k][0]) === cid) { d = ROWS[k]; break; } }
+    }
+    if (d) out.push(d);
+  }
+  return out;
+}
+function v2aRenderWatch() {
+  var el = document.getElementById("v2aWatchBody");
+  if (!el) return;
+  if (!v2aDataReady()) { el.innerHTML = '<div class="v2a-loading">불러오는 중…</div>'; return; }
+  var rows = v2aWatchRows();
+  if (!rows.length) {
+    el.innerHTML = '<div class="v2a-wempty"><b>아직 관심 단지가 없어요</b><p>단지를 열어 <b>관심 단지 저장</b>을 누르면 여기에 모여요.</p><button type="button" class="v2a-cta v2a-cta-go" onclick="v2aOpenView(\'search\')">단지 검색하기 →</button></div>';
+    return;
+  }
+  var out = ['<div class="v2a-detmeta"><b>관심 단지</b> ' + rows.length + '곳 · 이 기기에 저장됨 · 단지를 누르면 상세</div><div class="v2a-rows">'];
+  for (var i = 0; i < rows.length; i++) {
+    var cid = v2aEsc(String(rows[i][0]));
+    out.push('<div class="v2a-witem">' + v2aSearchRowHtml(rows[i]) +
+      '<button type="button" class="v2a-wdel" onclick="v2aWatchRemove(\'' + cid + '\')" aria-label="관심 단지에서 빼기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>');
+  }
+  out.push('</div>');
+  el.innerHTML = out.join("");
+}
+function v2aWatchRemove(cid) {
+  cid = String(cid || "");
+  if (!cid) return;
+  var favs = [];
+  try { favs = getFavs() || []; } catch (e) { favs = []; }
+  favs = favs.filter(function(x) { return String(x) !== cid; });
+  try { localStorage.setItem("jikno_favs", JSON.stringify(favs)); } catch (e2) {}
+  try { if (typeof updateFavBadge === "function") updateFavBadge(); } catch (e3) {}
+  v2aRenderWatch();
+  try { if (typeof showAppToast === "function") showAppToast("관심 단지에서 뺐어요"); } catch (e4) {}
+}
+
+/* ── 43행: 건의하기 전용 화면 (+ 1회성 업데이트 칩) ── */
+function v2aFbSyncCats() {
+  if (typeof document === "undefined" || !document.querySelectorAll) return;
+  var nodes = document.querySelectorAll("[data-v2a-fb-cat]");
+  for (var i = 0; i < nodes.length; i++) {
+    var on = nodes[i].getAttribute("data-v2a-fb-cat") === V2A_FB_CAT;
+    if (nodes[i].classList) nodes[i].classList.toggle("active", on);
+    if (nodes[i].setAttribute) nodes[i].setAttribute("aria-pressed", on ? "true" : "false");
+  }
+}
+function v2aFbSetCat(cat) {
+  if (cat !== "feature" && cat !== "data" && cat !== "other") return;
+  V2A_FB_CAT = cat;
+  v2aFbSyncCats();
+}
+function v2aFbShowErr(msg) {
+  var el = document.getElementById("v2aFbErr");
+  if (!el) return;
+  el.textContent = msg || "";
+  el.style.display = msg ? "block" : "none";
+}
+function v2aFbOnInput() {
+  var ta = document.getElementById("v2aFbContent");
+  var cnt = document.getElementById("v2aFbCount");
+  if (!ta || !cnt) return;
+  var n = String(ta.value || "").length;
+  cnt.textContent = n + " / 500";
+  if (cnt.classList) { cnt.classList.toggle("over", n > 500); cnt.classList.toggle("ok", n >= 2 && n <= 500); }
+}
+function v2aRenderFeedback() {
+  var ctx = document.getElementById("v2aFbCtx");
+  if (ctx) {
+    var t = "-";
+    try { if (typeof buildFeedbackContext === "function") t = buildFeedbackContext() || "-"; } catch (e) {}
+    ctx.textContent = t;
+  }
+  v2aFbSyncCats();
+  v2aFbOnInput();
+}
+function v2aFbSubmit() {
+  if (V2A_FB_SENDING) return;
+  var ta = document.getElementById("v2aFbContent");
+  var btn = document.getElementById("v2aFbSubmit");
+  var content = ta ? String(ta.value || "").trim() : "";
+  if (content.length < 2) { v2aFbShowErr("건의 내용을 2자 이상 적어 주세요."); if (ta && ta.focus) { try { ta.focus(); } catch (e) {} } return; }
+  if (content.length > 500) { v2aFbShowErr("500자 이내로 줄여 주세요."); return; }
+  V2A_FB_SENDING = true;
+  if (btn) { btn.disabled = true; btn.textContent = "보내는 중..."; }
+  v2aFbShowErr("");
+  var ctxText = "";
+  try { if (typeof buildFeedbackContext === "function") ctxText = buildFeedbackContext(); } catch (e) {}
+  var anon = "";
+  try { if (typeof getFeedbackAnon === "function") anon = getFeedbackAnon(); } catch (e) {}
+  var payload = { category: V2A_FB_CAT, content: content, context: ctxText, anon: anon };
+  fetch("/api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) })
+    .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json().catch(function() { return {}; }); })
+    .then(function() {
+      V2A_FB_SENDING = false;
+      if (btn) { btn.disabled = false; btn.textContent = "건의 보내기"; }
+      if (ta) ta.value = "";
+      v2aFbOnInput();
+      try { if (typeof showAppToast === "function") showAppToast("건의가 접수됐어요. 감사합니다"); } catch (e) {}
+    })
+    .catch(function() {
+      V2A_FB_SENDING = false;
+      if (btn) { btn.disabled = false; btn.textContent = "건의 보내기"; }
+      v2aFbShowErr("전송에 실패했어요. 잠시 후 다시 시도해 주세요.");
+    });
+}
+function v2aInitUpdateChip() {
+  try {
+    var el = document.getElementById("v2aUpdChip");
+    if (!el) return;
+    var dismissed = false;
+    try { dismissed = localStorage.getItem("naejipcut_upd_43") === "1"; } catch (e) {}
+    el.hidden = dismissed;
+  } catch (e2) {}
+}
+function v2aDismissUpdateChip() {
+  try { localStorage.setItem("naejipcut_upd_43", "1"); } catch (e) {}
+  var el = document.getElementById("v2aUpdChip");
+  if (el) el.hidden = true;
 }
 
 /* ── 42행 화면 이동(상태 머신) · ← 홈 · 뒤로가기 ── */
@@ -9038,6 +9514,7 @@ function v2aPrepareInput() {
   if (host && panel) v2aRelocate(panel, host);
   try { if (typeof setFilterCollapsed === "function") setFilterCollapsed(false); } catch (e) {}
   try { if (typeof pristineLanding !== "undefined") pristineLanding = false; } catch (e) {}
+  try { if (typeof renderRegionPicker === "function") renderRegionPicker(); } catch (e2) {}
 }
 function v2aPrepareCard() {
   var host = document.getElementById("v2aCardHost");
@@ -9062,13 +9539,16 @@ function v2aSyncSubBar() {
   if (t) t.textContent = title;
   var act = document.getElementById("v2aSubAct");
   if (act) {
-    var showAct = (V2A_VIEW === "buy" || V2A_VIEW === "survive");
+    var showAct = (V2A_VIEW === "buy" || V2A_VIEW === "survive" || V2A_VIEW === "watch");
     act.hidden = !showAct;
-    if (showAct) act.textContent = "조건 수정";
+    if (showAct) act.textContent = (V2A_VIEW === "watch") ? "단지 검색" : "조건 수정";
   }
+  var sb = document.getElementById("v2aSubSearch");
+  if (sb) sb.hidden = !(V2A_VIEW === "buy" || V2A_VIEW === "survive");
 }
 function v2aSubAction() {
   if (V2A_VIEW === "buy" || V2A_VIEW === "survive") v2aOpenView("input");
+  else if (V2A_VIEW === "watch") v2aOpenView("search");
 }
 function v2aHistoryEnter(view) {
   try {
@@ -9091,6 +9571,7 @@ function v2aSetView(view, opts) {
   if (view !== prev) {
     if (view === "buy") { V2A_BUY_DETAIL = false; V2A_BUY_REGION = "ALL"; V2A_BUY_LIMIT = 20; }
     if (view === "survive") { V2A_SURVIVE_BAND = "ALL"; V2A_SURV_LIMIT = 20; }
+    if (view === "search") { V2A_SEARCH_LIMIT = 20; }
     if (view === "input") v2aPrepareInput();
     if (view === "card") v2aPrepareCard();
     if (view !== "home") v2aApplySavedForView();
@@ -9099,11 +9580,14 @@ function v2aSetView(view, opts) {
   if (!opts.noScroll) { try { if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0); } catch (e) {} }
   if (view !== "home") v2aRenderView(view);
   else if (prev !== "home") v2aRender();
+  if (view === "search") {
+    try { setTimeout(function() { var inp = document.getElementById("v2aSearchInput"); if (inp && inp.focus) inp.focus(); }, 60); } catch (e) {}
+  }
 }
 function v2aOpenView(view, opts) {
   opts = opts || {};
   if (!V2A_ON) return;
-  if (view !== "survive" && view !== "buy" && view !== "input" && view !== "card") view = "home";
+  if (["buy", "survive", "input", "card", "search", "watch", "feedback"].indexOf(view) === -1) view = "home";
   if (view === "home") { v2aGoHome(); return; }
   if (!opts.fromPop) v2aHistoryEnter(view);
   v2aSetView(view, opts);
@@ -9144,6 +9628,7 @@ function v2aSurviveBand(band) {
 function v2aMore(which) {
   if (which === "buy") { V2A_BUY_LIMIT += 20; v2aRenderView("buy"); }
   else if (which === "survive") { V2A_SURV_LIMIT += 20; v2aRenderView("survive"); }
+  else if (which === "search") { V2A_SEARCH_LIMIT += 20; v2aRenderView("search"); }
 }
 function v2aOpenRow(cid) {
   if (!cid) return;
@@ -9184,6 +9669,7 @@ function v2aHomeBoot() {
   document.body.classList.add("v2a-on");
   v2aSetView("home", { noScroll: true });
   try { window.scrollTo(0, 0); } catch (e) {}
+  v2aInitUpdateChip();
   v2aRender();
 }
 // 처음 방문 CTA · 내 정보: 전용 '내 정보 입력' 화면을 연다(기존 조건 입력 카드를 그대로 옮겨 온다)
@@ -9446,8 +9932,19 @@ def build_v2a_home_html(n_items, t):
           <span class="v2a-sub"><span class="v2a-only-first">매일 08:30 실거래 업데이트</span><span class="v2a-only-return">실데이터 자동 반영</span></span>
         </div>
       </div>
-      {v2a_year_badge_html()}
+      <div class="v2a-top-r">
+        <button type="button" class="v2a-search-btn" id="v2aTopSearch" onclick="v2aOpenView('search')" aria-label="단지 검색">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.4"/><path d="m15.8 15.8 4.2 4.2"/></svg>
+        </button>
+        {v2a_year_badge_html()}
+      </div>
     </header>
+
+    <!-- 43행: 1회성 업데이트 칩 — 닫으면 localStorage(naejipcut_upd_43)로 기억 -->
+    <div class="v2a-upd" id="v2aUpdChip">
+      <button type="button" class="v2a-upd-go" onclick="v2aOpenView('feedback')"><span class="v2a-upd-dot" aria-hidden="true"></span><span class="v2a-upd-txt">새 업데이트 · 경기·인천 분리 &amp; 시·구 저장 반영</span><i aria-hidden="true">→</i></button>
+      <button type="button" class="v2a-upd-x" onclick="v2aDismissUpdateChip()" aria-label="업데이트 안내 닫기">×</button>
+    </div>
 
     <!-- ① 처음 방문(저장 조건 없음): 예시 판정 티저 + 테라코타 CTA 1방 -->
     <section class="v2a-hero v2a-hero-first" aria-label="처음 방문 판정 맛보기">
@@ -9537,23 +10034,25 @@ def build_v2a_home_html(n_items, t):
     </nav>
 
     <footer class="v2a-links">
-      <div class="v2a-l1 v2a-foot-first"><button type="button" class="v2a-lk" onclick="v2aLink('imjang')">임장 체크리스트</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aLink('bargain')">급매 보기</button><i>·</i><span class="v2a-data">전국 <span data-v2a-rows>{n_items:,}개 단지</span></span></div>
-      <div class="v2a-l1 v2a-foot-return"><button type="button" class="v2a-lk" onclick="v2aLink('imjang')">임장 체크리스트</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aLink('bargain')">급매 보기</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aLink('copycond')">조건 링크 복사</button></div>
+      <div class="v2a-l1 v2a-foot-first"><button type="button" class="v2a-lk" onclick="v2aOpenView('watch')">관심 단지</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aLink('imjang')">임장 체크</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aOpenView('feedback')">건의하기</button></div>
+      <div class="v2a-l1 v2a-foot-return"><button type="button" class="v2a-lk" onclick="v2aOpenView('watch')">관심 단지</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aLink('imjang')">임장 체크</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aOpenView('feedback')">건의하기</button></div>
     </footer>
   </div>
 </section>
-''' + build_v2a_views_html()
+''' + build_v2a_views_html(n_items)
 
 
-def build_v2a_views_html():
-    """V2A 전용 서브 화면(살 수 있는 집 · 버틸 수 있는 집 · 내 정보 입력 · 성적표 카드).
+def build_v2a_views_html(n_items=0):
+    """V2A 전용 서브 화면(살 수 있는 집 · 버틸 수 있는 집 · 내 정보 입력 · 성적표 카드 + 43행 단지 검색 · 관심 단지 · 건의하기).
     body[data-v2a-view] 로 한 화면만 보여 주고, 모든 서브 화면 위에 ← 홈 공통 상단 바(#v2aSubBar)를 고정한다.
     - buy: 요약(개수·최고 도달가·급매·지역별) → 지역/전체 클릭 시 세부 목록
     - survive: 부담률·남는 돈 요약 + 안정/주의/위험 3단 필터 목록
     - input: 기존 조건 입력 카드(#filterPanel)를 JS가 이 자리로 옮겨 온다(기존 ID·로직 보존)
     - card: 기존 성적표 카드(#flexCard · #flexShareBar)를 JS가 이 자리로 옮겨 온다
+    - search: 단지 검색 전용 화면(전국 실데이터 검색) · watch: 관심 단지 전용 화면 · feedback: 건의하기 + 반영된 건의 로그
     """
     back_ico = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>'
+    search_ico = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.4"/><path d="m15.8 15.8 4.2 4.2"/></svg>'
     return f'''
 <!-- ── V2A 전용 서브 화면: body[data-v2a-view] 상태 머신 · 모든 화면 공통 ← 홈 상단 바 ── -->
 <div id="v2aSub" class="v2a-views" hidden>
@@ -9561,7 +10060,10 @@ def build_v2a_views_html():
     <header id="v2aSubBar" class="v2a-subbar">
       <button type="button" class="v2a-back" id="v2aBackBtn" onclick="v2aGoHome()" aria-label="홈으로 돌아가기">{back_ico}<span>홈</span></button>
       <h2 class="v2a-subtitle" id="v2aSubTitle">살 수 있는 집</h2>
-      <button type="button" class="v2a-subact" id="v2aSubAct" onclick="v2aSubAction()" hidden>조건 수정</button>
+      <div class="v2a-subacts">
+        <button type="button" class="v2a-subsearch" id="v2aSubSearch" onclick="v2aOpenView('search')" aria-label="단지 검색" hidden>{search_ico}</button>
+        <button type="button" class="v2a-subact" id="v2aSubAct" onclick="v2aSubAction()" hidden>조건 수정</button>
+      </div>
     </header>
 
     <section class="v2a-view" id="v2aViewBuy" aria-label="살 수 있는 집">
@@ -9587,6 +10089,72 @@ def build_v2a_views_html():
     <section class="v2a-view" id="v2aViewCard" aria-label="성적표 카드">
       <div id="v2aCardHost" class="v2a-cardhost"></div>
     </section>
+
+    <!-- 43행: 단지 검색 전용 화면 -->
+    <section class="v2a-view" id="v2aViewSearch" aria-label="단지 검색">
+      <div class="v2a-slead">
+        <span class="v2a-inkick">단지 검색</span>
+        <p>전국 <span data-v2a-rows>{n_items:,}개 단지</span> · 단지명·구·동으로 바로 찾아요</p>
+      </div>
+      <div class="v2a-sbox">
+        <span class="v2a-sico" aria-hidden="true">{search_ico}</span>
+        <input type="search" id="v2aSearchInput" class="v2a-sinput" placeholder="단지명, 구, 동 (예: 해운대구, 래미안)" aria-label="단지 검색어" autocomplete="off" enterkeyhint="search" oninput="v2aSearchInput(this.value)">
+        <button type="button" class="v2a-sclear" id="v2aSearchClear" onclick="v2aSearchClear()" aria-label="검색어 지우기" hidden>×</button>
+      </div>
+      <div class="v2a-sq" role="group" aria-label="빠른 검색어">
+        <button type="button" class="v2a-sq-chip" onclick="v2aSearchTag('해운대구')">해운대구</button>
+        <button type="button" class="v2a-sq-chip" onclick="v2aSearchTag('수영구')">수영구</button>
+        <button type="button" class="v2a-sq-chip" onclick="v2aSearchTag('강남구')">강남구</button>
+        <button type="button" class="v2a-sq-chip" onclick="v2aSearchTag('분당구')">분당구</button>
+        <button type="button" class="v2a-sq-chip" onclick="v2aSearchTag('래미안')">래미안</button>
+      </div>
+      <div id="v2aSearchMeta" class="v2a-detmeta"></div>
+      <div id="v2aSearchResults" class="v2a-rows"><div class="v2a-loading">불러오는 중…</div></div>
+    </section>
+
+    <!-- 43행: 관심 단지 전용 화면 -->
+    <section class="v2a-view" id="v2aViewWatch" aria-label="관심 단지">
+      <div class="v2a-slead">
+        <span class="v2a-inkick">관심 단지</span>
+        <p>이 기기에 저장해 둔 단지를 한곳에서 봐요.</p>
+      </div>
+      <div id="v2aWatchBody" class="v2a-watch"><div class="v2a-loading">불러오는 중…</div></div>
+    </section>
+
+    <!-- 43행: 건의하기 전용 화면 + 반영된 건의 로그 -->
+    <section class="v2a-view" id="v2aViewFeedback" aria-label="건의하기">
+      <div class="v2a-slead">
+        <span class="v2a-inkick">건의하기</span>
+        <p>불편한 점이나 아쉬운 점을 남겨 주세요. 로그인 없이 바로 보낼 수 있어요.</p>
+      </div>
+      <div class="v2a-fb-card">
+        <div class="v2a-fb-lbl">건의 유형</div>
+        <div class="v2a-fb-cats" role="group" aria-label="건의 유형">
+          <button type="button" class="v2a-fb-cat active" data-v2a-fb-cat="feature" aria-pressed="true" onclick="v2aFbSetCat('feature')">기능 건의</button>
+          <button type="button" class="v2a-fb-cat" data-v2a-fb-cat="data" aria-pressed="false" onclick="v2aFbSetCat('data')">데이터 오류</button>
+          <button type="button" class="v2a-fb-cat" data-v2a-fb-cat="other" aria-pressed="false" onclick="v2aFbSetCat('other')">기타</button>
+        </div>
+        <div class="v2a-fb-lblrow">
+          <label class="v2a-fb-lbl" for="v2aFbContent">건의 내용</label>
+          <span class="v2a-fb-count" id="v2aFbCount">0 / 500</span>
+        </div>
+        <textarea id="v2aFbContent" class="v2a-fb-ta" rows="5" maxlength="500" placeholder="예: 시·군·구를 여러 개 골라 저장하고 싶어요" oninput="v2aFbOnInput()"></textarea>
+        <div class="v2a-fb-ctx"><span>함께 전달되는 정보</span><b id="v2aFbCtx">-</b></div>
+        <div class="v2a-fb-err" id="v2aFbErr" role="alert"></div>
+        <button type="button" class="v2a-cta v2a-fb-submit" id="v2aFbSubmit" onclick="v2aFbSubmit()">건의 보내기</button>
+        <div class="v2a-fb-privacy">이름·연락처는 받지 않습니다. 건의 내용과 현재 조건만 저장돼요.</div>
+      </div>
+      <div class="v2a-fb-log" aria-label="반영된 건의">
+        <div class="v2a-fb-log-h"><b>반영된 건의</b><span>실제 접수된 의견 중 반영한 내용</span></div>
+        <ul class="v2a-fb-log-list">
+          <li><time datetime="2026-12-26">2026-12-26</time><p>경기·인천 분리 &amp; 시·군·구 다중 선택 저장</p><span class="v2a-fb-done">반영 완료</span></li>
+          <li><time datetime="2026-12-23">2026-12-23</time><p>대표 조건 현금 6억~20억 바로 보기</p><span class="v2a-fb-done">반영 완료</span></li>
+          <li><time datetime="2026-12-22">2026-12-22</time><p>생애최초 지방 80% · 수도권 70% LTV</p><span class="v2a-fb-done">반영 완료</span></li>
+          <li><time datetime="2026-12-22">2026-12-22</time><p>인앱 브라우저에서 홈 화면 추가 안내</p><span class="v2a-fb-done">반영 완료</span></li>
+        </ul>
+        <div class="v2a-fb-log-foot">지금 전국 <span data-v2a-rows>{n_items:,}개 단지</span> 데이터로 운영 중이에요.</div>
+      </div>
+    </section>
   </div>
 </div>
 '''
@@ -9595,7 +10163,7 @@ def build_v2a_views_html():
 V2A_CSS = r'''
   /* ══ V2A 홈(첫 화면 A안): 처음 방문 판정 티저 · 저장 후 재방문 대시보드 ══ */
   #v2aHome { display: none; }
-  body.v2a-on { background: #F4EFE6; }
+  body.v2a-on { background: #F4EFE6; overflow-x: visible; }
   body.v2a-on .brand-bar, body.v2a-on .pwa-install-banner, body.v2a-on .dark-hero, body.v2a-on #imjangQuickWrap,
   body.v2a-on #listSection, body.v2a-on .seo-links, body.v2a-on .bottom-nav, body.v2a-on .compare-bar { display: none !important; }
   body.v2a-on #v2aHome { display: block; position: relative; min-height: 100vh; min-height: 100dvh; color: #0F1B2D;
@@ -9606,15 +10174,26 @@ V2A_CSS = r'''
   .v2a *, .v2a *::before, .v2a *::after { box-sizing: border-box; }
   .v2a-in { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; max-width: 480px; margin: 0 auto;
     padding: calc(20px + env(safe-area-inset-top, 0px)) 20px calc(16px + env(safe-area-inset-bottom, 0px)); }
-  .v2a-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 40px; flex: 0 0 auto; }
-  .v2a-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .v2a-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 44px; flex: 0 0 auto; }
+  .v2a-top-r { display: flex; align-items: center; gap: 0; flex: 0 0 auto; }
+  .v2a-search-btn { width: 44px; height: 44px; flex: 0 0 auto; display: grid; place-items: center; padding: 0; border: none; border-radius: 999px; background: transparent; color: #0F1B2D; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .v2a-search-btn svg { width: 21px; height: 21px; display: block; }
+  .v2a-search-btn:active { transform: scale(0.94); background: rgba(15, 27, 45, .06); }
+  .v2a-upd { flex: 0 0 auto; display: flex; align-items: center; gap: 2px; margin-top: 8px; }
+  .v2a-upd[hidden] { display: none; }
+  .v2a-upd-go { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 999px; border: 1px solid rgba(216, 184, 120, .5); background: rgba(255, 253, 248, .7); color: #6E5527; font-family: inherit; font-size: 11px; font-weight: 800; letter-spacing: -0.2px; cursor: pointer; text-align: left; -webkit-tap-highlight-color: transparent; }
+  .v2a-upd-dot { width: 6px; height: 6px; border-radius: 50%; background: #C65D3B; flex: 0 0 auto; box-shadow: 0 0 0 3px rgba(198, 93, 59, .14); }
+  .v2a-upd-txt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .v2a-upd-go i { font-style: normal; color: #C65D3B; font-weight: 900; flex: 0 0 auto; }
+  .v2a-upd-x { width: 30px; height: 30px; flex: 0 0 auto; border: none; border-radius: 50%; background: transparent; color: #8A7A5E; font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1; cursor: pointer; padding: 0; }
+  .v2a-brand { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; overflow: hidden; }
   .v2a-mark { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex: 0 0 auto;
     background: linear-gradient(158deg, #1A2C45 0%, #0F1B2D 58%, #0B1422 100%);
     box-shadow: 0 4px 10px -3px rgba(15, 27, 45, .45), inset 0 0 0 1px rgba(216, 184, 120, .38), inset 0 1px 0 rgba(255, 255, 255, .10); }
   .v2a-mark svg { width: 21px; height: 21px; display: block; }
-  .v2a-bt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .v2a-bt { display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow: hidden; }
   .v2a-word { font-size: 21px; font-weight: 900; letter-spacing: -0.7px; color: #0F1B2D; line-height: 1; }
-  .v2a-sub { font-size: 10px; font-weight: 600; letter-spacing: -0.1px; color: #7A8494; line-height: 1; white-space: nowrap; }
+  .v2a-sub { font-size: 10px; font-weight: 600; letter-spacing: -0.1px; color: #7A8494; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .v2a-only-return { display: none; }
   body.v2a-returning .v2a-only-first { display: none; }
   body.v2a-returning .v2a-only-return { display: inline; }
@@ -9791,6 +10370,15 @@ V2A_CSS = r'''
     .v2a-year-txt { font-size: 10.5px; }
     .v2a-year-txt b { font-size: 12px; }
   }
+  @media (max-width: 380px) {
+    .v2a-year { padding: 0 4px 0 6px; gap: 4px; }
+    .v2a-year-div { display: none; }
+    .v2a-year-seal { width: 18px; height: 18px; font-size: 11px; }
+    .v2a-ram { width: 19px; height: 19px; }
+  }
+  @media (max-width: 340px) {
+    .v2a-sub { display: none; }
+  }
 
   /* ══ V2A 전용 서브 화면(42행): body[data-v2a-view] 상태 머신 · ← 홈 고정 상단 바 ══ */
   #v2aSub { display: none; }
@@ -9798,11 +10386,17 @@ V2A_CSS = r'''
   body.v2a-on[data-v2a-view="buy"] #v2aSub,
   body.v2a-on[data-v2a-view="survive"] #v2aSub,
   body.v2a-on[data-v2a-view="input"] #v2aSub,
-  body.v2a-on[data-v2a-view="card"] #v2aSub { display: block; }
+  body.v2a-on[data-v2a-view="card"] #v2aSub,
+  body.v2a-on[data-v2a-view="search"] #v2aSub,
+  body.v2a-on[data-v2a-view="watch"] #v2aSub,
+  body.v2a-on[data-v2a-view="feedback"] #v2aSub { display: block; }
   body.v2a-on[data-v2a-view="buy"] #v2aHome,
   body.v2a-on[data-v2a-view="survive"] #v2aHome,
   body.v2a-on[data-v2a-view="input"] #v2aHome,
-  body.v2a-on[data-v2a-view="card"] #v2aHome { display: none !important; }
+  body.v2a-on[data-v2a-view="card"] #v2aHome,
+  body.v2a-on[data-v2a-view="search"] #v2aHome,
+  body.v2a-on[data-v2a-view="watch"] #v2aHome,
+  body.v2a-on[data-v2a-view="feedback"] #v2aHome { display: none !important; }
   .v2a-views, .v2a-views * { box-sizing: border-box; }
   #v2aSub { position: relative; min-height: 100vh; min-height: 100dvh; color: #0F1B2D;
     background:
@@ -9821,6 +10415,10 @@ V2A_CSS = r'''
   .v2a-back svg { width: 16px; height: 16px; display: block; }
   .v2a-back:active { transform: scale(0.97); }
   .v2a-subtitle { font-size: 16px; font-weight: 900; letter-spacing: -0.5px; color: #0F1B2D; white-space: nowrap; line-height: 1; }
+  .v2a-subacts { justify-self: end; display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .v2a-subsearch { width: 36px; height: 36px; flex: 0 0 auto; display: grid; place-items: center; padding: 0; border-radius: 999px; border: 1px solid rgba(15, 27, 45, .16); background: #FFFDF8; color: #0F1B2D; cursor: pointer; box-shadow: 0 6px 14px -10px rgba(15, 27, 45, .35); -webkit-tap-highlight-color: transparent; }
+  .v2a-subsearch svg { width: 17px; height: 17px; display: block; }
+  .v2a-subsearch[hidden] { display: none; }
   .v2a-subact { justify-self: end; height: 32px; padding: 0 11px; border-radius: 999px; border: 1px solid rgba(198, 93, 59, .38);
     background: rgba(198, 93, 59, .08); color: #A4452A; font-family: inherit; font-size: 12px; font-weight: 800; letter-spacing: -0.2px; cursor: pointer; white-space: nowrap; }
   .v2a-subact[hidden] { display: none; }
@@ -9829,7 +10427,10 @@ V2A_CSS = r'''
   body[data-v2a-view="buy"] #v2aViewBuy,
   body[data-v2a-view="survive"] #v2aViewSurvive,
   body[data-v2a-view="input"] #v2aViewInput,
-  body[data-v2a-view="card"] #v2aViewCard { display: block; }
+  body[data-v2a-view="card"] #v2aViewCard,
+  body[data-v2a-view="search"] #v2aViewSearch,
+  body[data-v2a-view="watch"] #v2aViewWatch,
+  body[data-v2a-view="feedback"] #v2aViewFeedback { display: block; }
   .v2a-loading { padding: 44px 0; text-align: center; font-size: 13px; font-weight: 700; color: #7A8494; }
 
   /* 공통 다크 요약 카드 */
@@ -9869,7 +10470,7 @@ V2A_CSS = r'''
   .v2a-chip b { font-weight: 900; color: #9A3E24; margin-left: 3px; font-variant-numeric: tabular-nums; }
   .v2a-chip.on { background: linear-gradient(180deg, #1B2E48 0%, #101D32 100%); border-color: #101D32; color: #F6E7C6; }
   .v2a-chip.on b { color: #EBCB93; }
-  .v2a-detmeta { margin-top: 12px; font-size: 12px; font-weight: 700; color: #6B7684; letter-spacing: -0.15px; }
+  .v2a-detmeta { margin-top: 12px; font-size: 12px; font-weight: 700; color: #6B7684; letter-spacing: -0.15px; word-break: keep-all; line-height: 1.45; text-wrap: balance; }
   .v2a-detmeta b { color: #0F1B2D; font-weight: 900; }
   .v2a-rows { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
   .v2a-row { display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left; padding: 13px 14px 12px; border-radius: 16px; border: 1px solid rgba(15, 27, 45, .09); background: linear-gradient(180deg, #FFFDF8 0%, #FBF7EE 100%); font-family: inherit; color: #0F1B2D; cursor: pointer; box-shadow: 0 8px 18px -14px rgba(15, 27, 45, .35), inset 0 1px 0 rgba(255, 255, 255, .85); -webkit-tap-highlight-color: transparent; }
@@ -9944,6 +10545,15 @@ V2A_CSS = r'''
   #v2aViewInput #filterPanel .hh300-hint { color: #8FA1B8; }
   #v2aViewInput #filterPanel .custom-cash-wrap { background: rgba(7, 12, 22, .85); border-color: rgba(216, 184, 120, .34); }
   #v2aViewInput #filterPanel .custom-cash-wrap input[type="range"] { accent-color: #D8B878; }
+  #v2aViewInput #filterPanel .reg-sgg { border-color: rgba(255, 255, 255, .13); background: rgba(255, 255, 255, .045); }
+  #v2aViewInput #filterPanel .reg-sgg-lbl { color: #DCE4EE; }
+  #v2aViewInput #filterPanel .reg-sgg-hint { color: #8FA1B8; }
+  #v2aViewInput #filterPanel .reg-sgg-clear { border-color: rgba(216, 184, 120, .45); background: rgba(216, 184, 120, .12); color: #EBCB93; }
+  #v2aViewInput #filterPanel .sgg-chip { border-color: rgba(255, 255, 255, .13); background: rgba(255, 255, 255, .045); color: #DCE4EE; }
+  #v2aViewInput #filterPanel .sgg-chip b { color: #8FA1B8; }
+  #v2aViewInput #filterPanel .sgg-chip.on { background: linear-gradient(135deg, #F0D9A8 0%, #D8B878 55%, #B78D46 100%); border-color: #E9CD96; color: #2A1C07; box-shadow: 0 6px 14px -8px rgba(216, 184, 120, .6); }
+  #v2aViewInput #filterPanel .sgg-chip.on b { color: #4A3608; }
+  #v2aViewInput #filterPanel .reg-sgg-sum { color: #EBCB93; }
   #v2aViewInput #filterPanel .filter-apply-row { display: none; }
   #v2aViewInput #filterPanel > div:last-child { color: #7E90A8 !important; white-space: normal !important; padding: 0 2px; }
 
@@ -9951,10 +10561,76 @@ V2A_CSS = r'''
   #v2aViewCard { padding-top: 16px; }
   #v2aCardHost { min-height: 120px; }
 
+  /* 43행: 단지 검색 · 관심 단지 · 건의하기 전용 화면 */
+  .v2a-slead { padding: 4px 4px 12px; }
+  .v2a-slead p { margin-top: 4px; font-size: 13px; font-weight: 700; color: #5B6576; letter-spacing: -0.2px; line-height: 1.5; word-break: keep-all; }
+  .v2a-slead p [data-v2a-rows] { color: #0F1B2D; font-weight: 900; }
+  .v2a-sbox { position: relative; display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 10px 0 13px; border-radius: 16px; background: #FFFDF8; border: 1px solid rgba(15, 27, 45, .14); box-shadow: 0 10px 22px -16px rgba(15, 27, 45, .4), inset 0 1px 0 rgba(255, 255, 255, .9); }
+  .v2a-sbox:focus-within { border-color: rgba(198, 93, 59, .55); box-shadow: 0 0 0 3px rgba(198, 93, 59, .10), 0 10px 22px -16px rgba(15, 27, 45, .4); }
+  .v2a-sico { flex: 0 0 auto; color: #9C7B3C; display: grid; place-items: center; }
+  .v2a-sico svg { width: 19px; height: 19px; display: block; }
+  .v2a-sinput { flex: 1 1 auto; min-width: 0; height: 100%; border: none; outline: none; background: transparent; font-family: inherit; font-size: 15px; font-weight: 700; letter-spacing: -0.3px; color: #0F1B2D; -webkit-appearance: none; appearance: none; padding: 0; }
+  .v2a-sinput::placeholder { color: #9AA4B2; font-weight: 600; }
+  .v2a-sinput::-webkit-search-cancel-button { display: none; }
+  .v2a-sclear { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%; border: none; background: rgba(15, 27, 45, .08); color: #5B6576; font-family: inherit; font-size: 16px; font-weight: 800; line-height: 1; cursor: pointer; padding: 0; }
+  .v2a-sclear[hidden] { display: none; }
+  .v2a-sq { margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .v2a-sq-chip { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(15, 27, 45, .12); background: #FFFDF8; color: #33415A; font-family: inherit; font-size: 12px; font-weight: 800; letter-spacing: -0.2px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .v2a-sq-chip:active { transform: scale(0.97); }
+  .v2a-s-empty { margin-top: 4px; padding: 24px 16px; border-radius: 18px; border: 1px dashed rgba(15, 27, 45, .16); background: rgba(255, 253, 248, .7); text-align: center; }
+  .v2a-s-empty b { display: block; font-size: 15px; font-weight: 900; color: #0F1B2D; letter-spacing: -0.3px; }
+  .v2a-s-empty p { margin-top: 5px; font-size: 12px; font-weight: 600; color: #6B7684; line-height: 1.5; word-break: keep-all; }
+  .v2a-watch { min-height: 60px; }
+  .v2a-witem { position: relative; }
+  .v2a-witem .v2a-row { padding-right: 50px; }
+  .v2a-wdel { position: absolute; top: 9px; right: 8px; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(15, 27, 45, .12); background: #FFFDF8; color: #7A8494; display: grid; place-items: center; cursor: pointer; padding: 0; -webkit-tap-highlight-color: transparent; }
+  .v2a-wdel svg { width: 13px; height: 13px; display: block; }
+  .v2a-wempty { padding: 26px 16px 22px; border-radius: 20px; border: 1px dashed rgba(15, 27, 45, .18); background: linear-gradient(180deg, #FFFDF8 0%, #FBF7EE 100%); text-align: center; }
+  .v2a-wempty b { display: block; font-size: 16px; font-weight: 900; color: #0F1B2D; letter-spacing: -0.4px; }
+  .v2a-wempty p { margin-top: 6px; font-size: 12.5px; font-weight: 600; color: #6B7684; line-height: 1.55; word-break: keep-all; }
+  .v2a-wempty p b { display: inline; font-size: inherit; letter-spacing: inherit; }
+  .v2a-wempty .v2a-cta { margin-top: 15px; height: 50px; font-size: 15.5px; }
+  .v2a-fb-card { border-radius: 22px; padding: 14px 14px 13px; background: linear-gradient(160deg, #17283F 0%, #0F1B2D 55%, #0A1220 100%); border: 1px solid rgba(216, 184, 120, .26); box-shadow: 0 18px 32px -20px rgba(10, 18, 32, .7), inset 0 1px 0 rgba(255, 255, 255, .07); }
+  .v2a-fb-lbl { font-size: 11.5px; font-weight: 800; letter-spacing: -0.1px; color: #D8B878; }
+  .v2a-fb-cats { margin-top: 7px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .v2a-fb-cat { height: 36px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .13); background: rgba(255, 255, 255, .045); color: #DCE4EE; font-family: inherit; font-size: 12px; font-weight: 800; letter-spacing: -0.2px; cursor: pointer; padding: 0 2px; white-space: nowrap; }
+  .v2a-fb-cat.active { background: linear-gradient(135deg, #F0D9A8 0%, #D8B878 55%, #B78D46 100%); border-color: #E9CD96; color: #2A1C07; }
+  .v2a-fb-lblrow { margin-top: 11px; display: flex; align-items: baseline; justify-content: space-between; }
+  .v2a-fb-count { font-size: 10.5px; font-weight: 700; color: #8FA1B8; font-variant-numeric: tabular-nums; }
+  .v2a-fb-count.ok { color: #8BD8AC; }
+  .v2a-fb-count.over { color: #FF9C93; }
+  .v2a-fb-ta { margin-top: 6px; width: 100%; min-height: 92px; padding: 10px 12px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, .14); background: rgba(7, 12, 22, .55); color: #F2F5F9; font-family: inherit; font-size: 14px; font-weight: 600; line-height: 1.55; letter-spacing: -0.2px; resize: vertical; box-sizing: border-box; }
+  .v2a-fb-ta::placeholder { color: #6F8098; }
+  .v2a-fb-ta:focus { outline: none; border-color: rgba(216, 184, 120, .65); box-shadow: 0 0 0 3px rgba(216, 184, 120, .12); }
+  .v2a-fb-ctx { margin-top: 8px; padding: 8px 11px; border-radius: 12px; background: rgba(255, 255, 255, .045); border: 1px solid rgba(255, 255, 255, .07); }
+  .v2a-fb-ctx span { display: block; font-size: 10px; font-weight: 700; color: #8FA1B8; }
+  .v2a-fb-ctx b { display: block; margin-top: 3px; font-size: 11px; font-weight: 700; color: #C3CFDF; line-height: 1.45; word-break: break-all; }
+  .v2a-fb-err { display: none; margin-top: 9px; font-size: 12px; font-weight: 800; color: #FF9C93; }
+  .v2a-fb-submit { margin-top: 10px; height: 48px; font-size: 16.5px; }
+  .v2a-fb-privacy { margin-top: 7px; text-align: center; font-size: 10.5px; font-weight: 600; color: #7E90A8; line-height: 1.45; word-break: keep-all; }
+  .v2a-fb-log { margin-top: 12px; border-radius: 22px; padding: 14px 14px 11px; background: linear-gradient(180deg, #FFFDF8 0%, #FBF7EE 100%); border: 1px solid rgba(15, 27, 45, .09); box-shadow: 0 10px 22px -18px rgba(15, 27, 45, .35), inset 0 1px 0 rgba(255, 255, 255, .85); }
+  .v2a-fb-log-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .v2a-fb-log-h b { font-size: 14px; font-weight: 900; letter-spacing: -0.35px; color: #0F1B2D; }
+  .v2a-fb-log-h span { font-size: 10.5px; font-weight: 600; color: #7A8494; letter-spacing: -0.1px; }
+  .v2a-fb-log-list { margin: 9px 0 0; padding: 0; list-style: none; border-top: 1px solid rgba(15, 27, 45, .08); }
+  .v2a-fb-log-list li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid rgba(15, 27, 45, .06); }
+  .v2a-fb-log-list li:last-child { border-bottom: none; }
+  .v2a-fb-log-list time { font-size: 10.5px; font-weight: 800; color: #9C7B3C; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .v2a-fb-log-list p { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: -0.25px; color: #1B2940; line-height: 1.4; word-break: keep-all; }
+  .v2a-fb-done { flex: 0 0 auto; display: inline-flex; align-items: center; height: 21px; padding: 0 7px; border-radius: 999px; background: rgba(47, 158, 107, .12); border: 1px solid rgba(47, 158, 107, .32); color: #237E55; font-size: 10px; font-weight: 900; white-space: nowrap; }
+  .v2a-fb-log-foot { margin-top: 8px; font-size: 10.5px; font-weight: 600; color: #7A8494; word-break: keep-all; }
+  .v2a-fb-log-foot [data-v2a-rows] { color: #0F1B2D; font-weight: 800; }
+
   @media (max-width: 360px) {
     .v2a-by-num b { font-size: 56px; }
     .v2a-sv-num b { font-size: 54px; }
     .v2a-subtitle { font-size: 15px; }
+    .v2a-subbar { padding-left: 10px; padding-right: 10px; }
+    .v2a-back { padding: 0 9px 0 6px; font-size: 12.5px; }
+    .v2a-subsearch { width: 32px; height: 32px; }
+    .v2a-subact { padding: 0 8px; font-size: 11.5px; }
+    .v2a-subacts { gap: 4px; }
+    .v2a-fb-log-list li { gap: 6px; }
   }
 '''
 
@@ -11219,6 +11895,20 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
   .pill-grid-5 {{ display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }}
   .reg-btn {{ height: 35px; border: 1px solid rgba(255,255,255,0.12); border-radius: 9px; background: rgba(255,255,255,0.04); color: #CBD5E1; font-size: 12.5px; font-weight: 700; cursor: pointer; }}
   .reg-btn.active {{ background: var(--purple); color: #0B101E; border-color: var(--purple); font-weight: 900; }}
+  .reg-sgg {{ margin-top: 8px; padding: 9px 10px 10px; border: 1px solid rgba(255,255,255,0.10); border-radius: 12px; background: rgba(255,255,255,0.03); }}
+  .reg-sgg[hidden] {{ display: none !important; }}
+  .reg-sgg-head {{ display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 7px; }}
+  .reg-sgg-lbl {{ font-size: 11.5px; font-weight: 800; color: #E2E8F0; }}
+  .reg-sgg-hint {{ font-size: 10px; font-weight: 600; color: #94A3B8; }}
+  .reg-sgg-clear {{ margin-left: auto; height: 26px; padding: 0 9px; border-radius: 999px; border: 1px solid rgba(251,191,36,0.4); background: rgba(251,191,36,0.10); color: #FBBF24; font-family: inherit; font-size: 10.5px; font-weight: 800; cursor: pointer; }}
+  .reg-sgg-clear[hidden] {{ display: none; }}
+  .reg-sgg-chips {{ display: flex; flex-wrap: wrap; gap: 5px; max-height: 148px; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-right: 2px; }}
+  .sgg-chip {{ flex: 0 0 auto; height: 30px; padding: 0 9px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.04); color: #CBD5E1; font-family: inherit; font-size: 11.5px; font-weight: 700; letter-spacing: -0.2px; cursor: pointer; white-space: nowrap; }}
+  .sgg-chip b {{ font-weight: 800; font-size: 10px; color: #94A3B8; margin-left: 2px; }}
+  .sgg-chip.on {{ border-color: var(--gold); background: var(--gold); color: #0B101E; font-weight: 900; }}
+  .sgg-chip.on b {{ color: #3B2E07; }}
+  .reg-sgg-sum {{ margin-top: 6px; font-size: 10.5px; font-weight: 700; color: #FBBF24; word-break: keep-all; line-height: 1.4; }}
+  .reg-sgg-sum:empty {{ display: none; }}
 
   .pill-grid-3 {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }}
   .bud-btn {{ height: 37px; border: 1px solid rgba(255,255,255,0.12); border-radius: 9px; background: rgba(255,255,255,0.04); color: #E2E8F0; font-size: 12.5px; font-weight: 800; cursor: pointer; white-space: nowrap; padding: 0 2px; letter-spacing: -0.3px; }}
@@ -11764,18 +12454,29 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
 
         <div class="step-block">
           <div class="step-lbl"><span class="step-num">02</span>지역 선택</div>
+          <!-- 43행: 경기·인천 분리 — 누를 때마다 여러 대분류를 함께 고를 수 있고(경기+인천 = 예전 METRO 와 호환), 고른 대분류의 시·군·구를 아래에서 다중 선택한다 -->
           <div class="pill-grid-5" style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;">
-            <button class="reg-btn active" data-r="ALL" onclick="setRegion('ALL')">전국</button>
-            <button class="reg-btn" data-r="SEOUL" onclick="setRegion('SEOUL')">서울</button>
-            <button class="reg-btn" data-r="METRO" onclick="setRegion('METRO')">경기·인천</button>
-            <button class="reg-btn" data-r="BUSAN" onclick="setRegion('BUSAN')">부산</button>
-            <button class="reg-btn" data-r="DAEGU" onclick="setRegion('DAEGU')">대구</button>
+            <button class="reg-btn active" data-r="ALL" aria-pressed="true" onclick="toggleRegion('ALL')">전국</button>
+            <button class="reg-btn" data-r="SEOUL" aria-pressed="false" onclick="toggleRegion('SEOUL')">서울</button>
+            <button class="reg-btn" data-r="GYEONGGI" aria-pressed="false" onclick="toggleRegion('GYEONGGI')">경기</button>
+            <button class="reg-btn" data-r="INCHEON" aria-pressed="false" onclick="toggleRegion('INCHEON')">인천</button>
+            <button class="reg-btn" data-r="BUSAN" aria-pressed="false" onclick="toggleRegion('BUSAN')">부산</button>
           </div>
-          <div class="pill-grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px;">
-            <button class="reg-btn" data-r="DAEJEON" onclick="setRegion('DAEJEON')">대전</button>
-            <button class="reg-btn" data-r="GWANGJU" onclick="setRegion('GWANGJU')">광주</button>
-            <button class="reg-btn" data-r="ULSAN" onclick="setRegion('ULSAN')">울산</button>
-            <button class="reg-btn" data-r="LOCAL" onclick="setRegion('LOCAL')">기타 지방</button>
+          <div class="pill-grid-5" style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:6px;">
+            <button class="reg-btn" data-r="DAEGU" aria-pressed="false" onclick="toggleRegion('DAEGU')">대구</button>
+            <button class="reg-btn" data-r="DAEJEON" aria-pressed="false" onclick="toggleRegion('DAEJEON')">대전</button>
+            <button class="reg-btn" data-r="GWANGJU" aria-pressed="false" onclick="toggleRegion('GWANGJU')">광주</button>
+            <button class="reg-btn" data-r="ULSAN" aria-pressed="false" onclick="toggleRegion('ULSAN')">울산</button>
+            <button class="reg-btn" data-r="LOCAL" aria-pressed="false" onclick="toggleRegion('LOCAL')">기타 지방</button>
+          </div>
+          <div class="reg-sgg" id="regSggBox" hidden>
+            <div class="reg-sgg-head">
+              <span class="reg-sgg-lbl" id="regSggLbl">시·군·구</span>
+              <span class="reg-sgg-hint">여러 개 선택 가능 · 저장됨</span>
+              <button type="button" class="reg-sgg-clear" id="regSggClear" onclick="clearSggs()" hidden>선택 해제</button>
+            </div>
+            <div class="reg-sgg-chips" id="regSggChips" role="group" aria-label="시·군·구 다중 선택"></div>
+            <div class="reg-sgg-sum" id="regSggSum"></div>
           </div>
           <div class="hh300-row">
             <button type="button" class="hh300-toggle active" id="hh300Toggle" onclick="toggleHh300()">✓ 300세대+ 환금성 추천</button>
