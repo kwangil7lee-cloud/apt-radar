@@ -166,11 +166,12 @@ class V2AStaticMarkupTest(unittest.TestCase):
         self.assertIn('id="v2aNote"', sec)
         self.assertIn('id="v2aCtaReturn" onclick="v2aOpenResults(\'list\')">내 판정·가능 단지 자세히 보기', sec)
         self.assertIn('<div class="v2a-cta-sub">관심 조건 변경은 하단 <b>내 정보</b>에서</div>', sec)
-        # 하단 보조 줄: 첫 방문 = 임장 체크리스트 · 급매 보기 · 전국 N개 단지 / 재방문 = 조건 링크 복사
+        # 하단 보조 줄(43행): 관심 단지 · 임장 체크 · 건의하기 — 처음 방문·재방문 같은 3개 (단지 수는 살 수 있는 집·검색·건의하기에 동적 노출)
         self.assertIn('<div class="v2a-l1 v2a-foot-first">', sec)
-        self.assertIn('onclick="v2aLink(\'imjang\')">임장 체크리스트</button>', sec)
-        self.assertIn('onclick="v2aLink(\'bargain\')">급매 보기</button>', sec)
-        self.assertIn('onclick="v2aLink(\'copycond\')">조건 링크 복사</button>', sec)
+        self.assertIn('<div class="v2a-l1 v2a-foot-return">', sec)
+        self.assertIn('onclick="v2aOpenView(\'watch\')">관심 단지</button>', sec)
+        self.assertIn('onclick="v2aLink(\'imjang\')">임장 체크</button>', sec)
+        self.assertIn('onclick="v2aOpenView(\'feedback\')">건의하기</button>', sec)
         # 두 벌을 CSS 로 토글한다
         self.assertIn("body.v2a-returning .v2a-hero-first { display: none; }", self.index)
         self.assertIn("body.v2a-returning .v2a-hero-return { display: flex; }", self.index)
