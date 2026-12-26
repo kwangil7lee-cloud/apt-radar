@@ -4542,6 +4542,8 @@ function saveFilterState() {
     // 무입력 share·tax 랜딩 첫 화면: 사용자가 조건을 건드리기 전에는 저장 조건도 주소창도 기본값으로 채우지 않는다.
     // (주소창이 기본 조건 cash·inc로 덮이면 새로고침·북마크·주소 복사 때 자동 결과 랜딩으로 바뀌고 안내가 사라진다)
     if (typeof pristineLanding !== "undefined" && pristineLanding) return;
+    // V2A 홈(첫화면)이 떠 있는 동안에는 기본 조건으로 주소창·저장 조건을 덮어쓰지 않는다 (새로고침해도 홈 유지)
+    if (typeof v2aHomeActive === "function" && v2aHomeActive()) return;
     var st = { mode: curMode, reg: curRegion, cash: curCash, goal: curGoal, inc: curIncome, net: curNetMonthly, houses: curHouses, first: curFirstHome ? 1 : 0, hh300: curHh300 ? 1 : 0 };
     localStorage.setItem("jikno_filter_state", JSON.stringify(st));
     var params = new URLSearchParams(location.search);
@@ -6374,6 +6376,7 @@ function renderAll() {
   container.innerHTML = htmlArr.join("");
   document.getElementById("moreBtn").style.display = list.length > showLimit ? "block" : "none";
   updateCompareBar();
+  if (typeof v2aRender === "function" && typeof v2aHomeActive === "function" && v2aHomeActive()) v2aRender();
 }
 
 function loadMore() {
@@ -8544,6 +8547,7 @@ if (__thrEl && __thrEl.addEventListener) {
   } catch (e) { /* 기록 실패가 앱 동작을 막지 않는다 */ }
 })();
 
+/* __V2A_HOME_JS__ */
 var initQ = new URLSearchParams(location.search).get("q");
 var initParams = new URLSearchParams(location.search);
 var hasFilterQuery = ["mode", "reg", "cash", "goal", "inc", "net", "houses", "first", "hh300"].some(function(k) { return initParams.has(k); });
@@ -8576,12 +8580,256 @@ if (initQ) {
   curFilterCollapsed = autoResultLanding;
   updateFilterSummary();
   if (autoResultLanding && __fw && __fw.style) setTimeout(function() { __fw.style.transition = ""; }, 60);
+  // V2A 홈은 첫 renderAll()보다 먼저 켠다 — 기본 조건으로 주소창·저장 조건을 덮어쓰지 않도록(saveFilterState 가드)
+  try { v2aHomeBoot(); } catch (e) {}
   renderAll();
 }
 '''
 
 # ── 2027 정미년(丁未) 새해 스킨 램 헤드 라인아트: 뽐 나선 2개 + 얼굴 윤곽 path d ──
 # 히어로 배지(정적 HTML) · 성적표 카드 워터마크(DOM) · 공유 Canvas가 같은 경로를 쓴다.
+# ── V2A 홈 JS: app.js 부트 블록 바로 앞에 삽입한다(부트 블록은 테스트에서 따로 잘라 쓰므로 마커는 부트 밖) ──
+V2A_JS = r'''
+/* ── V2A 홈(첫 화면 A안): 처음 방문 판정 티저 · 저장 후 재방문 대시보드 ──
+   37행 3인 합의: ① 담백한 '내 월급 기준 컷' 톤 ② 성적표 카드 닥은 입력·저장 전 맨 뒤 비활성 → 저장 후 골드 활성
+   ③ 단지 수는 ROWS.length 실데이터 바인딩(하드코딩 금지). 조건 쿼리·share/tax 무입력 랜딩·검색(q) 유입은 기존 흐름 유지. */
+var V2A_ON = false;
+var V2A_MGMT_MAN = 60; // 관리비 월 가정(만 원) — build_site.py V2A_MGMT_MAN과 같은 값
+var __v2aCache = { rowsRef: null, key: "", data: null };
+
+function v2aHomeActive() { return V2A_ON === true; }
+function v2aDataReady() {
+  return (typeof isFullLoaded !== "undefined" && isFullLoaded) || (typeof isLiteLoaded !== "undefined" && isLiteLoaded);
+}
+function v2aShouldShow() {
+  if (typeof hasFilterQuery !== "undefined" && hasFilterQuery) return false;
+  if (typeof needsOwnConditionLanding !== "undefined" && needsOwnConditionLanding) return false;
+  if (typeof initQ !== "undefined" && initQ) return false;
+  return true;
+}
+function v2aVerdictFor(pct) {
+  pct = Number(pct) || 0;
+  if (pct <= 25) return { key: "safe", txt: "안정" };
+  if (pct <= 42) return { key: "warn", txt: "주의" };
+  return { key: "risk", txt: "위험" };
+}
+function v2aVerdictSvg(key) {
+  if (key === "safe") return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5 9.6 17.5 19.5 6.8"/></svg>';
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.2 3.2 19.4h17.6L12 4.2Z"/><path d="M12 10v4.2"/><circle cx="12" cy="16.9" r=".6" fill="currentColor"/></svg>';
+}
+function v2aNetRatePct(a) {
+  a = Number(a) || 0;
+  return a <= 4000 ? 88 : (a <= 6000 ? 84 : (a <= 8000 ? 81 : (a <= 10000 ? 78 : (a <= 15000 ? 73 : 68))));
+}
+function v2aUpdLabel() {
+  var ds = (typeof window !== "undefined" && window.DATA_DATE) ? String(window.DATA_DATE) : "";
+  var m = ds.match(/^(\d{4})\.(\d{1,2})\.(\d{1,2})$/);
+  return m ? ("내 조건 기준 · " + parseInt(m[2], 10) + "/" + parseInt(m[3], 10) + " 08:30 갱신") : "내 조건 기준 · 실데이터 갱신";
+}
+// 저장 조건(jikno_saved_condition)으로 지금 버틸 수 있는 최고가 단지·가능 단지 수·급매 수·월 부담 판정을 다시 계산한다.
+// 원리금·실부담은 calcRealCashInfo / calcStressInfo(calcPMTMan 4.0%·30년) 단일 공식만 쓴다.
+function v2aReturningData(saved) {
+  var cond = sanitizeCond(saved.cond);
+  var key = condKey(cond) + "|" + ROWS.length;
+  if (__v2aCache.rowsRef === ROWS && __v2aCache.key === key && __v2aCache.data) return __v2aCache.data;
+  var netMan = cond.net > 0 ? cond.net : estimateNetMonthlyMan(cond.inc);
+  var out = { cond: cond, netMan: netMan, cnt: 0, bargain: 0, topRow: null, topSale: 0, topReq: 0, pmt: 0, hasLoan: false, pct: 0, remain: 0, verdict: v2aVerdictFor(0), note: "", newOnes: 0 };
+  withCond(cond, function() {
+    for (var i = 0; i < ROWS.length; i++) {
+      var d = ROWS[i];
+      if (!passCoreFilters(d, cond)) continue;
+      var req = calcRealBurden(d, cond.mode);
+      if (!(req > 0) || req > cond.cash) continue;
+      out.cnt++;
+      if (Number(d[13]) >= 70 || d[17] === "DROP" || d[17] === "KB_LOW") out.bargain++;
+      var sale = Number(d[6]) || 0;
+      if (sale > out.topSale) { out.topSale = sale; out.topRow = d; out.topReq = req; }
+    }
+    if (out.topRow && cond.mode === "LIVE") {
+      var psi = calcStressInfo(out.topRow);
+      if (psi) { out.hasLoan = !!psi.hasLoan; out.pmt = (psi.hasLoan && psi.m4 > 0) ? psi.m4 : 0; }
+    }
+  });
+  out.remain = netMan > 0 ? (netMan - out.pmt - V2A_MGMT_MAN) : 0;
+  out.pct = netMan > 0 ? Math.round((out.pmt / netMan) * 100) : 0;
+  out.verdict = cond.mode === "GAP" ? { key: "warn", txt: "갭투자" } : v2aVerdictFor(out.pct);
+  if (netMan <= 0) out.note = "연소득 미입력 · 연봉을 넣으면 월 부담 판정이 나와요";
+  else if (cond.mode === "GAP") out.note = "전세 낀 갭투자는 월 원리금 0(관리비만 반영) · 관리비 " + V2A_MGMT_MAN + "만 가정";
+  else if (cond.net > 0) out.note = "입력한 월 실수령 " + netMan.toLocaleString() + "만 적용 · 관리비 " + V2A_MGMT_MAN + "만 가정";
+  else out.note = shortIncomeText(cond.inc) + " × " + v2aNetRatePct(cond.inc) + "% ÷ 12 = 세후 월 " + netMan.toLocaleString() + "만 추정 · 관리비 " + V2A_MGMT_MAN + "만 가정";
+  try { var cmp = compareSavedCondition(); if (cmp && cmp.newOnes) out.newOnes = cmp.newOnes.length; } catch (e) {}
+  __v2aCache = { rowsRef: ROWS, key: key, data: out };
+  return out;
+}
+function v2aRender() {
+  if (!V2A_ON) return;
+  var sv = null;
+  try { sv = getSavedCondition(); } catch (e) { sv = null; }
+  var isRet = !!sv;
+  try { if (document.body && document.body.classList) document.body.classList.toggle("v2a-returning", isRet); } catch (e) {}
+  var rc = document.getElementById("v2aDockRc");
+  if (rc) rc.setAttribute("aria-disabled", isRet ? "false" : "true");
+  if (!v2aDataReady()) return;
+  var nTotal = (typeof ROWS !== "undefined" && ROWS) ? ROWS.length : 0;
+  var nodes = document.querySelectorAll ? document.querySelectorAll("[data-v2a-rows]") : [];
+  for (var k = 0; k < nodes.length; k++) nodes[k].textContent = nTotal.toLocaleString() + "개 단지";
+  if (!isRet) return;
+  var d = v2aReturningData(sv);
+  function setTxt(id, txt) { var el = document.getElementById(id); if (el) el.textContent = txt; }
+  setTxt("v2aUpdTxt", v2aUpdLabel());
+  setTxt("v2aCondLine", "현금 " + shortCashText(d.cond.cash) + (d.netMan > 0 ? (" · 월 " + d.netMan.toLocaleString() + "만") : " · 소득 미입력"));
+  setTxt("v2aNote", d.note);
+  var proofEl = document.getElementById("v2aProof"), verdictEl = document.getElementById("v2aVerdict");
+  var gaugePctEl = document.getElementById("v2aGaugePct"), gaugeFillEl = document.getElementById("v2aGaugeFill");
+  var numEl = document.getElementById("v2aRemainNum"), ledgerEl = document.getElementById("v2aLedger");
+  var newWrap = document.getElementById("v2aNewWrap");
+  if (d.cnt <= 0 || !d.topRow) {
+    setTxt("v2aTopSale", "조건에 맞는 단지 없음");
+    if (verdictEl) { verdictEl.className = "v2a-verdict v2a-v-warn"; verdictEl.textContent = "—"; }
+    if (proofEl) proofEl.className = "v2a-proof";
+    if (numEl) { numEl.textContent = "0"; numEl.className = "v2a-num"; }
+    if (gaugePctEl) gaugePctEl.textContent = "0%";
+    if (gaugeFillEl) gaugeFillEl.style.width = "0%";
+    if (ledgerEl) ledgerEl.innerHTML = '<span>조건을 넓히면 다시 계산돼요</span>';
+    setTxt("v2aElig", "0곳"); setTxt("v2aBargain", "급매 0곳");
+    if (newWrap) newWrap.hidden = true;
+    return;
+  }
+  setTxt("v2aTopSale", "최고 " + fmtEok(d.topSale));
+  if (verdictEl) { verdictEl.className = "v2a-verdict v2a-v-" + d.verdict.key; verdictEl.innerHTML = v2aVerdictSvg(d.verdict.key) + d.verdict.txt; }
+  if (proofEl) proofEl.className = "v2a-proof v2a-is-" + d.verdict.key;
+  var remTxt = (d.remain < 0 ? "−" : "") + Math.abs(d.remain).toLocaleString();
+  if (numEl) { numEl.textContent = remTxt; numEl.className = "v2a-num" + (remTxt.length >= 4 ? " is-sm" : ""); }
+  var pctClamped = Math.max(0, Math.min(100, d.pct));
+  if (gaugePctEl) gaugePctEl.textContent = d.pct + "%";
+  if (gaugeFillEl) gaugeFillEl.style.width = pctClamped + "%";
+  if (ledgerEl) {
+    ledgerEl.innerHTML = '<span>월급 <b>' + d.netMan.toLocaleString() + '</b></span><span class="op">−</span><span>원리금 <b>' + d.pmt.toLocaleString() + '</b></span><span class="op">−</span><span>관리비 <b>' + V2A_MGMT_MAN + '</b></span><span class="op">=</span><span class="res">' + (d.remain < 0 ? "−" : "") + Math.abs(d.remain).toLocaleString() + '만</span>';
+  }
+  setTxt("v2aElig", d.cnt.toLocaleString() + "곳");
+  setTxt("v2aBargain", "급매 " + d.bargain.toLocaleString() + "곳");
+  if (newWrap) {
+    if (d.newOnes > 0) { newWrap.hidden = false; newWrap.innerHTML = '<span class="v2a-dotsep" aria-hidden="true"></span>새로 열린 집 <b>' + d.newOnes.toLocaleString() + '곳</b>'; }
+    else { newWrap.hidden = true; newWrap.innerHTML = ""; }
+  }
+}
+function v2aScrollTo(el) {
+  if (!el) return;
+  try { el.scrollIntoView({ behavior: "smooth", block: "start" }); }
+  catch (e) { try { el.scrollIntoView(true); } catch (e2) {} }
+}
+function v2aExitHome() {
+  if (!V2A_ON) return;
+  V2A_ON = false;
+  try {
+    if (document.body && document.body.classList) {
+      document.body.classList.remove("v2a-on");
+      document.body.classList.remove("v2a-returning");
+    }
+  } catch (e) {}
+}
+function v2aHomeBoot() {
+  if (!(typeof document !== "undefined" && document.body && document.body.classList)) return;
+  if (!document.getElementById("v2aHome")) return;
+  if (!v2aShouldShow()) return;
+  V2A_ON = true;
+  document.body.classList.add("v2a-on");
+  try { window.scrollTo(0, 0); } catch (e) {}
+  v2aRender();
+}
+// 처음 방문 CTA · 내 정보: 기존 조건 패널로 이동 → 보유 현금 입력칸·슬라이더를 열고 포커스
+function v2aOpenCondition() {
+  var sv = null; try { sv = getSavedCondition(); } catch (e) { sv = null; }
+  v2aExitHome();
+  if (typeof pristineLanding !== "undefined") pristineLanding = false;
+  if (sv) applyCondToCurrent(sv.cond);
+  setFilterCollapsed(false);
+  renderAll();
+  setTimeout(function() {
+    var wrap = document.getElementById("customCashWrap");
+    if (wrap && wrap.style && wrap.style.display !== "block") {
+      wrap.style.display = "block";
+      var custBtn = document.getElementById("btnCustomCash");
+      if (custBtn) custBtn.classList.add("active");
+      var buds = document.querySelectorAll(".bud-btn");
+      for (var i = 0; i < buds.length; i++) { if (buds[i].getAttribute("data-v") != null) buds[i].classList.remove("active"); }
+      var lbl = document.getElementById("customCashLabel"); if (lbl) lbl.innerText = curCash > 0 ? fmtEok(curCash) : "0원";
+      var cn0 = document.getElementById("cashNum"); if (cn0) cn0.value = curCash;
+      var cr0 = document.getElementById("cashRange"); if (cr0) cr0.value = clampCashValue(curCash);
+    }
+    var cn = document.getElementById("cashNum");
+    var anchor = (cn && cn.closest) ? cn.closest(".step-block") : null;
+    v2aScrollTo(anchor || document.getElementById("filterPanel"));
+    var rng = document.getElementById("cashRange");
+    if (rng) { try { rng.focus({ preventScroll: true }); } catch (e) { try { rng.focus(); } catch (e2) {} } }
+  }, 90);
+}
+function v2aStart() {
+  try { if (window.radarTrack) window.radarTrack("input_start", {}, true); } catch (e) {}
+  v2aOpenCondition();
+}
+// CTA · 도크 '버틸 수 있는 집/살 수 있는 집/성적표 카드': 저장 조건(있으면)으로 목록·성적표 결과로 이동 (input_complete 가짜 기록 없음)
+function v2aOpenResults(mode) {
+  var sv = null; try { sv = getSavedCondition(); } catch (e) { sv = null; }
+  v2aExitHome();
+  if (typeof pristineLanding !== "undefined") pristineLanding = false;
+  if (sv) applyCondToCurrent(sv.cond);
+  setFilterCollapsed(true);
+  renderAll();
+  setTimeout(function() {
+    var target = null;
+    if (mode === "card") target = document.getElementById("flexCard");
+    if (!target) target = document.getElementById("filterSummaryBar");
+    if (target && target.classList && !target.classList.contains("show")) target = document.getElementById("listSection");
+    v2aScrollTo(target || document.getElementById("listSection"));
+  }, 90);
+}
+function v2aDock(item) {
+  var sv = null; try { sv = getSavedCondition(); } catch (e) { sv = null; }
+  if (item === "survive") { if (sv) v2aOpenResults("list"); else v2aStart(); return; }
+  if (item === "buy") { v2aOpenResults("list"); return; }
+  if (item === "info") { v2aOpenCondition(); return; }
+  if (item === "rc") {
+    if (sv) { v2aOpenResults("card"); return; }
+    showAppToast("현금·연봉을 넣으면 내 성적표 카드가 열려요");
+    v2aOpenCondition();
+  }
+}
+function v2aLink(kind) {
+  if (kind === "copycond") {
+    var sc = null; try { sc = getSavedCondition(); } catch (e) { sc = null; }
+    if (!sc) return;
+    shareOrCopyLink(buildConditionLinkForCond(sc.cond), "내집컷 · " + buildConditionSummaryBase(sc.cond));
+    return;
+  }
+  if (kind === "bargain") {
+    var sb = null; try { sb = getSavedCondition(); } catch (e) { sb = null; }
+    v2aExitHome();
+    if (typeof pristineLanding !== "undefined") pristineLanding = false;
+    if (sb) applyCondToCurrent(sb.cond);
+    try { setGoal("BARGAIN"); } catch (e) {}
+    setFilterCollapsed(true);
+    renderAll();
+    setTimeout(function() {
+      var t = document.getElementById("filterSummaryBar");
+      if (t && t.classList && !t.classList.contains("show")) t = document.getElementById("listSection");
+      v2aScrollTo(t || document.getElementById("listSection"));
+    }, 90);
+    return;
+  }
+  if (kind === "imjang") {
+    v2aExitHome();
+    var bar = document.getElementById("imjangQuickWrap"), qb = document.getElementById("imjangQuickBtn");
+    if (bar && !bar.hidden && qb) { setTimeout(function() { v2aScrollTo(bar); try { qb.click(); } catch (e) {} }, 140); return; }
+    try { setView("SEARCH"); } catch (e) {}
+    showAppToast("단지를 열면 '이 집, 임장 준비하기'에서 현장 체크 10개를 볼 수 있어요");
+    return;
+  }
+}
+'''
+APP_JS_CODE = APP_JS_CODE.replace("/* __V2A_HOME_JS__ */", V2A_JS, 1)
+
+
 def ny2027_ram_paths():
     def _spiral(cx, cy, r0, r1, a0_deg, sweep_deg, steps=140):
         pts = []
@@ -8622,6 +8870,451 @@ def ny2027_hero_ram_svg():
             '<path d="%s" fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"/>'
             '<circle cx="27.6" cy="28.4" r="1.15" fill="currentColor"/><circle cx="36.4" cy="28.4" r="1.15" fill="currentColor"/>'
             '</svg>') % (p["hornL"], p["hornR"], p["face"])
+
+
+# ── V2A 홈(첫 화면 A안 · 37행 3인 합의) ──────────────────────────────
+# 37행 합의: ① 담백한 '내 월급 기준 컷' 에디토리얼 톤(무거운 단어 금지) ② 성적표 카드 닥은 입력·저장 전
+# 맨 뒤 비활성 → 저장 후 골드 활성 ③ 단지 수는 실데이터(len(items)/ROWS.length) 바인딩(하드코딩 금지)
+# - 처음 방문: 다크 히어로 판정 티저(예시 배지 + 실데이터 계산) + 테라코타 CTA 1방 + 4아이콘 도크
+# - 저장 후 재방문(jikno_saved_condition): 내 기준 판정 대시보드 + 성적표 카드 골드 활성
+# - 2027 정미년 배지: 딥 네이비 + 매트 샴페인 골드 테두리 + 램 단일 선 + 테라코타 未 인장(시즌 게이트 안에서만)
+V2A_EXAMPLE_CASH = 20000      # 예시 보유 현금(만 원)
+V2A_EXAMPLE_INC = 7700        # 예시 연소득(만 원) → 세후 월 520만 추정 (7,700 × 81% ÷ 12)
+V2A_EXAMPLE_SALE_CAP = 60000  # 예시 대표 단지 상한(6억) — 실데이터에서 이 이하 최고 적격 단지
+V2A_MGMT_MAN = 60             # 관리비 월 가정(만 원) — 첫 방문 예시·재방문 대시보드 공통
+
+
+def v2a_net_monthly_man(annual_inc_man):
+    """app.js estimateNetMonthlyMan 미러 — 연봉 구간별 실수령률(88/84/81/78/73/68%)로 세후 월 환산."""
+    a = float(annual_inc_man or 0)
+    if a <= 0:
+        return 0
+    rate = 0.88 if a <= 4000 else 0.84 if a <= 6000 else 0.81 if a <= 8000 else 0.78 if a <= 10000 else 0.73 if a <= 15000 else 0.68
+    return int(math.floor(a * rate / 12.0 + 0.5))
+
+
+def v2a_verdict_for(pct):
+    """월급 부담률(원리금 ÷ 세후 월) 3단 판정 — app.js v2aVerdictFor 미러 (25% 이하 안정 · 42% 이하 주의 · 초과 위험)."""
+    p = float(pct or 0)
+    if p <= 25:
+        return "safe", "안정"
+    if p <= 42:
+        return "warn", "주의"
+    return "risk", "위험"
+
+
+def v2a_eok_short(man):
+    """예시 문구용 짧은 금액 표기: 60000 → '6억', 58300 → '5.8억'."""
+    man = float(man or 0)
+    if man <= 0:
+        return "0원"
+    r = round(man / 10000.0, 1)
+    if abs(r - round(r)) < 1e-9:
+        return f"{int(round(r))}억"
+    return f"{r:.1f}억"
+
+
+def v2a_example_teaser(rows_data):
+    """처음 방문 판정 티저 예시 — 실제 rows_data에서 calc_real_cash_info_man(SSOT)·_calc_pmt_man으로 계산.
+    조건: 현금 2억 · 연소득 7,700만(세후 월 520만 추정) · 실거주 · 무주택, 6억 이하 최고 적격 단지."""
+    net = v2a_net_monthly_man(V2A_EXAMPLE_INC)
+    best = None
+    for r in rows_data or []:
+        try:
+            sale = float(r[6] or 0)
+            hh = int(r[5] or 0)
+            area = float(r[25] or 0) or 84.0
+            is_toheo = int(r[26] or 0) == 1
+        except (TypeError, ValueError, IndexError):
+            continue
+        if hh < 300 or sale <= 0 or sale > V2A_EXAMPLE_SALE_CAP or is_toheo:
+            continue
+        info = calc_real_cash_info_man(sale, area, is_toheo, str(r[1] or ""), houses=1, first_home=0,
+                                       income_man=V2A_EXAMPLE_INC, mode="LIVE")
+        if info["blocked"] or info["nodata"]:
+            continue
+        if not (0 < info["real_cash"] <= V2A_EXAMPLE_CASH):
+            continue
+        key = (sale, hh)
+        if best is None or key > best[0]:
+            best = (key, r, info)
+    if best is None:
+        # 데이터에서 후보를 못 찾으면 가정값으로 같은 문장을 유지한다(예시 배지로 표시)
+        pmt = 201
+        net_v = net or 520
+        pct = int(math.floor(pmt / float(net_v) * 100.0 + 0.5))
+        vk, vt = v2a_verdict_for(pct)
+        return {"ok": False, "sale": 60000, "sale_short": "6억", "net_man": net_v, "pmt": pmt,
+                "mgmt": V2A_MGMT_MAN, "remain": net_v - pmt - V2A_MGMT_MAN, "pct": pct,
+                "verdict_key": vk, "verdict_txt": vt,
+                "note": "실거래 6억 단지 기준 예시 · 현금 2억 · 연소득 7,700만(세후 월 520만 추정) · 관리비 60만 가정"}
+    _key, row, info = best
+    sale = int(round(float(row[6])))
+    pmt = _calc_pmt_man(info["loan"], 4.0, 30)
+    pct = int(math.floor(pmt / float(net) * 100.0 + 0.5)) if net > 0 else 0
+    remain = net - pmt - V2A_MGMT_MAN
+    vk, vt = v2a_verdict_for(pct)
+    sgg_parts = str(row[2] or "").split()
+    sgg_short = sgg_parts[-1] if sgg_parts else ""
+    where = (sgg_short + " " + str(row[3] or "")).strip()
+    note = ("실거래 %s 단지(%s) 기준 · 현금 2억 · 연소득 7,700만 → 세후 월 %d만 추정 · 관리비 %d만 가정"
+            % (v2a_eok_short(sale), where, net, V2A_MGMT_MAN))
+    return {"ok": True, "sale": sale, "sale_short": v2a_eok_short(sale), "net_man": net, "pmt": pmt,
+            "mgmt": V2A_MGMT_MAN, "remain": remain, "pct": pct, "verdict_key": vk, "verdict_txt": vt, "note": note}
+
+
+V2A_ICO_ARROW = ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" '
+                 'stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12h14.5"/><path d="m13 6 6 6-6 6"/></svg>')
+V2A_ICO_WARN = ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" '
+                'stroke-linejoin="round" aria-hidden="true"><path d="M12 4.2 3.2 19.4h17.6L12 4.2Z"/>'
+                '<path d="M12 10v4.2"/><circle cx="12" cy="16.9" r=".6" fill="currentColor"/></svg>')
+V2A_ICO_CHECK = ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" '
+                 'stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5 9.6 17.5 19.5 6.8"/></svg>')
+
+
+def v2a_year_badge_html():
+    """2027 정미년 배지: 딥 네이비 필 + 매트 샴페인 골드 테두리 + 미니 양(丁未) 단일 선 + 테라코타 未 인장.
+    기본은 숨김(.v2a-year display:none) — body.ny2027-season(시즌 게이트 20261226~20270107 KST·?ny2027=1)일 때만 노출."""
+    p = NY2027_RAM_PATHS
+    ram = ('<svg class="v2a-ram" viewBox="0 0 64 64" fill="none" aria-hidden="true" focusable="false">'
+           '<path d="%s" fill="none" stroke="currentColor" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>'
+           '<path d="%s" fill="none" stroke="currentColor" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>'
+           '<path d="%s" fill="none" stroke="currentColor" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>'
+           '<circle cx="27.6" cy="28.4" r="1.5" fill="currentColor"/><circle cx="36.4" cy="28.4" r="1.5" fill="currentColor"/>'
+           '</svg>') % (p["hornL"], p["hornR"], p["face"])
+    return ('<span class="v2a-year" role="img" aria-label="2027 정미년">' + ram +
+            '<span class="v2a-year-txt"><b>2027</b> 정미년</span>' +
+            '<span class="v2a-year-div" aria-hidden="true"></span>' +
+            '<span class="v2a-year-seal" aria-hidden="true">未</span></span>')
+
+
+def build_v2a_home_html(n_items, t):
+    """V2A A안 첫 화면 섹션 HTML. body.v2a-on 일 때만 표시(기본 display:none).
+    첫 방문(.v2a-hero-first) / 저장 후 재방문(body.v2a-returning → .v2a-hero-return) 두 벌을 정적으로 싣고 CSS로 토글한다."""
+    vkey = t["verdict_key"]
+    vtxt = t["verdict_txt"]
+    vic = V2A_ICO_CHECK if vkey == "safe" else V2A_ICO_WARN
+    remain_txt = ("−" + f"{abs(t['remain']):,}") if t["remain"] < 0 else f"{t['remain']:,}"
+    num_cls = "v2a-num" + (" is-sm" if len(remain_txt) >= 4 else "")
+    pct = max(0, min(100, int(t["pct"])))
+    return f'''
+<!-- ── V2A 홈(첫 화면 A안): 처음 방문 판정 티저 · 저장 후 재방문 대시보드 — 기본 숨김(body.v2a-on일 때 표시) ── -->
+<section id="v2aHome" class="v2a" aria-label="내집컷 첫 화면">
+  <div class="v2a-in">
+    <header class="v2a-top">
+      <div class="v2a-brand">
+        <span class="v2a-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#D8B878" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3.4 11.2 12 3.9l8.6 7.3"/>
+            <path d="M5.7 9.6v9.2a1 1 0 0 0 1 1h10.6a1 1 0 0 0 1-1V9.6"/>
+            <path d="M8.8 12.7l2.2 2.2 4.1-4.5" stroke="#E58A63"/>
+          </svg>
+        </span>
+        <div class="v2a-bt">
+          <span class="v2a-word">내집컷</span>
+          <span class="v2a-sub"><span class="v2a-only-first">매일 08:30 실거래 업데이트</span><span class="v2a-only-return">실데이터 자동 반영</span></span>
+        </div>
+      </div>
+      {v2a_year_badge_html()}
+    </header>
+
+    <!-- ① 처음 방문(저장 조건 없음): 예시 판정 티저 + 테라코타 CTA 1방 -->
+    <section class="v2a-hero v2a-hero-first" aria-label="처음 방문 판정 맛보기">
+      <div class="v2a-kick">살 수 있는 집 vs 버틸 수 있는 집</div>
+      <h1 class="v2a-hl"><em>내 월급 기준 컷</em>,<br>얼마까지 버틸까?</h1>
+
+      <div class="v2a-proof v2a-is-{vkey}" aria-label="판정 맛보기 예시">
+        <div class="v2a-pt">
+          <span class="v2a-demo">예시</span>
+          <span class="v2a-pcond">{t["sale_short"]} 아파트 · 세후 월 {t["net_man"]}만</span>
+          <span class="v2a-verdict v2a-v-{vkey}">{vic}{vtxt}</span>
+        </div>
+        <div class="v2a-pmid">
+          <div class="v2a-plbl">진짜 남는 돈</div>
+          <div class="v2a-pval"><span class="{num_cls}">{remain_txt}</span><span class="v2a-unit">만 원 / 월</span></div>
+        </div>
+        <div class="v2a-g">
+          <div class="v2a-gh"><span>월급 부담률</span><b>{t["pct"]}%</b></div>
+          <div class="v2a-gb" role="img" aria-label="월급 부담률 {t["pct"]}%"><i style="width:{pct}%"></i><s></s></div>
+        </div>
+        <div class="v2a-ledger">
+          <span>월급 <b>{t["net_man"]}</b></span><span class="op">−</span><span>원리금 <b>{t["pmt"]}</b></span><span class="op">−</span><span>관리비 <b>{t["mgmt"]}</b></span><span class="op">=</span><span class="res">{t["remain"]}만</span>
+        </div>
+        <div class="v2a-pnote">{t["note"]}</div>
+      </div>
+
+      <div class="v2a-cta-wrap">
+        <button type="button" class="v2a-cta" id="v2aCtaFirst" onclick="v2aStart()">내 조건 10초 판정하기 {V2A_ICO_ARROW}</button>
+        <div class="v2a-cta-sub">무료<i>·</i>로그인 없음</div>
+      </div>
+    </section>
+
+    <!-- ② 저장 후 재방문(jikno_saved_condition 있음): 내 기준 판정 대시보드 — 수치는 JS가 실데이터로 계산해 채운다 -->
+    <section class="v2a-hero v2a-hero-return" aria-label="저장한 조건 재방문 판정">
+      <div class="v2a-kick"><span class="v2a-live" aria-hidden="true"></span><span id="v2aUpdTxt">내 조건 기준 · 실데이터 갱신</span></div>
+      <h1 class="v2a-hl"><span class="v2a-hsub" id="v2aCondLine">저장한 내 조건</span>지금 <em>버틸 수 있는 집</em></h1>
+
+      <div class="v2a-proof" id="v2aProof" aria-label="내 기준 판정">
+        <div class="v2a-pt">
+          <span class="v2a-mine">내 기준</span>
+          <span class="v2a-pcond" id="v2aTopSale">-</span>
+          <span class="v2a-verdict v2a-v-warn" id="v2aVerdict">{V2A_ICO_WARN}주의</span>
+        </div>
+        <div class="v2a-pmid">
+          <div class="v2a-plbl">진짜 남는 돈</div>
+          <div class="v2a-pval"><span class="v2a-num" id="v2aRemainNum">-</span><span class="v2a-unit">만 원 / 월</span></div>
+        </div>
+        <div class="v2a-g">
+          <div class="v2a-gh"><span>월급 부담률</span><b id="v2aGaugePct">-</b></div>
+          <div class="v2a-gb" role="img" aria-label="월급 부담률"><i id="v2aGaugeFill" style="width:0%"></i><s></s></div>
+        </div>
+        <div class="v2a-ledger" id="v2aLedger"><span>월급 <b>-</b></span><span class="op">−</span><span>원리금 <b>-</b></span><span class="op">−</span><span>관리비 <b>-</b></span><span class="op">=</span><span class="res">-</span></div>
+        <div class="v2a-delta">
+          <span>가능 단지 <b id="v2aElig">-</b></span><span class="v2a-dotsep" aria-hidden="true"></span><span class="v2a-dd" id="v2aBargain">급매 -</span><span class="v2a-dd v2a-new" id="v2aNewWrap" hidden></span>
+        </div>
+        <div class="v2a-pnote" id="v2aNote">-</div>
+      </div>
+
+      <div class="v2a-cta-wrap">
+        <button type="button" class="v2a-cta" id="v2aCtaReturn" onclick="v2aOpenResults('list')">내 판정·가능 단지 자세히 보기 {V2A_ICO_ARROW}</button>
+        <div class="v2a-cta-sub">관심 조건 변경은 하단 <b>내 정보</b>에서</div>
+      </div>
+    </section>
+
+    <!-- 4아이콘 도크: 성적표 카드는 입력 전 맨 뒤 비활성 → 저장 후 재방문에서 골드로 활성 -->
+    <nav class="v2a-dock" aria-label="빠른 메뉴">
+      <button type="button" class="v2a-d v2a-d-core" onclick="v2aDock('survive')">
+        <span class="v2a-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.4 5 6.1v5.3c0 4.4 2.9 7.8 7 9.2 4.1-1.4 7-4.8 7-9.2V6.1l-7-2.7Z"/><path d="M8.2 12.2h1.9l1.2-2.7 1.9 5.3 1.2-2.6h1.9"/></svg></span>
+        <span class="v2a-lb"><span class="v2a-dot"></span>버틸 수 있는 집</span>
+      </button>
+      <button type="button" class="v2a-d" onclick="v2aDock('buy')">
+        <span class="v2a-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3.4 11.2 12 3.9l8.6 7.3"/><path d="M5.7 9.6v9.2a1 1 0 0 0 1 1h10.6a1 1 0 0 0 1-1V9.6"/><path d="M9.9 19.8v-4.9a1 1 0 0 1 1-1h2.2a1 1 0 0 1 1 1v4.9"/></svg></span>
+        <span class="v2a-lb">살 수 있는 집</span>
+      </button>
+      <button type="button" class="v2a-d" onclick="v2aDock('info')">
+        <span class="v2a-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6.4" x2="6.6" y2="6.4"/><circle cx="9" cy="6.4" r="2.4"/><line x1="11.4" y1="6.4" x2="20" y2="6.4"/><line x1="4" y1="12" x2="13.6" y2="12"/><circle cx="16" cy="12" r="2.4"/><line x1="18.4" y1="12" x2="20" y2="12"/><line x1="4" y1="17.6" x2="4.9" y2="17.6"/><circle cx="7.3" cy="17.6" r="2.4"/><line x1="9.7" y1="17.6" x2="20" y2="17.6"/></svg></span>
+        <span class="v2a-lb"><span class="v2a-only-first">내 정보 입력</span><span class="v2a-only-return">내 정보 수정</span></span>
+      </button>
+      <button type="button" class="v2a-d v2a-d-rc" id="v2aDockRc" onclick="v2aDock('rc')" aria-disabled="true">
+        <span class="v2a-ico-wrap">
+          <span class="v2a-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.4" width="14" height="17.2" rx="2.6"/><path d="M8.6 7.9h4.6"/><path d="M9.1 16.6v-2.7M12 16.6v-4.7M14.9 16.6v-1.8"/></svg></span>
+          <span class="v2a-lock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
+          <span class="v2a-unlock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5 9.6 17.5 19.5 6.8"/></svg></span>
+        </span>
+        <span class="v2a-lb"><span class="v2a-dot"></span><span class="v2a-rc-txt">성적표 카드</span></span>
+      </button>
+    </nav>
+
+    <footer class="v2a-links">
+      <div class="v2a-l1 v2a-foot-first"><button type="button" class="v2a-lk" onclick="v2aLink('imjang')">임장 체크리스트</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aLink('bargain')">급매 보기</button><i>·</i><span class="v2a-data">전국 <span data-v2a-rows>{n_items:,}개 단지</span></span></div>
+      <div class="v2a-l1 v2a-foot-return"><button type="button" class="v2a-lk" onclick="v2aLink('imjang')">임장 체크리스트</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aLink('bargain')">급매 보기</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aLink('copycond')">조건 링크 복사</button></div>
+    </footer>
+  </div>
+</section>
+
+'''
+
+
+V2A_CSS = r'''
+  /* ══ V2A 홈(첫 화면 A안): 처음 방문 판정 티저 · 저장 후 재방문 대시보드 ══ */
+  #v2aHome { display: none; }
+  body.v2a-on { background: #F4EFE6; }
+  body.v2a-on .brand-bar, body.v2a-on .pwa-install-banner, body.v2a-on .dark-hero, body.v2a-on #imjangQuickWrap,
+  body.v2a-on #listSection, body.v2a-on .seo-links, body.v2a-on .bottom-nav, body.v2a-on .compare-bar { display: none !important; }
+  body.v2a-on #v2aHome { display: block; position: relative; min-height: 100vh; min-height: 100dvh; color: #0F1B2D;
+    background:
+      radial-gradient(120% 44% at 100% 0%, rgba(216, 184, 120, .22), rgba(216, 184, 120, 0) 62%),
+      radial-gradient(90% 34% at 0% 100%, rgba(198, 93, 59, .06), rgba(198, 93, 59, 0) 60%),
+      linear-gradient(180deg, #F8F4EB 0%, #F1EBDE 100%); }
+  .v2a *, .v2a *::before, .v2a *::after { box-sizing: border-box; }
+  .v2a-in { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; max-width: 480px; margin: 0 auto;
+    padding: calc(20px + env(safe-area-inset-top, 0px)) 20px calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .v2a-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 40px; flex: 0 0 auto; }
+  .v2a-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .v2a-mark { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex: 0 0 auto;
+    background: linear-gradient(158deg, #1A2C45 0%, #0F1B2D 58%, #0B1422 100%);
+    box-shadow: 0 4px 10px -3px rgba(15, 27, 45, .45), inset 0 0 0 1px rgba(216, 184, 120, .38), inset 0 1px 0 rgba(255, 255, 255, .10); }
+  .v2a-mark svg { width: 21px; height: 21px; display: block; }
+  .v2a-bt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .v2a-word { font-size: 21px; font-weight: 900; letter-spacing: -0.7px; color: #0F1B2D; line-height: 1; }
+  .v2a-sub { font-size: 10px; font-weight: 600; letter-spacing: -0.1px; color: #7A8494; line-height: 1; white-space: nowrap; }
+  .v2a-only-return { display: none; }
+  body.v2a-returning .v2a-only-first { display: none; }
+  body.v2a-returning .v2a-only-return { display: inline; }
+
+  /* 2027 정미년 배지 — 딥 네이비 + 매트 샴페인 골드 테두리 + 미니 양(丁未) 단일 선 + 테라코타 未 인장.
+     기본 숨김: body.ny2027-season(시즌 게이트 2026-12-26~2027-01-07 KST · ?ny2027=1)에서만 자동 노출 */
+  .v2a-year { display: none; position: relative; overflow: hidden; flex: 0 0 auto; align-items: center; gap: 5px;
+    height: 32px; padding: 0 5px 0 8px; border-radius: 999px; border: 1px solid transparent;
+    background: linear-gradient(180deg, #1D3252 0%, #12233B 46%, #0A1526 100%) padding-box, linear-gradient(135deg, #F6E4BC 0%, #D8B878 24%, #9C7B3C 50%, #EBCB93 74%, #F6E4BC 100%) border-box;
+    box-shadow: 0 8px 18px -8px rgba(10, 18, 32, .72), inset 0 1px 0 rgba(246, 228, 188, .26), inset 0 -8px 12px rgba(0, 0, 0, .20); }
+  .v2a-year::before { content: ""; position: absolute; left: 16px; right: 16px; top: 1.5px; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, rgba(246, 228, 188, 0), rgba(246, 228, 188, .75) 50%, rgba(246, 228, 188, 0)); }
+  .v2a-year::after { content: ""; position: absolute; left: -34%; top: 0; bottom: 0; width: 46%; pointer-events: none;
+    background: linear-gradient(100deg, rgba(255, 255, 255, 0) 0%, rgba(240, 217, 168, .22) 50%, rgba(255, 255, 255, 0) 100%); transform: skewX(-20deg); }
+  body.ny2027-season .v2a-year { display: inline-flex; }
+  .v2a-ram { position: relative; z-index: 1; width: 22px; height: 22px; flex: 0 0 auto; display: block; color: #E9C98E; filter: drop-shadow(0 0 3px rgba(233, 201, 142, .35)); }
+  .v2a-year-txt { position: relative; z-index: 1; font-size: 11px; font-weight: 800; letter-spacing: -0.1px; color: #E9DAB8; white-space: nowrap; line-height: 1; }
+  .v2a-year-txt b { font-family: Georgia, "Times New Roman", "Noto Serif CJK KR", serif; font-weight: 700; font-size: 13px; letter-spacing: 0.4px; color: #F4DFB0; }
+  .v2a-year-div { position: relative; z-index: 1; width: 1px; height: 14px; margin: 0 1px 0 2px; flex: 0 0 auto;
+    background: linear-gradient(180deg, rgba(216, 184, 120, 0), rgba(216, 184, 120, .65) 50%, rgba(216, 184, 120, 0)); }
+  .v2a-year-seal { position: relative; z-index: 1; width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; flex: 0 0 auto;
+    font-family: "Noto Serif CJK KR", "Nanum Myeongjo", Georgia, "Times New Roman", serif; font-size: 12px; font-weight: 900; line-height: 1; color: #FFF3E8;
+    background: linear-gradient(145deg, #D57049 0%, #C65D3B 46%, #A4452A 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 224, 206, .50), inset 0 0 0 1px rgba(255, 216, 194, .30), 0 3px 6px -1px rgba(120, 48, 28, .70);
+    text-shadow: 0 1px 1px rgba(96, 34, 18, .55); }
+
+  /* ── 다크 히어로 카드 ── */
+  .v2a-hero { position: relative; overflow: hidden; flex: 1 1 auto; margin-top: 18px; display: flex; flex-direction: column;
+    padding: 28px 22px 22px; border-radius: 28px; color: #FFFFFF;
+    background:
+      radial-gradient(88% 56% at 100% 0%, rgba(198, 93, 59, .30), rgba(198, 93, 59, 0) 60%),
+      radial-gradient(70% 48% at 0% 100%, rgba(216, 184, 120, .13), rgba(216, 184, 120, 0) 64%),
+      linear-gradient(158deg, #17283F 0%, #0F1B2D 52%, #0A1220 100%);
+    box-shadow: 0 24px 40px -20px rgba(10, 18, 32, .78), inset 0 0 0 1px rgba(255, 255, 255, .05); }
+  .v2a-hero::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px;
+    background: linear-gradient(90deg, rgba(198, 93, 59, 0) 0%, #C65D3B 14%, #E9A377 42%, #EFD49E 55%, #D07A50 74%, rgba(198, 93, 59, 0) 100%); }
+  .v2a-hero-first { }
+  body.v2a-returning .v2a-hero-first { display: none; }
+  .v2a-hero-return { display: none; }
+  body.v2a-returning .v2a-hero-return { display: flex; }
+  .v2a-kick { display: flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.1px; color: #D8B878; line-height: 1.25; }
+  .v2a-hero-first .v2a-kick::before { content: ""; flex: 0 0 auto; width: 18px; height: 1.5px; border-radius: 2px; background: linear-gradient(90deg, rgba(216, 184, 120, .25), #D8B878); }
+  .v2a-kick .v2a-live { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto;
+    background: radial-gradient(circle at 35% 30%, #A6E8C2 0%, #5FB98A 72%); box-shadow: 0 0 0 3px rgba(95, 185, 138, .16), 0 0 9px rgba(95, 185, 138, .65); }
+  .v2a-hl { margin-top: 12px; font-size: 32px; line-height: 1.3; font-weight: 900; letter-spacing: -1.2px; color: #FFFFFF; word-break: keep-all; }
+  .v2a-hl em { font-style: normal; color: #EBCB93; }
+  .v2a-hl .v2a-hsub { display: block; margin-bottom: 5px; font-size: 24px; font-weight: 800; letter-spacing: -0.9px; color: #DCE4EE; }
+
+  /* ── 판정 박스 ── */
+  .v2a-proof { position: relative; margin-top: 20px; padding: 15px 16px 14px; border-radius: 20px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .085) 0%, rgba(255, 255, 255, .032) 100%);
+    border: 1px solid rgba(216, 184, 120, .28);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .09), 0 12px 24px -16px rgba(0, 0, 0, .6); }
+  .v2a-pt { display: flex; align-items: center; gap: 8px; }
+  .v2a-demo { flex: 0 0 auto; display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px;
+    border: 1px solid rgba(216, 184, 120, .58); background: rgba(216, 184, 120, .14);
+    color: #F0D9A8; font-size: 10.5px; font-weight: 800; letter-spacing: 0.3px; line-height: 1; }
+  .v2a-mine { flex: 0 0 auto; display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 7px;
+    background: linear-gradient(135deg, #F0D9A8 0%, #D8B878 55%, #B78D46 100%); color: #2A1C07; font-size: 11px; font-weight: 900; letter-spacing: 0.2px; line-height: 1;
+    box-shadow: 0 5px 12px -5px rgba(216, 184, 120, .75), inset 0 1px 0 rgba(255, 250, 232, .60); }
+  .v2a-pcond { flex: 1 1 auto; min-width: 0; font-size: 12px; font-weight: 700; letter-spacing: -0.2px; color: #C3CFDF; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v2a-verdict { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px 0 7px; border-radius: 999px;
+    background: linear-gradient(180deg, #D36A44 0%, #BC5331 60%, #A8462A 100%); color: #FFF5EE; font-size: 11.5px; font-weight: 800; letter-spacing: 0.2px; line-height: 1; white-space: nowrap;
+    box-shadow: 0 5px 12px -5px rgba(168, 70, 42, .85), inset 0 1px 0 rgba(255, 222, 203, .40); }
+  .v2a-verdict svg { width: 12px; height: 12px; display: block; flex: 0 0 auto; }
+  .v2a-v-safe { background: linear-gradient(180deg, #2F9E6B 0%, #237E55 60%, #1B6645 100%); box-shadow: 0 5px 12px -5px rgba(27, 102, 69, .85), inset 0 1px 0 rgba(197, 240, 219, .40); color: #F0FFF7; }
+  .v2a-v-risk { background: linear-gradient(180deg, #B7362F 0%, #96261F 60%, #7A1A15 100%); box-shadow: 0 5px 12px -5px rgba(122, 26, 21, .85), inset 0 1px 0 rgba(255, 203, 196, .36); color: #FFF3F1; }
+  .v2a-pmid { margin-top: 13px; }
+  .v2a-plbl { font-size: 12.5px; font-weight: 800; letter-spacing: -0.1px; color: #D8B878; line-height: 1.2; }
+  .v2a-pval { margin-top: 4px; display: flex; align-items: baseline; gap: 9px; white-space: nowrap; }
+  .v2a-num { font-size: 76px; font-weight: 900; letter-spacing: -2.6px; line-height: 0.94; color: #FFFFFF; font-feature-settings: "tnum"; font-variant-numeric: tabular-nums; }
+  .v2a-num.is-sm { font-size: 58px; letter-spacing: -2px; }
+  .v2a-unit { font-size: 18px; font-weight: 800; letter-spacing: -0.3px; color: #D8B878; }
+  .v2a-g { margin-top: 13px; }
+  .v2a-gh { display: flex; align-items: baseline; justify-content: space-between; font-size: 11.5px; font-weight: 600; letter-spacing: -0.1px; color: #94A5BC; }
+  .v2a-gh b { font-size: 12.5px; font-weight: 900; color: #FF9E7C; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+  .v2a-gb { position: relative; margin-top: 7px; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .12); }
+  .v2a-gb i { position: absolute; left: 0; top: 0; bottom: 0; width: 38%; max-width: 100%; border-radius: 999px; background: linear-gradient(90deg, #B64C2D 0%, #E58A63 100%); box-shadow: 0 0 10px rgba(229, 138, 99, .45); }
+  .v2a-gb s { position: absolute; left: 42%; top: -3px; bottom: -3px; width: 1.5px; background: rgba(240, 217, 168, .9); border-radius: 2px; }
+  .v2a-is-safe .v2a-gh b { color: #7FD9A8; }
+  .v2a-is-safe .v2a-gb i { background: linear-gradient(90deg, #1F7A52 0%, #4FC08A 100%); box-shadow: 0 0 10px rgba(79, 192, 138, .45); }
+  .v2a-is-risk .v2a-gh b { color: #FF8A7E; }
+  .v2a-is-risk .v2a-gb i { background: linear-gradient(90deg, #8E231D 0%, #E0584D 100%); box-shadow: 0 0 10px rgba(224, 88, 77, .45); }
+  .v2a-ledger { margin-top: 13px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .09);
+    display: flex; align-items: baseline; justify-content: space-between; white-space: nowrap;
+    font-size: 11.5px; font-weight: 600; letter-spacing: -0.25px; color: #8FA1B8; }
+  .v2a-ledger b { font-weight: 800; color: #E4EAF2; font-variant-numeric: tabular-nums; }
+  .v2a-ledger .op { font-weight: 700; color: #5F7089; }
+  .v2a-ledger .res { color: #EBCB93; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .v2a-delta { margin-top: 11px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .09);
+    display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 10.5px; font-weight: 700; letter-spacing: -0.25px; color: #93A5BC; line-height: 1.3; }
+  .v2a-delta b { font-weight: 900; color: #FFFFFF; font-size: 11.5px; letter-spacing: -0.1px; font-variant-numeric: tabular-nums; }
+  .v2a-delta .v2a-dotsep { width: 3px; height: 3px; border-radius: 50%; background: #5F7089; flex: 0 0 auto; }
+  .v2a-delta .v2a-dd { white-space: nowrap; }
+  .v2a-delta .v2a-dd.v2a-new b { color: #8BD8AC; }
+  .v2a-pnote { margin-top: 10px; font-size: 10px; font-weight: 600; letter-spacing: -0.15px; line-height: 1.45; color: #7E90A8; word-break: keep-all; }
+
+  /* ── CTA ── */
+  .v2a-cta-wrap { margin-top: auto; padding-top: 18px; }
+  .v2a-cta { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 56px; border: none; border-radius: 17px;
+    background: linear-gradient(180deg, #DB6E46 0%, #C65D3B 52%, #A9472A 100%);
+    color: #FFF8F2; font-family: inherit; font-size: 17.5px; font-weight: 900; letter-spacing: -0.45px; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    box-shadow: 0 16px 26px -12px rgba(198, 93, 59, .78), inset 0 1px 0 rgba(255, 226, 208, .50), inset 0 -1px 0 rgba(90, 30, 12, .35); }
+  .v2a-cta:active { transform: scale(0.985); }
+  .v2a-cta svg { width: 18px; height: 18px; display: block; flex: 0 0 auto; }
+  .v2a-cta-sub { margin-top: 9px; text-align: center; font-size: 11px; font-weight: 600; letter-spacing: 0.1px; color: #93A4BA; }
+  .v2a-cta-sub i { font-style: normal; color: rgba(216, 184, 120, .75); margin: 0 5px; }
+  .v2a-cta-sub b { font-weight: 800; color: #EBCB93; }
+
+  /* ── 4아이콘 도크 ── */
+  .v2a-dock { flex: 0 0 auto; margin-top: 12px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+  .v2a-d { position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; width: 100%; min-width: 0;
+    padding: 10px 3px 9px; border-radius: 18px; border: 1px solid rgba(15, 27, 45, .11);
+    background: linear-gradient(180deg, #FFFDF8 0%, #FBF7EE 100%); font-family: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    box-shadow: 0 8px 18px -13px rgba(15, 27, 45, .28), inset 0 1px 0 rgba(255, 255, 255, .85); }
+  .v2a-d:active { transform: scale(0.98); }
+  .v2a-ico-wrap { position: relative; width: 42px; height: 42px; flex: 0 0 auto; display: block; }
+  .v2a-ico { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; flex: 0 0 auto;
+    background: linear-gradient(158deg, #1B2E48 0%, #0F1B2D 62%, #0B1422 100%);
+    box-shadow: 0 6px 11px -6px rgba(15, 27, 45, .55), inset 0 1px 0 rgba(255, 255, 255, .12); color: #D8B878; }
+  .v2a-ico svg { width: 22px; height: 22px; display: block; }
+  .v2a-lb { display: flex; align-items: center; justify-content: center; gap: 2px; max-width: 100%;
+    font-size: 10.5px; font-weight: 800; letter-spacing: -0.7px; word-spacing: 0.5px; color: #0F1B2D; line-height: 1.2; white-space: nowrap; }
+  .v2a-d-core .v2a-lb { letter-spacing: -0.85px; }
+  .v2a-dot { display: none; width: 4px; height: 4px; border-radius: 50%; flex: 0 0 auto; }
+  .v2a-d-core { border: 1.5px solid #C65D3B; padding: 9.5px 2px 8.5px;
+    background: linear-gradient(180deg, #FFF9F3 0%, #FBEDE0 100%);
+    box-shadow: 0 12px 22px -12px rgba(198, 93, 59, .48), inset 0 1px 0 rgba(255, 255, 255, .8); }
+  .v2a-d-core .v2a-ico { background: linear-gradient(158deg, #D36A44 0%, #C65D3B 55%, #A8462A 100%);
+    box-shadow: 0 6px 11px -5px rgba(168, 70, 42, .6), inset 0 1px 0 rgba(255, 225, 205, .45); color: #FFF6EE; }
+  .v2a-d-core .v2a-lb { color: #9A3E24; }
+  .v2a-d-core .v2a-dot { display: inline-block; background: #C65D3B; }
+  /* 성적표 카드: 입력 전(처음 방문) = 맨 뒤 연한 비활성/안내 톤 + 자물쇠 배지 */
+  .v2a-d-rc { border: 1px dashed rgba(15, 27, 45, .18); padding: 10px 3px 9px;
+    background: linear-gradient(180deg, #FBF8F1 0%, #F5F0E5 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7); }
+  .v2a-d-rc .v2a-ico { background: linear-gradient(158deg, #243A57 0%, #17283F 62%, #101E33 100%); color: rgba(216, 184, 120, .72);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); }
+  .v2a-d-rc .v2a-lb { color: #7B8494; }
+  .v2a-lock { position: absolute; top: -4px; right: -5px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center;
+    background: linear-gradient(135deg, #E9E3D6 0%, #CFC6B3 100%); color: #5E6878; box-shadow: 0 2px 5px -1px rgba(15, 27, 45, .3), 0 0 0 2px #FFFDF8; }
+  .v2a-lock svg { width: 9px; height: 9px; display: block; }
+  .v2a-unlock { display: none; position: absolute; top: -4px; right: -5px; width: 16px; height: 16px; border-radius: 50%; place-items: center;
+    background: linear-gradient(135deg, #F0D9A8 0%, #D8B878 55%, #B78D46 100%); color: #2A1C07; box-shadow: 0 3px 7px -2px rgba(120, 90, 30, .55), 0 0 0 2px #FFFDF8; }
+  .v2a-unlock svg { width: 9px; height: 9px; display: block; }
+  /* 저장 후 재방문 = 골드 테두리 + 골드 체크 배지로 활성 */
+  body.v2a-returning .v2a-d-rc { border: 1.5px solid rgba(216, 184, 120, .78); padding: 9.5px 2px 8.5px;
+    background: linear-gradient(180deg, #FFFDF6 0%, #FBF2DF 100%);
+    box-shadow: 0 12px 22px -12px rgba(184, 141, 70, .45), inset 0 1px 0 rgba(255, 255, 255, .85); }
+  body.v2a-returning .v2a-d-rc .v2a-ico { color: #F0D9A8; box-shadow: 0 6px 11px -5px rgba(15, 27, 45, .55), inset 0 0 0 1px rgba(216, 184, 120, .35), inset 0 1px 0 rgba(255, 255, 255, .14); }
+  body.v2a-returning .v2a-d-rc .v2a-lb { color: #6E5527; }
+  body.v2a-returning .v2a-d-rc .v2a-dot { display: inline-block; background: #D8B878; }
+  body.v2a-returning .v2a-lock { display: none; }
+  body.v2a-returning .v2a-unlock { display: grid; }
+
+  /* ── 하단 보조 줄 ── */
+  .v2a-links { flex: 0 0 auto; margin-top: 11px; display: flex; flex-direction: column; align-items: center; }
+  .v2a-l1 { display: flex; align-items: center; justify-content: center; gap: 6px; height: 18px; white-space: nowrap;
+    font-size: 10.5px; font-weight: 600; letter-spacing: -0.25px; color: #5B6576; }
+  .v2a-l1 i { font-style: normal; color: #9C7B3C; font-weight: 800; font-size: 9px; }
+  .v2a-lk { border: none; background: transparent; padding: 0; font-family: inherit; font-size: inherit; font-weight: inherit; letter-spacing: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .v2a-l1 .v2a-data { color: #0F1B2D; font-weight: 800; }
+  .v2a-foot-return { display: none; }
+  body.v2a-returning .v2a-foot-first { display: none; }
+  body.v2a-returning .v2a-foot-return { display: flex; }
+  #flexCard { scroll-margin-top: 56px; }
+  #cashRange:focus { outline: 2px solid #D8B878; outline-offset: 4px; border-radius: 8px; }
+  @media (max-width: 360px) {
+    .v2a-in { padding-left: 16px; padding-right: 16px; }
+    .v2a-hl { font-size: 28px; letter-spacing: -1px; }
+    .v2a-hl .v2a-hsub { font-size: 21px; }
+    .v2a-num { font-size: 66px; }
+    .v2a-num.is-sm { font-size: 50px; }
+    .v2a-lb { font-size: 10px; letter-spacing: -0.55px; }
+    .v2a-year-txt { font-size: 10.5px; }
+    .v2a-year-txt b { font-size: 12px; }
+  }
+'''
 
 
 def _dedup_types(types, rt_rows=None):
@@ -9600,6 +10293,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
         )
 
     ny2027_hero_svg = ny2027_hero_ram_svg()
+    v2a_home_html = build_v2a_home_html(len(items), v2a_example_teaser(rows_data))
     html = f"""<!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -10253,6 +10947,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
   .seo-link {{ display: inline-block; padding: 7px 11px; border-radius: 999px; background: var(--navy); color: #F3E7C8; font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; }}
   .seo-link:active {{ opacity: 0.85; }}
   .seo-links-note {{ margin-top: 9px; font-size: 10.5px; color: var(--muted); font-weight: 600; }}
+{V2A_CSS}
   @media (max-width:360px) {{
     .fb-cat {{ font-size:12px; }}
     .fb-sheet {{ padding-left:14px; padding-right:14px; }}
@@ -10285,7 +10980,6 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
     .fc-share-compare-hint {{ font-size: 10px; }}
     .fc-share-link {{ font-size: 11px; }}
   }}
-
 </style>
 </head>
 <body>
@@ -10322,7 +11016,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
   </div>
 </div>
 
-<!-- 상단 딥 네이비 리서치 콘솔 -->
+{v2a_home_html}<!-- 상단 딥 네이비 리서치 콘솔 -->
 <div class="dark-hero">
   <!-- 크리스마스 시즌 한정: 상단 코너 골드 오너먼트 + 낙하 눈송이/빛 입자 + 홀리데이 배지 (장식용 · pointer-events: none) -->
   <svg class="xmas-ornament xmas-ornament-l" viewBox="0 0 22 64" aria-hidden="true" focusable="false">
