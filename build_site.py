@@ -8830,7 +8830,7 @@ var V2A_ON = false;
 var V2A_MGMT_MAN = 60; // 관리비 월 가정(만 원) — build_site.py V2A_MGMT_MAN과 같은 값
 var __v2aCache = { rowsRef: null, key: "", data: null };
 var V2A_VIEW = "home"; // home | buy | survive | input | card | search | watch | feedback — body[data-v2a-view] 단일 뷰 상태 머신
-var V2A_VIEW_TITLES = { buy: "살 수 있는 집", survive: "버틸 수 있는 집", input: "내 정보 입력", card: "성적표 카드", search: "단지 검색", watch: "관심 단지", feedback: "건의하기", changes: "오늘의 변동" };
+var V2A_VIEW_TITLES = { buy: "살 수 있는 집", survive: "버틸 수 있는 집", input: "내 정보 입력", card: "성적표 카드", search: "단지 검색", watch: "관심 단지", feedback: "건의하기", changes: "오늘의 변동", news: "부동산 뉴스" };
 var V2A_SEARCH_LIMIT = 20;
 var __v2aSearchCache = { rowsRef: null, q: null, data: null };
 var V2A_FB_CAT = "feature";
@@ -9360,6 +9360,7 @@ function v2aRenderView(view) {
   else if (view === "watch") v2aRenderWatch();
   else if (view === "feedback") v2aRenderFeedback();
   else if (view === "changes") v2aRenderChanges();
+  else if (view === "news") v2aRenderNews();
   else if (view === "card") { try { if (typeof renderFlexCard === "function") renderFlexCard(); } catch (e) {} }
 }
 
@@ -9892,6 +9893,173 @@ function v2aRenderChanges() {
   el.innerHTML = out.join("");
 }
 
+/* ── 46행: 부동산 뉴스 전용 화면 — dist/news.json (매일 08:20 KST 자동 수집: scripts/fetch_news.py) ──
+   카테고리 칩(전체·금리·대출·정책·규제·청약·공급·시세·전세) · 기사 카드(배지·언론사·시각·제목 새 탭·내 통장 체크 1줄·내부 화면 링크)
+   · 직노20 심층 분석(블로그 최신 2건) · 내 조건 다시 판정하기 → input 뷰. 로드 실패·빈 목록은 안내 문구로 깔끔하게 대체. */
+var V2A_NEWS_CAT = "all";
+var V2A_NEWS_CATS = ["all", "rate", "policy", "supply", "price"];
+var V2A_NEWS_CAT_LABEL = { all: "전체", rate: "금리·대출", policy: "정책·규제", supply: "청약·공급", price: "시세·전세" };
+var V2A_NEWS_ACT_VIEWS = ["buy", "survive", "input", "card"];
+var __v2aNews = { state: "idle", data: null }; // idle | loading | ready | error
+function v2aNewsSafeUrl(u) { u = String(u == null ? "" : u); return /^https?:\/\//i.test(u) ? u : ""; }
+function v2aNewsPad(n) { return (n < 10 ? "0" : "") + n; }
+function v2aNewsKstLabel(iso) {
+  var d = new Date(String(iso || ""));
+  if (isNaN(d.getTime())) return "";
+  var k = new Date(d.getTime() + 9 * 3600 * 1000);
+  return (k.getUTCMonth() + 1) + "월 " + k.getUTCDate() + "일 " + v2aNewsPad(k.getUTCHours()) + ":" + v2aNewsPad(k.getUTCMinutes()) + " KST 갱신";
+}
+function v2aNewsRelTime(iso) {
+  var d = new Date(String(iso || ""));
+  if (isNaN(d.getTime())) return "";
+  var now = new Date();
+  var diff = Math.floor((now.getTime() - d.getTime()) / 60000);
+  if (diff < 0) diff = 0;
+  if (diff < 60) return "방금 전";
+  if (diff < 60 * 24) return Math.floor(diff / 60) + "시간 전";
+  if (diff < 60 * 48) return "어제";
+  var k = new Date(d.getTime() + 9 * 3600 * 1000);
+  return (k.getUTCMonth() + 1) + "/" + k.getUTCDate();
+}
+function v2aNewsCatLabel(key) { return V2A_NEWS_CAT_LABEL[key] || ""; }
+function v2aNewsItems(cat) {
+  var data = __v2aNews.data || {};
+  var list = Array.isArray(data.items) ? data.items : [];
+  if (!cat || cat === "all") return list.slice();
+  var out = [];
+  for (var i = 0; i < list.length; i++) { if (list[i] && list[i].category === cat) out.push(list[i]); }
+  return out;
+}
+function v2aNewsLoad(force) {
+  if (__v2aNews.state === "loading") return;
+  if (__v2aNews.state === "ready" && !force) { if (V2A_VIEW === "news") v2aRenderNews(); return; }
+  __v2aNews.state = "loading";
+  if (V2A_VIEW === "news") v2aRenderNews();
+  try {
+    if (typeof fetch !== "function") throw new Error("no_fetch");
+    fetch("/news.json", { cache: "no-store" })
+      .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
+      .then(function(data) { v2aNewsApply(data); })
+      .catch(function() { v2aNewsFail(); });
+  } catch (e) { v2aNewsFail(); }
+}
+function v2aNewsApply(data) {
+  if (!data || !Array.isArray(data.items)) { v2aNewsFail(); return; }
+  __v2aNews.data = data;
+  __v2aNews.state = "ready";
+  if (V2A_VIEW === "news") v2aRenderNews();
+}
+function v2aNewsFail() {
+  __v2aNews.state = "error";
+  if (V2A_VIEW === "news") v2aRenderNews();
+}
+function v2aNewsReload() { __v2aNews.state = "idle"; v2aNewsLoad(true); }
+function v2aNewsCat(cat) {
+  if (V2A_NEWS_CATS.indexOf(cat) === -1) cat = "all";
+  V2A_NEWS_CAT = cat;
+  if (V2A_VIEW === "news") v2aRenderNews();
+  try { if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0); } catch (e) {}
+}
+function v2aNewsChipSync() {
+  for (var i = 0; i < V2A_NEWS_CATS.length; i++) {
+    var k = V2A_NEWS_CATS[i];
+    var el = document.getElementById("v2aNewsChip-" + k);
+    if (!el || !el.classList) continue;
+    var on = (k === V2A_NEWS_CAT);
+    if (el.classList.toggle) el.classList.toggle("on", on);
+    else if (on) el.classList.add("on");
+    else el.classList.remove("on");
+    try { el.setAttribute("aria-pressed", on ? "true" : "false"); } catch (e) {}
+  }
+}
+function v2aNewsCardHtml(it) {
+  if (!it) return "";
+  var cat = String(it.category || "");
+  var badge = v2aEsc(String(it.categoryLabel || v2aNewsCatLabel(cat) || "뉴스"));
+  var src = v2aEsc(String(it.source || ""));
+  var rel = v2aEsc(v2aNewsRelTime(it.publishedAt));
+  var title = v2aEsc(String(it.title || ""));
+  var url = v2aNewsSafeUrl(it.url);
+  var titleHtml = url
+    ? '<a class="v2a-nc-title" href="' + v2aEsc(url) + '" target="_blank" rel="noopener noreferrer">' + title + '</a>'
+    : '<span class="v2a-nc-title">' + title + '</span>';
+  var check = v2aEsc(String(it.check || ""));
+  var view = String(it.actionView || "input");
+  if (V2A_NEWS_ACT_VIEWS.indexOf(view) === -1) view = "input";
+  var act = v2aEsc(String(it.actionLabel || "내 조건 다시 판정하기 →"));
+  var out = [];
+  out.push('<article class="v2a-ncard" data-nws-cat="' + v2aEsc(cat) + '">');
+  out.push('<div class="v2a-nc-top"><span class="v2a-nc-badge v2a-nc-b-' + v2aEsc(cat) + '">' + badge + '</span><span class="v2a-nc-src">' + src + '</span><span class="v2a-nc-time">' + rel + '</span></div>');
+  out.push(titleHtml);
+  out.push('<div class="v2a-nc-check"><span class="v2a-nc-k">내 통장 체크</span><p class="v2a-nc-c">' + check + '</p><button type="button" class="v2a-nc-act" onclick="v2aOpenView(\'' + view + '\')">' + act + '</button></div>');
+  out.push('</article>');
+  return out.join("");
+}
+function v2aNewsBlogHtml(list) {
+  if (!Array.isArray(list) || !list.length) return "";
+  var out = ['<div class="v2a-nws-blog-h"><span class="v2a-nws-blog-k">직노20 심층 분석</span><span class="v2a-nws-blog-s">블로그 최신 부동산·대출 글</span></div>'];
+  for (var i = 0; i < list.length; i++) {
+    var b = list[i] || {};
+    var url = v2aNewsSafeUrl(b.url);
+    if (!url) continue;
+    var rel = v2aNewsRelTime(b.publishedAt);
+    var meta = [String(b.category || ""), rel].filter(Boolean).join(" · ");
+    out.push('<a class="v2a-nws-bcard" href="' + v2aEsc(url) + '" target="_blank" rel="noopener noreferrer">' +
+      '<b>' + v2aEsc(String(b.title || "")) + '</b><span>' + v2aEsc(meta) + '</span></a>');
+  }
+  return out.length > 1 ? out.join("") : "";
+}
+function v2aRenderNews() {
+  var listEl = document.getElementById("v2aNewsList");
+  var updEl = document.getElementById("v2aNewsUpdated");
+  var metaEl = document.getElementById("v2aNewsMeta");
+  var blogEl = document.getElementById("v2aNewsBlog");
+  if (!listEl) return;
+  v2aNewsChipSync();
+  if (__v2aNews.state === "idle") { v2aNewsLoad(false); return; }
+  if (__v2aNews.state === "loading") {
+    if (updEl) updEl.textContent = "불러오는 중…";
+    if (metaEl) metaEl.innerHTML = "";
+    if (blogEl) { blogEl.hidden = true; blogEl.innerHTML = ""; }
+    listEl.innerHTML = '<div class="v2a-loading">뉴스를 불러오는 중…</div>';
+    return;
+  }
+  if (__v2aNews.state === "error") {
+    if (updEl) updEl.textContent = "자동 수집 연결 안 됨";
+    if (metaEl) metaEl.innerHTML = "";
+    if (blogEl) { blogEl.hidden = true; blogEl.innerHTML = ""; }
+    listEl.innerHTML = '<div class="v2a-nws-empty"><b>뉴스를 불러오지 못했어요</b><p>잠시 후 다시 열어 주세요. 잠깐 네트워크가 끊겼거나 자동 수집이 지연됐을 수 있어요.<br>뉴스가 없어도 판정·단지 기능은 그대로 쓸 수 있어요.</p><button type="button" class="v2a-nws-retry" onclick="v2aNewsReload()">다시 불러오기</button></div>';
+    return;
+  }
+  var data = __v2aNews.data || {};
+  var upd = v2aNewsKstLabel(data.updatedAt) || String(data.updatedAtLabel || "");
+  if (updEl) updEl.textContent = upd || "갱신 시각 없음";
+  var total = v2aNewsItems("all").length;
+  if (!total) {
+    if (metaEl) metaEl.innerHTML = "";
+    var bh0 = v2aNewsBlogHtml(data.blog);
+    if (blogEl) { blogEl.innerHTML = bh0; blogEl.hidden = !bh0; }
+    listEl.innerHTML = '<div class="v2a-nws-empty"><b>오늘 올라온 부동산 뉴스가 아직 없어요</b><p>매일 08:20 KST에 새 뉴스를 자동으로 모아 와요. 조금 뒤 다시 열어 주세요.</p></div>';
+    return;
+  }
+  var cat = V2A_NEWS_CAT;
+  if (V2A_NEWS_CATS.indexOf(cat) === -1) cat = "all";
+  var list = v2aNewsItems(cat);
+  if (metaEl) metaEl.innerHTML = '<b>' + v2aEsc(v2aNewsCatLabel(cat)) + ' ' + list.length + '건</b> · 최신순 · 제목을 누르면 원문 새 탭';
+  if (!list.length) {
+    listEl.innerHTML = '<div class="v2a-nws-empty"><b>이 카테고리 뉴스가 없어요</b><p>다른 카테고리나 전체로 보면 오늘 뉴스가 있어요.</p><button type="button" class="v2a-nws-retry" onclick="v2aNewsCat(\'all\')">전체 뉴스 보기</button></div>';
+  } else {
+    var out = [];
+    for (var i = 0; i < list.length; i++) out.push(v2aNewsCardHtml(list[i]));
+    listEl.innerHTML = out.join("");
+  }
+  if (blogEl) {
+    var bh = v2aNewsBlogHtml(data.blog);
+    blogEl.innerHTML = bh;
+    blogEl.hidden = !bh;
+  }
+}
+
 /* ── 42행 화면 이동(상태 머신) · ← 홈 · 뒤로가기 ── */
 function v2aRelocate(el, host) {
   if (!el || !host || !host.appendChild || !el.parentNode) return;
@@ -9981,6 +10149,7 @@ function v2aSetView(view, opts) {
     if (view === "survive") { V2A_SURVIVE_BAND = "ALL"; V2A_SURV_LIMIT = 20; }
     if (view === "search") { V2A_SEARCH_LIMIT = 20; }
     if (view === "changes") { V2A_CHG_FILTER = "ALL"; V2A_CHG_LIMIT = 20; }
+    if (view === "news") { V2A_NEWS_CAT = "all"; }
     if (view === "input") v2aPrepareInput();
     if (view === "card") v2aPrepareCard();
     if (view !== "home") v2aApplySavedForView();
@@ -9996,7 +10165,7 @@ function v2aSetView(view, opts) {
 function v2aOpenView(view, opts) {
   opts = opts || {};
   if (!V2A_ON) return;
-  if (["buy", "survive", "input", "card", "search", "watch", "feedback"].indexOf(view) === -1 && view !== "changes") view = "home";
+  if (view !== "news" && ["buy", "survive", "input", "card", "search", "watch", "feedback"].indexOf(view) === -1 && view !== "changes") view = "home";
   if (view === "home") { v2aGoHome(); return; }
   if (!opts.fromPop) v2aHistoryEnter(view);
   v2aSetView(view, opts);
@@ -10968,8 +11137,8 @@ def build_v2a_home_html(n_items, t):
     </nav>
 
     <footer class="v2a-links">
-      <div class="v2a-l1 v2a-foot-first"><button type="button" class="v2a-lk" onclick="v2aOpenView('watch')">관심 단지</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aLink('imjang')">임장 체크</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aOpenView('feedback')">건의하기</button></div>
-      <div class="v2a-l1 v2a-foot-return"><button type="button" class="v2a-lk" onclick="v2aOpenView('watch')">관심 단지</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aLink('imjang')">임장 체크</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aOpenView('feedback')">건의하기</button></div>
+      <div class="v2a-l1 v2a-foot-first"><button type="button" class="v2a-lk" onclick="v2aOpenView('watch')">관심 단지</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aLink('imjang')">임장 체크</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aOpenView('news')">부동산 뉴스</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aOpenView('feedback')">건의하기</button></div>
+      <div class="v2a-l1 v2a-foot-return"><button type="button" class="v2a-lk" onclick="v2aOpenView('watch')">관심 단지</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aLink('imjang')">임장 체크</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aOpenView('news')">부동산 뉴스</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aOpenView('feedback')">건의하기</button></div>
     </footer>
   </div>
 </section>
@@ -11103,6 +11272,28 @@ def build_v2a_views_html(n_items=0):
         <button type="button" class="v2a-authbar-btn" onclick="v2aAuthOpen()"><span class="v2a-authbar-k">다른 기기에서도 이어보기 · 백업</span><i aria-hidden="true">→</i></button>
       </div>
       <div id="v2aChangesBody" class="v2a-chg"><div class="v2a-loading">불러오는 중…</div></div>
+    </section>
+
+    <!-- 46행: 부동산 뉴스 전용 화면 — dist/news.json(매일 08:20 KST 자동 수집: scripts/fetch_news.py) -->
+    <section class="v2a-view" id="v2aViewNews" aria-label="부동산 뉴스">
+      <div class="v2a-nws-head">
+        <div class="v2a-nws-kickrow"><span class="v2a-inkick">오늘의 부동산 뉴스</span><span class="v2a-nws-upd" id="v2aNewsUpdated">불러오는 중…</span></div>
+        <p class="v2a-nws-lead">부동산·대출·청약 뉴스를 내 통장 관점 한 줄과 함께 정리했어요. 제목을 누르면 원문이 새 탭으로 열려요.</p>
+      </div>
+      <div class="v2a-nws-chips" role="group" aria-label="뉴스 카테고리">
+        <button type="button" class="v2a-nws-chip on" id="v2aNewsChip-all" data-nws-cat="all" aria-pressed="true" onclick="v2aNewsCat('all')">전체</button>
+        <button type="button" class="v2a-nws-chip" id="v2aNewsChip-rate" data-nws-cat="rate" aria-pressed="false" onclick="v2aNewsCat('rate')">금리·대출</button>
+        <button type="button" class="v2a-nws-chip" id="v2aNewsChip-policy" data-nws-cat="policy" aria-pressed="false" onclick="v2aNewsCat('policy')">정책·규제</button>
+        <button type="button" class="v2a-nws-chip" id="v2aNewsChip-supply" data-nws-cat="supply" aria-pressed="false" onclick="v2aNewsCat('supply')">청약·공급</button>
+        <button type="button" class="v2a-nws-chip" id="v2aNewsChip-price" data-nws-cat="price" aria-pressed="false" onclick="v2aNewsCat('price')">시세·전세</button>
+      </div>
+      <div id="v2aNewsMeta" class="v2a-nws-meta"></div>
+      <div id="v2aNewsList" class="v2a-nws-list"><div class="v2a-loading">뉴스를 불러오는 중…</div></div>
+      <section class="v2a-nws-blog" id="v2aNewsBlog" aria-label="직노20 심층 분석" hidden></section>
+      <div class="v2a-nws-note">내 통장 체크 한 줄은 기사 제목 키워드 기준 참고용이에요. 투자 판단은 꼭 원문에서 확인하세요.</div>
+      <div class="v2a-nws-cta">
+        <button type="button" class="v2a-nws-ctabtn" onclick="v2aOpenView('input')">내 조건 다시 판정하기 →</button>
+      </div>
     </section>
   </div>
 </div>
@@ -11759,6 +11950,55 @@ V2A_CSS = r'''
   .v2a-chg-ns span { font-size: 10.5px; font-weight: 700; color: #6B7684; letter-spacing: -0.15px; }
   .v2a-chg-ns b { font-size: 14.5px; font-weight: 900; color: #0F1B2D; letter-spacing: -0.3px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .v2a-chg-nation .v2a-detmeta { margin-top: 12px; }
+
+  /* ── 46행: 부동산 뉴스 전용 화면 (dist/news.json · 매일 08:20 KST 자동 수집) ── */
+  body.v2a-on[data-v2a-view="news"] #v2aSub { display: block; }
+  body.v2a-on[data-v2a-view="news"] #v2aHome { display: none !important; }
+  body[data-v2a-view="news"] #v2aViewNews { display: block; }
+  .v2a-nws-head { padding: 2px 4px 2px; }
+  .v2a-nws-kickrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .v2a-nws-upd { flex: 0 0 auto; display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 999px; border: 1px solid rgba(15, 27, 45, .12); background: rgba(255, 253, 248, .78); font-size: 10.5px; font-weight: 800; color: #5B6576; letter-spacing: -0.15px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .v2a-nws-lead { margin-top: 6px; font-size: 13px; font-weight: 700; color: #5B6576; letter-spacing: -0.2px; line-height: 1.5; word-break: keep-all; }
+  .v2a-nws-chips { margin-top: 11px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .v2a-nws-chip { flex: 0 0 auto; height: 32px; padding: 0 10px; border-radius: 999px; border: 1px solid rgba(15, 27, 45, .12); background: #FFFDF8; color: #33415A; font-family: inherit; font-size: 11.5px; font-weight: 800; letter-spacing: -0.25px; cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+  .v2a-nws-chip:active { transform: scale(0.97); }
+  .v2a-nws-chip.on { background: linear-gradient(180deg, #1B2E48 0%, #101D32 100%); border-color: #101D32; color: #F6E7C6; }
+  .v2a-nws-meta { margin-top: 10px; font-size: 11.5px; font-weight: 700; color: #7A8494; letter-spacing: -0.1px; }
+  .v2a-nws-meta b { color: #0F1B2D; font-weight: 900; }
+  .v2a-nws-list { margin-top: 8px; display: flex; flex-direction: column; gap: 10px; min-height: 60px; }
+  .v2a-ncard { padding: 13px 14px 12px; border-radius: 18px; border: 1px solid rgba(15, 27, 45, .09); background: linear-gradient(180deg, #FFFDF8 0%, #FBF7EE 100%); box-shadow: 0 10px 20px -16px rgba(15, 27, 45, .4), inset 0 1px 0 rgba(255, 255, 255, .85); }
+  .v2a-nc-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .v2a-nc-badge { flex: 0 0 auto; display: inline-flex; align-items: center; height: 21px; padding: 0 7px; border-radius: 6px; font-size: 10.5px; font-weight: 900; letter-spacing: -0.15px; white-space: nowrap; }
+  .v2a-nc-b-rate { border: 1px solid rgba(27, 46, 72, .2); background: rgba(27, 46, 72, .08); color: #1B2E48; }
+  .v2a-nc-b-policy { border: 1px solid rgba(198, 93, 59, .32); background: rgba(198, 93, 59, .10); color: #A4452A; }
+  .v2a-nc-b-supply { border: 1px solid rgba(47, 158, 107, .32); background: rgba(47, 158, 107, .10); color: #1F7A52; }
+  .v2a-nc-b-price { border: 1px solid rgba(216, 184, 120, .6); background: rgba(216, 184, 120, .2); color: #6E5527; }
+  .v2a-nc-src { flex: 0 1 auto; min-width: 0; font-size: 11px; font-weight: 800; color: #5B6576; letter-spacing: -0.15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v2a-nc-time { flex: 0 0 auto; margin-left: auto; font-size: 10.5px; font-weight: 700; color: #8A94A4; letter-spacing: -0.1px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .v2a-nc-title { display: block; margin-top: 7px; font-size: 15px; font-weight: 900; letter-spacing: -0.45px; line-height: 1.4; color: #0F1B2D; text-decoration: none; word-break: keep-all; }
+  a.v2a-nc-title:active { color: #9A3E24; }
+  .v2a-nc-check { margin-top: 9px; padding: 9px 10px 9px; border-radius: 13px; border: 1px solid rgba(15, 27, 45, .08); background: rgba(255, 255, 255, .62); }
+  .v2a-nc-k { display: inline-block; font-size: 10px; font-weight: 900; letter-spacing: 0.1px; color: #9C7B3C; }
+  .v2a-nc-c { margin: 2px 0 0; font-size: 12.5px; font-weight: 700; letter-spacing: -0.2px; line-height: 1.5; color: #33415A; word-break: keep-all; }
+  .v2a-nc-act { margin-top: 6px; border: none; background: transparent; padding: 0; font-family: inherit; font-size: 12px; font-weight: 900; letter-spacing: -0.2px; color: #A4452A; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .v2a-nc-act:active { opacity: .7; }
+  .v2a-nws-empty { padding: 24px 16px 22px; border-radius: 20px; border: 1px dashed rgba(15, 27, 45, .18); background: linear-gradient(180deg, #FFFDF8 0%, #FBF7EE 100%); text-align: center; }
+  .v2a-nws-empty b { display: block; font-size: 16px; font-weight: 900; color: #0F1B2D; letter-spacing: -0.4px; }
+  .v2a-nws-empty p { margin-top: 6px; font-size: 12.5px; font-weight: 600; color: #6B7684; line-height: 1.55; word-break: keep-all; }
+  .v2a-nws-retry { margin-top: 13px; height: 40px; padding: 0 16px; border-radius: 12px; border: 1px solid rgba(15, 27, 45, .16); background: #FFFDF8; color: #0F1B2D; font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+  .v2a-nws-blog { margin-top: 16px; border-radius: 20px; padding: 13px 14px 12px; background: linear-gradient(160deg, #17283F 0%, #0F1B2D 55%, #0A1220 100%); border: 1px solid rgba(216, 184, 120, .26); box-shadow: 0 18px 32px -20px rgba(10, 18, 32, .7), inset 0 1px 0 rgba(255, 255, 255, .07); }
+  .v2a-nws-blog[hidden] { display: none !important; }
+  .v2a-nws-blog-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .v2a-nws-blog-k { font-size: 13.5px; font-weight: 900; letter-spacing: -0.3px; color: #F0D9A8; }
+  .v2a-nws-blog-s { font-size: 10.5px; font-weight: 600; color: #93A5BC; letter-spacing: -0.1px; }
+  .v2a-nws-bcard { display: block; margin-top: 8px; padding: 10px 11px 9px; border-radius: 13px; border: 1px solid rgba(255, 255, 255, .09); background: rgba(255, 255, 255, .045); text-decoration: none; }
+  .v2a-nws-bcard:active { background: rgba(255, 255, 255, .08); }
+  .v2a-nws-bcard b { display: block; font-size: 13.5px; font-weight: 800; letter-spacing: -0.3px; line-height: 1.45; color: #F2F5F9; word-break: keep-all; }
+  .v2a-nws-bcard span { display: block; margin-top: 4px; font-size: 10.5px; font-weight: 700; color: #93A5BC; }
+  .v2a-nws-note { margin-top: 14px; padding: 0 4px; font-size: 10.5px; font-weight: 600; color: #7A8494; line-height: 1.5; word-break: keep-all; }
+  .v2a-nws-cta { margin-top: 10px; padding-bottom: 6px; text-align: center; }
+  .v2a-nws-ctabtn { height: 42px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(15, 27, 45, .9); background: linear-gradient(180deg, #1B2E48 0%, #101D32 100%); color: #F0D9A8; font-family: inherit; font-size: 13px; font-weight: 800; letter-spacing: -0.2px; cursor: pointer; box-shadow: 0 8px 16px -10px rgba(10, 18, 32, .55); -webkit-tap-highlight-color: transparent; }
+  .v2a-nws-ctabtn:active { transform: scale(0.98); }
 
   /* ══ 선택형 로그인(1단계): 카카오·구글 최소 수집 백업 — /api/auth/providers configured일 때만 JS가 hidden을 해제 ══ */
   /* 첫 화면 상단 헤더 우측 계정 아이콘: 헤더 44px 높이를 늘리지 않는 34px 알약(돋보기 옆·2027 배지 왼쪽 — 2027 배지·로고 마크와 높이 34px 동일).
@@ -14596,6 +14836,17 @@ def main():
     seo_ids = {str(it["cid"]) for it in seo_items}
     rows_data = build_rows_data(results)
 
+    # 46행: 부동산 뉴스(dist/news.json)는 scripts/fetch_news.py가 매일 08:20 KST에 자동 갱신한다.
+    # 아래에서 dist/를 통째로 비우므로, 기존 news.json 원문을 읽어 두었다가 빌드 끝에 그대로 되돌려 놓는다.
+    _news_json_path = os.path.join("dist", "news.json")
+    _news_json_raw = None
+    if os.path.exists(_news_json_path):
+        try:
+            with open(_news_json_path, encoding="utf-8") as f:
+                _news_json_raw = f.read()
+        except Exception:
+            _news_json_raw = None
+
     if os.path.exists("dist"):
         shutil.rmtree("dist")
     # 이전 빌드에서 남은 dist/apt/*.html 이 쌓여 20,000파일 한도를 넘지 않도록 항상 비우고 다시 쓴다
@@ -14711,6 +14962,11 @@ def main():
 
     with open("dist/privacy.html", "w", encoding="utf-8") as f:
         f.write(build_privacy_html())
+
+    # 46행: 빌드 전에 읽어 둔 부동산 뉴스(dist/news.json) 복원 — auto_update.yml이 build_site.py만 돌려도 뉴스가 사라지지 않는다
+    if _news_json_raw is not None:
+        with open("dist/news.json", "w", encoding="utf-8") as f:
+            f.write(_news_json_raw)
 
     dist_file_count = sum(len(files) for _, _, files in os.walk("dist"))
     print(f"📦 dist/ 파일 수: {dist_file_count:,}개 · SEO 상세 페이지 {len(seo_items):,}개 / 전체 단지 {len(results):,}개", flush=True)

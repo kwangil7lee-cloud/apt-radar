@@ -4721,7 +4721,7 @@ var V2A_ON = false;
 var V2A_MGMT_MAN = 60; // 관리비 월 가정(만 원) — build_site.py V2A_MGMT_MAN과 같은 값
 var __v2aCache = { rowsRef: null, key: "", data: null };
 var V2A_VIEW = "home"; // home | buy | survive | input | card | search | watch | feedback — body[data-v2a-view] 단일 뷰 상태 머신
-var V2A_VIEW_TITLES = { buy: "살 수 있는 집", survive: "버틸 수 있는 집", input: "내 정보 입력", card: "성적표 카드", search: "단지 검색", watch: "관심 단지", feedback: "건의하기", changes: "오늘의 변동" };
+var V2A_VIEW_TITLES = { buy: "살 수 있는 집", survive: "버틸 수 있는 집", input: "내 정보 입력", card: "성적표 카드", search: "단지 검색", watch: "관심 단지", feedback: "건의하기", changes: "오늘의 변동", news: "부동산 뉴스" };
 var V2A_SEARCH_LIMIT = 20;
 var __v2aSearchCache = { rowsRef: null, q: null, data: null };
 var V2A_FB_CAT = "feature";
@@ -5251,6 +5251,7 @@ function v2aRenderView(view) {
   else if (view === "watch") v2aRenderWatch();
   else if (view === "feedback") v2aRenderFeedback();
   else if (view === "changes") v2aRenderChanges();
+  else if (view === "news") v2aRenderNews();
   else if (view === "card") { try { if (typeof renderFlexCard === "function") renderFlexCard(); } catch (e) {} }
 }
 
@@ -5783,6 +5784,173 @@ function v2aRenderChanges() {
   el.innerHTML = out.join("");
 }
 
+/* ── 46행: 부동산 뉴스 전용 화면 — dist/news.json (매일 08:20 KST 자동 수집: scripts/fetch_news.py) ──
+   카테고리 칩(전체·금리·대출·정책·규제·청약·공급·시세·전세) · 기사 카드(배지·언론사·시각·제목 새 탭·내 통장 체크 1줄·내부 화면 링크)
+   · 직노20 심층 분석(블로그 최신 2건) · 내 조건 다시 판정하기 → input 뷰. 로드 실패·빈 목록은 안내 문구로 깔끔하게 대체. */
+var V2A_NEWS_CAT = "all";
+var V2A_NEWS_CATS = ["all", "rate", "policy", "supply", "price"];
+var V2A_NEWS_CAT_LABEL = { all: "전체", rate: "금리·대출", policy: "정책·규제", supply: "청약·공급", price: "시세·전세" };
+var V2A_NEWS_ACT_VIEWS = ["buy", "survive", "input", "card"];
+var __v2aNews = { state: "idle", data: null }; // idle | loading | ready | error
+function v2aNewsSafeUrl(u) { u = String(u == null ? "" : u); return /^https?:\/\//i.test(u) ? u : ""; }
+function v2aNewsPad(n) { return (n < 10 ? "0" : "") + n; }
+function v2aNewsKstLabel(iso) {
+  var d = new Date(String(iso || ""));
+  if (isNaN(d.getTime())) return "";
+  var k = new Date(d.getTime() + 9 * 3600 * 1000);
+  return (k.getUTCMonth() + 1) + "월 " + k.getUTCDate() + "일 " + v2aNewsPad(k.getUTCHours()) + ":" + v2aNewsPad(k.getUTCMinutes()) + " KST 갱신";
+}
+function v2aNewsRelTime(iso) {
+  var d = new Date(String(iso || ""));
+  if (isNaN(d.getTime())) return "";
+  var now = new Date();
+  var diff = Math.floor((now.getTime() - d.getTime()) / 60000);
+  if (diff < 0) diff = 0;
+  if (diff < 60) return "방금 전";
+  if (diff < 60 * 24) return Math.floor(diff / 60) + "시간 전";
+  if (diff < 60 * 48) return "어제";
+  var k = new Date(d.getTime() + 9 * 3600 * 1000);
+  return (k.getUTCMonth() + 1) + "/" + k.getUTCDate();
+}
+function v2aNewsCatLabel(key) { return V2A_NEWS_CAT_LABEL[key] || ""; }
+function v2aNewsItems(cat) {
+  var data = __v2aNews.data || {};
+  var list = Array.isArray(data.items) ? data.items : [];
+  if (!cat || cat === "all") return list.slice();
+  var out = [];
+  for (var i = 0; i < list.length; i++) { if (list[i] && list[i].category === cat) out.push(list[i]); }
+  return out;
+}
+function v2aNewsLoad(force) {
+  if (__v2aNews.state === "loading") return;
+  if (__v2aNews.state === "ready" && !force) { if (V2A_VIEW === "news") v2aRenderNews(); return; }
+  __v2aNews.state = "loading";
+  if (V2A_VIEW === "news") v2aRenderNews();
+  try {
+    if (typeof fetch !== "function") throw new Error("no_fetch");
+    fetch("/news.json", { cache: "no-store" })
+      .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
+      .then(function(data) { v2aNewsApply(data); })
+      .catch(function() { v2aNewsFail(); });
+  } catch (e) { v2aNewsFail(); }
+}
+function v2aNewsApply(data) {
+  if (!data || !Array.isArray(data.items)) { v2aNewsFail(); return; }
+  __v2aNews.data = data;
+  __v2aNews.state = "ready";
+  if (V2A_VIEW === "news") v2aRenderNews();
+}
+function v2aNewsFail() {
+  __v2aNews.state = "error";
+  if (V2A_VIEW === "news") v2aRenderNews();
+}
+function v2aNewsReload() { __v2aNews.state = "idle"; v2aNewsLoad(true); }
+function v2aNewsCat(cat) {
+  if (V2A_NEWS_CATS.indexOf(cat) === -1) cat = "all";
+  V2A_NEWS_CAT = cat;
+  if (V2A_VIEW === "news") v2aRenderNews();
+  try { if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0); } catch (e) {}
+}
+function v2aNewsChipSync() {
+  for (var i = 0; i < V2A_NEWS_CATS.length; i++) {
+    var k = V2A_NEWS_CATS[i];
+    var el = document.getElementById("v2aNewsChip-" + k);
+    if (!el || !el.classList) continue;
+    var on = (k === V2A_NEWS_CAT);
+    if (el.classList.toggle) el.classList.toggle("on", on);
+    else if (on) el.classList.add("on");
+    else el.classList.remove("on");
+    try { el.setAttribute("aria-pressed", on ? "true" : "false"); } catch (e) {}
+  }
+}
+function v2aNewsCardHtml(it) {
+  if (!it) return "";
+  var cat = String(it.category || "");
+  var badge = v2aEsc(String(it.categoryLabel || v2aNewsCatLabel(cat) || "뉴스"));
+  var src = v2aEsc(String(it.source || ""));
+  var rel = v2aEsc(v2aNewsRelTime(it.publishedAt));
+  var title = v2aEsc(String(it.title || ""));
+  var url = v2aNewsSafeUrl(it.url);
+  var titleHtml = url
+    ? '<a class="v2a-nc-title" href="' + v2aEsc(url) + '" target="_blank" rel="noopener noreferrer">' + title + '</a>'
+    : '<span class="v2a-nc-title">' + title + '</span>';
+  var check = v2aEsc(String(it.check || ""));
+  var view = String(it.actionView || "input");
+  if (V2A_NEWS_ACT_VIEWS.indexOf(view) === -1) view = "input";
+  var act = v2aEsc(String(it.actionLabel || "내 조건 다시 판정하기 →"));
+  var out = [];
+  out.push('<article class="v2a-ncard" data-nws-cat="' + v2aEsc(cat) + '">');
+  out.push('<div class="v2a-nc-top"><span class="v2a-nc-badge v2a-nc-b-' + v2aEsc(cat) + '">' + badge + '</span><span class="v2a-nc-src">' + src + '</span><span class="v2a-nc-time">' + rel + '</span></div>');
+  out.push(titleHtml);
+  out.push('<div class="v2a-nc-check"><span class="v2a-nc-k">내 통장 체크</span><p class="v2a-nc-c">' + check + '</p><button type="button" class="v2a-nc-act" onclick="v2aOpenView(\'' + view + '\')">' + act + '</button></div>');
+  out.push('</article>');
+  return out.join("");
+}
+function v2aNewsBlogHtml(list) {
+  if (!Array.isArray(list) || !list.length) return "";
+  var out = ['<div class="v2a-nws-blog-h"><span class="v2a-nws-blog-k">직노20 심층 분석</span><span class="v2a-nws-blog-s">블로그 최신 부동산·대출 글</span></div>'];
+  for (var i = 0; i < list.length; i++) {
+    var b = list[i] || {};
+    var url = v2aNewsSafeUrl(b.url);
+    if (!url) continue;
+    var rel = v2aNewsRelTime(b.publishedAt);
+    var meta = [String(b.category || ""), rel].filter(Boolean).join(" · ");
+    out.push('<a class="v2a-nws-bcard" href="' + v2aEsc(url) + '" target="_blank" rel="noopener noreferrer">' +
+      '<b>' + v2aEsc(String(b.title || "")) + '</b><span>' + v2aEsc(meta) + '</span></a>');
+  }
+  return out.length > 1 ? out.join("") : "";
+}
+function v2aRenderNews() {
+  var listEl = document.getElementById("v2aNewsList");
+  var updEl = document.getElementById("v2aNewsUpdated");
+  var metaEl = document.getElementById("v2aNewsMeta");
+  var blogEl = document.getElementById("v2aNewsBlog");
+  if (!listEl) return;
+  v2aNewsChipSync();
+  if (__v2aNews.state === "idle") { v2aNewsLoad(false); return; }
+  if (__v2aNews.state === "loading") {
+    if (updEl) updEl.textContent = "불러오는 중…";
+    if (metaEl) metaEl.innerHTML = "";
+    if (blogEl) { blogEl.hidden = true; blogEl.innerHTML = ""; }
+    listEl.innerHTML = '<div class="v2a-loading">뉴스를 불러오는 중…</div>';
+    return;
+  }
+  if (__v2aNews.state === "error") {
+    if (updEl) updEl.textContent = "자동 수집 연결 안 됨";
+    if (metaEl) metaEl.innerHTML = "";
+    if (blogEl) { blogEl.hidden = true; blogEl.innerHTML = ""; }
+    listEl.innerHTML = '<div class="v2a-nws-empty"><b>뉴스를 불러오지 못했어요</b><p>잠시 후 다시 열어 주세요. 잠깐 네트워크가 끊겼거나 자동 수집이 지연됐을 수 있어요.<br>뉴스가 없어도 판정·단지 기능은 그대로 쓸 수 있어요.</p><button type="button" class="v2a-nws-retry" onclick="v2aNewsReload()">다시 불러오기</button></div>';
+    return;
+  }
+  var data = __v2aNews.data || {};
+  var upd = v2aNewsKstLabel(data.updatedAt) || String(data.updatedAtLabel || "");
+  if (updEl) updEl.textContent = upd || "갱신 시각 없음";
+  var total = v2aNewsItems("all").length;
+  if (!total) {
+    if (metaEl) metaEl.innerHTML = "";
+    var bh0 = v2aNewsBlogHtml(data.blog);
+    if (blogEl) { blogEl.innerHTML = bh0; blogEl.hidden = !bh0; }
+    listEl.innerHTML = '<div class="v2a-nws-empty"><b>오늘 올라온 부동산 뉴스가 아직 없어요</b><p>매일 08:20 KST에 새 뉴스를 자동으로 모아 와요. 조금 뒤 다시 열어 주세요.</p></div>';
+    return;
+  }
+  var cat = V2A_NEWS_CAT;
+  if (V2A_NEWS_CATS.indexOf(cat) === -1) cat = "all";
+  var list = v2aNewsItems(cat);
+  if (metaEl) metaEl.innerHTML = '<b>' + v2aEsc(v2aNewsCatLabel(cat)) + ' ' + list.length + '건</b> · 최신순 · 제목을 누르면 원문 새 탭';
+  if (!list.length) {
+    listEl.innerHTML = '<div class="v2a-nws-empty"><b>이 카테고리 뉴스가 없어요</b><p>다른 카테고리나 전체로 보면 오늘 뉴스가 있어요.</p><button type="button" class="v2a-nws-retry" onclick="v2aNewsCat(\'all\')">전체 뉴스 보기</button></div>';
+  } else {
+    var out = [];
+    for (var i = 0; i < list.length; i++) out.push(v2aNewsCardHtml(list[i]));
+    listEl.innerHTML = out.join("");
+  }
+  if (blogEl) {
+    var bh = v2aNewsBlogHtml(data.blog);
+    blogEl.innerHTML = bh;
+    blogEl.hidden = !bh;
+  }
+}
+
 /* ── 42행 화면 이동(상태 머신) · ← 홈 · 뒤로가기 ── */
 function v2aRelocate(el, host) {
   if (!el || !host || !host.appendChild || !el.parentNode) return;
@@ -5872,6 +6040,7 @@ function v2aSetView(view, opts) {
     if (view === "survive") { V2A_SURVIVE_BAND = "ALL"; V2A_SURV_LIMIT = 20; }
     if (view === "search") { V2A_SEARCH_LIMIT = 20; }
     if (view === "changes") { V2A_CHG_FILTER = "ALL"; V2A_CHG_LIMIT = 20; }
+    if (view === "news") { V2A_NEWS_CAT = "all"; }
     if (view === "input") v2aPrepareInput();
     if (view === "card") v2aPrepareCard();
     if (view !== "home") v2aApplySavedForView();
@@ -5887,7 +6056,7 @@ function v2aSetView(view, opts) {
 function v2aOpenView(view, opts) {
   opts = opts || {};
   if (!V2A_ON) return;
-  if (["buy", "survive", "input", "card", "search", "watch", "feedback"].indexOf(view) === -1 && view !== "changes") view = "home";
+  if (view !== "news" && ["buy", "survive", "input", "card", "search", "watch", "feedback"].indexOf(view) === -1 && view !== "changes") view = "home";
   if (view === "home") { v2aGoHome(); return; }
   if (!opts.fromPop) v2aHistoryEnter(view);
   v2aSetView(view, opts);
