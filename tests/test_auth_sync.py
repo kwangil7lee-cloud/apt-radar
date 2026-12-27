@@ -16,6 +16,7 @@
   * 프런트 feature-flag: providers configured:false면 끝까지 숨김, true일 때만 노출 · 로그인 시 api 경로
   * 개인정보처리방침 초안(최소 수집·탈퇴 즉시 삭제·운영자 직노20퍼센트)
 - 런타임(quickjs): 프런트 feature-flag 숨김/노출 · 상단 계정 아이콘(configured 노출·클릭 시 모달·로그인 시 카카오/구글 점) · 모달 열기·닫기 · 로그인 후 병합·자동 업로드 · 탈퇴 호출
+- 닉네임(최대 7자): POST /api/auth/nickname(401·403·7자 정상·8자 이상 400·HTML/제어문자 제거·빈 값 초기화·KV 기록 유지) · GET /api/auth/me 반영 · 프런트 상단 알약·재방문 홈 '{닉네임}님 기준' 표시·저장 피드백
 """
 import base64
 import hashlib
@@ -73,6 +74,7 @@ ROUTES = {
     ],
     "providers": [("functions/api/auth/providers.js", "handleProviders(request, env)")],
     "me": [("functions/api/auth/me.js", "handleMe(request, env)")],
+    "nickname": [("functions/api/auth/nickname.js", "handleNickname(request, env)")],
     "logout": [("functions/api/auth/logout.js", "handleLogout(request, env)")],
     "account": [("functions/api/auth/account.js", "handleDeleteAccount(request, env)")],
     "sync": [("functions/api/me/sync.js", "handleSync(request, env)")],
@@ -435,7 +437,7 @@ class AuthStaticContractTest(unittest.TestCase):
         self.assertIn('<svg', btn)
         self.assertIn('<circle', btn)
         self.assertEqual(btn.count('<path'), 1)
-        self.assertIn('<span class="v2a-auth-lb">계정</span>', btn)
+        self.assertIn('<span class="v2a-auth-lb" id="v2aAuthTopLb">계정</span>', btn)
         self.assertIn('class="v2a-auth-dot" id="v2aAuthTopDot" hidden', btn)
         # 첫 화면에는 계정 아이콘 외의 로그인 UI·API 경로가 없다(로그인 없이 모든 기능)
         self.assertNotIn("/api/auth", home)
@@ -443,14 +445,33 @@ class AuthStaticContractTest(unittest.TestCase):
         self.assertNotIn("v2aAuthBar", home)
         self.assertNotIn("id=\"v2aAuthModal\"", home)
         self.assertIn('<div class="v2a-cta-sub">무료<i>·</i>로그인 없음</div>', home)
-        # 기본 hidden 강제 · 36px 터치 타깃 · 로그인 시 제공자 색 점(카카오 #FEE500 · 구글 #4285F4)
+        # 기본 hidden 강제 · 34px 알약(2027 배지·로고 마크와 높이 동일) · 로그인 시 제공자 색 점(카카오 #FEE500 · 구글 #4285F4)
         css = self.html
         for needle in [
-            ".v2a-auth-top { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; height: 36px;",
+            ".v2a-auth-top { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; height: 34px;",
             ".v2a-auth-top[hidden] { display: none !important; }",
             ".v2a-auth-dot[hidden] { display: none; }",
             ".v2a-auth-top.is-kakao .v2a-auth-dot { background: #FEE500; }",
             ".v2a-auth-top.is-google .v2a-auth-dot { background: #4285F4; }",
+            # 2027 배지도 34px(border-box) — 계정 알약·로고 마크와 렌더 높이·중심 y를 똑같이 맞춘다
+            ".v2a-year { display: none; position: relative; overflow: hidden; flex: 0 0 auto; align-items: center; gap: 5px;",
+            "height: 34px; padding: 0 5px 0 8px; border-radius: 999px; border: 1px solid transparent;",
+            # 로그인 점 배지는 아이콘 위 오른쪽 모서리에 두되 첫 글자(닉네임)를 스치지 않도록 top -4px · right -2px
+            ".v2a-auth-dot { position: absolute; top: -4px; right: -2px; width: 8px; height: 8px; border-radius: 50%; display: block; background: #9C7B3C;",
+            "#v2aAuthTopDot { right: -1px; }",
+            # 닉네임이 상단 알약에 들어올 때: 기본 말줍임 폭 + 390px 이하에서 7자 닉네임이 말줍임 없이 들어가는 만큼만 허용
+            # (2027 배지는 '정미년'을 접은 컴팩트 '羊 + 2027 + 未' — 닉네임 표시 시 · 모바일 ≤445px)
+            ".v2a-auth-lb { display: inline-block; max-width: 7.4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
+            # 한글 닉네임 윗부분 잘림 방지: line-height 1.35 + 상하 여유(위 3px·아래 1px)
+            "line-height: 1.35; padding: 3px 0 1px; }",
+            "#v2aAuthTop.has-nick + .v2a-year .v2a-year-kr { display: none; }",
+            ".v2a-year .v2a-year-kr { display: none; }",
+            '<span class="v2a-year-txt"><b>2027</b><span class="v2a-year-kr"> 정미년</span></span>',
+            "#v2aAuthTop.has-nick .v2a-auth-lb { max-width: calc(100vw - 310px); }",
+            "#v2aAuthTop.has-nick .v2a-auth-lb { max-width: calc(100vw - 292px); }",
+            "#v2aAuthTop.has-nick .v2a-auth-lb { max-width: calc(100vw - 283px); }",
+            ".v2a-authm-nick-in::placeholder { color: #9AA3B0;",
+            ".v2a-authm-nick-fb.is-err { color: #A4452A; }",
             "@media (max-width: 400px)",
             "body.v2a-auth-ready .v2a-sub { display: none; }",
             ".v2a-search-btn { width: 40px; }",
@@ -490,6 +511,23 @@ class AuthStaticContractTest(unittest.TestCase):
         # 모달은 #v2aSub 밖에 있다(서브 화면 상태 머신과 분리)
         self.assertGreater(sub.index('id="v2aAuthModal"'), sub.index('id="v2aViewChanges"'))
 
+    def test_auth_modal_has_nickname_input_in_logged_pane(self):
+        # 연결됨 패널(#v2aAuthLoggedPane) 안에 닉네임 입력(최대 7자) + 저장 버튼 + 1줄 피드백 자리
+        logged = self.sub[self.sub.index('id="v2aAuthLoggedPane"'):self.sub.index('id="v2aAuthMsg"')]
+        self.assertIn('id="v2aAuthNickInput"', logged)
+        m = re.search(r'<input[^>]*id="v2aAuthNickInput"[^>]*>', logged)
+        self.assertIsNotNone(m)
+        inp = m.group(0)
+        self.assertIn('maxlength="7"', inp)
+        self.assertIn('placeholder="예: 직노"', inp)
+        self.assertIn('aria-label="닉네임 (최대 7자)"', inp)
+        self.assertIn('닉네임 <span>(최대 7자)</span>', logged)
+        self.assertIn('id="v2aAuthNickSave" onclick="v2aAuthNicknameSave()">저장</button>', logged)
+        self.assertIn('id="v2aAuthNickMsg" role="status" aria-live="polite"', logged)
+        # 로그인 전 패널에는 닉네임 입력칸이 없다
+        login_pane = self.sub[self.sub.index('id="v2aAuthLoginPane"'):self.sub.index('id="v2aAuthLoggedPane"')]
+        self.assertNotIn("v2aAuthNickInput", login_pane)
+
     def test_auth_css_tone_and_feature_flag_hidden(self):
         css = self.html
         self.assertIn(".v2a-auth-k {", css)
@@ -514,9 +552,9 @@ class AuthStaticContractTest(unittest.TestCase):
             'v2aAuthSetHidden("v2aAuthTop", !on);',
             'document.body.classList.toggle("v2a-auth-ready", !!on);',
             'function v2aAuthRenderTop() {',
-            'top.className = "v2a-auth-top" + (on ? " is-on" : "") + (known ? " is-" + prov : "");',
+            'top.className = "v2a-auth-top" + (on ? " is-on" : "") + (known ? " is-" + prov : "") + (nick ? " has-nick" : "");',
             'top.setAttribute("data-auth", state);',
-            'top.setAttribute("aria-label", on ? ((v2aAuthLabel(prov) || "계정") + " 연결됨 · 계정 관리") : "계정 연동 · 카카오·구글 로그인");',
+            'top.setAttribute("aria-label", on ? ((nick ? nick + " · " : "") + (v2aAuthLabel(prov) || "계정") + " 연결됨 · 계정 관리") : "계정 연동 · 카카오·구글 로그인");',
             'if (dot) dot.hidden = !on;',
             'fetch("/api/auth/me"',
             'fetch("/api/me/sync"',
@@ -530,8 +568,23 @@ class AuthStaticContractTest(unittest.TestCase):
             "이 기기 조건을 백업했어요",
             "로그인에 실패했어요. 잠시 후 다시 시도해 주세요",
             "이메일·전화번호는 받지 않고 내 조건·관심 단지만 백업해요",  # v2aAuthBox innerHTML 안내
+            # 닉네임(최대 7자): 저장 API · textContent 로만 표시 · 상단 알약/재방문 홈 아이브로우
+            'fetch("/api/auth/nickname", {',
+            'function v2aAuthNicknameSave() {',
+            'function v2aAuthNickPrefix() { var n = v2aAuthNick(); return n ? (n + "님 기준") : "내 조건 기준"; }',
+            'if (lb) lb.textContent = nick || "계정";',
+            'if (el) { el.textContent = text || ""; el.className = "v2a-authm-nick-fb" + (isErr ? " is-err" : ""); }',
+            'if (nickIn) nickIn.value = String(V2A_AUTH.customNickname || "");',
+            'if (Array.from(val).length > 7) { v2aAuthNickMsg("7자까지 쓸 수 있어요", true); return Promise.resolve(false); }',
+            'v2aAuthNickMsg(V2A_AUTH.customNickname ? "저장했어요" : "기본 닉네임으로 되돌렸어요");',
+            'V2A_AUTH.customNickname = String(me.customNickname || "");',
         ]:
             self.assertIn(needle, js, needle)
+        # 닉네임 표시는 innerHTML 이 아닌 textContent/value 로만 한다(XSS 방지)
+        nick_block = js[js.index("function v2aAuthNicknameSave()"):js.index("function v2aAuthClose()")]
+        self.assertNotIn("innerHTML", nick_block)
+        self.assertNotIn("insertAdjacentHTML", nick_block)
+        self.assertIn('if (typeof v2aAuthNickPrefix === "function") base = v2aAuthNickPrefix();', js)
         # 조건 저장·관심 단지 변경 시 자동 백업 훅
         self.assertIn('if (ok) { try { v2aAuthAutoPush(); } catch (e2) {} v2aOpenView("home"); return; }', js)
         self.assertEqual(js.count("v2aAuthAutoPush()"), 4)  # 정의 1 + 호출 3(v2aSaveInput·v2aWatchRemove·toggleSheetFav)
@@ -811,7 +864,7 @@ class OAuthCallbackTest(unittest.TestCase):
         token, cb, hash_id, _ = do_login("kakao")
         me = run_auth("handleMe(request, env)", env=FULL_ENV, url=PRIMARY + "/api/auth/me", headers={"cookie": "naejipcut_session=" + token})
         self.assertEqual(me["status"], 200)
-        self.assertEqual(me["body"], {"loggedIn": True, "provider": "kakao", "userKey": "kakao:" + hash_id, "nickname": "광일이"})
+        self.assertEqual(me["body"], {"loggedIn": True, "provider": "kakao", "userKey": "kakao:" + hash_id, "nickname": "광일이", "customNickname": ""})
         anon = run_auth("handleMe(request, env)", env=FULL_ENV, url=PRIMARY + "/api/auth/me")
         self.assertEqual(anon["body"], {"loggedIn": False})
         out = run_auth("handleLogout(request, env)", method="POST", env=FULL_ENV, url=PRIMARY + "/api/auth/logout", headers={"origin": PRIMARY})
@@ -914,6 +967,189 @@ class OAuthCallbackTest(unittest.TestCase):
 
 def payload_iat(token):
     return session_payload(token)["iat"]
+
+
+@unittest.skipIf(quickjs is None, "quickjs 없음")
+class NicknameApiTest(unittest.TestCase):
+    """POST /api/auth/nickname · GET /api/auth/me · /api/me/sync 의 customNickname 처리."""
+
+    def _login(self, provider="kakao"):
+        token, cb, hash_id, _ = do_login(provider)
+        return token, "user:" + provider + ":" + hash_id
+
+    def _post(self, token, body, origin=PRIMARY, seed=None, env=FULL_ENV, method="POST", kv=True, kv_fail=False):
+        headers = {"origin": origin, "cookie": "naejipcut_session=" + token} if token else {"origin": origin}
+        return run_auth(
+            "handleNickname(request, env)",
+            method=method,
+            env=env,
+            url=PRIMARY + "/api/auth/nickname",
+            headers=headers,
+            body=body if isinstance(body, str) else json.dumps(body, ensure_ascii=False),
+            seed=seed,
+            kv=kv,
+            kv_fail=kv_fail,
+        )
+
+    def test_nickname_requires_login_origin_and_method(self):
+        token, kv_key = self._login()
+        # 미로그인 401 (쿠키 없음 · 깨진 세션)
+        r1 = self._post(None, {"nickname": "직노"})
+        self.assertEqual(r1["status"], 401)
+        self.assertEqual(r1["body"], {"ok": False, "error": "unauthorized"})
+        r2 = self._post("garbage", {"nickname": "직노"})
+        self.assertEqual(r2["status"], 401)
+        # 교차 출처 403 · KV 에 쓰지 않는다
+        r3 = self._post(token, {"nickname": "직노"}, origin="https://evil.example.com")
+        self.assertEqual(r3["status"], 403)
+        self.assertEqual(r3["body"]["error"], "bad_origin")
+        self.assertEqual(r3["store"], {})
+        # 잘못된 메서드 405
+        for method in ["GET", "PUT", "DELETE"]:
+            r4 = self._post(token, "", method=method)
+            self.assertEqual(r4["status"], 405, method)
+        # 미설정(시크릿 없음) 503 · KV 미바인딩 503 · 쓰기 실패 503
+        r5 = run_auth("handleNickname(request, env)", method="POST", env={"AUTH_SESSION_SECRET": "short"}, url=PRIMARY + "/api/auth/nickname", headers={"origin": PRIMARY, "cookie": "naejipcut_session=" + token}, body="{\"nickname\":\"직노\"}")
+        self.assertEqual(r5["status"], 503)
+        r6 = self._post(token, {"nickname": "직노"}, kv=False)
+        self.assertEqual((r6["status"], r6["body"]["error"]), (503, "kv_not_bound"))
+        r7 = self._post(token, {"nickname": "직노"}, kv_fail=True)
+        self.assertEqual((r7["status"], r7["body"]["error"]), (503, "kv_error"))
+
+    def test_nickname_saves_7_chars_and_rejects_8(self):
+        token, kv_key = self._login()
+        # 7자 정상(한글 7자) · 앞뒤 공백 trim · 응답의 nickname 은 effective
+        r = self._post(token, {"nickname": "  일이삼사오육칠  "})
+        self.assertEqual(r["status"], 200, r)
+        self.assertEqual(r["body"]["customNickname"], "일이삼사오육칠")
+        self.assertEqual(r["body"]["nickname"], "일이삼사오육칠")
+        self.assertTrue(r["body"]["ok"])
+        stored = json.loads(r["store"][kv_key])
+        self.assertEqual(stored["customNickname"], "일이삼사오육칠")
+        self.assertEqual(stored["provider"], "kakao")
+        self.assertEqual(stored["nickname"], "광일이")
+        self.assertEqual(stored["v"], 1)
+        # 8자 이상은 400 too_long · KV 는 그대로
+        r2 = self._post(token, {"nickname": "일이삼사오육칠팔"}, seed=r["store"])
+        self.assertEqual(r2["status"], 400)
+        self.assertEqual(r2["body"], {"ok": False, "error": "too_long"})
+        self.assertEqual(r2["store"], r["store"])
+        # 영문·숫자 7자, 이모지 7개(코드 포인트 기준 Array.from 길이) 허용
+        r3 = self._post(token, {"nickname": "abc1234"})
+        self.assertEqual((r3["status"], r3["body"]["customNickname"]), (200, "abc1234"))
+        r4 = self._post(token, {"nickname": "😀😀😀😀😀😀😀"})
+        self.assertEqual(r4["status"], 200)
+        self.assertEqual(len(list(r4["body"]["customNickname"])), 7)
+        # 8개 이모지는 400
+        r5 = self._post(token, {"nickname": "😀😀😀😀😀😀😀😀"})
+        self.assertEqual((r5["status"], r5["body"]["error"]), (400, "too_long"))
+
+    def test_nickname_strips_html_and_control_chars_and_validates_body(self):
+        token, kv_key = self._login()
+        r = self._post(token, {"nickname": "<b>직노</b>"})
+        self.assertEqual(r["status"], 200, r)
+        self.assertEqual(r["body"]["customNickname"], "직노")
+        # 태그·따옴표·제어문자·제로폭 문자 제거
+        r2 = self._post(token, {"nickname": "<img src=x onerror=1>직\u0000노\u200b\"'`"})
+        self.assertEqual(r2["status"], 200, r2)
+        self.assertEqual(r2["body"]["customNickname"], "직노")
+        # 태그를 지우고 남은 글자가 8자 이상이면 400
+        r3 = self._post(token, {"nickname": "<b>일이삼사오육칠팔</b>"})
+        self.assertEqual((r3["status"], r3["body"]["error"]), (400, "too_long"))
+        # 형식 오류
+        for body in ["not json", "[]", "", {"nickname": 123}, {"nickname": ["직노"]}, {}]:
+            rr = self._post(token, body)
+            self.assertEqual(rr["status"], 400, body)
+        # 잘못된 요청은 KV 에 쓰지 않는다
+        self.assertEqual(self._post(token, {"nickname": "일이삼사오육칠팔"})["store"], {})
+
+    def test_empty_nickname_resets_to_oauth_fallback(self):
+        token, kv_key = self._login()
+        saved = self._post(token, {"nickname": "직노"})["store"]
+        self.assertEqual(json.loads(saved[kv_key])["customNickname"], "직노")
+        # 빈 문자열·공백은 초기화 → 카카오 닉네임(광일이) fallback
+        for empty in ["", "   ", "<b></b>"]:
+            r = self._post(token, {"nickname": empty}, seed=saved)
+            self.assertEqual(r["status"], 200, empty)
+            self.assertEqual(r["body"]["customNickname"], "")
+            self.assertEqual(r["body"]["nickname"], "광일이")
+            self.assertEqual(json.loads(r["store"][kv_key])["customNickname"], "")
+            self.assertEqual(json.loads(r["store"][kv_key])["nickname"], "광일이")
+
+    def test_me_reflects_custom_nickname_and_sync_preserves_it(self):
+        token, kv_key = self._login()
+        cookie = "naejipcut_session=" + token
+        # 닉네임 저장 전: 카카오 닉네임 fallback, customNickname 빈 문자열
+        me0 = run_auth("handleMe(request, env)", env=FULL_ENV, url=PRIMARY + "/api/auth/me", headers={"cookie": cookie})
+        self.assertEqual((me0["body"]["nickname"], me0["body"]["customNickname"]), ("광일이", ""))
+        # 저장 후: GET /api/auth/me 가 customNickname·effective nickname 반환
+        saved = self._post(token, {"nickname": "직노"}, seed={kv_key: json.dumps({"v": 1, "provider": "kakao", "nickname": "광일이", "condition": {"cash": 30000}, "watchlist": ["16117"]})})
+        self.assertEqual(saved["status"], 200)
+        stored = json.loads(saved["store"][kv_key])
+        # 기존 백업 데이터(condition·watchlist)는 그대로 남는다
+        self.assertEqual(stored["condition"], {"cash": 30000})
+        self.assertEqual(stored["watchlist"], ["16117"])
+        me1 = run_auth("handleMe(request, env)", env=FULL_ENV, url=PRIMARY + "/api/auth/me", headers={"cookie": cookie}, seed=saved["store"])
+        self.assertEqual(me1["body"]["loggedIn"], True)
+        self.assertEqual(me1["body"]["nickname"], "직노")
+        self.assertEqual(me1["body"]["customNickname"], "직노")
+        # KV 가 없어도(미바인딩) 세션의 카카오 닉네임으로 안전하게 내려간다
+        me2 = run_auth("handleMe(request, env)", env=FULL_ENV, url=PRIMARY + "/api/auth/me", headers={"cookie": cookie}, kv=False)
+        self.assertEqual((me2["body"]["nickname"], me2["body"]["customNickname"]), ("광일이", ""))
+        # 이어서 /api/me/sync POST → customNickname 을 덮어쓰지 않고 유지
+        sync = run_auth(
+            "handleSync(request, env)",
+            method="POST",
+            env=FULL_ENV,
+            url=PRIMARY + "/api/me/sync",
+            headers={"origin": PRIMARY, "cookie": cookie},
+            body=json.dumps({"watchlist": ["16117", "22222"], "condition": {"cash": 40000}}, ensure_ascii=False),
+            seed=saved["store"],
+        )
+        self.assertEqual(sync["status"], 200)
+        after_sync = json.loads(sync["store"][kv_key])
+        self.assertEqual(after_sync["customNickname"], "직노")
+        self.assertEqual(after_sync["watchlist"], ["16117", "22222"])
+        self.assertEqual(after_sync["condition"], {"cash": 40000})
+        # sync GET 도 effective nickname·customNickname 을 돌려준다
+        got = run_auth("handleSync(request, env)", method="GET", env=FULL_ENV, url=PRIMARY + "/api/me/sync", headers={"cookie": cookie}, seed=sync["store"])
+        self.assertEqual((got["body"]["nickname"], got["body"]["customNickname"]), ("직노", "직노"))
+        # sync 레코드에 customNickname 이 없어도(구 데이터) 문제없다
+        legacy = {kv_key: json.dumps({"v": 1, "provider": "kakao", "watchlist": ["1"]})}
+        me3 = run_auth("handleMe(request, env)", env=FULL_ENV, url=PRIMARY + "/api/auth/me", headers={"cookie": cookie}, seed=legacy)
+        self.assertEqual((me3["body"]["nickname"], me3["body"]["customNickname"]), ("광일이", ""))
+        sync2 = run_auth(
+            "handleSync(request, env)",
+            method="POST",
+            env=FULL_ENV,
+            url=PRIMARY + "/api/me/sync",
+            headers={"origin": PRIMARY, "cookie": cookie},
+            body=json.dumps({"watchlist": ["1", "2"]}),
+            seed=legacy,
+        )
+        self.assertEqual(sync2["status"], 200)
+        self.assertEqual(json.loads(sync2["store"][kv_key])["customNickname"], "")
+        # 회원 탈퇴(연결 해제)는 닉네임이 든 KV 레코드를 통째로 지운다
+        gone = run_auth("handleDeleteAccount(request, env)", method="DELETE", env=FULL_ENV, url=PRIMARY + "/api/auth/account", headers={"origin": PRIMARY, "cookie": cookie}, seed=saved["store"])
+        self.assertEqual(gone["status"], 200)
+        self.assertNotIn(kv_key, gone["store"])
+
+    def test_google_user_can_set_nickname_without_oauth_name(self):
+        token, kv_key = self._login("google")
+        cookie = "naejipcut_session=" + token
+        me0 = run_auth("handleMe(request, env)", env=FULL_ENV, url=PRIMARY + "/api/auth/me", headers={"cookie": cookie})
+        self.assertEqual((me0["body"]["nickname"], me0["body"]["customNickname"]), ("", ""))
+        r = self._post(token, {"nickname": "직노"})
+        self.assertEqual(r["status"], 200)
+        self.assertEqual(r["body"]["nickname"], "직노")
+        stored = json.loads(r["store"][kv_key])
+        self.assertEqual(stored["provider"], "google")
+        self.assertEqual(stored["nickname"], "")
+        self.assertEqual(stored["customNickname"], "직노")
+        me1 = run_auth("handleMe(request, env)", env=FULL_ENV, url=PRIMARY + "/api/auth/me", headers={"cookie": cookie}, seed=r["store"])
+        self.assertEqual(me1["body"]["provider"], "google")
+        self.assertEqual(me1["body"]["nickname"], "직노")
+        self.assertEqual(me1["body"]["customNickname"], "직노")
 
 
 @unittest.skipIf(quickjs is None, "quickjs 없음")
@@ -1063,7 +1299,6 @@ class SyncAndAccountTest(unittest.TestCase):
 
 
 # ── 프런트엔드 런타임(quickjs) ───────────────────────────────────────────────
-
 FRONT_HEAD = r'''
 var __out = {};
 var __fetchCalls = [];
@@ -1156,11 +1391,19 @@ def _front_auth_js():
     return bs.APP_JS_CODE[s:e]
 
 
+def _upd_label_js():
+    """실제 dist/app.js 의 v2aUpdLabel() 원문(닉네임 접두사 포함)을 그대로 떼어 와 런타임 테스트에서 함께 평가한다."""
+    s = bs.APP_JS_CODE.index("function v2aUpdLabel()")
+    e = bs.APP_JS_CODE.index("function v2aEsc(", s)
+    return bs.APP_JS_CODE[s:e]
+
+
 def run_front(body_js, routes=None, search="", storage=None, steps=0):
     if quickjs is None:
         raise unittest.SkipTest("quickjs 패키지가 없어 프런트 런타임 테스트를 건너뜁니다")
     ctx = quickjs.Context()
     ctx.eval(FRONT_HEAD)
+    ctx.eval(_upd_label_js())
     ctx.eval(_front_auth_js())
     ctx.eval("__routes = " + json.dumps(routes or {}, ensure_ascii=False) + ";")
     ctx.eval("__storage = " + json.dumps(storage or {}, ensure_ascii=False) + ";")
@@ -1184,6 +1427,12 @@ def run_front(body_js, routes=None, search="", storage=None, steps=0):
       __out.topAuthState = __mk("v2aAuthTop").attrs["data-auth"] || "";
       __out.topAuthAria = __mk("v2aAuthTop").attrs["aria-label"] || "";
       __out.topDotHidden = __mk("v2aAuthTopDot").hidden;
+      __out.topAuthLabel = __mk("v2aAuthTopLb").textContent;
+      __out.topAuthLabelHtml = __mk("v2aAuthTopLb").innerHTML;
+      __out.nickInputValue = __mk("v2aAuthNickInput").value;
+      __out.nickMsg = __mk("v2aAuthNickMsg").textContent;
+      __out.nickMsgClass = __mk("v2aAuthNickMsg").className;
+      __out.updTxt = __mk("v2aUpdTxt").textContent;
       __out.authReady = document.body.classList.contains("v2a-auth-ready");
       __out.modalHidden = __mk("v2aAuthModal").hidden;
       __out.loginPaneHidden = __mk("v2aAuthLoginPane").hidden;
@@ -1194,7 +1443,7 @@ def run_front(body_js, routes=None, search="", storage=None, steps=0):
       __out.boxHtml = __mk("v2aAuthBox").innerHTML;
       __out.who = __mk("v2aAuthWho").textContent;
       __out.msg = __mk("v2aAuthMsg").textContent;
-      __out.auth = { configured: V2A_AUTH.configured, kakao: V2A_AUTH.kakao, google: V2A_AUTH.google, loggedIn: V2A_AUTH.loggedIn, provider: V2A_AUTH.provider, userKey: V2A_AUTH.userKey, modal: V2A_AUTH.modal, confirmDelete: V2A_AUTH.confirmDelete };
+      __out.auth = { configured: V2A_AUTH.configured, kakao: V2A_AUTH.kakao, google: V2A_AUTH.google, loggedIn: V2A_AUTH.loggedIn, provider: V2A_AUTH.provider, userKey: V2A_AUTH.userKey, nickname: V2A_AUTH.nickname, customNickname: V2A_AUTH.customNickname, busy: V2A_AUTH.busy, modal: V2A_AUTH.modal, confirmDelete: V2A_AUTH.confirmDelete };
       __out.storage = __storage;
       __out.fetchCalls = __fetchCalls;
       __out.toasts = __toasts;
@@ -1243,11 +1492,13 @@ class FrontAuthRuntimeTest(unittest.TestCase):
         self.assertFalse(out["boxHidden"])
         self.assertFalse(out["barChangesHidden"])
         self.assertFalse(out["barWatchHidden"])
-        # 첫 화면 상단 계정 아이콘: configured:true 일 때만 노출 · 비로그인은 점 없이 사람 아이콘
+        # 첫 화면 상단 계정 아이콘: configured:true 일 때만 노출 · 비로그인은 점 없이 사람 아이콘 + '계정' 라벨
         self.assertFalse(out["topAuthHidden"])
         self.assertEqual(out["topAuthClass"], "v2a-auth-top")
         self.assertEqual(out["topAuthState"], "off")
         self.assertEqual(out["topAuthAria"], "계정 연동 · 카카오·구글 로그인")
+        self.assertEqual(out["topAuthLabel"], "계정")
+        self.assertEqual(out["updTxt"], "내 조건 기준 · 12/27 08:30 갱신")
         self.assertTrue(out["topDotHidden"])
         self.assertTrue(out["authReady"])
         # 설정 직후 모달은 아직 닫혀 있고(첫 화면 강요 없음), 열린 뒤에 로그인 패널
@@ -1362,10 +1613,13 @@ class FrontAuthRuntimeTest(unittest.TestCase):
         self.assertTrue(out["loginPaneHidden"])
         self.assertTrue(out["boxHtml"].index("카카오 연결됨") != -1)
         self.assertEqual(out["who"], "(카카오)")
-        self.assertEqual(out["topAuthClass"], "v2a-auth-top is-on is-kakao")
+        self.assertEqual(out["topAuthClass"], "v2a-auth-top is-on is-kakao has-nick")
         self.assertEqual(out["topAuthState"], "kakao")
         self.assertFalse(out["topDotHidden"])
-        self.assertEqual(out["topAuthAria"], "카카오 연결됨 · 계정 관리")
+        # 카카오 닉네임 '광일'이 effective nickname → 상단 알약은 '계정' 대신 '광일', 홈 아이브로우도 '광일님 기준'
+        self.assertEqual(out["topAuthAria"], "광일 · 카카오 연결됨 · 계정 관리")
+        self.assertEqual(out["topAuthLabel"], "광일")
+        self.assertEqual(out["updTxt"], "광일님 기준 · 12/27 08:30 갱신")
         # 더 최근인 서버 저장 스냅샷(12-26 > 12-25)과 조건을 채택, 관심 단지·임장은 합집합(기기 우선)
         saved = json.loads(out["storage"]["jikno_saved_condition"])
         self.assertEqual(saved["savedAt"], "2026-12-26T09:00:00.000Z")
@@ -1520,6 +1774,156 @@ class FrontAuthRuntimeTest(unittest.TestCase):
         self.assertEqual(out["topAuthClass"], "v2a-auth-top")
         self.assertEqual(out["topAuthState"], "off")
         self.assertTrue(out["topDotHidden"])
+
+    def test_custom_nickname_shown_in_top_pill_and_home_eyebrow(self):
+        routes = {
+            "/api/auth/providers": {"status": 200, "body": {"kakao": True, "google": True, "configured": True}},
+            "/api/auth/me": {"status": 200, "body": {"loggedIn": True, "provider": "google", "userKey": "google:" + "a" * 32, "nickname": "직노", "customNickname": "직노"}},
+            "GET /api/me/sync": {"status": 200, "body": {"ok": True, "hasData": False, "data": None, "updatedAt": None}},
+        }
+        out = run_front("v2aAuthInit(); return __waitFor(function () { return V2A_AUTH.loggedIn && V2A_AUTH.busy === false; });", routes=routes)
+        # 로그인 + 닉네임이 있으면 상단 알약이 '계정' 대신 닉네임
+        self.assertEqual(out["topAuthLabel"], "직노")
+        self.assertEqual(out["topAuthLabelHtml"], "")
+        self.assertEqual(out["topAuthClass"], "v2a-auth-top is-on is-google has-nick")
+        self.assertEqual(out["topAuthAria"], "직노 · 구글 연결됨 · 계정 관리")
+        # 재방문 홈 히어로 아이브로우: '내 조건 기준' → '{닉네임}님 기준'
+        self.assertEqual(out["updTxt"], "직노님 기준 · 12/27 08:30 갱신")
+        self.assertEqual(out["auth"]["nickname"], "직노")
+        self.assertEqual(out["auth"]["customNickname"], "직노")
+        # 연결됨 모달 입력칸에는 직접 설정한 닉네임이 채워진다
+        self.assertEqual(out["nickInputValue"], "직노")
+        self.assertEqual(out["who"], "(구글)")
+        # 로그아웃하면 알약은 '계정'으로, 홈 아이브로우도 '내 조건 기준'으로 돌아간다
+        routes["POST /api/auth/logout"] = {"status": 200, "body": {"ok": True}}
+        out2 = run_front(
+            "v2aAuthInit(); return __waitFor(function () { return V2A_AUTH.loggedIn && V2A_AUTH.busy === false; }).then(function () { v2aAuthLogout(); return __waitFor(function () { return !V2A_AUTH.loggedIn && V2A_AUTH.busy === false; }); });",
+            routes=routes,
+        )
+        self.assertEqual(out2["topAuthLabel"], "계정")
+        self.assertEqual(out2["topAuthClass"], "v2a-auth-top")
+        self.assertEqual(out2["updTxt"], "내 조건 기준 · 12/27 08:30 갱신")
+        self.assertEqual(out2["auth"]["customNickname"], "")
+
+    def test_nickname_save_ui_flow_and_feedback(self):
+        routes = {
+            "/api/auth/providers": {"status": 200, "body": {"kakao": True, "google": True, "configured": True}},
+            "/api/auth/me": {"status": 200, "body": {"loggedIn": True, "provider": "google", "userKey": "google:" + "b" * 32, "nickname": "", "customNickname": ""}},
+            "GET /api/me/sync": {"status": 200, "body": {"ok": True, "hasData": False, "data": None, "updatedAt": None}},
+            "POST /api/auth/nickname": {"status": 200, "body": {"ok": True, "nickname": "직노", "customNickname": "직노", "updatedAt": "2026-12-27T03:00:00.000Z"}},
+        }
+        out = run_front(r'''
+          v2aAuthInit();
+          return __waitFor(function () { return V2A_AUTH.loggedIn && V2A_AUTH.busy === false; })
+            .then(function () {
+              __out.beforeLabel = __mk("v2aAuthTopLb").textContent;
+              __out.beforeUpd = __mk("v2aUpdTxt").textContent;
+              v2aAuthOpen();
+              __out.modalOpen = !__mk("v2aAuthModal").hidden;
+              __out.loggedPaneHidden = __mk("v2aAuthLoggedPane").hidden;
+              __mk("v2aAuthNickInput").value = "  직노  ";
+              v2aAuthNicknameSave();
+              return __waitFor(function () { return __mk("v2aAuthNickMsg").textContent === "저장했어요"; });
+            })
+            .then(function () {
+              __out.afterLabel = __mk("v2aAuthTopLb").textContent;
+              __out.afterUpd = __mk("v2aUpdTxt").textContent;
+              __out.inputAfter = __mk("v2aAuthNickInput").value;
+              __out.classAfter = __mk("v2aAuthTop").className;
+              __out.savedMsgClass = __mk("v2aAuthNickMsg").className;
+              // 8자 이상은 보내지 않고 안내
+              __mk("v2aAuthNickInput").value = "일이삼사오육칠팔";
+              v2aAuthNicknameSave();
+              __out.tooLongMsg = __mk("v2aAuthNickMsg").textContent;
+              __out.tooLongClass = __mk("v2aAuthNickMsg").className;
+            });
+        ''', routes=routes)
+        self.assertEqual(out["beforeLabel"], "계정")
+        self.assertEqual(out["beforeUpd"], "내 조건 기준 · 12/27 08:30 갱신")
+        self.assertTrue(out["modalOpen"])
+        self.assertFalse(out["loggedPaneHidden"])
+        self.assertEqual(out["afterLabel"], "직노")
+        self.assertEqual(out["afterUpd"], "직노님 기준 · 12/27 08:30 갱신")
+        self.assertEqual(out["inputAfter"], "직노")
+        self.assertEqual(out["classAfter"], "v2a-auth-top is-on is-google has-nick")
+        self.assertEqual(out["savedMsgClass"], "v2a-authm-nick-fb")
+        self.assertEqual(out["auth"]["nickname"], "직노")
+        self.assertEqual(out["auth"]["customNickname"], "직노")
+        self.assertEqual(out["tooLongMsg"], "7자까지 쓸 수 있어요")
+        self.assertEqual(out["tooLongClass"], "v2a-authm-nick-fb is-err")
+        # 저장 요청은 앞뒤 공백을 정리해 한 번만 보낸다(8자 입력은 요청 자체를 보내지 않는다)
+        calls = [c for c in out["fetchCalls"] if c["url"] == "/api/auth/nickname"]
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0]["method"], "POST")
+        self.assertEqual(calls[0]["body"], {"nickname": "직노"})
+
+    def test_nickname_empty_resets_to_oauth_nickname(self):
+        routes = {
+            "/api/auth/providers": {"status": 200, "body": {"kakao": True, "google": True, "configured": True}},
+            "/api/auth/me": {"status": 200, "body": {"loggedIn": True, "provider": "kakao", "userKey": "kakao:" + "c" * 32, "nickname": "직노", "customNickname": "직노"}},
+            "GET /api/me/sync": {"status": 200, "body": {"ok": True, "hasData": False, "data": None, "updatedAt": None}},
+            "POST /api/auth/nickname": {"status": 200, "body": {"ok": True, "nickname": "광일이", "customNickname": "", "updatedAt": "2026-12-27T03:00:00.000Z"}},
+        }
+        out = run_front(r'''
+          v2aAuthInit();
+          return __waitFor(function () { return V2A_AUTH.loggedIn && V2A_AUTH.busy === false; })
+            .then(function () {
+              __out.beforeLabel = __mk("v2aAuthTopLb").textContent;
+              v2aAuthOpen();
+              __mk("v2aAuthNickInput").value = "   ";
+              v2aAuthNicknameSave();
+              return __waitFor(function () { return __mk("v2aAuthNickMsg").textContent === "기본 닉네임으로 되돌렸어요"; });
+            });
+        ''', routes=routes)
+        self.assertEqual(out["beforeLabel"], "직노")
+        # 빈 값 저장 → 카카오 닉네임(광일이) fallback으로 복귀
+        self.assertEqual(out["topAuthLabel"], "광일이")
+        self.assertEqual(out["updTxt"], "광일이님 기준 · 12/27 08:30 갱신")
+        self.assertEqual(out["auth"]["customNickname"], "")
+        self.assertEqual(out["auth"]["nickname"], "광일이")
+        self.assertEqual(out["nickInputValue"], "")
+        self.assertEqual(out["nickMsg"], "기본 닉네임으로 되돌렸어요")
+        self.assertEqual(out["nickMsgClass"], "v2a-authm-nick-fb")
+        calls = [c for c in out["fetchCalls"] if c["url"] == "/api/auth/nickname"]
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0]["body"], {"nickname": ""})
+
+    def test_nickname_server_failure_keeps_state_and_shows_message(self):
+        routes = {
+            "/api/auth/providers": {"status": 200, "body": {"kakao": True, "google": True, "configured": True}},
+            "/api/auth/me": {"status": 200, "body": {"loggedIn": True, "provider": "google", "userKey": "google:" + "d" * 32, "nickname": "직노", "customNickname": "직노"}},
+            "GET /api/me/sync": {"status": 200, "body": {"ok": True, "hasData": False, "data": None, "updatedAt": None}},
+            "POST /api/auth/nickname": {"status": 503, "body": {"ok": False, "error": "kv_error"}},
+        }
+        out = run_front(r'''
+          v2aAuthInit();
+          return __waitFor(function () { return V2A_AUTH.loggedIn && V2A_AUTH.busy === false; })
+            .then(function () {
+              v2aAuthOpen();
+              __mk("v2aAuthNickInput").value = "새닉네임";
+              v2aAuthNicknameSave();
+              return __waitFor(function () { return __mk("v2aAuthNickMsg").textContent.indexOf("저장하지 못했어요") !== -1; });
+            });
+        ''', routes=routes)
+        # 실패해도 기존 닉네임·표시는 그대로
+        self.assertEqual(out["topAuthLabel"], "직노")
+        self.assertEqual(out["auth"]["customNickname"], "직노")
+        self.assertEqual(out["nickMsg"], "저장하지 못했어요. 잠시 후 다시 시도해 주세요")
+        self.assertEqual(out["nickMsgClass"], "v2a-authm-nick-fb is-err")
+        self.assertFalse(out["auth"]["busy"])
+
+    def test_nickname_is_rendered_as_text_not_html(self):
+        # 서버가 어떤 문자열을 돌려줘도 상단 알약·홈 아이브로우는 textContent 로만 그린다(XSS 방지)
+        evil = '<img src=x onerror=alert(1)>'
+        routes = {
+            "/api/auth/providers": {"status": 200, "body": {"kakao": True, "google": True, "configured": True}},
+            "/api/auth/me": {"status": 200, "body": {"loggedIn": True, "provider": "google", "userKey": "google:" + "e" * 32, "nickname": evil, "customNickname": evil}},
+            "GET /api/me/sync": {"status": 200, "body": {"ok": True, "hasData": False, "data": None, "updatedAt": None}},
+        }
+        out = run_front("v2aAuthInit(); return __waitFor(function () { return V2A_AUTH.loggedIn && V2A_AUTH.busy === false; });", routes=routes)
+        self.assertEqual(out["topAuthLabel"], evil)  # textContent 그대로
+        self.assertEqual(out["topAuthLabelHtml"], "")  # innerHTML 로 들어가지 않음
+        self.assertEqual(out["updTxt"], evil + "님 기준 · 12/27 08:30 갱신")
 
 
 if __name__ == "__main__":
