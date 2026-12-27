@@ -54,8 +54,14 @@ function isNonEmptyString(v) {
   return typeof v === "string" && v.length > 0;
 }
 
-function isSet(v) {
-  return v !== null && v !== undefined;
+// 빈 껍데기({}·[]·공백 문자열)는 "저장됨"으로 세지 않는다.
+// null/undefined 만 보면 클라이언트가 보낸 imjang: {} 같은 값이 hasImjang 에 잡힌다.
+function hasNonEmptyValue(v) {
+  if (v === null || v === undefined) return false;
+  if (typeof v === "string") return v.trim().length > 0;
+  if (Array.isArray(v)) return v.length > 0;
+  if (typeof v === "object") return Object.keys(v).length > 0;
+  return true;
 }
 
 // 레코드 하나에서 boolean/숫자만 뽑아 합산한다. 문자열 값은 어디에도 담지 않는다.
@@ -63,13 +69,13 @@ function summarizeRecord(rec, acc) {
   if (!rec || typeof rec !== "object" || Array.isArray(rec)) return;
   if (isNonEmptyString(rec.nickname)) acc.nicknameSet++;
   if (isNonEmptyString(rec.customNickname)) acc.customNicknameSet++;
-  if (isSet(rec.condition)) acc.hasSavedCondition++;
-  if (isSet(rec.savedSnapshot)) acc.hasSavedSnapshot++;
+  if (hasNonEmptyValue(rec.condition)) acc.hasSavedCondition++;
+  if (hasNonEmptyValue(rec.savedSnapshot)) acc.hasSavedSnapshot++;
   if (Array.isArray(rec.watchlist)) {
     acc.watchlistCount += rec.watchlist.length;
     if (rec.watchlist.length > 0) acc.watchlistUsers++;
   }
-  if (isSet(rec.imjang)) acc.hasImjang++;
+  if (hasNonEmptyValue(rec.imjang)) acc.hasImjang++;
 }
 
 async function getRaw(kv, key) {
