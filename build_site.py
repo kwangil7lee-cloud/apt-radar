@@ -8238,6 +8238,7 @@ function toggleSheetFav() {
   syncSheetFavBtn();
   if (curView === "FAV") renderAll();
   try { if (typeof V2A_ON !== "undefined" && V2A_ON && typeof V2A_VIEW !== "undefined" && V2A_VIEW === "watch") v2aRenderView("watch"); } catch (e) {}
+  try { if (typeof v2aAuthAutoPush === "function") v2aAuthAutoPush(); } catch (e) {}
 }
 
 // ── 임장 준비팩 Stage 2: 메인 상세 시트에서 임장 대상 저장 + 비교용 메타 스냅샷 ──
@@ -9408,6 +9409,7 @@ function v2aWatchRemove(cid) {
   try { localStorage.setItem("jikno_favs", JSON.stringify(favs)); } catch (e2) {}
   try { if (typeof updateFavBadge === "function") updateFavBadge(); } catch (e3) {}
   v2aRenderWatch();
+  try { if (typeof v2aAuthAutoPush === "function") v2aAuthAutoPush(); } catch (e5) {}
   try { if (typeof showAppToast === "function") showAppToast("관심 단지에서 뺐어요"); } catch (e4) {}
 }
 
@@ -9941,7 +9943,7 @@ function v2aSaveInput() {
   var ok = false;
   try { ok = saveMyCondition(); } catch (e) { ok = false; }
   try { if (typeof collapseFilterPanel === "function") collapseFilterPanel(); } catch (e) {}
-  if (ok) { v2aOpenView("home"); return; }
+  if (ok) { try { v2aAuthAutoPush(); } catch (e2) {} v2aOpenView("home"); return; }
   v2aOpenView("survive");
 }
 function v2aScrollTo(el) {
@@ -9973,6 +9975,8 @@ function v2aHomeBoot() {
   try { window.scrollTo(0, 0); } catch (e) {}
   v2aInitUpdateChip();
   v2aRender();
+  // 선택형 로그인 UI 확인은 부트 뒤 다음 틱에 — 첫 화면 그리기를 막지 않고, /api/auth/providers 가 configured일 때만 노출된다
+  try { setTimeout(function() { try { v2aAuthInit(); } catch (e) {} }, 0); } catch (e) {}
 }
 // 처음 방문 CTA · 내 정보: 전용 '내 정보 입력' 화면을 연다(기존 조건 입력 카드를 그대로 옮겨 온다)
 function v2aOpenCondition() {
@@ -10043,6 +10047,327 @@ function v2aLink(kind) {
   } catch (e) {}
   try {
     if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("popstate", v2aOnPopState);
+  } catch (e) {}
+})();
+
+/* ── 선택형 로그인(1단계): 카카오·구글 최소 수집 백업 — /api/auth/providers 가 configured일 때만 UI 노출(미설정·오프라인이면 그대로 숨김) ── */
+var V2A_AUTH = { ready: false, shown: false, configured: false, kakao: false, google: false, loggedIn: false, provider: "", userKey: "", nickname: "", busy: false, modal: false, confirmDelete: false };
+var V2A_AUTH_SYNCED_KEY = "naejipcut_auth_synced";
+function v2aAuthEsc(s) { return v2aEsc(s); }
+function v2aAuthLabel(provider) { return provider === "kakao" ? "카카오" : (provider === "google" ? "구글" : ""); }
+function v2aAuthEl(id) { try { return document.getElementById(id); } catch (e) { return null; } }
+function v2aAuthSetHidden(id, hidden) { var el = v2aAuthEl(id); if (el) el.hidden = !!hidden; }
+function v2aAuthToast(msg) { try { if (typeof showAppToast === "function") showAppToast(msg); } catch (e) {} }
+function v2aAuthMsg(text) { var el = v2aAuthEl("v2aAuthMsg"); if (el) el.textContent = text || ""; }
+
+function v2aAuthInit() {
+  if (V2A_AUTH.ready) return;
+  if (typeof fetch !== "function") return;
+  V2A_AUTH.ready = true;
+  var authFlag = "";
+  var errFlag = "";
+  try {
+    var params = new URLSearchParams(location.search);
+    authFlag = String(params.get("auth") || "");
+    errFlag = String(params.get("auth_error") || "");
+    if (authFlag || errFlag) {
+      var clean = location.pathname + (location.hash || "");
+      if (window.history && window.history.replaceState) window.history.replaceState(window.history.state, "", clean);
+    }
+  } catch (e) {}
+  if (errFlag) v2aAuthToast("로그인에 실패했어요. 잠시 후 다시 시도해 주세요");
+  fetch("/api/auth/providers", { credentials: "same-origin", headers: { accept: "application/json" } })
+    .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
+    .then(function(info) {
+      V2A_AUTH.kakao = !!(info && info.kakao);
+      V2A_AUTH.google = !!(info && info.google);
+      V2A_AUTH.configured = !!(info && info.configured && (V2A_AUTH.kakao || V2A_AUTH.google));
+      if (!V2A_AUTH.configured) { v2aAuthShow(false); return null; }
+      v2aAuthShow(true);
+      v2aAuthRender();
+      return v2aAuthWhoAmI(authFlag === "ok");
+    })
+    .catch(function() { v2aAuthShow(false); });
+}
+function v2aAuthShow(on) {
+  V2A_AUTH.shown = !!on;
+  v2aAuthSetHidden("v2aAuthBox", !on);
+  v2aAuthSetHidden("v2aAuthBarChanges", !on);
+  v2aAuthSetHidden("v2aAuthBarWatch", !on);
+  if (!on) { V2A_AUTH.modal = false; v2aAuthSetHidden("v2aAuthModal", true); }
+}
+function v2aAuthWhoAmI(justLoggedIn) {
+  return fetch("/api/auth/me", { credentials: "same-origin", headers: { accept: "application/json" } })
+    .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
+    .then(function(me) {
+      if (me && me.loggedIn) {
+        V2A_AUTH.loggedIn = true;
+        V2A_AUTH.provider = String(me.provider || "");
+        V2A_AUTH.userKey = String(me.userKey || "");
+        V2A_AUTH.nickname = String(me.nickname || "");
+        v2aAuthRender();
+        var lastKey = "";
+        try { lastKey = localStorage.getItem(V2A_AUTH_SYNCED_KEY) || ""; } catch (e) {}
+        if (justLoggedIn || lastKey !== V2A_AUTH.userKey) return v2aAuthInitialSync(justLoggedIn);
+      } else {
+        V2A_AUTH.loggedIn = false; V2A_AUTH.provider = ""; V2A_AUTH.userKey = ""; V2A_AUTH.nickname = "";
+        v2aAuthRender();
+      }
+      return null;
+    })
+    .catch(function() { V2A_AUTH.loggedIn = false; v2aAuthRender(); });
+}
+function v2aAuthRender() {
+  var box = v2aAuthEl("v2aAuthBox");
+  if (box) {
+    if (V2A_AUTH.loggedIn) {
+      box.innerHTML = '<div class="v2a-authbox-hd"><b>' + v2aAuthEsc(v2aAuthLabel(V2A_AUTH.provider)) + ' 연결됨</b><span>조건·관심 단지·임장 기록을 이 계정에 백업했어요</span></div>' +
+        '<button type="button" class="v2a-authbox-btn" onclick="v2aAuthOpen()">지금 백업 · 불러오기 · 관리</button>';
+    } else {
+      box.innerHTML = '<div class="v2a-authbox-hd"><b>다른 기기에서도 이어보기 · 백업</b><span>이메일·전화번호는 받지 않고 내 조건·관심 단지만 백업해요</span></div>' +
+        '<button type="button" class="v2a-authbox-btn" onclick="v2aAuthOpen()">선택형 로그인으로 백업하기</button>';
+    }
+  }
+  var bars = ["v2aAuthBarChanges", "v2aAuthBarWatch"];
+  for (var i = 0; i < bars.length; i++) {
+    var b = v2aAuthEl(bars[i]);
+    var btn = (b && b.querySelector) ? b.querySelector("button") : null;
+    if (btn) {
+      btn.innerHTML = V2A_AUTH.loggedIn
+        ? '<span class="v2a-authbar-k">' + v2aAuthEsc(v2aAuthLabel(V2A_AUTH.provider)) + ' 연결됨 · 다른 기기에서도 이어보기</span><i aria-hidden="true">→</i>'
+        : '<span class="v2a-authbar-k">다른 기기에서도 이어보기 · 백업</span><i aria-hidden="true">→</i>';
+    }
+  }
+  var who = v2aAuthEl("v2aAuthWho");
+  if (who) who.textContent = "(" + (v2aAuthLabel(V2A_AUTH.provider) || "연결") + ")";
+  v2aAuthSetHidden("v2aAuthLoginPane", !!V2A_AUTH.loggedIn);
+  v2aAuthSetHidden("v2aAuthLoggedPane", !V2A_AUTH.loggedIn);
+  v2aAuthSetHidden("v2aAuthKakao", !V2A_AUTH.kakao);
+  v2aAuthSetHidden("v2aAuthGoogle", !V2A_AUTH.google);
+  v2aAuthSetHidden("v2aAuthDeleteConfirm", !V2A_AUTH.confirmDelete);
+}
+function v2aAuthOpen() {
+  if (!V2A_AUTH.configured) return;
+  V2A_AUTH.modal = true;
+  V2A_AUTH.confirmDelete = false;
+  v2aAuthMsg("");
+  v2aAuthRender();
+  v2aAuthSetHidden("v2aAuthModal", false);
+  try { if (document.body && document.body.classList) document.body.classList.add("v2a-auth-open"); } catch (e) {}
+}
+function v2aAuthClose() {
+  V2A_AUTH.modal = false;
+  V2A_AUTH.confirmDelete = false;
+  v2aAuthSetHidden("v2aAuthModal", true);
+  try { if (document.body && document.body.classList) document.body.classList.remove("v2a-auth-open"); } catch (e) {}
+}
+function v2aAuthGo(provider) {
+  if (provider !== "kakao" && provider !== "google") return;
+  if (provider === "kakao" && !V2A_AUTH.kakao) return;
+  if (provider === "google" && !V2A_AUTH.google) return;
+  try { window.location.href = "/api/auth/" + provider + "/start"; } catch (e) {}
+}
+function v2aAuthReadLocal() {
+  var out = { condition: null, savedSnapshot: null, watchlist: [], imjang: null };
+  try { var f = JSON.parse(localStorage.getItem("jikno_filter_state") || "null"); if (f && typeof f === "object" && !Array.isArray(f)) out.condition = f; } catch (e) {}
+  try { var sc = JSON.parse(localStorage.getItem("jikno_saved_condition") || "null"); if (sc && typeof sc === "object" && sc.cond && sc.items) out.savedSnapshot = sc; } catch (e) {}
+  try { var w = JSON.parse(localStorage.getItem("jikno_favs") || "[]"); if (Array.isArray(w)) out.watchlist = w.map(function(x) { return String(x); }).slice(0, 200); } catch (e) {}
+  try { var ij = JSON.parse(localStorage.getItem("naejipcut_imjang_v1") || "null"); if (ij && typeof ij === "object" && !Array.isArray(ij)) out.imjang = ij; } catch (e) {}
+  return out;
+}
+function v2aAuthHasLocal(d) {
+  if (!d) return false;
+  if (d.condition || d.savedSnapshot) return true;
+  if (d.watchlist && d.watchlist.length) return true;
+  if (d.imjang && typeof d.imjang === "object" && Object.keys(d.imjang).length) return true;
+  return false;
+}
+// 서버 백업과 이 기기 데이터 병합. preferRemote(수동 불러오기)면 저장 조각은 서버 것을 우선하고,
+// 그 밖에는 savedAt 이 더 최근인 쪽을 쓴다. 관심 단지·임장 기록은 단지별 합집합(이 기기 우선).
+function v2aAuthMerge(local, remote, preferRemote) {
+  remote = remote || {};
+  local = local || { condition: null, savedSnapshot: null, watchlist: [], imjang: null };
+  var out = { condition: local.condition, savedSnapshot: local.savedSnapshot, watchlist: (local.watchlist || []).slice(), imjang: local.imjang };
+  var rSnap = remote.savedSnapshot || null;
+  var lSnap = local.savedSnapshot || null;
+  var useRemoteSaved = false;
+  if (rSnap && !lSnap) useRemoteSaved = true;
+  else if (rSnap && lSnap) {
+    if (preferRemote) useRemoteSaved = true;
+    else {
+      var rt = Date.parse(rSnap.savedAt || "") || 0;
+      var lt = Date.parse(lSnap.savedAt || "") || 0;
+      if (rt > lt) useRemoteSaved = true;
+    }
+  }
+  if (useRemoteSaved) {
+    out.savedSnapshot = rSnap;
+    if (remote.condition) out.condition = remote.condition;
+  } else if (remote.condition && (!local.condition || (preferRemote && !lSnap))) {
+    out.condition = remote.condition;
+  }
+  var seen = {};
+  var merged = [];
+  function pushId(id) { id = String(id || ""); if (!id || seen[id]) return; seen[id] = 1; merged.push(id); }
+  (local.watchlist || []).forEach(pushId);
+  (remote.watchlist || []).forEach(pushId);
+  out.watchlist = merged.slice(0, 200);
+  var lij = local.imjang && typeof local.imjang === "object" ? local.imjang : null;
+  var rij = remote.imjang && typeof remote.imjang === "object" ? remote.imjang : null;
+  if (lij && rij) {
+    var ij = {};
+    var k;
+    for (k in rij) { if (Object.prototype.hasOwnProperty.call(rij, k)) ij[k] = rij[k]; }
+    for (k in lij) { if (Object.prototype.hasOwnProperty.call(lij, k)) ij[k] = lij[k]; }
+    out.imjang = ij;
+  } else if (rij && !lij) out.imjang = rij;
+  return out;
+}
+function v2aAuthApplyLocal(merged) {
+  if (!merged) return;
+  try { if (merged.savedSnapshot) localStorage.setItem("jikno_saved_condition", JSON.stringify(merged.savedSnapshot)); } catch (e) {}
+  try { if (merged.condition) localStorage.setItem("jikno_filter_state", JSON.stringify(merged.condition)); } catch (e) {}
+  try { localStorage.setItem("jikno_favs", JSON.stringify(merged.watchlist || [])); } catch (e) {}
+  try { if (merged.imjang) localStorage.setItem("naejipcut_imjang_v1", JSON.stringify(merged.imjang)); } catch (e) {}
+  try { __savedCondLoaded = false; } catch (e) {}
+  try { __cmpCache = { savedRef: null, rowsRef: null, key: "", result: null }; } catch (e) {}
+  try { if (merged.condition && typeof applyCondToCurrent === "function") applyCondToCurrent(merged.condition); } catch (e) {}
+  try { if (typeof updateFavBadge === "function") updateFavBadge(); } catch (e) {}
+  try { if (V2A_ON) v2aRender(); } catch (e) {}
+  try { if (V2A_ON && V2A_VIEW === "watch") v2aRenderView("watch"); } catch (e) {}
+  try { if (V2A_ON && V2A_VIEW === "changes") v2aRenderView("changes"); } catch (e) {}
+}
+function v2aAuthMarkSynced() {
+  try { localStorage.setItem(V2A_AUTH_SYNCED_KEY, V2A_AUTH.userKey || ""); } catch (e) {}
+}
+function v2aAuthUnmarkSynced() {
+  try { localStorage.removeItem(V2A_AUTH_SYNCED_KEY); } catch (e) {}
+}
+function v2aAuthPush(reason, data) {
+  if (!V2A_AUTH.loggedIn) return Promise.resolve(false);
+  var payload = data || v2aAuthReadLocal();
+  if (!v2aAuthHasLocal(payload)) {
+    if (reason === "manual") v2aAuthMsg("백업할 조건·관심 단지가 아직 없어요");
+    return Promise.resolve(false);
+  }
+  return fetch("/api/me/sync", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(payload)
+  })
+    .then(function(res) {
+      if (res && res.status === 401) { V2A_AUTH.loggedIn = false; v2aAuthRender(); throw new Error("unauthorized"); }
+      if (!res || !res.ok) throw new Error("bad_status");
+      return res.json();
+    })
+    .then(function(j) {
+      if (!j || !j.ok) throw new Error("bad_result");
+      v2aAuthMarkSynced();
+      if (reason === "manual") { v2aAuthMsg("지금 백업했어요"); v2aAuthToast("지금 백업했어요"); }
+      else if (reason === "auto") v2aAuthMsg("자동 백업됨");
+      return true;
+    })
+    .catch(function() {
+      if (reason === "manual") v2aAuthMsg("백업하지 못했어요. 잠시 후 다시 시도해 주세요");
+      return false;
+    });
+}
+function v2aAuthAutoPush() {
+  if (!V2A_AUTH.configured || !V2A_AUTH.loggedIn || V2A_AUTH.busy) return;
+  v2aAuthPush("auto", null);
+}
+function v2aAuthInitialSync(justLoggedIn) {
+  if (V2A_AUTH.busy) return null;
+  V2A_AUTH.busy = true;
+  v2aAuthMsg("불러오는 중…");
+  return fetch("/api/me/sync", { credentials: "same-origin", headers: { accept: "application/json" } })
+    .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
+    .then(function(remote) {
+      var local = v2aAuthReadLocal();
+      if (remote && remote.hasData && remote.data) {
+        var merged = v2aAuthMerge(local, remote.data, false);
+        v2aAuthApplyLocal(merged);
+        return v2aAuthPush("merge", merged).then(function() {
+          V2A_AUTH.busy = false;
+          v2aAuthMsg("");
+          if (justLoggedIn) v2aAuthToast("다른 기기에서 이어서 불러왔어요");
+        });
+      }
+      if (!v2aAuthHasLocal(local)) {
+        V2A_AUTH.busy = false;
+        v2aAuthMarkSynced();
+        v2aAuthMsg("");
+        if (justLoggedIn) v2aAuthToast("연결됐어요. 조건을 저장하면 자동으로 백업돼요");
+        return null;
+      }
+      return v2aAuthPush("upload", local).then(function() {
+        V2A_AUTH.busy = false;
+        v2aAuthMsg("");
+        if (justLoggedIn) v2aAuthToast("이 기기 조건을 백업했어요");
+      });
+    })
+    .catch(function() {
+      V2A_AUTH.busy = false;
+      v2aAuthMsg("연결은 됐는데 백업을 확인하지 못했어요");
+    });
+}
+function v2aAuthPull() {
+  if (!V2A_AUTH.loggedIn || V2A_AUTH.busy) return;
+  V2A_AUTH.busy = true;
+  v2aAuthMsg("불러오는 중…");
+  fetch("/api/me/sync", { credentials: "same-origin", headers: { accept: "application/json" } })
+    .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
+    .then(function(remote) {
+      V2A_AUTH.busy = false;
+      if (!remote || !remote.hasData || !remote.data) {
+        v2aAuthMsg("서버에 백업된 데이터가 없어요. 먼저 '지금 백업'을 눌러 주세요");
+        return;
+      }
+      var merged = v2aAuthMerge(v2aAuthReadLocal(), remote.data, true);
+      v2aAuthApplyLocal(merged);
+      v2aAuthMarkSynced();
+      v2aAuthMsg("서버에서 불러왔어요");
+      v2aAuthToast("다른 기기에서 백업한 조건을 불러왔어요");
+    })
+    .catch(function() { V2A_AUTH.busy = false; v2aAuthMsg("불러오지 못했어요. 잠시 후 다시 시도해 주세요"); });
+}
+function v2aAuthLogout() {
+  if (V2A_AUTH.busy) return;
+  V2A_AUTH.busy = true;
+  v2aAuthMsg("로그아웃 중…");
+  fetch("/api/auth/logout", { method: "POST", credentials: "same-origin", headers: { accept: "application/json" } })
+    .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
+    .then(function() {
+      V2A_AUTH.busy = false; V2A_AUTH.loggedIn = false; V2A_AUTH.provider = ""; V2A_AUTH.userKey = ""; V2A_AUTH.nickname = "";
+      v2aAuthUnmarkSynced();
+      v2aAuthMsg("로그아웃했어요. 이 기기에 저장된 조건은 그대로예요");
+      v2aAuthRender();
+    })
+    .catch(function() { V2A_AUTH.busy = false; v2aAuthMsg("로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요"); });
+}
+function v2aAuthDeleteAsk() { V2A_AUTH.confirmDelete = true; v2aAuthRender(); }
+function v2aAuthDeleteCancel() { V2A_AUTH.confirmDelete = false; v2aAuthRender(); }
+function v2aAuthDeleteYes() {
+  if (V2A_AUTH.busy) return;
+  V2A_AUTH.busy = true;
+  v2aAuthMsg("지우는 중…");
+  fetch("/api/auth/account", { method: "DELETE", credentials: "same-origin", headers: { accept: "application/json" } })
+    .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
+    .then(function() {
+      V2A_AUTH.busy = false; V2A_AUTH.loggedIn = false; V2A_AUTH.provider = ""; V2A_AUTH.userKey = ""; V2A_AUTH.nickname = ""; V2A_AUTH.confirmDelete = false;
+      v2aAuthUnmarkSynced();
+      v2aAuthMsg("서버에 백업된 데이터를 지우고 연결을 해제했어요");
+      v2aAuthToast("연결을 해제하고 서버 백업을 지웠어요");
+      v2aAuthRender();
+    })
+    .catch(function() { V2A_AUTH.busy = false; v2aAuthMsg("연결 해제에 실패했어요. 잠시 후 다시 시도해 주세요"); });
+}
+(function() {
+  try {
+    if (typeof window !== "undefined" && window.addEventListener) {
+      window.addEventListener("keydown", function(e) { if (e && e.key === "Escape" && V2A_AUTH.modal) v2aAuthClose(); });
+    }
   } catch (e) {}
 })();
 '''
@@ -10392,6 +10717,8 @@ def build_v2a_views_html(n_items=0):
         <p>값을 고르고 저장하면 바뀐 조건으로 바로 다시 계산해요.</p>
       </div>
       <div id="v2aInputHost" class="v2a-inhost"></div>
+      <!-- 선택형 로그인(1단계): /api/auth/providers 가 configured일 때만 JS가 hidden을 해제한다(미설정 시 비노출) -->
+      <div id="v2aAuthBox" class="v2a-authbox" hidden></div>
       <div class="v2a-incta">
         <button type="button" class="v2a-cta" id="v2aInputCta" onclick="v2aSaveInput()">저장하고 결과 보기 →</button>
       </div>
@@ -10428,6 +10755,9 @@ def build_v2a_views_html(n_items=0):
       <div class="v2a-slead">
         <span class="v2a-inkick">관심 단지</span>
         <p>이 기기에 저장해 둔 단지를 한곳에서 봐요.</p>
+      </div>
+      <div class="v2a-authbar" id="v2aAuthBarWatch" hidden>
+        <button type="button" class="v2a-authbar-btn" onclick="v2aAuthOpen()"><span class="v2a-authbar-k">다른 기기에서도 이어보기 · 백업</span><i aria-hidden="true">→</i></button>
       </div>
       <div id="v2aWatchBody" class="v2a-watch"><div class="v2a-loading">불러오는 중…</div></div>
     </section>
@@ -10469,8 +10799,53 @@ def build_v2a_views_html(n_items=0):
 
     <!-- 45행: 오늘의 변동 전용 화면 — 어제 저장 스냅샷과 오늘 데이터를 비교해 달라진 단지만 -->
     <section class="v2a-view" id="v2aViewChanges" aria-label="오늘의 변동">
+      <div class="v2a-authbar" id="v2aAuthBarChanges" hidden>
+        <button type="button" class="v2a-authbar-btn" onclick="v2aAuthOpen()"><span class="v2a-authbar-k">다른 기기에서도 이어보기 · 백업</span><i aria-hidden="true">→</i></button>
+      </div>
       <div id="v2aChangesBody" class="v2a-chg"><div class="v2a-loading">불러오는 중…</div></div>
     </section>
+  </div>
+</div>
+
+<!-- ── 선택형 로그인 바텀시트(1단계): 카카오·구글 최소 수집 백업. /api/auth/providers configured일 때만 JS가 노출하고 첫 화면(#v2aHome)에는 로그인 진입을 두지 않는다 ── -->
+<div id="v2aAuthModal" class="v2a-authm" hidden role="dialog" aria-modal="true" aria-labelledby="v2aAuthTitle">
+  <div class="v2a-authm-bd" onclick="v2aAuthClose()"></div>
+  <div class="v2a-authm-sh" role="document">
+    <div class="v2a-authm-hd">
+      <span class="v2a-authm-grip" aria-hidden="true"></span>
+      <button type="button" class="v2a-authm-x" onclick="v2aAuthClose()" aria-label="닫기">×</button>
+    </div>
+    <div id="v2aAuthLoginPane">
+      <div class="v2a-authm-kick">선택형 로그인 · 무료</div>
+      <h3 class="v2a-authm-t" id="v2aAuthTitle">다른 기기에서도 이어보기</h3>
+      <p class="v2a-authm-d">이메일·전화번호는 받지 않고 내 조건·관심 단지만 백업해요</p>
+      <button type="button" class="v2a-auth-k" id="v2aAuthKakao" onclick="v2aAuthGo('kakao')">카카오로 1초 시작</button>
+      <button type="button" class="v2a-auth-g" id="v2aAuthGoogle" onclick="v2aAuthGo('google')">Google로 계속하기</button>
+      <div class="v2a-authm-note">로그인은 선택이에요. 로그인 없이도 모든 기능을 그대로 쓸 수 있어요.</div>
+      <a class="v2a-authm-pv" href="/privacy.html">개인정보처리방침</a>
+    </div>
+    <div id="v2aAuthLoggedPane" hidden>
+      <div class="v2a-authm-kick">백업 연결</div>
+      <h3 class="v2a-authm-t">연결됨 <span id="v2aAuthWho"></span></h3>
+      <p class="v2a-authm-d">조건·관심 단지·임장 기록을 이 계정에 백업했어요. 다른 기기에서 로그인하면 그대로 이어서 볼 수 있어요.</p>
+      <div class="v2a-authm-row">
+        <button type="button" class="v2a-auth-act v2a-auth-strong" id="v2aAuthPushBtn" onclick="v2aAuthPush('manual')">지금 백업</button>
+        <button type="button" class="v2a-auth-act" id="v2aAuthPullBtn" onclick="v2aAuthPull()">불러오기</button>
+      </div>
+      <div class="v2a-authm-row">
+        <button type="button" class="v2a-auth-act" id="v2aAuthLogoutBtn" onclick="v2aAuthLogout()">로그아웃</button>
+        <button type="button" class="v2a-auth-act v2a-auth-danger" id="v2aAuthDeleteBtn" onclick="v2aAuthDeleteAsk()">연결 해제(탈퇴)</button>
+      </div>
+      <div class="v2a-authm-conf" id="v2aAuthDeleteConfirm" hidden>
+        <p>서버에 백업된 내 조건·관심 단지·임장 기록이 바로 지워져요. 이 기기에 저장된 조건은 그대로 남아요.</p>
+        <div class="v2a-authm-row">
+          <button type="button" class="v2a-auth-act v2a-auth-danger" id="v2aAuthDeleteYes" onclick="v2aAuthDeleteYes()">지우고 연결 해제</button>
+          <button type="button" class="v2a-auth-act" onclick="v2aAuthDeleteCancel()">취소</button>
+        </div>
+      </div>
+      <a class="v2a-authm-pv" href="/privacy.html">개인정보처리방침</a>
+    </div>
+    <div class="v2a-authm-msg" id="v2aAuthMsg" role="status" aria-live="polite"></div>
   </div>
 </div>
 '''
@@ -11003,6 +11378,49 @@ V2A_CSS = r'''
   .v2a-chg-ns span { font-size: 10.5px; font-weight: 700; color: #6B7684; letter-spacing: -0.15px; }
   .v2a-chg-ns b { font-size: 14.5px; font-weight: 900; color: #0F1B2D; letter-spacing: -0.3px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .v2a-chg-nation .v2a-detmeta { margin-top: 12px; }
+
+  /* ══ 선택형 로그인(1단계): 카카오·구글 최소 수집 백업 — /api/auth/providers configured일 때만 JS가 hidden을 해제 ══ */
+  .v2a-authbox { margin-top: 14px; padding: 14px 14px 13px; border-radius: 20px; border: 1px solid rgba(15, 27, 45, .1); background: linear-gradient(180deg, #FFFDF8 0%, #FBF5E9 100%); box-shadow: 0 10px 22px -18px rgba(15, 27, 45, .35), inset 0 1px 0 rgba(255, 255, 255, .85); }
+  .v2a-authbox[hidden] { display: none; }
+  .v2a-authbox-hd { display: flex; flex-direction: column; gap: 3px; }
+  .v2a-authbox-hd b { font-size: 14px; font-weight: 900; letter-spacing: -0.35px; color: #0F1B2D; }
+  .v2a-authbox-hd span { font-size: 11.5px; font-weight: 600; color: #6B7684; line-height: 1.45; word-break: keep-all; }
+  .v2a-authbox-btn { margin-top: 10px; width: 100%; height: 42px; border-radius: 12px; border: 1px solid rgba(156, 123, 60, .5); background: rgba(216, 184, 120, .14); color: #5A431B; font-family: inherit; font-size: 13px; font-weight: 800; letter-spacing: -0.2px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .v2a-authbox-btn:active { transform: scale(0.985); }
+  .v2a-authbar { margin-bottom: 10px; }
+  .v2a-authbar[hidden] { display: none; }
+  .v2a-authbar-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px dashed rgba(156, 123, 60, .5); background: rgba(255, 253, 248, .7); color: #6E5527; font-family: inherit; font-size: 11.5px; font-weight: 800; letter-spacing: -0.2px; cursor: pointer; text-align: left; -webkit-tap-highlight-color: transparent; }
+  .v2a-authbar-btn:active { transform: scale(0.985); }
+  .v2a-authbar-k { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .v2a-authbar-btn i { font-style: normal; color: #C65D3B; font-weight: 900; flex: 0 0 auto; }
+  body.v2a-auth-open { overflow: hidden; }
+  .v2a-authm { position: fixed; inset: 0; z-index: 200; display: flex; align-items: flex-end; justify-content: center; }
+  .v2a-authm, .v2a-authm *, .v2a-authm *::before, .v2a-authm *::after { box-sizing: border-box; }
+  .v2a-authm[hidden] { display: none !important; }
+  .v2a-authm-bd { position: absolute; inset: 0; background: rgba(10, 18, 32, .56); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+  .v2a-authm-sh { position: relative; width: 100%; max-width: 480px; padding: 10px 20px calc(20px + env(safe-area-inset-bottom, 0px)); border-radius: 26px 26px 0 0; background: linear-gradient(180deg, #FFFDF8 0%, #F6F0E2 100%); color: #0F1B2D; box-shadow: 0 -18px 40px -20px rgba(10, 18, 32, .6), inset 0 1px 0 rgba(255, 255, 255, .9); }
+  .v2a-authm-hd { position: relative; display: flex; justify-content: center; align-items: center; height: 26px; }
+  .v2a-authm-grip { width: 40px; height: 4px; border-radius: 999px; background: rgba(15, 27, 45, .18); }
+  .v2a-authm-x { position: absolute; right: -6px; top: -2px; width: 36px; height: 36px; border: none; border-radius: 50%; background: transparent; color: #5B6576; font-family: inherit; font-size: 22px; font-weight: 700; line-height: 1; cursor: pointer; padding: 0; }
+  .v2a-authm-kick { margin-top: 8px; font-size: 11px; font-weight: 800; letter-spacing: 0.1px; color: #9C7B3C; }
+  .v2a-authm-t { margin-top: 4px; font-size: 20px; font-weight: 900; letter-spacing: -0.6px; color: #0F1B2D; }
+  .v2a-authm-t span { font-size: 15px; font-weight: 800; color: #9C7B3C; }
+  .v2a-authm-d { margin-top: 5px; font-size: 12.5px; font-weight: 700; color: #5B6576; letter-spacing: -0.2px; line-height: 1.5; word-break: keep-all; }
+  .v2a-auth-k { margin-top: 16px; width: 100%; height: 52px; border-radius: 14px; border: 1px solid rgba(15, 27, 45, .06); background: #FEE500; color: #191600; font-family: inherit; font-size: 16px; font-weight: 900; letter-spacing: -0.3px; cursor: pointer; -webkit-tap-highlight-color: transparent; box-shadow: 0 8px 16px -10px rgba(120, 100, 0, .5); }
+  .v2a-auth-g { margin-top: 8px; width: 100%; height: 52px; border-radius: 14px; border: 1px solid rgba(15, 27, 45, .16); background: #FFFFFF; color: #1F2937; font-family: inherit; font-size: 16px; font-weight: 800; letter-spacing: -0.3px; cursor: pointer; -webkit-tap-highlight-color: transparent; box-shadow: 0 8px 16px -12px rgba(15, 27, 45, .35); }
+  .v2a-auth-k:active, .v2a-auth-g:active, .v2a-auth-act:active { transform: scale(0.985); }
+  .v2a-auth-k[hidden], .v2a-auth-g[hidden] { display: none; }
+  .v2a-authm-note { margin-top: 12px; font-size: 11px; font-weight: 600; color: #7A8494; line-height: 1.5; text-align: center; word-break: keep-all; }
+  .v2a-authm-pv { display: block; margin-top: 10px; text-align: center; font-size: 11.5px; font-weight: 800; color: #6E5527; text-decoration: underline; text-underline-offset: 2px; }
+  .v2a-authm-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .v2a-auth-act { height: 46px; border-radius: 12px; border: 1px solid rgba(15, 27, 45, .14); background: #FFFDF8; color: #1B2940; font-family: inherit; font-size: 13.5px; font-weight: 800; letter-spacing: -0.2px; cursor: pointer; padding: 0 6px; -webkit-tap-highlight-color: transparent; }
+  .v2a-auth-strong { border-color: rgba(15, 27, 45, .9); background: linear-gradient(180deg, #1B2E48 0%, #101D32 100%); color: #F0D9A8; }
+  .v2a-auth-danger { border-color: rgba(198, 93, 59, .4); color: #A4452A; background: rgba(198, 93, 59, .07); }
+  .v2a-authm-conf { margin-top: 10px; padding: 11px 12px; border-radius: 14px; border: 1px solid rgba(198, 93, 59, .3); background: rgba(198, 93, 59, .06); }
+  .v2a-authm-conf[hidden] { display: none; }
+  .v2a-authm-conf p { font-size: 12px; font-weight: 700; color: #7A2E18; line-height: 1.5; word-break: keep-all; }
+  .v2a-authm-msg { min-height: 16px; margin-top: 10px; text-align: center; font-size: 12px; font-weight: 800; color: #5B6576; line-height: 1.4; word-break: keep-all; }
+  .v2a-authm-msg:empty { display: none; }
 
   @media (max-width: 360px) {
     .v2a-by-num b { font-size: 56px; }
@@ -13591,6 +14009,135 @@ def sync_daily_new_complexes(pool, cached):
     if meta_added > 0:
         print(f"kb_pool meta 보충 완료: +{meta_added}개", flush=True)
 
+PRIVACY_PAGE_UPDATED = "2026-12-27"
+
+
+def build_privacy_html():
+    """정적 개인정보처리방침 초안(/privacy.html) — 선택형 카카오·구글 로그인 1단계(최소 수집) 기준.
+    build_site.py main() 이 매일 dist/privacy.html 로 다시 쓰므로 dist 를 비워도 남는다."""
+    return '''<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>개인정보처리방침 | 내집컷</title>
+<meta name="description" content="내집컷 개인정보처리방침 — 이메일·전화번호는 받지 않고, 선택형 로그인으로 내 조건·관심 단지만 백업합니다.">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://apt-radar-5gh.pages.dev/privacy.html">
+<meta name="theme-color" content="#0F1B2D">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { background: #F4EFE6; color: #0F1B2D; font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; line-height: 1.6; }
+  a { color: inherit; }
+  .pv-wrap { max-width: 720px; margin: 0 auto; padding: 18px 18px calc(40px + env(safe-area-inset-bottom, 0px)); }
+  .pv-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
+  .pv-back { display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 12px 0 9px; border-radius: 999px; border: 1px solid rgba(15, 27, 45, .16); background: linear-gradient(180deg, #1B2E48 0%, #101D32 100%); color: #F0D9A8; font-size: 13.5px; font-weight: 800; text-decoration: none; }
+  .pv-brand { font-size: 13px; font-weight: 900; letter-spacing: -0.3px; color: #6E5527; }
+  .pv-hero { padding: 20px 18px 18px; border-radius: 22px; color: #FFFFFF; background: linear-gradient(158deg, #17283F 0%, #0F1B2D 55%, #0A1220 100%); box-shadow: 0 20px 36px -22px rgba(10, 18, 32, .7), inset 0 1px 0 rgba(255, 255, 255, .07); }
+  .pv-kick { font-size: 11.5px; font-weight: 800; letter-spacing: 0.1px; color: #D8B878; }
+  .pv-hero h1 { margin-top: 6px; font-size: 25px; font-weight: 900; letter-spacing: -0.8px; line-height: 1.25; }
+  .pv-hero p { margin-top: 8px; font-size: 13.5px; font-weight: 700; color: #C3CFDF; line-height: 1.55; word-break: keep-all; }
+  .pv-hero .pv-upd { display: inline-block; margin-top: 12px; padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(216, 184, 120, .5); background: rgba(216, 184, 120, .12); color: #EBCB93; font-size: 11px; font-weight: 800; }
+  .pv-card { margin-top: 12px; padding: 16px 16px 14px; border-radius: 20px; border: 1px solid rgba(15, 27, 45, .09); background: linear-gradient(180deg, #FFFDF8 0%, #FBF7EE 100%); box-shadow: 0 10px 22px -18px rgba(15, 27, 45, .35); }
+  .pv-card h2 { font-size: 16px; font-weight: 900; letter-spacing: -0.4px; color: #0F1B2D; }
+  .pv-card h2 span { display: inline-block; min-width: 22px; margin-right: 6px; color: #9C7B3C; }
+  .pv-card p, .pv-card li { margin-top: 8px; font-size: 13px; font-weight: 600; color: #33415A; line-height: 1.65; word-break: keep-all; }
+  .pv-card ul { margin-top: 4px; padding-left: 18px; }
+  .pv-card li { margin-top: 5px; }
+  .pv-card b { color: #0F1B2D; font-weight: 900; }
+  .pv-tbl { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: 12.5px; }
+  .pv-tbl th, .pv-tbl td { padding: 8px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid rgba(15, 27, 45, .08); word-break: keep-all; }
+  .pv-tbl th { width: 34%; font-weight: 900; color: #0F1B2D; }
+  .pv-tbl td { font-weight: 600; color: #33415A; }
+  .pv-tbl tr:last-child th, .pv-tbl tr:last-child td { border-bottom: none; }
+  .pv-note { margin-top: 12px; padding: 12px 14px; border-radius: 16px; border: 1px dashed rgba(156, 123, 60, .5); background: rgba(216, 184, 120, .1); font-size: 12px; font-weight: 700; color: #5A431B; line-height: 1.6; word-break: keep-all; }
+  .pv-foot { margin-top: 16px; text-align: center; font-size: 11.5px; font-weight: 600; color: #7A8494; line-height: 1.6; }
+</style>
+</head>
+<body>
+<main class="pv-wrap">
+  <div class="pv-top">
+    <a class="pv-back" href="/"><span aria-hidden="true">←</span> 내집컷</a>
+    <span class="pv-brand">직노20퍼센트</span>
+  </div>
+
+  <section class="pv-hero">
+    <div class="pv-kick">내집컷 개인정보처리방침</div>
+    <h1>이메일·전화번호는 받지 않습니다</h1>
+    <p>로그인은 선택이에요. 카카오 또는 구글로 연결하면 내 조건·관심 단지·임장 기록만 이 계정에 백업해 다른 기기에서 이어 볼 수 있어요.</p>
+    <span class="pv-upd">1단계 최소 수집 초안 · 최종 업데이트 2026-12-27</span>
+  </section>
+
+  <section class="pv-card">
+    <h2><span>1</span>수집하는 정보</h2>
+    <table class="pv-tbl">
+      <tr><th>카카오로 연결</th><td>카카오가 알려 주는 고유 회원번호를 서버에서만 <b>HMAC 해시</b>로 바꿔 저장(원본 번호는 저장하지 않음) · 닉네임(선택, 받아올 수 있을 때만)</td></tr>
+      <tr><th>구글로 연결</th><td>구글 고유 식별자(sub)의 <b>HMAC 해시</b>만 저장(원본·이메일·이름은 저장하지 않음)</td></tr>
+      <tr><th>백업 데이터<br>(로그인한 경우만)</th><td>내 현금·연봉 등 내 조건, 저장 시점의 가격 스냅샷, 관심 단지 목록, 임장 기록(현장 체크·메모)</td></tr>
+      <tr><th>받지 않는 것</th><td><b>이메일, 전화번호, 이름, 위치, 연락처, 결제 정보, 광고 식별자</b>는 요청하거나 저장하지 않습니다.</td></tr>
+    </table>
+  </section>
+
+  <section class="pv-card">
+    <h2><span>2</span>이용 목적</h2>
+    <p>내 조건·관심 단지·임장 기록을 백업하고 다른 기기에서 그대로 이어 보는 <b>한 가지 목적</b>으로만 이용합니다. 광고·마케팅·판매·신용평가에 이용하지 않습니다.</p>
+  </section>
+
+  <section class="pv-card">
+    <h2><span>3</span>보관 기간과 삭제</h2>
+    <ul>
+      <li>백업 데이터는 <b>연결 해제(탈퇴)</b>를 누를 때까지 보관하고, 누르는 즉시 서버에서 삭제합니다.</li>
+      <li>로그아웃하면 로그인 세션 쿠키가 바로 삭제됩니다. 서버의 백업 데이터는 남아 있어 다시 로그인하면 이어 볼 수 있습니다.</li>
+      <li>로그인하지 않았을 때의 조건·관심 단지·임장 기록은 사용자 기기(브라우저 저장소)에만 있고 서버로 보내지 않습니다. 브라우저 데이터를 지우면 함께 삭제됩니다.</li>
+    </ul>
+  </section>
+
+  <section class="pv-card">
+    <h2><span>4</span>보안</h2>
+    <ul>
+      <li>로그인 세션은 서버가 서명한 <b>HttpOnly · Secure · SameSite=Lax</b> 쿠키로만 유지합니다(90일).</li>
+      <li>서명 비밀 키와 카카오·구글 키는 서버 환경 변수에만 두며, 화면·응답·로그에 남기지 않습니다.</li>
+      <li>카카오·구글이 준 액세스 토큰은 고유 식별자를 확인하는 데만 쓰고 저장하지 않습니다.</li>
+    </ul>
+  </section>
+
+  <section class="pv-card">
+    <h2><span>5</span>제3자 제공·처리 위탁</h2>
+    <p>이용자의 동의 없이 개인정보를 제3자에게 제공·판매하지 않습니다. 로그인 화면은 카카오·구글이 각자의 약관에 따라 처리하고, 백업 데이터는 서비스 운영에 쓰는 Cloudflare Pages·KV 인프라에 저장됩니다.</p>
+  </section>
+
+  <section class="pv-card">
+    <h2><span>6</span>쿠키</h2>
+    <ul>
+      <li><b>naejipcut_session</b> — 로그인 상태 유지(90일, HttpOnly·Secure·SameSite=Lax).</li>
+      <li><b>naejipcut_oauth_state</b> — 로그인 요청 위조(CSRF)를 막는 1회용 값(10분, HttpOnly·Secure·SameSite=Lax).</li>
+      <li>광고·추적 쿠키는 쓰지 않습니다. 익명 방문 통계(방문·입력 완료 구간)는 로그인 정보·금액·단지명과 연결하지 않습니다.</li>
+    </ul>
+  </section>
+
+  <section class="pv-card">
+    <h2><span>7</span>이용자의 권리</h2>
+    <p>로그인은 선택이며, 로그인하지 않아도 모든 기능을 그대로 쓸 수 있습니다. <b>불러오기</b>로 서버에 저장된 내 데이터를 확인하고, <b>로그아웃</b>·<b>연결 해제(탈퇴)</b>로 언제든 연결을 끊거나 서버 데이터를 삭제할 수 있습니다.</p>
+  </section>
+
+  <section class="pv-card">
+    <h2><span>8</span>문의</h2>
+    <p>운영자: <b>직노20퍼센트</b> · 내집컷<br>문의는 앱 안의 <b>건의하기</b>(로그인 없이 이용 가능)로 남겨 주세요.</p>
+  </section>
+
+  <section class="pv-card">
+    <h2><span>9</span>방침 변경</h2>
+    <p>내용이 바뀌면 이 페이지 상단의 업데이트 날짜를 갱신해 알려 드립니다.</p>
+  </section>
+
+  <div class="pv-note">이 문서는 선택형 로그인 1단계(최소 수집) 기준 초안입니다. 유료화·사업자 등록 전에 법률 검토로 보완할 예정입니다.</div>
+  <div class="pv-foot">내집컷 · 직노20퍼센트 · apt-radar-5gh.pages.dev</div>
+</main>
+</body>
+</html>
+'''
+
+
 def main():
     with open("kb_pool.json", encoding="utf-8") as f:
         pool = json.load(f)
@@ -13749,6 +14296,9 @@ def main():
 
     with open("dist/naver88d08aa267b4ce5fe3521adc264171ae.html", "w", encoding="utf-8") as f:
         f.write("naver-site-verification: naver88d08aa267b4ce5fe3521adc264171ae.html\n")
+
+    with open("dist/privacy.html", "w", encoding="utf-8") as f:
+        f.write(build_privacy_html())
 
     dist_file_count = sum(len(files) for _, _, files in os.walk("dist"))
     print(f"📦 dist/ 파일 수: {dist_file_count:,}개 · SEO 상세 페이지 {len(seo_items):,}개 / 전체 단지 {len(results):,}개", flush=True)
