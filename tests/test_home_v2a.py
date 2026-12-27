@@ -78,10 +78,12 @@ class V2AStaticMarkupTest(unittest.TestCase):
         for needle in [
             "#v2aHome { display: none; }",
             "body.v2a-on #v2aHome { display: block;",
-            "body.v2a-on .brand-bar, body.v2a-on .pwa-install-banner, body.v2a-on .dark-hero, body.v2a-on #imjangQuickWrap,",
+            "body.v2a-on .brand-bar, body.v2a-on .dark-hero, body.v2a-on #imjangQuickWrap,",
             "body.v2a-on #listSection, body.v2a-on .seo-links, body.v2a-on .bottom-nav, body.v2a-on .compare-bar { display: none !important; }",
         ]:
             self.assertIn(needle, html)
+        # PWA 설치 배너는 V2A 숨김 묶음에서 빠지고 .show일 때만 상단 한 줄로 복구된다(test_v2a_pwa_banner.py)
+        self.assertNotIn("body.v2a-on .pwa-install-banner", html)
 
     def test_header_logo_and_realdata_subtext_no_hardcoded_count(self):
         sec = self.sec
