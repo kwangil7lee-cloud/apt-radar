@@ -162,7 +162,7 @@ class V2AStaticMarkupTest(unittest.TestCase):
         self.assertIn('<section class="v2a-hero v2a-hero-return" aria-label="저장한 조건 재방문 판정">', sec)
         self.assertIn('<span class="v2a-live" aria-hidden="true"></span><span id="v2aUpdTxt">', sec)
         self.assertIn('<span class="v2a-hsub" id="v2aCondLine">', sec)
-        self.assertIn('지금 <em>버틸 수 있는 집</em></h1>', sec)
+        self.assertIn('지금 <em>버틸 수 있는 집</em></h2>', sec)
         self.assertIn('<span class="v2a-mine">내 기준</span>', sec)
         self.assertIn('id="v2aProof"', sec)
         self.assertIn('id="v2aRemainNum"', sec)

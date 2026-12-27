@@ -122,7 +122,7 @@ class XmasMarkupTest(unittest.TestCase):
         self.assertIn("rgba(5,150,105,0.38)", rule)
         self.assertIn("rgba(246,223,160,0.30)", rule)
         # 제목 포인트 컬러를 샴페인 골드로 (가독성 유지)
-        self.assertIn("body.xmas-season .dark-hero h1 span { background: linear-gradient(90deg, #FFF0C2 0%, #F8D577 48%, #EFB94E 100%);", html)
+        self.assertIn("body.xmas-season .dark-hero .hero-h span { background: linear-gradient(90deg, #FFF0C2 0%, #F8D577 48%, #EFB94E 100%);", html)
 
     def test_top_corner_gold_ornaments(self):
         html = self.index

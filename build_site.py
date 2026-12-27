@@ -2212,6 +2212,30 @@ def landing_footer_links(pages):
     return out
 
 
+# 첫 화면(V2A) 아래 스크롤 푸터에 노출할 /list/{지역}-{예산} 내부 링크 20개 —
+# 검색 로봇이 지역·예산 랜딩으로 바로 타고 들어오게 한다(서울·경기·인천·부산·대구·전국 + 생애최초).
+V2A_SEO_FOOTER_SLUGS = [
+    "seoul-1eok", "seoul-2eok", "seoul-3eok", "seoul-5eok", "seoul-7eok",
+    "gyeonggi-2eok", "gyeonggi-3eok", "gyeonggi-5eok", "gyeonggi-7eok",
+    "incheon-2eok", "incheon-3eok",
+    "busan-2eok", "busan-3eok", "busan-5eok",
+    "daegu-2eok", "daegu-3eok",
+    "all-3eok", "all-5eok",
+    "seoul-3eok-first", "gyeonggi-3eok-first",
+]
+
+
+def v2a_seo_footer_links(pages):
+    """메인 첫 화면 푸터의 /list/{slug} 내부 링크 [(href, label), ...] — 실제 생성된 랜딩 페이지만."""
+    by_slug = {p["slug"]: p for p in pages}
+    out = []
+    for slug in V2A_SEO_FOOTER_SLUGS:
+        p = by_slug.get(slug)
+        if p:
+            out.append((f"/list/{_url_quote(slug, safe='')}", p["short_label"]))
+    return out
+
+
 # ── 단지 상세 '같은 예산 주변 TOP 3' ──
 def build_nearby_index(seo_items):
     """상세 페이지 주변 TOP 3 계산용 인덱스: 시/도(group)·시군구(sgg)별 매매가 정렬 목록."""
@@ -10160,6 +10184,16 @@ function v2aHistoryEnter(view) {
     if (h.pushState) h.pushState({ v2aView: view }, "");
   } catch (e) {}
 }
+function v2aResetScroll() {
+  // 문서 스크롤(서브 화면)과 홈 스크롤 영역(#v2aHome .v2a-scroll — 첫 화면 아래 /list 링크 푸터)을 함께 맨 위로 되돌린다
+  try { if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0); } catch (e) {}
+  try {
+    if (typeof document !== "undefined" && typeof document.querySelector === "function") {
+      var sc = document.querySelector("#v2aHome .v2a-scroll");
+      if (sc) sc.scrollTop = 0;
+    }
+  } catch (e2) {}
+}
 function v2aSetView(view, opts) {
   opts = opts || {};
   var prev = V2A_VIEW;
@@ -10179,7 +10213,7 @@ function v2aSetView(view, opts) {
     if (view !== "home") v2aApplySavedForView();
   }
   v2aSyncSubBar();
-  if (!opts.noScroll) { try { if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0); } catch (e) {} }
+  if (!opts.noScroll) v2aResetScroll();
   if (view !== "home") v2aRenderView(view);
   else if (prev !== "home") v2aRender();
   if (view === "search") {
@@ -10271,7 +10305,7 @@ function v2aHomeBoot() {
   V2A_ON = true;
   document.body.classList.add("v2a-on");
   v2aSetView("home", { noScroll: true });
-  try { window.scrollTo(0, 0); } catch (e) {}
+  v2aResetScroll();
   v2aInitUpdateChip();
   v2aRender();
   // 선택형 로그인 UI 확인은 부트 뒤 다음 틱에 — 첫 화면 그리기를 막지 않고, /api/auth/providers 가 configured일 때만 노출된다
@@ -11015,9 +11049,27 @@ def v2a_year_badge_html():
             '<span class="v2a-year-seal" aria-hidden="true">未</span></span>')
 
 
-def build_v2a_home_html(n_items, t):
+def build_v2a_home_html(n_items, t, v2a_seo_links=None):
     """V2A A안 첫 화면 섹션 HTML. body.v2a-on 일 때만 표시(기본 display:none).
-    첫 방문(.v2a-hero-first) / 저장 후 재방문(body.v2a-returning → .v2a-hero-return) 두 벌을 정적으로 싣고 CSS로 토글한다."""
+    첫 방문(.v2a-hero-first) / 저장 후 재방문(body.v2a-returning → .v2a-hero-return) 두 벌을 정적으로 싣고 CSS로 토글한다.
+    - 문서의 h1 태그는 첫 방문 히어로 하나뿐 — 재방문 히어로는 같은 클래스(.v2a-hl)의 h2.
+    - v2a_seo_links: [(href, label), …] — 첫 화면(100dvh) 아래 스크롤 영역(.v2a-scroll) 맨 끝에
+      /list/{지역}-{예산} 내부 링크 푸터(.v2a-seo)로 싣는다(검색 로봇·둘러보기용, 첫 화면 높이 변화 0)."""
+    seo_footer_html = ""
+    if v2a_seo_links:
+        chips = "".join(
+            f'<a class="v2a-seo-link" href="{_esc_html(href)}">{_esc_html(label)}</a>'
+            for href, label in v2a_seo_links
+        )
+        seo_footer_html = (
+            '  <footer class="v2a-seo" aria-label="지역·예산별 실거주 가능 단지">\n'
+            '    <div class="v2a-seo-in">\n'
+            '      <div class="v2a-seo-title">예산 × 지역으로 먼저 찾아보기</div>\n'
+            f'      <div class="v2a-seo-grid">{chips}</div>\n'
+            '      <div class="v2a-seo-note">실거주 필요 현금 기준 · 매일 08:30 KB시세·실거래 갱신</div>\n'
+            '    </div>\n'
+            '  </footer>\n'
+        )
     vkey = t["verdict_key"]
     vtxt = t["verdict_txt"]
     vic = V2A_ICO_CHECK if vkey == "safe" else V2A_ICO_WARN
@@ -11028,6 +11080,7 @@ def build_v2a_home_html(n_items, t):
     return f'''
 <!-- ── V2A 홈(첫 화면 A안): 처음 방문 판정 티저 · 저장 후 재방문 대시보드 — 기본 숨김(body.v2a-on일 때 표시) ── -->
 <section id="v2aHome" class="v2a" aria-label="내집컷 첫 화면">
+  <div class="v2a-scroll">
   <div class="v2a-in">
     <header class="v2a-top">
       <div class="v2a-brand">
@@ -11110,7 +11163,7 @@ def build_v2a_home_html(n_items, t):
     <!-- ② 저장 후 재방문(jikno_saved_condition 있음): 내 기준 판정 대시보드 — 수치는 JS가 실데이터로 계산해 채운다 -->
     <section class="v2a-hero v2a-hero-return" aria-label="저장한 조건 재방문 판정">
       <div class="v2a-kick"><span class="v2a-live" aria-hidden="true"></span><span id="v2aUpdTxt">내 조건 기준 · 실데이터 갱신</span><span class="v2a-saved-tag" aria-label="내 조건 저장됨 · 매일 08:30 실거래 변동 반영">저장됨</span></div>
-      <h1 class="v2a-hl"><span class="v2a-hsub" id="v2aCondLine">저장한 내 조건</span>지금 <em>버틸 수 있는 집</em></h1>
+      <h2 class="v2a-hl"><span class="v2a-hsub" id="v2aCondLine">저장한 내 조건</span>지금 <em>버틸 수 있는 집</em></h2>
 
       <div class="v2a-proof" id="v2aProof" aria-label="내 기준 판정">
         <div class="v2a-pt">
@@ -11171,6 +11224,7 @@ def build_v2a_home_html(n_items, t):
       <div class="v2a-l1 v2a-foot-return"><button type="button" class="v2a-lk" onclick="v2aOpenView('watch')">관심 단지</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aLink('imjang')">임장 체크</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aOpenView('news')">부동산 뉴스</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aOpenView('feedback')">건의하기</button></div>
     </footer>
   </div>
+{seo_footer_html}  </div>
 </section>
 ''' + build_v2a_views_html(n_items)
 
@@ -11403,6 +11457,15 @@ V2A_CSS = r'''
   .v2a *, .v2a *::before, .v2a *::after { box-sizing: border-box; }
   .v2a-in { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; max-width: 480px; margin: 0 auto;
     padding: calc(10px + env(safe-area-inset-top, 0px)) 20px calc(6px + env(safe-area-inset-bottom, 0px)); }
+  /* 홈 스크롤 컨테이너: 보이는 첫 화면(.v2a-in)은 지금처럼 꼭 100dvh 한 화면(문서 스크롤 0) — 그 아래에 /list 지역·예산 내부 링크 푸터(.v2a-seo)가 scroll 로만 이어진다 */
+  .v2a-scroll { height: 100vh; height: 100dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+  .v2a-seo { max-width: 480px; margin: 0 auto; padding: 2px 20px calc(22px + env(safe-area-inset-bottom, 0px)); }
+  .v2a-seo-in { padding: 14px 14px 12px; border: 1px solid rgba(15, 27, 45, .10); border-radius: 18px; background: rgba(255, 253, 248, .82); box-shadow: 0 10px 22px -18px rgba(15, 27, 45, .35); }
+  .v2a-seo-title { margin-bottom: 9px; font-size: 12.5px; font-weight: 800; letter-spacing: -0.2px; color: #0F1B2D; }
+  .v2a-seo-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  .v2a-seo-link { display: inline-block; padding: 7px 11px; border-radius: 999px; border: 1px solid rgba(15, 27, 45, .12); background: #FFFDF8; color: #0F1B2D; font-size: 12px; font-weight: 700; letter-spacing: -0.2px; text-decoration: none; white-space: nowrap; }
+  .v2a-seo-link:active { opacity: .8; }
+  .v2a-seo-note { margin-top: 9px; font-size: 10.5px; font-weight: 600; color: #7A8494; }
   .v2a-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 44px; flex: 0 0 auto; }
   .v2a-top-r { display: flex; align-items: center; gap: 0; flex: 0 0 auto; }
   .v2a-search-btn { width: 44px; height: 44px; flex: 0 0 auto; display: grid; place-items: center; padding: 0; border: none; border-radius: 999px; background: transparent; color: #0F1B2D; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -11630,6 +11693,7 @@ V2A_CSS = r'''
   #cashRange:focus { outline: 2px solid #D8B878; outline-offset: 4px; border-radius: 8px; }
   @media (max-width: 360px) {
     .v2a-in { padding-left: 16px; padding-right: 16px; }
+    .v2a-seo { padding-left: 16px; padding-right: 16px; }
     .v2a-hl { font-size: 28px; letter-spacing: -1px; }
     .v2a-hl .v2a-hsub { font-size: 21px; }
     .v2a-num { font-size: 60px; }
@@ -13062,7 +13126,7 @@ def strip_xmas_offseason_html(html, iso_date=None):
     return html
 
 
-def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=None):
+def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=None, v2a_seo_links=None):
     if rows_data is None:
         rows_data = build_rows_data(items)
     def _py_burden(r):
@@ -13101,7 +13165,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
         )
 
     ny2027_hero_svg = ny2027_hero_ram_svg()
-    v2a_home_html = build_v2a_home_html(len(items), v2a_example_teaser(rows_data))
+    v2a_home_html = build_v2a_home_html(len(items), v2a_example_teaser(rows_data), v2a_seo_links=v2a_seo_links)
     html = f"""<!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -13227,8 +13291,8 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
   }}
   .hero-in {{ max-width: 480px; margin: 0 auto; }}
   .hero-eyebrow {{ font-size: 11px; font-weight: 800; color: var(--gold); letter-spacing: 0.6px; margin-bottom: 6px; }}
-  .dark-hero h1 {{ font-size: 23px; font-weight: 900; letter-spacing: -0.6px; color: #FFFFFF; line-height: 1.25; }}
-  .dark-hero h1 span {{ background: linear-gradient(90deg, #38BDF8, #C084FC); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }}
+  .dark-hero .hero-h {{ font-size: 23px; font-weight: 900; letter-spacing: -0.6px; color: #FFFFFF; line-height: 1.25; }}
+  .dark-hero .hero-h span {{ background: linear-gradient(90deg, #38BDF8, #C084FC); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }}
   .dark-hero .sub-line {{ font-size: 12.5px; color: #94A3B8; margin-top: 4px; margin-bottom: 14px; }}
   /* 첫 화면 대표 조건 프리셋: 다크 글래스 프레임 + 샴페인 골드 헤어라인 */
   .preset-box {{ position: relative; margin: 0 0 12px; padding: 10px 9px 9px; border-radius: 16px; border: 1px solid rgba(212,175,55,0.28); background: linear-gradient(180deg, rgba(19,26,45,0.72) 0%, rgba(9,14,27,0.82) 100%); box-shadow: 0 10px 26px rgba(3,7,18,0.34), 0 0 22px rgba(212,175,55,0.06), inset 0 1px 0 rgba(255,240,200,0.14); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); overflow: hidden; }}
@@ -13321,8 +13385,8 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
   body.xmas-season .xmas-badge {{ display: inline-flex; align-items: center; gap: 5px; height: 27px; padding: 0 12px 0 8px; border-radius: 999px; border: 1.3px solid transparent; background: linear-gradient(135deg, #A51D1D 0%, #7F1D1D 55%, #5A1014 100%) padding-box, linear-gradient(135deg, #FFF3C8 0%, #EBCB76 26%, #B07C22 48%, #F6DC94 70%, #FFF7DC 100%) border-box; box-shadow: 0 0 16px rgba(246,223,160,0.34), 0 4px 12px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,240,200,0.32), inset 0 -7px 10px rgba(0,0,0,0.20); color: #FFEDB8; font-size: 11.5px; font-weight: 900; letter-spacing: 0.6px; line-height: 1; white-space: nowrap; text-shadow: 0 1px 0 rgba(70,10,10,0.60); }}
   body.xmas-season .xmas-badge svg {{ width: 14px; height: 16px; display: block; flex: 0 0 auto; filter: drop-shadow(0 0 3px rgba(255,226,142,0.70)); }}
   /* 제목 가독성 100%: 흰색 제목 + 샴페인 골드 포인트 */
-  body.xmas-season .dark-hero h1 {{ text-shadow: 0 2px 14px rgba(0,0,0,0.45); }}
-  body.xmas-season .dark-hero h1 span {{ background: linear-gradient(90deg, #FFF0C2 0%, #F8D577 48%, #EFB94E 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }}
+  body.xmas-season .dark-hero .hero-h {{ text-shadow: 0 2px 14px rgba(0,0,0,0.45); }}
+  body.xmas-season .dark-hero .hero-h span {{ background: linear-gradient(90deg, #FFF0C2 0%, #F8D577 48%, #EFB94E 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }}
   body.xmas-season .dark-hero .sub-line {{ color: #D9CFB8; }}
   /* 리서치 콘솔(01~06): 샴페인 골드 상단 라인 글로우로 선물 상자 느낌 */
   body.xmas-season .step-card {{ position: relative; border-color: rgba(232,197,106,0.36); background: linear-gradient(180deg, rgba(21,24,40,0.92) 0%, rgba(11,16,30,0.88) 100%); box-shadow: 0 0 0 1px rgba(246,223,160,0.06), 0 14px 34px rgba(0,0,0,0.40), inset 0 1px 0 rgba(255,238,190,0.16); }}
@@ -13892,7 +13956,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
       <div class="hero-eyebrow hero-eyebrow-xmas"><span class="hero-eyebrow-kr">NAEJIPCUT · 직노20퍼센트 RESEARCH</span></div>
       <div class="ny2027-badge-row"><span class="ny2027-badge">{ny2027_hero_svg}<span class="ny2027-badge-txt"><b>2027</b>, 내 현금 컷부터 다시</span></span><span class="ny-kicker">정미년</span></div>
       <div class="xmas-badge-row"><span class="xmas-badge"><svg viewBox="0 0 14 16" aria-hidden="true" focusable="false"><defs><linearGradient id="xbGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF8DE"/><stop offset="0.5" stop-color="#F8DA85"/><stop offset="1" stop-color="#C48F2E"/></linearGradient></defs><path d="M7 0.8l1 2.1 2.3.3-1.7 1.6.4 2.3L7 6l-2 1.1.4-2.3L3.7 3.2l2.3-.3z" fill="url(#xbGold)"/><path d="M7 5.2L3.9 9.1h1.7L3.1 12.1h2.5v2.1h2.8v-2.1h2.5L8.4 9.1h1.7L7 5.2z" fill="url(#xbGold)"/><rect x="6.1" y="13.9" width="1.8" height="1.6" rx="0.5" fill="#B98428"/></svg><span>MERRY XMAS · ~12/25</span></span></div>
-      <div class="hero-title-wrap"><h1>내 월급으로 <span>버틸 수 있는</span> 집은?</h1></div>
+      <div class="hero-title-wrap"><h2 class="hero-h">내 월급으로 <span>버틸 수 있는</span> 집은?</h2></div>
       <div class="sub-line">내 현금·월급 컷에 딱 드는 집 · 전국 {len(items):,}개 단지 · 매일 08:30 업데이트</div>
       <div class="sub-line ny2027-sub-line">2027년, 내 월급으로 버티는 <span class="ny-em">첫 집 컷</span> · 전국 {len(items):,}개 단지 · 매일 08:30 업데이트</div>
 
@@ -14046,7 +14110,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
     <!-- [탭 2] 분리된 단지 검색 화면 -->
     <div id="viewSearch" style="display:none;">
       <div class="hero-eyebrow">DIRECT SEARCH · 내집컷</div>
-      <h1>단지명 · 지역 <span>직접 검색</span></h1>
+      <h2 class="hero-h">단지명 · 지역 <span>직접 검색</span></h2>
       <div class="sub-line">예산 제한 없이 전국 {len(items):,}개 단지를 바로 조회합니다</div>
       <div class="search-card">
         <input type="text" id="qInput" placeholder="단지명, 구, 동 입력 (예: 해운대센트럴푸르지오)" oninput="renderAll()">
@@ -14063,7 +14127,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
     <!-- [탭 3] 관심 단지 헤더 -->
     <div id="viewFavHead" style="display:none;">
       <div class="hero-eyebrow">MY WATCHLIST · 내집컷</div>
-      <h1>내 <span>관심 단지</span> 보관함</h1>
+      <h2 class="hero-h">내 <span>관심 단지</span> 보관함</h2>
       <div class="sub-line">기기에 저장된 단지의 실부담금과 급매 점수를 비교하세요</div>
     </div>
   </div>
@@ -14935,7 +14999,7 @@ def main():
     lite_js_ver = asset_version(lite_js)
     full_js, index_html = build_rows_and_index(
         results, rows_data=rows_data, landing_links=landing_footer_links(landing_pages),
-        lite_js_ver=lite_js_ver)
+        v2a_seo_links=v2a_seo_footer_links(landing_pages), lite_js_ver=lite_js_ver)
     with open("dist/app.js", "w", encoding="utf-8") as f:
         f.write(APP_JS_CODE)
     _ij_assets = imjang_assets()

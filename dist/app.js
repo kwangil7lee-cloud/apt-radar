@@ -6041,6 +6041,16 @@ function v2aHistoryEnter(view) {
     if (h.pushState) h.pushState({ v2aView: view }, "");
   } catch (e) {}
 }
+function v2aResetScroll() {
+  // 문서 스크롤(서브 화면)과 홈 스크롤 영역(#v2aHome .v2a-scroll — 첫 화면 아래 /list 링크 푸터)을 함께 맨 위로 되돌린다
+  try { if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0); } catch (e) {}
+  try {
+    if (typeof document !== "undefined" && typeof document.querySelector === "function") {
+      var sc = document.querySelector("#v2aHome .v2a-scroll");
+      if (sc) sc.scrollTop = 0;
+    }
+  } catch (e2) {}
+}
 function v2aSetView(view, opts) {
   opts = opts || {};
   var prev = V2A_VIEW;
@@ -6060,7 +6070,7 @@ function v2aSetView(view, opts) {
     if (view !== "home") v2aApplySavedForView();
   }
   v2aSyncSubBar();
-  if (!opts.noScroll) { try { if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0); } catch (e) {} }
+  if (!opts.noScroll) v2aResetScroll();
   if (view !== "home") v2aRenderView(view);
   else if (prev !== "home") v2aRender();
   if (view === "search") {
@@ -6152,7 +6162,7 @@ function v2aHomeBoot() {
   V2A_ON = true;
   document.body.classList.add("v2a-on");
   v2aSetView("home", { noScroll: true });
-  try { window.scrollTo(0, 0); } catch (e) {}
+  v2aResetScroll();
   v2aInitUpdateChip();
   v2aRender();
   // 선택형 로그인 UI 확인은 부트 뒤 다음 틱에 — 첫 화면 그리기를 막지 않고, /api/auth/providers 가 configured일 때만 노출된다
