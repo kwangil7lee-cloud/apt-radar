@@ -75,7 +75,7 @@ class LandingFunnelStaticTest(unittest.TestCase):
             # 저장 조건이 없는 첫 방문에는 지금 아래 등급표가 기본 조건 예시임을 안내 안에 밝힌다
             self.assertIn('id="landingGuideExample"', html)
             self.assertIn("입력한 적 없는", html)
-            self.assertIn("<b>기본 조건(현금 3억 · 연봉 1억)</b>", html)
+            self.assertIn("<b>기본 조건(현금 2억 · 연봉 6천)</b>", html)
         # 안내는 대표 프리셋 박스 안, 프리셋 칩 위에 있다 (첫 화면 상단)
         box_idx = self.index.index('id="presetBox"')
         guide_idx = self.index.index('id="landingGuide"')
@@ -411,15 +411,16 @@ class PristineLandingUrlTest(unittest.TestCase):
         __out.savedAfter = JSON.parse(localStorage.getItem("jikno_filter_state"));
         '''
         res = self._run("?utm_source=share&utm_campaign=max_card", body)
-        self.assertEqual(res["cond"]["cash"], 30000)
+        # 디폴트 효과: 기본 조건은 현금 2억 · 연봉 6천(가장 흔한 조건) — 빈칸이 아니라 미리 채워진 상태
+        self.assertEqual(res["cond"]["cash"], 20000)
         # 사용자가 조건을 건드리기 전: 저장 조건도 주소창도 그대로다 (새로고침해도 안내·프리셋 랜딩 유지)
         self.assertIsNone(res["cleanSaved"])
         self.assertIsNone(res["cleanUrl"])
         # 조건을 건드린 뒤에는 평소처럼 현재 조건이 주소에 쓰인다
         self.assertIn("utm_source=share", res["afterUrl"])
-        self.assertIn("cash=30000", res["afterUrl"])
-        self.assertIn("inc=10000", res["afterUrl"])
-        self.assertEqual(res["savedAfter"]["cash"], 30000)
+        self.assertIn("cash=20000", res["afterUrl"])
+        self.assertIn("inc=6000", res["afterUrl"])
+        self.assertEqual(res["savedAfter"]["cash"], 20000)
 
     def test_pristine_flag_off_keeps_old_behaviour(self):
         body = r'''
@@ -429,7 +430,7 @@ class PristineLandingUrlTest(unittest.TestCase):
         '''
         res = self._run("?utm_source=share&utm_campaign=max_card", body)
         # 기본값(pristineLanding 없음/false)에서는 기존과 같이 주소·저장 조건을 갱신한다
-        self.assertIn("cash=30000", res["lastUrl"])
+        self.assertIn("cash=20000", res["lastUrl"])
 
 
 @unittest.skipIf(quickjs is None, "quickjs 없음")

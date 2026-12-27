@@ -40,7 +40,7 @@ class UxAuditFixTest(unittest.TestCase):
 
     def test_cash_input_range_unified_and_clamped(self):
         for text in (self.source, self.index):
-            self.assertIn('id="cashNum" value="30000" min="0" max="300000" step="1000"', text)
+            self.assertIn('id="cashNum" value="20000" min="0" max="300000" step="1000"', text)
             self.assertIn('id="cashRange" min="0" max="300000" step="1000"', text)
         self.assertIn("var CASH_INPUT_MIN = 0;", self.app)
         self.assertIn("var CASH_INPUT_MAX = 300000;", self.app)

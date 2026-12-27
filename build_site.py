@@ -4520,10 +4520,10 @@ document.addEventListener("keydown", function(e) {
 var curView = "FILTER";
 var curMode = "LIVE";
 var curRegion = "ALL";
-var curCash = 30000;
+var curCash = 20000; // 디폴트 효과: 가장 흔한 조건(현금 2억 · 연봉 6천 · 전국)을 미리 채운 상태로 시작
 var curHouses = 1;
 var curFirstHome = 0; // 1이면 생애최초 무주택 구입 (houses는 1로 고정)
-var curIncome = 10000;
+var curIncome = 6000;
 var curNetMonthly = 0;
 var curGoal = "MAX";
 var showLimit = 25;
@@ -4591,13 +4591,13 @@ function restoreFilterState() {
     curSggs = __sggParsed.sort();
     // URL 쿼리가 명시돼 있으면 localStorage 저장 조건보다 우선 적용한다 (cash=0도 그대로 인정)
     var cashRaw = params.get("cash");
-    if (cashRaw === null || cashRaw === "") cashRaw = (saved.cash !== undefined && saved.cash !== null) ? String(saved.cash) : "30000";
+    if (cashRaw === null || cashRaw === "") cashRaw = (saved.cash !== undefined && saved.cash !== null) ? String(saved.cash) : "20000";
     var pCash = parseInt(cashRaw, 10);
-    curCash = (isNaN(pCash) || pCash < 0) ? 30000 : pCash;
+    curCash = (isNaN(pCash) || pCash < 0) ? 20000 : pCash;
     var rawGoal = params.get("goal") || saved.goal || "MAX";
     curGoal = (["MAX", "REBOUND", "BARGAIN", "SURGE", "SAFE", "NEWBIG"].indexOf(rawGoal) === -1) ? "MAX" : rawGoal;
     var incRaw = params.get("inc");
-    if (incRaw === null) incRaw = (saved.inc !== undefined && saved.inc !== null) ? String(saved.inc) : "10000";
+    if (incRaw === null) incRaw = (saved.inc !== undefined && saved.inc !== null) ? String(saved.inc) : "6000";
     var pInc = parseInt(incRaw, 10);
     if (!isNaN(pInc) && pInc >= 0) curIncome = pInc;
     var pNet = parseInt(params.get("net") || saved.net || "0", 10);
@@ -5252,7 +5252,7 @@ function expandFilterPanel() {
 function showLandingGuide() {
   var g = document.getElementById("landingGuide");
   if (!g) return;
-  // 저장 조건이 없는 첫 방문이면 지금 아래 등급표는 입력한 적 없는 기본 조건(현금 3억·연봉 1억) 예시다 — 내 조건을 넣어야 할 이유를 분명히 밝힌다
+  // 저장 조건이 없는 첫 방문이면 지금 아래 등급표는 입력한 적 없는 기본 조건(현금 2억·연봉 6천) 예시다 — 내 조건을 넣어야 할 이유를 분명히 밝힌다
   var hasSaved = false;
   try { hasSaved = !!(typeof localStorage !== "undefined" && localStorage.getItem("jikno_filter_state")); } catch (e) {}
   var ex = document.getElementById("landingGuideExample");
@@ -5552,7 +5552,7 @@ function onCustomCashInput() {
 }
 
 function onCustomRangeInput() {
-  var v = parseInt(document.getElementById("cashRange").value, 10) || 30000;
+  var v = parseInt(document.getElementById("cashRange").value, 10) || 20000;
   document.getElementById("cashNum").value = v;
   onCustomCashInput();
 }
@@ -8157,7 +8157,7 @@ function downloadCardImage() {
     ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
     ctx.stroke();
 
-    var cashNow = (typeof curCash !== "undefined") ? Number(curCash) : 30000;
+    var cashNow = (typeof curCash !== "undefined") ? Number(curCash) : 20000;
     var verdict = "내 보유 현금(" + fmtCardEok(cashNow) + ") 기준 ";
     if (reqCash < 0) verdict += "토허제·규제지역으로 전세 승계 매수가 제한됩니다.";
     else if (reqCash <= cashNow) verdict += "실부담금 충족! 예산 내 매수 가능한 단지입니다.";
@@ -8824,7 +8824,8 @@ V2A_JS = r'''
    42행: 도크 4개는 body[data-v2a-view] 전용 화면(home | buy | survive | input | card)으로만 열고,
    모든 서브 화면에 ← 홈(#v2aSubBar) 고정 · history.pushState/popstate 로 폰 물리 뒤로가기도 홈 복귀.
    43행: 단지 검색(search) · 관심 단지(watch) · 건의하기(feedback) 전용 화면과 홈 돋보기 · 하단 관심/임장/건의 · 1회성 업데이트 칩.
-   45행: 오늘의 변동(changes) — 홈 작은 칩 + 전용 화면. 저장 스냅샷(jikno_saved_condition.items·snap)과 오늘 데이터를 비교해 어제와 달라진 단지만 보여 준다(거짓 숫자 금지). */
+   45행: 오늘의 변동(changes) — 홈 작은 칩 + 전용 화면. 저장 스냅샷(jikno_saved_condition.items·snap)과 오늘 데이터를 비교해 어제와 달라진 단지만 보여 준다(거짓 숫자 금지).
+   앵커링 대비: '은행 최대 한도' vs '월급이 편한 안전 컷' — 첫 방문 예시 카드(빌드 시 계산) · 재방문 홈(#v2aAnchor) · 버틸 수 있는 집 요약에 같은 SSOT 공식으로 채운다. */
 var V2A_ON = false;
 var V2A_MGMT_MAN = 60; // 관리비 월 가정(만 원) — build_site.py V2A_MGMT_MAN과 같은 값
 var __v2aCache = { rowsRef: null, key: "", data: null };
@@ -8880,6 +8881,94 @@ function v2aUpdLabel() {
 function v2aEsc(s) {
   if (typeof escHtml === "function") return escHtml(s);
   return String(s == null ? "" : s).replace(/[&<>"']/g, function(c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]; });
+}
+/* ── 앵커링 대비: 은행 최대 한도 vs 월급이 편한 안전 컷 (실데이터·SSOT 공식 그대로) ──
+   - 은행 최대 한도: 대출(LTV·DSR)·취득세·중개보수를 넣고 보유 현금으로 살 수 있는 최대 매매가
+   - 월급이 편한 안전 컷: 월 원리금(4.0%·30년)이 세후 월급의 25%(안정 경계) 이하인 최대 매매가
+   가정: 실거주 · 비규제(무주택/1주택 LTV 70% · 다주택 60%) · DSR 40% · 전용 84㎡ · 취득세·중개보수 포함 */
+var V2A_ANCHOR_MAX = 600000;
+var V2A_ANCHOR_AREA = 84;
+var V2A_ANCHOR_GROUP = "SEOUL";
+var V2A_ANCHOR_TITLE = "실거주 · 비규제(무주택/1주택 LTV 70% · 다주택 60%) · DSR 40% · 4.0%·30년 · 취득세·중개보수 포함 · 전용 84㎡ 기준";
+var __v2aAnchorCache = { key: "", data: null };
+function v2aShortEok(man) {
+  man = Math.max(0, Math.round(Number(man) || 0));
+  if (man >= 10000) {
+    var v = Math.round(man / 1000) / 10;
+    return (Math.round(v) === v ? String(Math.round(v)) : v.toFixed(1)) + "억";
+  }
+  return man.toLocaleString() + "만";
+}
+function v2aAnchorFor(cond, netMan) {
+  cond = sanitizeCond(cond);
+  if (cond.mode !== "LIVE") return null;
+  var net = Number(netMan) > 0 ? Number(netMan) : estimateNetMonthlyMan(cond.inc);
+  var key = [cond.cash, cond.inc, cond.houses, cond.first ? 1 : 0, net].join("|");
+  if (__v2aAnchorCache.key === key) return __v2aAnchorCache.data;
+  var houses = cond.houses || 1;
+  var first = cond.first ? 1 : 0;
+  function evalPrice(price) {
+    var loan = calcDynamicLoan(price, false, houses, cond.inc, first, V2A_ANCHOR_GROUP);
+    var tax = calcAcqTaxDetail(price, V2A_ANCHOR_AREA, houses, false).total;
+    var fee = calcBrokerageFeeDetail(price).total;
+    return { loan: loan, needCash: price - loan + tax + fee };
+  }
+  function maxBy(test, hi) {
+    var lo = 0, top = hi;
+    while (lo < top) {
+      var mid = Math.floor((lo + top + 1) / 2);
+      if (test(mid)) lo = mid; else top = mid - 1;
+    }
+    return lo;
+  }
+  var bank = maxBy(function(p) { return evalPrice(p).needCash <= cond.cash; }, V2A_ANCHOR_MAX);
+  if (!(bank > 0)) { __v2aAnchorCache = { key: key, data: null }; return null; }
+  var out = { ok: true, cash: cond.cash, inc: cond.inc, netMan: net, bankMax: bank, bankLoan: evalPrice(bank).loan,
+              safeMax: 0, safeLoan: 0, safePmt: 0, safePct: 0, ratioPct: 0, hasSafe: false };
+  if (net > 0) {
+    var safe = maxBy(function(p) {
+      var pmt = Math.round(calcPMTMan(evalPrice(p).loan, 4.0, 30));
+      var pct = Math.round(pmt / net * 100);
+      return pct <= 25;
+    }, bank);
+    if (safe > 0) {
+      var safeLoan = evalPrice(safe).loan;
+      var safePmt = Math.round(calcPMTMan(safeLoan, 4.0, 30));
+      out.safeMax = safe;
+      out.safeLoan = safeLoan;
+      out.safePmt = safePmt;
+      out.safePct = Math.round(safePmt / net * 100);
+      out.ratioPct = Math.round(safe / bank * 100);
+      out.hasSafe = true;
+    }
+  }
+  __v2aAnchorCache = { key: key, data: out };
+  return out;
+}
+function v2aAnchorInner(a) {
+  if (!a || !a.ok || !(a.bankMax > 0)) return "";
+  var bankS = v2aShortEok(a.bankMax);
+  var out = [];
+  out.push('<div class="v2a-arow"><span class="v2a-ak">은행 최대 한도</span><b class="v2a-av v2a-av-bank">' + v2aEsc(bankS) + '</b></div>');
+  var cap;
+  if (a.hasSafe) {
+    var safeS = v2aShortEok(a.safeMax);
+    var ratio = Math.max(0, Math.min(100, Math.round(Number(a.ratioPct) || 0)));
+    out.push('<div class="v2a-arow v2a-arow-safe"><span class="v2a-ak">월급이 편한 안전 컷</span><b class="v2a-av v2a-av-safe">' + v2aEsc(safeS) + '</b></div>');
+    out.push('<div class="v2a-abar" aria-hidden="true"><i style="width:' + ratio + '%"></i></div>');
+    cap = ratio >= 100 ? "최대 한도까지 월급 부담률 25% 이내예요"
+                       : "더 비싼 집도 대출은 나옵니다 — 월급 25% 안에서 버티는 컷";
+  } else {
+    cap = "연봉을 넣으면 월급이 편한 안전 컷까지 계산해요";
+  }
+  out.push('<div class="v2a-acap">' + cap + '</div>');
+  return out.join("");
+}
+function v2aAnchorAria(a) {
+  if (!a || !a.ok || !(a.bankMax > 0)) return "은행 최대 한도 대비 월급이 편한 안전 컷";
+  var s = "은행 최대 한도 " + v2aShortEok(a.bankMax);
+  if (a.hasSafe) s += " 대비 월급이 편한 안전 컷 " + v2aShortEok(a.safeMax);
+  return s;
 }
 // 저장 조건(jikno_saved_condition)으로 지금 버틸 수 있는 최고가 단지·가능 단지 수·급매 수·월 부담 판정을 다시 계산한다.
 // 원리금·실부담은 calcRealCashInfo / calcStressInfo(calcPMTMan 4.0%·30년) 단일 공식만 쓴다.
@@ -8947,6 +9036,18 @@ function v2aRenderHome() {
   setTxt("v2aUpdTxt", v2aUpdLabel());
   setTxt("v2aCondLine", "현금 " + shortCashText(d.cond.cash) + (d.netMan > 0 ? (" · 월 " + d.netMan.toLocaleString() + "만") : " · 소득 미입력"));
   setTxt("v2aNote", d.note);
+  // 앵커링 대비(재방문): 저장한 내 조건의 은행 최대 한도 vs 월급이 편한 안전 컷 — 실제 계산값만
+  var ancEl = document.getElementById("v2aAnchor");
+  if (ancEl) {
+    var anc = null;
+    try { anc = v2aAnchorFor(d.cond, d.netMan); } catch (eAnc) { anc = null; }
+    if (anc) {
+      ancEl.innerHTML = v2aAnchorInner(anc);
+      ancEl.setAttribute("aria-label", v2aAnchorAria(anc));
+      ancEl.setAttribute("title", V2A_ANCHOR_TITLE);
+      ancEl.hidden = false;
+    } else { ancEl.innerHTML = ""; ancEl.hidden = true; }
+  }
   var proofEl = document.getElementById("v2aProof"), verdictEl = document.getElementById("v2aVerdict");
   var gaugePctEl = document.getElementById("v2aGaugePct"), gaugeFillEl = document.getElementById("v2aGaugeFill");
   var numEl = document.getElementById("v2aRemainNum"), ledgerEl = document.getElementById("v2aLedger");
@@ -9223,6 +9324,9 @@ function v2aRenderSurvive() {
       out.push('<button type="button" class="v2a-band v2a-bs-' + bk + (V2A_SURVIVE_BAND === bk ? ' on' : '') + '" data-v2a-band="' + bk + '" onclick="v2aSurviveBand(\'' + bk + '\')"><span>' + V2A_BAND_LABEL[bk] + '</span><b>' + sd.counts[bk].toLocaleString() + '곳</b></button>');
     }
     out.push('</div>');
+    // 앵커링 대비(판정 요약): 은행 최대 한도 vs 월급이 편한 안전 컷 — 저장 조건·현재 조건 모두 같은 SSOT 공식
+    var svAnc = null; try { svAnc = v2aAnchorFor(cond, netMan); } catch (eAnc) { svAnc = null; }
+    if (svAnc) out.push('<div class="v2a-anchor v2a-anchor-sv" role="group" aria-label="' + v2aEsc(v2aAnchorAria(svAnc)) + '" title="' + v2aEsc(V2A_ANCHOR_TITLE) + '">' + v2aAnchorInner(svAnc) + '</div>');
   }
   out.push('<div class="v2a-pnote">' + v2aEsc(d.note) + '</div>');
   out.push('</div>');
@@ -10547,10 +10651,101 @@ def v2a_eok_short(man):
     return f"{r:.1f}억"
 
 
+# ── 앵커링 대비: '은행 최대 한도' vs '월급이 편한 안전 컷' (실데이터·SSOT 공식 그대로) ──
+# - 은행 최대 한도: 대출(LTV·DSR)·취득세·중개보수를 넣고 보유 현금으로 살 수 있는 최대 매매가
+# - 월급이 편한 안전 컷: 월 원리금(4.0%·30년)이 세후 월급의 25%(v2a_verdict_for '안정' 경계) 이하인 최대 매매가
+# 가정: 실거주 · 비규제(무주택/1주택 LTV 70% · 다주택 60%) · DSR 40% · 전용 84㎡ · 취득세·중개보수 포함.
+V2A_ANCHOR_MAX_MAN = 600000   # 탐색 상한(만 원) — 60억
+V2A_ANCHOR_AREA = 84.0        # 대표 전용면적(㎡) — 국평
+V2A_ANCHOR_GROUP = "SEOUL"    # 수도권 비규제 기준(생애최초 70% 상한 등 보수적 가정)
+
+
+def v2a_anchor_for(cond):
+    """조건(현금·연소득·주택수·생애최초·월 실수령)으로 앵커링 대비 두 값을 SSOT 공식으로 계산한다.
+    은행 최대 한도와 안전 컷 모두 같은 calc_real_cash_info_man·_calc_pmt_man만 쓴다. GAP 이면 None."""
+    c = cond or {}
+    if str(c.get("mode") or "LIVE").upper() == "GAP":
+        return None
+    cash = max(0, int(round(float(c.get("cash") or 0))))
+    inc = max(0, int(round(float(c.get("inc") or 0))))
+    houses = int(c.get("houses") or 1)
+    if houses < 1:
+        houses = 1
+    first = 1 if c.get("first") else 0
+    net = max(0, int(round(float(c.get("net") or 0))))
+    if net <= 0:
+        net = v2a_net_monthly_man(inc)
+
+    def _info(price):
+        return calc_real_cash_info_man(price, V2A_ANCHOR_AREA, False, V2A_ANCHOR_GROUP,
+                                       houses=houses, first_home=first, income_man=inc, mode="LIVE")
+
+    def _max_by(ok, hi):
+        lo, hi2 = 0, int(hi)
+        while lo < hi2:
+            mid = (lo + hi2 + 1) // 2
+            if ok(mid):
+                lo = mid
+            else:
+                hi2 = mid - 1
+        return lo
+
+    bank = _max_by(lambda p: _info(p)["real_cash"] <= cash, V2A_ANCHOR_MAX_MAN)
+    if bank <= 0:
+        return None
+    bank_loan = int(round(_info(bank)["loan"]))
+    out = {"ok": True, "cash": cash, "inc": inc, "houses": houses, "first": first, "net_man": net,
+           "bank_max": bank, "bank_loan": bank_loan, "safe_max": 0, "safe_loan": 0, "safe_pmt": 0,
+           "safe_pct": 0, "ratio_pct": 0, "has_safe": False}
+    if net > 0:
+        def _safe_ok(p):
+            pmt = _calc_pmt_man(_info(p)["loan"], 4.0, 30)
+            pct = int(math.floor(pmt / float(net) * 100.0 + 0.5))
+            return v2a_verdict_for(pct)[0] == "safe"
+
+        safe = _max_by(_safe_ok, bank)
+        if safe > 0:
+            safe_loan = int(round(_info(safe)["loan"]))
+            safe_pmt = _calc_pmt_man(safe_loan, 4.0, 30)
+            safe_pct = int(math.floor(safe_pmt / float(net) * 100.0 + 0.5))
+            out.update({"safe_max": safe, "safe_loan": safe_loan, "safe_pmt": safe_pmt, "safe_pct": safe_pct,
+                        "ratio_pct": int(math.floor(safe / float(bank) * 100.0 + 0.5)), "has_safe": True})
+    return out
+
+
+V2A_ANCHOR_TITLE = "실거주 · 비규제(무주택/1주택 LTV 70% · 다주택 60%) · DSR 40% · 4.0%·30년 · 취득세·중개보수 포함 · 전용 84㎡ 기준"
+
+
+def v2a_anchor_html(a):
+    """앵커링 대비 블록(HTML) — 첫 방문 예시 카드·재방문 홈·버틸 수 있는 집 요약이 같은 구조를 쓴다."""
+    if not a or not a.get("ok") or not a.get("bank_max"):
+        return ""
+    bank_s = v2a_eok_short(a["bank_max"])
+    aria = "은행 최대 한도 " + bank_s
+    rows = ['<div class="v2a-arow"><span class="v2a-ak">은행 최대 한도</span><b class="v2a-av v2a-av-bank">' + bank_s + '</b></div>']
+    if a.get("has_safe"):
+        safe_s = v2a_eok_short(a["safe_max"])
+        ratio = max(0, min(100, int(a.get("ratio_pct") or 0)))
+        aria += " 대비 월급이 편한 안전 컷 " + safe_s
+        rows.append('<div class="v2a-arow v2a-arow-safe"><span class="v2a-ak">월급이 편한 안전 컷</span><b class="v2a-av v2a-av-safe">' + safe_s + '</b></div>')
+        rows.append('<div class="v2a-abar" aria-hidden="true"><i style="width:' + str(ratio) + '%"></i></div>')
+        if ratio >= 100:
+            cap = "최대 한도까지 월급 부담률 25% 이내예요"
+        else:
+            cap = "더 비싼 집도 대출은 나옵니다 — 월급 25% 안에서 버티는 컷"
+    else:
+        cap = "연봉을 넣으면 월급이 편한 안전 컷까지 계산해요"
+    rows.append('<div class="v2a-acap">' + cap + '</div>')
+    return ('<div class="v2a-anchor" role="group" aria-label="' + aria + '" title="' + V2A_ANCHOR_TITLE + '">'
+            + "".join(rows) + '</div>')
+
+
 def v2a_example_teaser(rows_data):
     """처음 방문 판정 티저 예시 — 실제 rows_data에서 calc_real_cash_info_man(SSOT)·_calc_pmt_man으로 계산.
     조건: 현금 2억 · 연소득 7,700만(세후 월 520만 추정) · 실거주 · 무주택, 6억 이하 최고 적격 단지."""
     net = v2a_net_monthly_man(V2A_EXAMPLE_INC)
+    # 예시 조건(현금 2억 · 연소득 7,700만 · 무주택 실거주)의 앵커링 대비 — 은행 최대 한도 vs 월급이 편한 안전 컷
+    anchor_ex = v2a_anchor_for({"mode": "LIVE", "cash": V2A_EXAMPLE_CASH, "inc": V2A_EXAMPLE_INC, "houses": 1, "first": 0, "net": 0})
     best = None
     for r in rows_data or []:
         try:
@@ -10579,7 +10774,7 @@ def v2a_example_teaser(rows_data):
         vk, vt = v2a_verdict_for(pct)
         return {"ok": False, "sale": 60000, "sale_short": "6억", "net_man": net_v, "pmt": pmt,
                 "mgmt": V2A_MGMT_MAN, "remain": net_v - pmt - V2A_MGMT_MAN, "pct": pct,
-                "verdict_key": vk, "verdict_txt": vt,
+                "verdict_key": vk, "verdict_txt": vt, "anchor": anchor_ex,
                 "note": "실거래 6억 단지 기준 예시 · 현금 2억 · 연소득 7,700만(세후 월 520만 추정) · 관리비 60만 가정"}
     _key, row, info = best
     sale = int(round(float(row[6])))
@@ -10593,7 +10788,8 @@ def v2a_example_teaser(rows_data):
     note = ("실거래 %s 단지(%s) 기준 · 현금 2억 · 연소득 7,700만 → 세후 월 %d만 추정 · 관리비 %d만 가정"
             % (v2a_eok_short(sale), where, net, V2A_MGMT_MAN))
     return {"ok": True, "sale": sale, "sale_short": v2a_eok_short(sale), "net_man": net, "pmt": pmt,
-            "mgmt": V2A_MGMT_MAN, "remain": remain, "pct": pct, "verdict_key": vk, "verdict_txt": vt, "note": note}
+            "mgmt": V2A_MGMT_MAN, "remain": remain, "pct": pct, "verdict_key": vk, "verdict_txt": vt,
+            "anchor": anchor_ex, "note": note}
 
 
 V2A_ICO_ARROW = ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" '
@@ -10631,6 +10827,7 @@ def build_v2a_home_html(n_items, t):
     remain_txt = ("−" + f"{abs(t['remain']):,}") if t["remain"] < 0 else f"{t['remain']:,}"
     num_cls = "v2a-num" + (" is-sm" if len(remain_txt) >= 4 else "")
     pct = max(0, min(100, int(t["pct"])))
+    anchor_html = v2a_anchor_html(t.get("anchor"))
     return f'''
 <!-- ── V2A 홈(첫 화면 A안): 처음 방문 판정 티저 · 저장 후 재방문 대시보드 — 기본 숨김(body.v2a-on일 때 표시) ── -->
 <section id="v2aHome" class="v2a" aria-label="내집컷 첫 화면">
@@ -10702,6 +10899,7 @@ def build_v2a_home_html(n_items, t):
         <div class="v2a-ledger">
           <span>월급 <b>{t["net_man"]}</b></span><span class="op">−</span><span>원리금 <b>{t["pmt"]}</b></span><span class="op">−</span><span>관리비 <b>{t["mgmt"]}</b></span><span class="op">=</span><span class="res">{t["remain"]}만</span>
         </div>
+        {anchor_html}
         <div class="v2a-pnote">{t["note"]}</div>
       </div>
 
@@ -10713,7 +10911,7 @@ def build_v2a_home_html(n_items, t):
 
     <!-- ② 저장 후 재방문(jikno_saved_condition 있음): 내 기준 판정 대시보드 — 수치는 JS가 실데이터로 계산해 채운다 -->
     <section class="v2a-hero v2a-hero-return" aria-label="저장한 조건 재방문 판정">
-      <div class="v2a-kick"><span class="v2a-live" aria-hidden="true"></span><span id="v2aUpdTxt">내 조건 기준 · 실데이터 갱신</span></div>
+      <div class="v2a-kick"><span class="v2a-live" aria-hidden="true"></span><span id="v2aUpdTxt">내 조건 기준 · 실데이터 갱신</span><span class="v2a-saved-tag" aria-label="내 조건 저장됨 · 매일 08:30 실거래 변동 반영">저장됨</span></div>
       <h1 class="v2a-hl"><span class="v2a-hsub" id="v2aCondLine">저장한 내 조건</span>지금 <em>버틸 수 있는 집</em></h1>
 
       <div class="v2a-proof" id="v2aProof" aria-label="내 기준 판정">
@@ -10731,6 +10929,8 @@ def build_v2a_home_html(n_items, t):
           <div class="v2a-gb" role="img" aria-label="월급 부담률"><i id="v2aGaugeFill" style="width:0%"></i><s></s></div>
         </div>
         <div class="v2a-ledger" id="v2aLedger"><span>월급 <b>-</b></span><span class="op">−</span><span>원리금 <b>-</b></span><span class="op">−</span><span>관리비 <b>-</b></span><span class="op">=</span><span class="res">-</span></div>
+        <!-- 앵커링 대비(재방문): 저장한 내 조건의 은행 최대 한도 vs 월급이 편한 안전 컷 — JS가 실데이터·SSOT 공식으로 계산해 채운다 -->
+        <div class="v2a-anchor" id="v2aAnchor" role="group" aria-label="은행 최대 한도 대비 월급이 편한 안전 컷" hidden></div>
         <div class="v2a-delta">
           <span>가능 단지 <b id="v2aElig">-</b></span><span class="v2a-dotsep" aria-hidden="true"></span><span class="v2a-dd" id="v2aBargain">급매 -</span><span class="v2a-dd v2a-new" id="v2aNewWrap" hidden></span>
         </div>
@@ -10812,12 +11012,14 @@ def build_v2a_views_html(n_items=0):
     <section class="v2a-view" id="v2aViewInput" aria-label="내 정보 입력">
       <div class="v2a-inlead">
         <span class="v2a-inkick">내 현금 · 연봉 · 주택수</span>
-        <p>값을 고르고 저장하면 바뀐 조건으로 바로 다시 계산해요.</p>
+        <!-- 디폴트 효과: 현금 2억 · 연봉 6천 · 전국이 이미 선택된 상태 — 빈칸에서 멈추지 않는다 -->
+        <p>가장 흔한 조건으로 미리 채워 뒀어요. 내 숫자 하나만 바꿔도 바로 판정돼요.</p>
       </div>
       <div id="v2aInputHost" class="v2a-inhost"></div>
       <!-- 선택형 로그인(1단계): /api/auth/providers 가 configured일 때만 JS가 hidden을 해제한다(미설정 시 비노출) -->
       <div id="v2aAuthBox" class="v2a-authbox" hidden></div>
       <div class="v2a-incta">
+        <div class="v2a-inkeep">저장해 두면 <b>내 조건 저장됨</b> · 매일 08:30 실거래 변동 반영</div>
         <button type="button" class="v2a-cta" id="v2aInputCta" onclick="v2aSaveInput()">저장하고 결과 보기 →</button>
       </div>
     </section>
@@ -10978,13 +11180,13 @@ V2A_CSS = r'''
       linear-gradient(180deg, #F8F4EB 0%, #F1EBDE 100%); }
   .v2a *, .v2a *::before, .v2a *::after { box-sizing: border-box; }
   .v2a-in { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; max-width: 480px; margin: 0 auto;
-    padding: calc(14px + env(safe-area-inset-top, 0px)) 20px calc(14px + env(safe-area-inset-bottom, 0px)); }
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 20px calc(8px + env(safe-area-inset-bottom, 0px)); }
   .v2a-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 44px; flex: 0 0 auto; }
   .v2a-top-r { display: flex; align-items: center; gap: 0; flex: 0 0 auto; }
   .v2a-search-btn { width: 44px; height: 44px; flex: 0 0 auto; display: grid; place-items: center; padding: 0; border: none; border-radius: 999px; background: transparent; color: #0F1B2D; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .v2a-search-btn svg { width: 21px; height: 21px; display: block; }
   .v2a-search-btn:active { transform: scale(0.94); background: rgba(15, 27, 45, .06); }
-  .v2a-upd { flex: 0 0 auto; display: flex; align-items: center; gap: 2px; margin-top: 6px; }
+  .v2a-upd { flex: 0 0 auto; display: flex; align-items: center; gap: 2px; margin-top: 4px; }
   .v2a-upd[hidden] { display: none; }
   .v2a-upd-go { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 999px; border: 1px solid rgba(216, 184, 120, .5); background: rgba(255, 253, 248, .7); color: #6E5527; font-family: inherit; font-size: 11px; font-weight: 800; letter-spacing: -0.2px; cursor: pointer; text-align: left; -webkit-tap-highlight-color: transparent; }
   .v2a-upd-dot { width: 6px; height: 6px; border-radius: 50%; background: #C65D3B; flex: 0 0 auto; box-shadow: 0 0 0 3px rgba(198, 93, 59, .14); }
@@ -10992,7 +11194,7 @@ V2A_CSS = r'''
   .v2a-upd-go i { font-style: normal; color: #C65D3B; font-weight: 900; flex: 0 0 auto; }
   .v2a-upd-x { width: 30px; height: 30px; flex: 0 0 auto; border: none; border-radius: 50%; background: transparent; color: #8A7A5E; font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1; cursor: pointer; padding: 0; }
   /* 45행: 오늘의 변동 칩 — 히어로 위 한 줄, 높이 32px 컴팩트 */
-  .v2a-tday { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 6px; padding: 0 11px;
+  .v2a-tday { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 4px; padding: 0 11px;
     border-radius: 999px; border: 1px solid rgba(15, 27, 45, .12); background: linear-gradient(180deg, #FFFDF8 0%, #FBF5E9 100%);
     font-family: inherit; color: #0F1B2D; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
     box-shadow: 0 6px 14px -12px rgba(15, 27, 45, .35), inset 0 1px 0 rgba(255, 255, 255, .85); }
@@ -11039,8 +11241,8 @@ V2A_CSS = r'''
     text-shadow: 0 1px 1px rgba(96, 34, 18, .55); }
 
   /* ── 다크 히어로 카드 ── */
-  .v2a-hero { position: relative; overflow: hidden; flex: 1 1 auto; margin-top: 12px; display: flex; flex-direction: column;
-    padding: 28px 22px 22px; border-radius: 28px; color: #FFFFFF;
+  .v2a-hero { position: relative; overflow: hidden; flex: 1 1 auto; margin-top: 8px; display: flex; flex-direction: column;
+    padding: 22px 20px 18px; border-radius: 28px; color: #FFFFFF;
     background:
       radial-gradient(88% 56% at 100% 0%, rgba(198, 93, 59, .30), rgba(198, 93, 59, 0) 60%),
       radial-gradient(70% 48% at 0% 100%, rgba(216, 184, 120, .13), rgba(216, 184, 120, 0) 64%),
@@ -11056,12 +11258,12 @@ V2A_CSS = r'''
   .v2a-hero-first .v2a-kick::before { content: ""; flex: 0 0 auto; width: 18px; height: 1.5px; border-radius: 2px; background: linear-gradient(90deg, rgba(216, 184, 120, .25), #D8B878); }
   .v2a-kick .v2a-live { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto;
     background: radial-gradient(circle at 35% 30%, #A6E8C2 0%, #5FB98A 72%); box-shadow: 0 0 0 3px rgba(95, 185, 138, .16), 0 0 9px rgba(95, 185, 138, .65); }
-  .v2a-hl { margin-top: 12px; font-size: 32px; line-height: 1.3; font-weight: 900; letter-spacing: -1.2px; color: #FFFFFF; word-break: keep-all; }
+  .v2a-hl { margin-top: 10px; font-size: 32px; line-height: 1.3; font-weight: 900; letter-spacing: -1.2px; color: #FFFFFF; word-break: keep-all; }
   .v2a-hl em { font-style: normal; color: #EBCB93; }
   .v2a-hl .v2a-hsub { display: block; margin-bottom: 5px; font-size: 24px; font-weight: 800; letter-spacing: -0.9px; color: #DCE4EE; }
 
   /* ── 판정 박스 ── */
-  .v2a-proof { position: relative; margin-top: 20px; padding: 15px 16px 14px; border-radius: 20px;
+  .v2a-proof { position: relative; margin-top: 12px; padding: 12px 14px 12px; border-radius: 20px;
     background: linear-gradient(180deg, rgba(255, 255, 255, .085) 0%, rgba(255, 255, 255, .032) 100%);
     border: 1px solid rgba(216, 184, 120, .28);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .09), 0 12px 24px -16px rgba(0, 0, 0, .6); }
@@ -11079,50 +11281,70 @@ V2A_CSS = r'''
   .v2a-verdict svg { width: 12px; height: 12px; display: block; flex: 0 0 auto; }
   .v2a-v-safe { background: linear-gradient(180deg, #2F9E6B 0%, #237E55 60%, #1B6645 100%); box-shadow: 0 5px 12px -5px rgba(27, 102, 69, .85), inset 0 1px 0 rgba(197, 240, 219, .40); color: #F0FFF7; }
   .v2a-v-risk { background: linear-gradient(180deg, #B7362F 0%, #96261F 60%, #7A1A15 100%); box-shadow: 0 5px 12px -5px rgba(122, 26, 21, .85), inset 0 1px 0 rgba(255, 203, 196, .36); color: #FFF3F1; }
-  .v2a-pmid { margin-top: 13px; }
+  .v2a-pmid { margin-top: 8px; }
   .v2a-plbl { font-size: 12.5px; font-weight: 800; letter-spacing: -0.1px; color: #D8B878; line-height: 1.2; }
-  .v2a-pval { margin-top: 4px; display: flex; align-items: baseline; gap: 9px; white-space: nowrap; }
-  .v2a-num { font-size: 76px; font-weight: 900; letter-spacing: -2.6px; line-height: 0.94; color: #FFFFFF; font-feature-settings: "tnum"; font-variant-numeric: tabular-nums; }
-  .v2a-num.is-sm { font-size: 58px; letter-spacing: -2px; }
+  .v2a-pval { margin-top: 2px; display: flex; align-items: baseline; gap: 9px; white-space: nowrap; }
+  .v2a-num { font-size: 68px; font-weight: 900; letter-spacing: -2.4px; line-height: 0.94; color: #FFFFFF; font-feature-settings: "tnum"; font-variant-numeric: tabular-nums; }
+  .v2a-num.is-sm { font-size: 52px; letter-spacing: -1.8px; }
   .v2a-unit { font-size: 18px; font-weight: 800; letter-spacing: -0.3px; color: #D8B878; }
-  .v2a-g { margin-top: 13px; }
+  .v2a-g { margin-top: 9px; }
   .v2a-gh { display: flex; align-items: baseline; justify-content: space-between; font-size: 11.5px; font-weight: 600; letter-spacing: -0.1px; color: #94A5BC; }
   .v2a-gh b { font-size: 12.5px; font-weight: 900; color: #FF9E7C; letter-spacing: 0; font-variant-numeric: tabular-nums; }
-  .v2a-gb { position: relative; margin-top: 7px; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .12); }
+  .v2a-gb { position: relative; margin-top: 5px; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .12); }
   .v2a-gb i { position: absolute; left: 0; top: 0; bottom: 0; width: 38%; max-width: 100%; border-radius: 999px; background: linear-gradient(90deg, #B64C2D 0%, #E58A63 100%); box-shadow: 0 0 10px rgba(229, 138, 99, .45); }
   .v2a-gb s { position: absolute; left: 42%; top: -3px; bottom: -3px; width: 1.5px; background: rgba(240, 217, 168, .9); border-radius: 2px; }
   .v2a-is-safe .v2a-gh b { color: #7FD9A8; }
   .v2a-is-safe .v2a-gb i { background: linear-gradient(90deg, #1F7A52 0%, #4FC08A 100%); box-shadow: 0 0 10px rgba(79, 192, 138, .45); }
   .v2a-is-risk .v2a-gh b { color: #FF8A7E; }
   .v2a-is-risk .v2a-gb i { background: linear-gradient(90deg, #8E231D 0%, #E0584D 100%); box-shadow: 0 0 10px rgba(224, 88, 77, .45); }
-  .v2a-ledger { margin-top: 13px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .09);
+  .v2a-ledger { margin-top: 9px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .09);
     display: flex; align-items: baseline; justify-content: space-between; white-space: nowrap;
     font-size: 11.5px; font-weight: 600; letter-spacing: -0.25px; color: #8FA1B8; }
   .v2a-ledger b { font-weight: 800; color: #E4EAF2; font-variant-numeric: tabular-nums; }
   .v2a-ledger .op { font-weight: 700; color: #5F7089; }
   .v2a-ledger .res { color: #EBCB93; font-weight: 800; font-variant-numeric: tabular-nums; }
-  .v2a-delta { margin-top: 11px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .09);
+  .v2a-delta { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, .09);
     display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 10.5px; font-weight: 700; letter-spacing: -0.25px; color: #93A5BC; line-height: 1.3; }
   .v2a-delta b { font-weight: 900; color: #FFFFFF; font-size: 11.5px; letter-spacing: -0.1px; font-variant-numeric: tabular-nums; }
   .v2a-delta .v2a-dotsep { width: 3px; height: 3px; border-radius: 50%; background: #5F7089; flex: 0 0 auto; }
   .v2a-delta .v2a-dd { white-space: nowrap; }
   .v2a-delta .v2a-dd.v2a-new b { color: #8BD8AC; }
-  .v2a-pnote { margin-top: 10px; font-size: 10px; font-weight: 600; letter-spacing: -0.15px; line-height: 1.45; color: #7E90A8; word-break: keep-all; }
+  .v2a-pnote { margin-top: 7px; font-size: 10px; font-weight: 600; letter-spacing: -0.15px; line-height: 1.45; color: #7E90A8; word-break: keep-all; }
+
+  /* ── 앵커링 대비: 은행 최대 한도 vs 월급이 편한 안전 컷 (실데이터·SSOT 계산값만) ── */
+  .v2a-anchor { margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, .09); }
+  .v2a-anchor[hidden] { display: none !important; }
+  .v2a-anchor-sv { margin-top: 14px; }
+  .v2a-arow { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .v2a-arow + .v2a-arow { margin-top: 1px; }
+  .v2a-ak { font-size: 11px; font-weight: 800; letter-spacing: -0.1px; color: #93A5BC; line-height: 1.2; white-space: nowrap; }
+  .v2a-av { font-weight: 900; letter-spacing: -0.3px; font-variant-numeric: tabular-nums; line-height: 1.1; white-space: nowrap; }
+  .v2a-av-bank { font-size: 14px; color: #B4C2D6; }
+  .v2a-arow-safe .v2a-ak { color: #8BD8AC; }
+  .v2a-av-safe { font-size: 18px; color: #EAFBF2; }
+  .v2a-abar { position: relative; margin-top: 4px; height: 5px; border-radius: 999px; background: rgba(255, 255, 255, .13); overflow: hidden; }
+  .v2a-abar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: linear-gradient(90deg, #1F7A52 0%, #4FC08A 100%); box-shadow: 0 0 8px rgba(79, 192, 138, .4); }
+  .v2a-acap { margin-top: 4px; font-size: 10px; font-weight: 700; letter-spacing: -0.15px; line-height: 1.35; color: #93A5BC; word-break: keep-all; }
+
+  /* 보유 효과: 재방문 홈 kick 옆 '저장됨' 알약 — 내 조건 저장됨 · 매일 08:30 실거래 변동 반영 */
+  .v2a-saved-tag { flex: 0 0 auto; display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 999px;
+    border: 1px solid rgba(79, 192, 138, .42); background: rgba(79, 192, 138, .12); color: #9CE3BD;
+    font-size: 9.5px; font-weight: 900; letter-spacing: -0.1px; line-height: 1; }
 
   /* ── CTA ── */
-  .v2a-cta-wrap { margin-top: auto; padding-top: 18px; }
+  .v2a-cta-wrap { margin-top: auto; padding-top: 8px; }
   .v2a-cta { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 56px; border: none; border-radius: 17px;
     background: linear-gradient(180deg, #DB6E46 0%, #C65D3B 52%, #A9472A 100%);
     color: #FFF8F2; font-family: inherit; font-size: 17.5px; font-weight: 900; letter-spacing: -0.45px; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent;
     box-shadow: 0 16px 26px -12px rgba(198, 93, 59, .78), inset 0 1px 0 rgba(255, 226, 208, .50), inset 0 -1px 0 rgba(90, 30, 12, .35); }
   .v2a-cta:active { transform: scale(0.985); }
   .v2a-cta svg { width: 18px; height: 18px; display: block; flex: 0 0 auto; }
-  .v2a-cta-sub { margin-top: 9px; text-align: center; font-size: 11px; font-weight: 600; letter-spacing: 0.1px; color: #93A4BA; }
+  .v2a-cta-sub { margin-top: 5px; text-align: center; font-size: 11px; font-weight: 600; letter-spacing: 0.1px; color: #93A4BA; }
   .v2a-cta-sub i { font-style: normal; color: rgba(216, 184, 120, .75); margin: 0 5px; }
   .v2a-cta-sub b { font-weight: 800; color: #EBCB93; }
 
   /* ── 4아이콘 도크 ── */
-  .v2a-dock { flex: 0 0 auto; margin-top: 10px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+  .v2a-dock { flex: 0 0 auto; margin-top: 6px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
   .v2a-d { position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; width: 100%; min-width: 0;
     padding: 10px 3px 9px; border-radius: 18px; border: 1px solid rgba(15, 27, 45, .11);
     background: linear-gradient(180deg, #FFFDF8 0%, #FBF7EE 100%); font-family: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
@@ -11167,7 +11389,7 @@ V2A_CSS = r'''
   body.v2a-returning .v2a-unlock { display: grid; }
 
   /* ── 하단 보조 줄 ── */
-  .v2a-links { flex: 0 0 auto; margin-top: 8px; display: flex; flex-direction: column; align-items: center; }
+  .v2a-links { flex: 0 0 auto; margin-top: 4px; display: flex; flex-direction: column; align-items: center; }
   .v2a-l1 { display: flex; align-items: center; justify-content: center; gap: 6px; height: 18px; white-space: nowrap;
     font-size: 10.5px; font-weight: 600; letter-spacing: -0.25px; color: #5B6576; }
   .v2a-l1 i { font-style: normal; color: #9C7B3C; font-weight: 800; font-size: 9px; }
@@ -11182,8 +11404,8 @@ V2A_CSS = r'''
     .v2a-in { padding-left: 16px; padding-right: 16px; }
     .v2a-hl { font-size: 28px; letter-spacing: -1px; }
     .v2a-hl .v2a-hsub { font-size: 21px; }
-    .v2a-num { font-size: 66px; }
-    .v2a-num.is-sm { font-size: 50px; }
+    .v2a-num { font-size: 60px; }
+    .v2a-num.is-sm { font-size: 46px; }
     .v2a-lb { font-size: 10px; letter-spacing: -0.55px; }
     .v2a-year-txt { font-size: 10.5px; }
     .v2a-year-txt b { font-size: 12px; }
@@ -11193,13 +11415,14 @@ V2A_CSS = r'''
     .v2a-year-div { display: none; }
     .v2a-year-seal { width: 18px; height: 18px; font-size: 11px; }
     .v2a-ram { width: 19px; height: 19px; }
-    /* 45행: 오늘의 변동 칩이 한 줄 늘어도 작은 화면(360×800) 한 화면 유지 */
-    .v2a-in { padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
-    .v2a-upd { margin-top: 5px; }
-    .v2a-tday { margin-top: 5px; }
-    .v2a-hero { margin-top: 10px; padding: 24px 18px 18px; }
-    .v2a-dock { margin-top: 8px; }
-    .v2a-links { margin-top: 7px; }
+    /* 45행: 오늘의 변동 칩이 한 줄 늘어도 작은 화면(360×800) 한 화면 유지 · 앵커링 대비 블록까지 한 화면에 들어오게 조인다 */
+    .v2a-in { padding-top: calc(8px + env(safe-area-inset-top, 0px)); }
+    .v2a-upd { margin-top: 3px; }
+    .v2a-tday { margin-top: 3px; }
+    .v2a-hero { margin-top: 6px; padding: 18px 14px 14px; }
+    .v2a-dock { margin-top: 4px; }
+    .v2a-links { margin-top: 3px; }
+    .v2a-acap { font-size: 9.5px; }
   }
   @media (max-width: 340px) {
     .v2a-sub { display: none; }
@@ -11398,7 +11621,10 @@ V2A_CSS = r'''
   .v2a-inlead p { margin-top: 4px; font-size: 13px; font-weight: 700; color: #5B6576; letter-spacing: -0.2px; }
   .v2a-inhost { min-height: 80px; }
   .v2a-incta { position: sticky; bottom: 0; z-index: 5; margin: 14px -16px 0; padding: 16px 16px calc(14px + env(safe-area-inset-bottom, 0px));
-    background: linear-gradient(180deg, rgba(244, 239, 230, 0) 0%, rgba(244, 239, 230, .96) 34%, #F4EFE6 100%); }
+    background: #F4EFE6; box-shadow: 0 -10px 14px -10px rgba(15, 27, 45, .10); }
+  /* 보유 효과 1줄 앵커: 저장 CTA 바로 위 — 저장해 두면 내 조건 저장됨 · 매일 08:30 실거래 변동 반영 */
+  .v2a-inkeep { margin: 0 2px 9px; text-align: center; font-size: 11.5px; font-weight: 700; letter-spacing: -0.2px; line-height: 1.4; color: #5B6576; word-break: keep-all; }
+  .v2a-inkeep b { font-weight: 900; color: #9A3E24; }
   #v2aViewInput #filterPanel { background: linear-gradient(160deg, #17283F 0%, #0F1B2D 55%, #0A1220 100%); border: 1px solid rgba(216, 184, 120, .26); border-radius: 22px; padding: 18px 15px 16px;
     box-shadow: 0 18px 32px -20px rgba(10, 18, 32, .7), inset 0 1px 0 rgba(255, 255, 255, .07); }
   #v2aViewInput #filterPanel .step-num { background: rgba(216, 184, 120, .14); color: #EBCB93; border-color: rgba(216, 184, 120, .44); }
@@ -13397,7 +13623,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
             <button type="button" class="lg-cta" id="landingGuideCta" onclick="openConditionFromGuide()">내 현금·연봉 넣기</button>
           </div>
           <p class="lg-desc">아래 <b>현금 1억 · 생애최초</b>나 <b>현금 2억 · 연봉 6천</b>을 탭하면 바로 내 등급 성적표가 나와요.</p>
-          <p class="lg-desc lg-example" id="landingGuideExample">지금 아래 등급표는 입력한 적 없는 <b>기본 조건(현금 3억 · 연봉 1억)</b>으로 계산한 예시예요. 내 현금·연봉을 넣으면 바로 내 등급으로 바뀌어요.</p>
+          <p class="lg-desc lg-example" id="landingGuideExample">지금 아래 등급표는 입력한 적 없는 <b>기본 조건(현금 2억 · 연봉 6천)</b>으로 계산한 예시예요. 내 현금·연봉을 넣으면 바로 내 등급으로 바뀌어요.</p>
         </div>
         <div class="preset-head"><span class="preset-title">대표 조건 바로 보기</span><span class="preset-hint">탭하면 바로 계산</span></div>
         <div class="preset-chips" role="group" aria-label="대표 조건 바로 보기">
@@ -13472,21 +13698,21 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
           <div class="step-lbl"><span class="step-num">03</span>보유 현금 (취득세·중개보수 포함 실부담)</div>
           <div class="pill-grid-3">
             <button class="bud-btn" data-v="10000" onclick="setPresetCash(10000)">1억 이하</button>
-            <button class="bud-btn" data-v="20000" onclick="setPresetCash(20000)">2억 이하</button>
-            <button class="bud-btn active" data-v="30000" onclick="setPresetCash(30000)">3억 이하</button>
+            <button class="bud-btn active" data-v="20000" onclick="setPresetCash(20000)">2억 이하</button>
+            <button class="bud-btn" data-v="30000" onclick="setPresetCash(30000)">3억 이하</button>
             <button class="bud-btn" data-v="50000" onclick="setPresetCash(50000)">5억 이하</button>
             <button class="bud-btn" data-v="100000" onclick="setPresetCash(100000)">10억 이하</button>
             <button class="bud-btn" id="btnCustomCash" onclick="toggleCustomCash()">직접 입력</button>
           </div>
           <div class="custom-cash-wrap" id="customCashWrap">
             <div class="cc-top">
-              <span class="cc-human" id="customCashLabel">3억 원</span>
+              <span class="cc-human" id="customCashLabel">2억 원</span>
               <div class="cc-input">
-                <input type="number" id="cashNum" value="30000" min="0" max="300000" step="1000" oninput="onCustomCashInput()">
+                <input type="number" id="cashNum" value="20000" min="0" max="300000" step="1000" oninput="onCustomCashInput()">
                 <span style="font-size:12px;color:#94A3B8;font-weight:700;">만 원</span>
               </div>
             </div>
-            <input type="range" id="cashRange" min="0" max="300000" step="1000" value="30000" oninput="onCustomRangeInput()">
+            <input type="range" id="cashRange" min="0" max="300000" step="1000" value="20000" oninput="onCustomRangeInput()">
           </div>
         </div>
         <div class="step-block" style="margin-top:12px;">
@@ -13505,10 +13731,12 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
 
         <div class="step-block" style="margin-top:12px;">
           <div class="step-lbl"><span class="step-num">05</span>연소득 기준 (DSR(연소득 대비 상환비율) 40% 반영)</div>
-          <div class="pill-grid-5">
+          <!-- 디폴트 효과: 현금 2억 · 연봉 6천(사회초년·1인 대표 조건)이 미리 선택된 상태 — 6천만 칩 추가(3×2) -->
+          <div class="pill-grid-3">
             <button class="bud-btn inc-btn" data-inc="5000" onclick="setIncome(5000)">5천만</button>
+            <button class="bud-btn inc-btn active" data-inc="6000" onclick="setIncome(6000)">6천만</button>
             <button class="bud-btn inc-btn" data-inc="7000" onclick="setIncome(7000)">7천만</button>
-            <button class="bud-btn inc-btn active" data-inc="10000" onclick="setIncome(10000)">1억</button>
+            <button class="bud-btn inc-btn" data-inc="10000" onclick="setIncome(10000)">1억</button>
             <button class="bud-btn inc-btn" data-inc="15000" onclick="setIncome(15000)">1.5억</button>
             <button class="bud-btn inc-btn" data-inc="0" onclick="setIncome(0)">제한없음</button>
           </div>
