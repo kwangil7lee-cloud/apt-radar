@@ -37,6 +37,21 @@ KV 바인딩은 기존 **`RADAR_EVENTS`** 를 그대로 재사용한다(새 바�
 | `DELETE /api/auth/account` | 회원 탈퇴 — KV `user:{provider}:{hashId}` 삭제 + 세션 쿠키 삭제 |
 | `GET /api/me/sync` | 로그인 사용자의 백업 데이터 조회 |
 | `POST /api/me/sync` | `condition · savedSnapshot · watchlist · imjang` 저장(본문 64KB 이하) |
+| `GET /api/auth/stats` | 관리자 전용 — 카카오·구글 등록 수 집계(`x-radar-admin: RADAR_ADMIN_TOKEN`). 아래 참고 |
+
+### 관리자 집계 `GET /api/auth/stats`
+
+```bash
+curl -H "x-radar-admin: <RADAR_ADMIN_TOKEN>" \
+  "https://apt-radar-5gh.pages.dev/api/auth/stats"
+```
+
+- 응답: `{ total, kakao, google, other, truncated, pages, generatedAt }` — KV `RADAR_EVENTS` 의 `user:*` 키를 `list()` 로만 센다(기본 호출은 값 `get` 없음)
+  - `total`: 전체 `user:*` 키 수 · `kakao`: `user:kakao:*` · `google`: `user:google:*` · `other`: 그 외 `user:*`
+  - `truncated`: KV `list` 페이지 상한(10페이지 × 1,000건)에 걸려 일부만 셌는지
+- **개인정보 0개 원칙**: `userId`·`hashId`·`nickname` 값·조건 값 등 개별 사용자 식별 정보는 어떤 형태로도 반환하지 않는다. 돌려주는 것은 집계 숫자뿐이다.
+- `?include=details` 를 붙이면 최대 200건까지 레코드를 읽어 `details: { limit, capped, scanned, nicknameSet, customNicknameSet, hasSavedCondition, hasSavedSnapshot, watchlistCount, watchlistUsers, hasImjang }` 를 숫자/불리언으로만 합산한다.
+- 상태 코드: 헤더 없음·불일치 `401 {error:"unauthorized"}` · `RADAR_ADMIN_TOKEN` 미설정 `503 {error:"admin_not_configured"}` · KV 바인딩 없음 `503 {error:"kv_not_bound"}` · KV 오류 `503 {error:"kv_error"}`. 응답은 항상 `cache-control: no-store`.
 
 ## 저장 구조
 
