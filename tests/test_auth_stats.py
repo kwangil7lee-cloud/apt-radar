@@ -428,6 +428,35 @@ class AuthStatsDetailsTest(unittest.TestCase):
         self.assertEqual(d["hasImjang"], 1)          # 22
         self.assertNotIn("details", run_stats(headers=VALID_HEADERS, seed=seed)["body"])
 
+    def test_empty_imjang_object_is_not_counted(self):
+        seed = {
+            "user:kakao:" + hx(41): rec(provider="kakao", imjang={}),
+            "user:kakao:" + hx(42): rec(provider="kakao", imjang=[]),
+            "user:kakao:" + hx(43): rec(provider="kakao", imjang=None),
+            "user:google:" + hx(44): rec(provider="google", imjang={"note": "재방문", "checked": [1]}),
+        }
+        res = run_stats(headers=VALID_HEADERS, seed=seed, cfg={"url": BASE_URL + "?include=details"})
+        self.assertEqual(res["status"], 200)
+        d = res["body"]["details"]
+        self.assertEqual(d["scanned"], 4)
+        self.assertEqual(d["hasImjang"], 1)  # 44만 실제 기록 있음 — 빈 {}\/[]/null 은 제외
+
+    def test_empty_condition_and_snapshot_are_not_counted(self):
+        seed = {
+            "user:kakao:" + hx(45): rec(provider="kakao", condition={}, savedSnapshot={}),
+            "user:kakao:" + hx(46): rec(provider="kakao", condition="  ", savedSnapshot=""),
+            "user:google:" + hx(47): rec(provider="google", condition=[], savedSnapshot=[]),
+            "user:google:" + hx(48): rec(
+                provider="google", condition={"cash": 300000000}, savedSnapshot={"cond": {}, "items": {}},
+            ),
+        }
+        res = run_stats(headers=VALID_HEADERS, seed=seed, cfg={"url": BASE_URL + "?include=details"})
+        self.assertEqual(res["status"], 200)
+        d = res["body"]["details"]
+        self.assertEqual(d["scanned"], 4)
+        self.assertEqual(d["hasSavedCondition"], 1)  # 48만
+        self.assertEqual(d["hasSavedSnapshot"], 1)   # 48만
+
     def test_details_stops_reading_at_200_records(self):
         seed = {}
         for i in range(1, 206):
