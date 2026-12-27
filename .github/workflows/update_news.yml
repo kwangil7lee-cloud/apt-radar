@@ -1,0 +1,31 @@
+name: 내집컷 부동산 뉴스 일일 자동 수집
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-news:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout apt-radar repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Fetch real estate news
+        run: python scripts/fetch_news.py --out dist/news.json
+
+      - name: Commit and push dist/news.json when changed
+        run: |
+          git config user.name "jikno20-bot"
+          git config user.email "bot@jikno20.local"
+          git add dist/news.json
+          git diff --staged --quiet || git commit -m "chore: 부동산 뉴스 일일 자동 갱신 (dist/news.json)"
+          git pull --no-edit --rebase origin main
+          git push origin main
