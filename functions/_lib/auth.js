@@ -24,6 +24,7 @@ const SESSION_TTL_SEC = 90 * 86400;
 const STATE_TTL_SEC = 600;
 const MAX_SYNC_BYTES = 64 * 1024;
 const MAX_WATCHLIST = 200;
+const MAX_NICKNAME_CHARS = 7;
 const KAKAO_SCOPE = "profile_nickname";
 const GOOGLE_SCOPE = "openid";
 const HASH_ID_RE = /^[0-9a-f]{32}$/;
@@ -111,6 +112,47 @@ function cleanNickname(v) {
   s = s.replace(/\s+/g, " ").trim();
   if (s.length > 20) s = s.slice(0, 20);
   return s;
+}
+
+// 사용자가 직접 정하는 표시용 닉네임(최대 7자).
+// HTML 태그·제어문자·따옴표는 지우고 NFC 로 맞춘 뒤, 글자 수(코드 포인트)로 7자를 검사한다.
+// 빈 문자열이면 "기본값(카카오 닉네임)으로 되돌리기" 신호로 취급한다.
+function sanitizeCustomNickname(v) {
+  if (typeof v !== "string") return { error: "bad_nickname" };
+  let s = v;
+  if (typeof s.normalize === "function") {
+    try { s = s.normalize("NFC"); } catch (e) {}
+  }
+  s = s.replace(/<[^>]*>/g, "");
+  s = s.replace(/[\u0000-\u001F\u007F\u200B-\u200D\uFEFF]/g, "");
+  s = s.replace(/[<>"'`]/g, "");
+  s = s.replace(/\s+/g, " ").trim();
+  if (!s) return { value: "" };
+  const chars = Array.from(s);
+  if (chars.length > MAX_NICKNAME_CHARS) return { error: "too_long" };
+  return { value: chars.join("") };
+}
+
+function effectiveNickname(customNickname, oauthNickname) {
+  return (typeof customNickname === "string" && customNickname) ? customNickname : (oauthNickname || "");
+}
+
+async function readUserRecord(kv, provider, hashId) {
+  if (!kv) return null;
+  try {
+    const raw = await kv.get(userKvKey(provider, hashId));
+    if (!raw) return null;
+    const rec = JSON.parse(raw);
+    return rec && typeof rec === "object" && !Array.isArray(rec) ? rec : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function customNicknameFromRecord(rec) {
+  if (!rec || typeof rec.customNickname !== "string") return "";
+  const c = sanitizeCustomNickname(rec.customNickname);
+  return c.error ? "" : c.value;
 }
 
 // ── 설정·오리진 ──────────────────────────────────────────────────────────────
@@ -469,8 +511,93 @@ export async function handleMe(request, env) {
   const cookies = parseCookies(request.headers.get("cookie"));
   const sess = await verifySessionToken(cfg, cookies[SESSION_COOKIE] || "");
   if (!sess) return jsonResponse({ loggedIn: false }, 200);
+  const rec = await readUserRecord(env && env.RADAR_EVENTS, sess.p, sess.u);
+  const oauthNickname = typeof sess.n === "string" ? sess.n : "";
+  const customNickname = customNicknameFromRecord(rec);
   return jsonResponse(
-    { loggedIn: true, provider: sess.p, userKey: sess.p + ":" + sess.u, nickname: sess.n || "" },
+    {
+      loggedIn: true,
+      provider: sess.p,
+      userKey: sess.p + ":" + sess.u,
+      nickname: effectiveNickname(customNickname, oauthNickname),
+      customNickname,
+    },
+    200
+  );
+}
+
+// ── 핸들러: POST /api/auth/nickname ─────────────────────────────────────────
+// 로그인 사용자가 표시용 닉네임(최대 7자)을 직접 정한다. 빈 문자열이면 customNickname 을 비워
+// 기본값(카카오 닉네임, 없으면 "계정" 표시)으로 되돌린다.
+export async function handleNickname(request, env) {
+  if (request && request.method && request.method !== "POST") {
+    return jsonResponse({ ok: false, error: "method_not_allowed" }, 405);
+  }
+  const cfg = readConfig(env);
+  if (!cfg.secret) return jsonResponse({ ok: false, error: "not_configured" }, 503);
+  const cookies = parseCookies(request.headers.get("cookie"));
+  const sess = await verifySessionToken(cfg, cookies[SESSION_COOKIE] || "");
+  if (!sess) return jsonResponse({ ok: false, error: "unauthorized" }, 401);
+  if (!sameOrigin(request)) return jsonResponse({ ok: false, error: "bad_origin" }, 403);
+  const kv = env && env.RADAR_EVENTS;
+  if (!kv) return jsonResponse({ ok: false, error: "kv_not_bound" }, 503);
+  let raw = "";
+  try {
+    raw = await request.text();
+  } catch (e) {
+    return jsonResponse({ ok: false, error: "bad_body" }, 400);
+  }
+  if (!raw) return jsonResponse({ ok: false, error: "bad_body" }, 400);
+  if (enc(raw).length > 2048) return jsonResponse({ ok: false, error: "too_large" }, 413);
+  let body = null;
+  try {
+    body = JSON.parse(raw);
+  } catch (e) {
+    return jsonResponse({ ok: false, error: "bad_json" }, 400);
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return jsonResponse({ ok: false, error: "bad_json" }, 400);
+  }
+  const cleaned = sanitizeCustomNickname(body.nickname);
+  if (cleaned.error) return jsonResponse({ ok: false, error: cleaned.error }, 400);
+  const key = userKvKey(sess.p, sess.u);
+  let prevRaw = null;
+  try {
+    prevRaw = await kv.get(key);
+  } catch (e) {
+    return jsonResponse({ ok: false, error: "kv_error" }, 503);
+  }
+  let rec = null;
+  if (prevRaw) {
+    try {
+      const parsed = JSON.parse(prevRaw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) rec = parsed;
+    } catch (e) {
+      rec = null;
+    }
+  }
+  const nowIso = new Date().toISOString();
+  const oauthNickname = typeof sess.n === "string" ? sess.n : "";
+  const next = rec || { v: 1, provider: sess.p, nickname: oauthNickname };
+  next.v = 1;
+  next.provider = sess.p;
+  next.nickname = oauthNickname || (typeof next.nickname === "string" ? next.nickname : "");
+  next.customNickname = cleaned.value;
+  next.updatedAt = nowIso;
+  const serialized = JSON.stringify(next);
+  if (enc(serialized).length > MAX_SYNC_BYTES) return jsonResponse({ ok: false, error: "too_large" }, 413);
+  try {
+    await kv.put(key, serialized);
+  } catch (e) {
+    return jsonResponse({ ok: false, error: "kv_error" }, 503);
+  }
+  return jsonResponse(
+    {
+      ok: true,
+      nickname: effectiveNickname(cleaned.value, next.nickname),
+      customNickname: cleaned.value,
+      updatedAt: nowIso,
+    },
     200
   );
 }
@@ -576,12 +703,14 @@ export async function handleSync(request, env) {
     }
     const res = sanitizeSyncPayload(rec);
     const data = res.data || { condition: null, savedSnapshot: null, watchlist: [], imjang: null };
+    const customNickname = customNicknameFromRecord(rec);
     return jsonResponse(
       {
         ok: true,
         hasData: true,
         provider: sess.p,
-        nickname: sess.n || "",
+        nickname: effectiveNickname(customNickname, sess.n || ""),
+        customNickname,
         updatedAt: rec.updatedAt || null,
         data,
       },
@@ -607,11 +736,15 @@ export async function handleSync(request, env) {
   }
   const parsed = sanitizeSyncPayload(body);
   if (parsed.error) return jsonResponse({ ok: false, error: parsed.error }, 400);
+  // 직접 설정한 닉네임(customNickname)은 백업 저장 때 덮어쓰지 않고 기존 레코드 값 그대로 유지한다.
+  const prevRec = await readUserRecord(kv, sess.p, sess.u);
+  const customNickname = customNicknameFromRecord(prevRec);
   const nowIso = new Date().toISOString();
   const record = {
     v: 1,
     provider: sess.p,
     nickname: sess.n || "",
+    customNickname,
     updatedAt: nowIso,
     condition: parsed.data.condition,
     savedSnapshot: parsed.data.savedSnapshot,

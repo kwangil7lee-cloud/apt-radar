@@ -8873,7 +8873,9 @@ function v2aNetRatePct(a) {
 function v2aUpdLabel() {
   var ds = (typeof window !== "undefined" && window.DATA_DATE) ? String(window.DATA_DATE) : "";
   var m = ds.match(/^(\d{4})\.(\d{1,2})\.(\d{1,2})$/);
-  return m ? ("내 조건 기준 · " + parseInt(m[2], 10) + "/" + parseInt(m[3], 10) + " 08:30 갱신") : "내 조건 기준 · 실데이터 갱신";
+  var base = "내 조건 기준";
+  try { if (typeof v2aAuthNickPrefix === "function") base = v2aAuthNickPrefix(); } catch (e) {}
+  return m ? (base + " · " + parseInt(m[2], 10) + "/" + parseInt(m[3], 10) + " 08:30 갱신") : (base + " · 실데이터 갱신");
 }
 function v2aEsc(s) {
   if (typeof escHtml === "function") return escHtml(s);
@@ -10051,7 +10053,7 @@ function v2aLink(kind) {
 })();
 
 /* ── 선택형 로그인(1단계): 카카오·구글 최소 수집 백업 — /api/auth/providers 가 configured일 때만 UI 노출(미설정·오프라인이면 그대로 숨김) ── */
-var V2A_AUTH = { ready: false, shown: false, configured: false, kakao: false, google: false, loggedIn: false, provider: "", userKey: "", nickname: "", busy: false, modal: false, confirmDelete: false };
+var V2A_AUTH = { ready: false, shown: false, configured: false, kakao: false, google: false, loggedIn: false, provider: "", userKey: "", nickname: "", customNickname: "", busy: false, modal: false, confirmDelete: false };
 var V2A_AUTH_SYNCED_KEY = "naejipcut_auth_synced";
 function v2aAuthEsc(s) { return v2aEsc(s); }
 function v2aAuthLabel(provider) { return provider === "kakao" ? "카카오" : (provider === "google" ? "구글" : ""); }
@@ -10059,6 +10061,9 @@ function v2aAuthEl(id) { try { return document.getElementById(id); } catch (e) {
 function v2aAuthSetHidden(id, hidden) { var el = v2aAuthEl(id); if (el) el.hidden = !!hidden; }
 function v2aAuthToast(msg) { try { if (typeof showAppToast === "function") showAppToast(msg); } catch (e) {} }
 function v2aAuthMsg(text) { var el = v2aAuthEl("v2aAuthMsg"); if (el) el.textContent = text || ""; }
+function v2aAuthNick() { return V2A_AUTH.loggedIn ? String(V2A_AUTH.nickname || "").trim() : ""; }
+function v2aAuthNickPrefix() { var n = v2aAuthNick(); return n ? (n + "님 기준") : "내 조건 기준"; }
+function v2aAuthNickMsg(text, isErr) { var el = v2aAuthEl("v2aAuthNickMsg"); if (el) { el.textContent = text || ""; el.className = "v2a-authm-nick-fb" + (isErr ? " is-err" : ""); } }
 
 function v2aAuthInit() {
   if (V2A_AUTH.ready) return;
@@ -10099,21 +10104,35 @@ function v2aAuthShow(on) {
   if (!on) { V2A_AUTH.modal = false; v2aAuthSetHidden("v2aAuthModal", true); }
   v2aAuthRenderTop();
 }
-// 첫 화면 상단 계정 아이콘: 비로그인=사람 아이콘만, 로그인=제공자(카카오 노랑 · 구글 파랑) 점 배지 + aria-label 갱신
+// 첫 화면 상단 계정 아이콘: 비로그인=사람 아이콘+계정, 로그인=제공자(카카오 노랑 · 구글 파랑) 점 배지 + 닉네임이 있으면 '계정' 대신 닉네임
 function v2aAuthRenderTop() {
   var top = v2aAuthEl("v2aAuthTop");
   if (!top) return;
   var on = !!V2A_AUTH.loggedIn;
   var prov = on ? String(V2A_AUTH.provider || "") : "";
   var known = (prov === "kakao" || prov === "google");
-  top.className = "v2a-auth-top" + (on ? " is-on" : "") + (known ? " is-" + prov : "");
+  var nick = v2aAuthNick();
+  top.className = "v2a-auth-top" + (on ? " is-on" : "") + (known ? " is-" + prov : "") + (nick ? " has-nick" : "");
   var state = on ? (known ? prov : "on") : "off";
   try {
     top.setAttribute("data-auth", state);
-    top.setAttribute("aria-label", on ? ((v2aAuthLabel(prov) || "계정") + " 연결됨 · 계정 관리") : "계정 연동 · 카카오·구글 로그인");
+    top.setAttribute("aria-label", on ? ((nick ? nick + " · " : "") + (v2aAuthLabel(prov) || "계정") + " 연결됨 · 계정 관리") : "계정 연동 · 카카오·구글 로그인");
   } catch (e) {}
+  var lb = v2aAuthEl("v2aAuthTopLb");
+  if (lb) lb.textContent = nick || "계정";
   var dot = v2aAuthEl("v2aAuthTopDot");
   if (dot) dot.hidden = !on;
+}
+// 닉네임이 바뀌면 재방문 히어로 아이브로우('{닉네임}님 기준 · …')와 열려 있는 서브 화면 문구를 다시 맞춘다.
+function v2aAuthRefreshLabels() {
+  var nick = v2aAuthNick();
+  if (V2A_AUTH._nickShown === nick) return;
+  V2A_AUTH._nickShown = nick;
+  var upd = v2aAuthEl("v2aUpdTxt");
+  if (upd && typeof v2aUpdLabel === "function") upd.textContent = v2aUpdLabel();
+  try {
+    if (typeof V2A_ON !== "undefined" && V2A_ON && typeof V2A_VIEW !== "undefined" && V2A_VIEW && V2A_VIEW !== "home" && typeof v2aRenderView === "function") v2aRenderView(V2A_VIEW);
+  } catch (e) {}
 }
 function v2aAuthWhoAmI(justLoggedIn) {
   return fetch("/api/auth/me", { credentials: "same-origin", headers: { accept: "application/json" } })
@@ -10124,17 +10143,18 @@ function v2aAuthWhoAmI(justLoggedIn) {
         V2A_AUTH.provider = String(me.provider || "");
         V2A_AUTH.userKey = String(me.userKey || "");
         V2A_AUTH.nickname = String(me.nickname || "");
+        V2A_AUTH.customNickname = String(me.customNickname || "");
         v2aAuthRender();
         var lastKey = "";
         try { lastKey = localStorage.getItem(V2A_AUTH_SYNCED_KEY) || ""; } catch (e) {}
         if (justLoggedIn || lastKey !== V2A_AUTH.userKey) return v2aAuthInitialSync(justLoggedIn);
       } else {
-        V2A_AUTH.loggedIn = false; V2A_AUTH.provider = ""; V2A_AUTH.userKey = ""; V2A_AUTH.nickname = "";
+        V2A_AUTH.loggedIn = false; V2A_AUTH.provider = ""; V2A_AUTH.userKey = ""; V2A_AUTH.nickname = ""; V2A_AUTH.customNickname = "";
         v2aAuthRender();
       }
       return null;
     })
-    .catch(function() { V2A_AUTH.loggedIn = false; v2aAuthRender(); });
+    .catch(function() { V2A_AUTH.loggedIn = false; V2A_AUTH.nickname = ""; V2A_AUTH.customNickname = ""; v2aAuthRender(); });
 }
 function v2aAuthRender() {
   var box = v2aAuthEl("v2aAuthBox");
@@ -10159,6 +10179,9 @@ function v2aAuthRender() {
   }
   var who = v2aAuthEl("v2aAuthWho");
   if (who) who.textContent = "(" + (v2aAuthLabel(V2A_AUTH.provider) || "연결") + ")";
+  var nickIn = v2aAuthEl("v2aAuthNickInput");
+  if (nickIn) nickIn.value = String(V2A_AUTH.customNickname || "");
+  v2aAuthRefreshLabels();
   v2aAuthRenderTop();
   v2aAuthSetHidden("v2aAuthLoginPane", !!V2A_AUTH.loggedIn);
   v2aAuthSetHidden("v2aAuthLoggedPane", !V2A_AUTH.loggedIn);
@@ -10171,9 +10194,55 @@ function v2aAuthOpen() {
   V2A_AUTH.modal = true;
   V2A_AUTH.confirmDelete = false;
   v2aAuthMsg("");
+  v2aAuthNickMsg("");
   v2aAuthRender();
   v2aAuthSetHidden("v2aAuthModal", false);
   try { if (document.body && document.body.classList) document.body.classList.add("v2a-auth-open"); } catch (e) {}
+}
+// 직접 설정 닉네임 저장(POST /api/auth/nickname). 빈 값이면 기본값(카카오 닉네임)으로 되돌린다.
+// 서버가 돌려준 값만 화면에 반영하고 입력값·피드백은 textContent/value 로만 다룬다.
+function v2aAuthNickKey(e) { if (e && e.key === "Enter") { try { e.preventDefault(); } catch (err) {} v2aAuthNicknameSave(); } }
+function v2aAuthNicknameSave() {
+  if (!V2A_AUTH.loggedIn) return Promise.resolve(false);
+  if (V2A_AUTH.busy) return Promise.resolve(false);
+  var input = v2aAuthEl("v2aAuthNickInput");
+  var raw = (input && typeof input.value === "string") ? input.value : "";
+  var val = raw.replace(/\s+/g, " ").trim();
+  if (Array.from(val).length > 7) { v2aAuthNickMsg("7자까지 쓸 수 있어요", true); return Promise.resolve(false); }
+  V2A_AUTH.busy = true;
+  v2aAuthNickMsg("저장 중…");
+  return fetch("/api/auth/nickname", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify({ nickname: val })
+  })
+    .then(function(res) {
+      if (res && res.status === 401) {
+        V2A_AUTH.loggedIn = false; V2A_AUTH.provider = ""; V2A_AUTH.userKey = ""; V2A_AUTH.nickname = ""; V2A_AUTH.customNickname = "";
+        throw new Error("unauthorized");
+      }
+      if (res && res.status === 400) throw new Error("too_long");
+      if (!res || !res.ok) throw new Error("bad_status");
+      return res.json();
+    })
+    .then(function(j) {
+      if (!j || !j.ok) throw new Error("bad_result");
+      V2A_AUTH.busy = false;
+      V2A_AUTH.customNickname = String(j.customNickname || "");
+      V2A_AUTH.nickname = String(j.nickname || "");
+      v2aAuthRender();
+      v2aAuthNickMsg(V2A_AUTH.customNickname ? "저장했어요" : "기본 닉네임으로 되돌렸어요");
+      return true;
+    })
+    .catch(function(err) {
+      V2A_AUTH.busy = false;
+      var code = (err && err.message) || "";
+      if (code === "too_long") v2aAuthNickMsg("7자까지 쓸 수 있어요", true);
+      else if (code === "unauthorized") { v2aAuthRender(); v2aAuthNickMsg("다시 로그인해 주세요", true); }
+      else v2aAuthNickMsg("저장하지 못했어요. 잠시 후 다시 시도해 주세요", true);
+      return false;
+    });
 }
 function v2aAuthClose() {
   V2A_AUTH.modal = false;
@@ -10359,7 +10428,7 @@ function v2aAuthLogout() {
   fetch("/api/auth/logout", { method: "POST", credentials: "same-origin", headers: { accept: "application/json" } })
     .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
     .then(function() {
-      V2A_AUTH.busy = false; V2A_AUTH.loggedIn = false; V2A_AUTH.provider = ""; V2A_AUTH.userKey = ""; V2A_AUTH.nickname = "";
+      V2A_AUTH.busy = false; V2A_AUTH.loggedIn = false; V2A_AUTH.provider = ""; V2A_AUTH.userKey = ""; V2A_AUTH.nickname = ""; V2A_AUTH.customNickname = "";
       v2aAuthUnmarkSynced();
       v2aAuthMsg("로그아웃했어요. 이 기기에 저장된 조건은 그대로예요");
       v2aAuthRender();
@@ -10375,7 +10444,7 @@ function v2aAuthDeleteYes() {
   fetch("/api/auth/account", { method: "DELETE", credentials: "same-origin", headers: { accept: "application/json" } })
     .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
     .then(function() {
-      V2A_AUTH.busy = false; V2A_AUTH.loggedIn = false; V2A_AUTH.provider = ""; V2A_AUTH.userKey = ""; V2A_AUTH.nickname = ""; V2A_AUTH.confirmDelete = false;
+      V2A_AUTH.busy = false; V2A_AUTH.loggedIn = false; V2A_AUTH.provider = ""; V2A_AUTH.userKey = ""; V2A_AUTH.nickname = ""; V2A_AUTH.customNickname = ""; V2A_AUTH.confirmDelete = false;
       v2aAuthUnmarkSynced();
       v2aAuthMsg("서버에 백업된 데이터를 지우고 연결을 해제했어요");
       v2aAuthToast("연결을 해제하고 서버 백업을 지웠어요");
@@ -10589,7 +10658,7 @@ def build_v2a_home_html(n_items, t):
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.2" r="3.6"/><path d="M4.8 19.4c.9-3.3 3.7-5.1 7.2-5.1s6.3 1.8 7.2 5.1"/></svg>
             <span class="v2a-auth-dot" id="v2aAuthTopDot" hidden></span>
           </span>
-          <span class="v2a-auth-lb">계정</span>
+          <span class="v2a-auth-lb" id="v2aAuthTopLb">계정</span>
         </button>
         {v2a_year_badge_html()}
       </div>
@@ -10856,6 +10925,15 @@ def build_v2a_views_html(n_items=0):
       <div class="v2a-authm-kick">백업 연결</div>
       <h3 class="v2a-authm-t">연결됨 <span id="v2aAuthWho"></span></h3>
       <p class="v2a-authm-d">조건·관심 단지·임장 기록을 이 계정에 백업했어요. 다른 기기에서 로그인하면 그대로 이어서 볼 수 있어요.</p>
+      <!-- 직접 설정 닉네임(최대 7자): 저장하면 상단 계정 알약과 재방문 홈 '닉네임님 기준'에 표시된다 -->
+      <div class="v2a-authm-nick">
+        <label class="v2a-authm-nick-lb" for="v2aAuthNickInput">닉네임 <span>(최대 7자)</span></label>
+        <div class="v2a-authm-nick-row">
+          <input type="text" class="v2a-authm-nick-in" id="v2aAuthNickInput" name="nickname" maxlength="7" placeholder="예: 직노" autocomplete="nickname" enterkeyhint="done" aria-label="닉네임 (최대 7자)" onkeydown="v2aAuthNickKey(event)">
+          <button type="button" class="v2a-auth-act v2a-auth-nick-save" id="v2aAuthNickSave" onclick="v2aAuthNicknameSave()">저장</button>
+        </div>
+        <div class="v2a-authm-nick-fb" id="v2aAuthNickMsg" role="status" aria-live="polite"></div>
+      </div>
       <div class="v2a-authm-row">
         <button type="button" class="v2a-auth-act v2a-auth-strong" id="v2aAuthPushBtn" onclick="v2aAuthPush('manual')">지금 백업</button>
         <button type="button" class="v2a-auth-act" id="v2aAuthPullBtn" onclick="v2aAuthPull()">불러오기</button>
@@ -11132,10 +11210,22 @@ V2A_CSS = r'''
     #v2aAuthTop { gap: 3px; padding: 0 8px 0 7px; font-size: 10.5px; }
     #v2aAuthTop.is-on { gap: 5px; }
     #v2aAuthTop > span:first-child, #v2aAuthTop svg { width: 16px; height: 16px; }
+    /* 로그인 닉네임이 알약에 들어와도 '내집컷' 워드마크가 줄바꿈·잘림 없이 남는 만큼만 닉네임 폭 허용(나머지 말줍임) */
+    #v2aAuthTop.has-nick .v2a-auth-lb { max-width: calc(100vw - 345px); }
+  }
+  @media (max-width: 375px) {
+    #v2aAuthTop.has-nick .v2a-auth-lb { max-width: calc(100vw - 346px); }
+  }
+  @media (max-width: 360px) {
+    #v2aAuthTop.has-nick .v2a-auth-lb { max-width: calc(100vw - 338px); }
   }
   /* 계정 아이콘이 헤더에 들어오면 휴대폰 폭(≤445px)에서는 로고 옆 작은 태그라인을 접어 '내집컷' 워드마크·계정·배지가 한 줄에 깔끔히 들어가게 한다(아래 '오늘의 변동' 칩이 같은 안내를 보여 줌) */
   @media (max-width: 445px) {
     body.v2a-auth-ready .v2a-sub { display: none; }
+  }
+  /* 401~445px: 2027 배지가 기본 크기라 닉네임 알약에 허용되는 폭이 가장 좁다 */
+  @media (min-width: 401px) and (max-width: 445px) {
+    #v2aAuthTop.has-nick .v2a-auth-lb { max-width: calc(100vw - 371px); }
   }
   /* 320~340px 아주 좁은 폭: 계정 아이콘은 사람 아이콘만(라벨은 aria-label로 유지 · 34×36 터치 타깃) 두고 2027 배지의 미니 양을 접어 워드마크가 잘리지 않게 한다 */
   @media (max-width: 340px) {
@@ -11144,6 +11234,9 @@ V2A_CSS = r'''
     #v2aAuthTop .v2a-auth-lb { display: none; }
     .v2a-year .v2a-ram { display: none; }
   }
+
+  /* 첫 화면 헤더 계정 알약 라벨: 로그인 닉네임이 들어오면 길어질 수 있어 말줄임(…) 처리. (42행 블록 밖에 둔다 — 새 화면 클래스 충돌 검사 대상 아님) */
+  .v2a-auth-lb { display: inline-block; max-width: 7.4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 
   /* ══ V2A 전용 서브 화면(42행): body[data-v2a-view] 상태 머신 · ← 홈 고정 상단 바 ══ */
   #v2aSub { display: none; }
@@ -11447,6 +11540,17 @@ V2A_CSS = r'''
   .v2a-auth-top.is-on .v2a-auth-ico { color: #9C7B3C; }
   .v2a-auth-top.is-kakao .v2a-auth-dot { background: #FEE500; }
   .v2a-auth-top.is-google .v2a-auth-dot { background: #4285F4; }
+  .v2a-authm-nick { margin-top: 14px; padding: 12px 12px 10px; border-radius: 16px; border: 1px solid rgba(15, 27, 45, .1); background: rgba(255, 253, 248, .85); }
+  .v2a-authm-nick-lb { display: block; font-size: 11.5px; font-weight: 800; letter-spacing: -0.1px; color: #5A431B; }
+  .v2a-authm-nick-lb span { font-weight: 700; color: #8A7A5E; }
+  .v2a-authm-nick-row { display: flex; gap: 8px; margin-top: 7px; }
+  .v2a-authm-nick-in { flex: 1 1 auto; min-width: 0; height: 46px; padding: 0 13px; border-radius: 12px; border: 1px solid rgba(15, 27, 45, .16); background: #FFFFFF; color: #0F1B2D; font-family: inherit; font-size: 15px; font-weight: 800; letter-spacing: -0.2px; outline: none; -webkit-appearance: none; }
+  .v2a-authm-nick-in::placeholder { color: #9AA3B0; font-weight: 600; }
+  .v2a-authm-nick-in:focus { border-color: rgba(156, 123, 60, .75); box-shadow: 0 0 0 3px rgba(216, 184, 120, .22); }
+  .v2a-auth-nick-save { flex: 0 0 auto; min-width: 74px; padding: 0 14px; height: 46px; border-color: rgba(15, 27, 45, .9); background: linear-gradient(180deg, #1B2E48 0%, #101D32 100%); color: #F0D9A8; }
+  .v2a-authm-nick-fb { min-height: 16px; margin-top: 6px; font-size: 11.5px; font-weight: 800; color: #3E6B4A; line-height: 1.4; }
+  .v2a-authm-nick-fb.is-err { color: #A4452A; }
+  .v2a-authm-nick-fb:empty { display: none; }
   .v2a-authbox { margin-top: 14px; padding: 14px 14px 13px; border-radius: 20px; border: 1px solid rgba(15, 27, 45, .1); background: linear-gradient(180deg, #FFFDF8 0%, #FBF5E9 100%); box-shadow: 0 10px 22px -18px rgba(15, 27, 45, .35), inset 0 1px 0 rgba(255, 255, 255, .85); }
   .v2a-authbox[hidden] { display: none; }
   .v2a-authbox-hd { display: flex; flex-direction: column; gap: 3px; }
@@ -14141,6 +14245,7 @@ def build_privacy_html():
       <tr><th>카카오로 연결</th><td>카카오가 알려 주는 고유 회원번호를 서버에서만 <b>HMAC 해시</b>로 바꿔 저장(원본 번호는 저장하지 않음) · 닉네임(선택, 받아올 수 있을 때만)</td></tr>
       <tr><th>구글로 연결</th><td>구글 고유 식별자(sub)의 <b>HMAC 해시</b>만 저장(원본·이메일·이름은 저장하지 않음)</td></tr>
       <tr><th>백업 데이터<br>(로그인한 경우만)</th><td>내 현금·연봉 등 내 조건, 저장 시점의 가격 스냅샷, 관심 단지 목록, 임장 기록(현장 체크·메모)</td></tr>
+      <tr><th>직접 설정 닉네임<br>(선택)</th><td>로그인한 사용자가 계정 화면에서 직접 정한 표시용 닉네임(최대 7자). 상단 계정 알약과 첫 화면에만 표시되며, 비워 두면 카카오 닉네임 또는 '계정'으로 표시합니다.</td></tr>
       <tr><th>받지 않는 것</th><td><b>이메일, 전화번호, 이름, 위치, 연락처, 결제 정보, 광고 식별자</b>는 요청하거나 저장하지 않습니다.</td></tr>
     </table>
   </section>
@@ -14184,7 +14289,7 @@ def build_privacy_html():
 
   <section class="pv-card">
     <h2><span>7</span>이용자의 권리</h2>
-    <p>로그인은 선택이며, 로그인하지 않아도 모든 기능을 그대로 쓸 수 있습니다. <b>불러오기</b>로 서버에 저장된 내 데이터를 확인하고, <b>로그아웃</b>·<b>연결 해제(탈퇴)</b>로 언제든 연결을 끊거나 서버 데이터를 삭제할 수 있습니다.</p>
+    <p>로그인은 선택이며, 로그인하지 않아도 모든 기능을 그대로 쓸 수 있습니다. <b>불러오기</b>로 서버에 저장된 내 데이터를 확인하고, <b>로그아웃</b>·<b>연결 해제(탈퇴)</b>로 언제든 연결을 끊거나 서버 데이터를 삭제할 수 있습니다. 직접 설정한 닉네임은 계정 화면에서 언제든 바꾸거나 비워서 되돌릴 수 있습니다.</p>
   </section>
 
   <section class="pv-card">

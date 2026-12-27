@@ -31,7 +31,8 @@ KV 바인딩은 기존 **`RADAR_EVENTS`** 를 그대로 재사용한다(새 바�
 | `GET /api/auth/providers` | `{ kakao, google, configured }` — 시크릿·클라이언트 ID 값은 내보내지 않는다. |
 | `GET /api/auth/kakao/start` · `/callback` | OAuth 2.0 인가 코드 + `state` CSRF(HttpOnly 쿠키) 검증 → 서명 세션 쿠키 → `/` 로 이동 |
 | `GET /api/auth/google/start` · `/callback` | 같음 (`scope=openid`, `id_token`의 `aud`·`iss`·`exp`·`sub` 확인) |
-| `GET /api/auth/me` | 로그인 시 `{ loggedIn:true, provider, userKey, nickname }`, 아니면 `{ loggedIn:false }` |
+| `GET /api/auth/me` | 로그인 시 `{ loggedIn:true, provider, userKey, nickname, customNickname }`, 아니면 `{ loggedIn:false }`. `nickname`은 직접 설정한 닉네임이 있으면 그것, 없으면 카카오 닉네임(둘 다 없으면 빈 문자열) |
+| `POST /api/auth/nickname` | 로그인 사용자가 표시용 `{ nickname }`(공백 trim 후 최대 7자, `Array.from` 글자 수 기준)을 직접 설정 — 401(미로그인) · 403(교차 출처) · 400(8자 이상 `too_long`·형식 오류) · HTML 태그·제어문자 제거 · 빈 문자열은 초기화(카카오 닉네임 fallback) |
 | `POST /api/auth/logout` | 세션 쿠키 삭제(백업 데이터는 유지) |
 | `DELETE /api/auth/account` | 회원 탈퇴 — KV `user:{provider}:{hashId}` 삭제 + 세션 쿠키 삭제 |
 | `GET /api/me/sync` | 로그인 사용자의 백업 데이터 조회 |
@@ -40,7 +41,7 @@ KV 바인딩은 기존 **`RADAR_EVENTS`** 를 그대로 재사용한다(새 바�
 ## 저장 구조
 
 - KV 키: `user:{provider}:{hashId}` — `hashId`는 제공자 고유 ID 원문의 `AUTH_SESSION_SECRET` 키 HMAC-SHA256 해시 앞 32자다(원본 ID는 저장하지 않음).
-- 값(JSON): `{ v:1, provider, nickname, updatedAt, condition, savedSnapshot, watchlist, imjang }`
+- 값(JSON): `{ v:1, provider, nickname, customNickname, updatedAt, condition, savedSnapshot, watchlist, imjang }` — `customNickname`은 사용자가 직접 정한 닉네임(최대 7자). `/api/me/sync` POST는 기존 `customNickname`을 덮어쓰지 않고 그대로 유지한다.
 - 쿠키: `naejipcut_session`(90일, HttpOnly·Secure·SameSite=Lax), `naejipcut_oauth_state`(10분, Path=/api/auth, HttpOnly·Secure·SameSite=Lax)
 - `functions/_lib/auth.js` 가 공용 모듈, `functions/api/auth/*`, `functions/api/me/sync.js` 는 얇은 라우트 핸들러다.
 
@@ -48,5 +49,6 @@ KV 바인딩은 기존 **`RADAR_EVENTS`** 를 그대로 재사용한다(새 바�
 
 - 로그인 진입 UI는 `/api/auth/providers` 가 `configured:true` 일 때만 보인다(미설정 시 HTML은 `hidden` 그대로 → 라이브 영향 0).
 - 첫 화면(`#v2aHome`)은 상단 헤더 우측(돋보기 옆)의 작은 **계정** 아이콘 버튼(`#v2aAuthTop`)으로 로그인·백업을 연다 — 헤더 44px 높이를 늘리지 않고, 비로그인은 사람 아이콘 + `계정` 라벨, 로그인 상태는 카카오 노란 점(`#FEE500`)·구글 파랑 점(`#4285F4`) 배지가 붙는다. 누르면 같은 `#v2aAuthModal` 바텀시트가 열린다.
+- 로그인 상태에서 닉네임(직접 설정값 또는 카카오 닉네임)이 있으면 상단 알약 라벨이 `계정` 대신 닉네임으로 바뀌고(390px 이하에서는 `max-width` + ellipsis로 배지와 겹치지 않게), 저장 후 재방문 홈의 히어로 아이브로우는 `내 조건 기준 · 12/27 08:30 갱신` → `{닉네임}님 기준 · 12/27 08:30 갱신` 으로 표시된다. 연결됨 패널의 `닉네임 (최대 7자)` 입력칸 + `저장` 버튼으로 직접 정할 수 있고, 빈 값으로 저장하면 기본값으로 되돌아간다. 닉네임은 항상 `textContent`/`value`로만 그린다(XSS 방지).
 - 그 밖에는 **내 정보 입력(input) 화면 하단**의 로그인 카드와 **오늘의 변동(changes) · 관심 단지(watch) 화면 상단 얇은 바**의 `다른 기기에서도 이어보기 · 백업` 버튼이 있다.
 - 개인정보처리방침: `/privacy.html` (`build_site.py` 의 `build_privacy_html()` 이 매일 빌드에서 `dist/privacy.html` 로 생성).

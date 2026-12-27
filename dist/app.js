@@ -4764,7 +4764,9 @@ function v2aNetRatePct(a) {
 function v2aUpdLabel() {
   var ds = (typeof window !== "undefined" && window.DATA_DATE) ? String(window.DATA_DATE) : "";
   var m = ds.match(/^(\d{4})\.(\d{1,2})\.(\d{1,2})$/);
-  return m ? ("내 조건 기준 · " + parseInt(m[2], 10) + "/" + parseInt(m[3], 10) + " 08:30 갱신") : "내 조건 기준 · 실데이터 갱신";
+  var base = "내 조건 기준";
+  try { if (typeof v2aAuthNickPrefix === "function") base = v2aAuthNickPrefix(); } catch (e) {}
+  return m ? (base + " · " + parseInt(m[2], 10) + "/" + parseInt(m[3], 10) + " 08:30 갱신") : (base + " · 실데이터 갱신");
 }
 function v2aEsc(s) {
   if (typeof escHtml === "function") return escHtml(s);
@@ -5942,7 +5944,7 @@ function v2aLink(kind) {
 })();
 
 /* ── 선택형 로그인(1단계): 카카오·구글 최소 수집 백업 — /api/auth/providers 가 configured일 때만 UI 노출(미설정·오프라인이면 그대로 숨김) ── */
-var V2A_AUTH = { ready: false, shown: false, configured: false, kakao: false, google: false, loggedIn: false, provider: "", userKey: "", nickname: "", busy: false, modal: false, confirmDelete: false };
+var V2A_AUTH = { ready: false, shown: false, configured: false, kakao: false, google: false, loggedIn: false, provider: "", userKey: "", nickname: "", customNickname: "", busy: false, modal: false, confirmDelete: false };
 var V2A_AUTH_SYNCED_KEY = "naejipcut_auth_synced";
 function v2aAuthEsc(s) { return v2aEsc(s); }
 function v2aAuthLabel(provider) { return provider === "kakao" ? "카카오" : (provider === "google" ? "구글" : ""); }
@@ -5950,6 +5952,9 @@ function v2aAuthEl(id) { try { return document.getElementById(id); } catch (e) {
 function v2aAuthSetHidden(id, hidden) { var el = v2aAuthEl(id); if (el) el.hidden = !!hidden; }
 function v2aAuthToast(msg) { try { if (typeof showAppToast === "function") showAppToast(msg); } catch (e) {} }
 function v2aAuthMsg(text) { var el = v2aAuthEl("v2aAuthMsg"); if (el) el.textContent = text || ""; }
+function v2aAuthNick() { return V2A_AUTH.loggedIn ? String(V2A_AUTH.nickname || "").trim() : ""; }
+function v2aAuthNickPrefix() { var n = v2aAuthNick(); return n ? (n + "님 기준") : "내 조건 기준"; }
+function v2aAuthNickMsg(text, isErr) { var el = v2aAuthEl("v2aAuthNickMsg"); if (el) { el.textContent = text || ""; el.className = "v2a-authm-nick-fb" + (isErr ? " is-err" : ""); } }
 
 function v2aAuthInit() {
   if (V2A_AUTH.ready) return;
@@ -5990,21 +5995,35 @@ function v2aAuthShow(on) {
   if (!on) { V2A_AUTH.modal = false; v2aAuthSetHidden("v2aAuthModal", true); }
   v2aAuthRenderTop();
 }
-// 첫 화면 상단 계정 아이콘: 비로그인=사람 아이콘만, 로그인=제공자(카카오 노랑 · 구글 파랑) 점 배지 + aria-label 갱신
+// 첫 화면 상단 계정 아이콘: 비로그인=사람 아이콘+계정, 로그인=제공자(카카오 노랑 · 구글 파랑) 점 배지 + 닉네임이 있으면 '계정' 대신 닉네임
 function v2aAuthRenderTop() {
   var top = v2aAuthEl("v2aAuthTop");
   if (!top) return;
   var on = !!V2A_AUTH.loggedIn;
   var prov = on ? String(V2A_AUTH.provider || "") : "";
   var known = (prov === "kakao" || prov === "google");
-  top.className = "v2a-auth-top" + (on ? " is-on" : "") + (known ? " is-" + prov : "");
+  var nick = v2aAuthNick();
+  top.className = "v2a-auth-top" + (on ? " is-on" : "") + (known ? " is-" + prov : "") + (nick ? " has-nick" : "");
   var state = on ? (known ? prov : "on") : "off";
   try {
     top.setAttribute("data-auth", state);
-    top.setAttribute("aria-label", on ? ((v2aAuthLabel(prov) || "계정") + " 연결됨 · 계정 관리") : "계정 연동 · 카카오·구글 로그인");
+    top.setAttribute("aria-label", on ? ((nick ? nick + " · " : "") + (v2aAuthLabel(prov) || "계정") + " 연결됨 · 계정 관리") : "계정 연동 · 카카오·구글 로그인");
   } catch (e) {}
+  var lb = v2aAuthEl("v2aAuthTopLb");
+  if (lb) lb.textContent = nick || "계정";
   var dot = v2aAuthEl("v2aAuthTopDot");
   if (dot) dot.hidden = !on;
+}
+// 닉네임이 바뀌면 재방문 히어로 아이브로우('{닉네임}님 기준 · …')와 열려 있는 서브 화면 문구를 다시 맞춘다.
+function v2aAuthRefreshLabels() {
+  var nick = v2aAuthNick();
+  if (V2A_AUTH._nickShown === nick) return;
+  V2A_AUTH._nickShown = nick;
+  var upd = v2aAuthEl("v2aUpdTxt");
+  if (upd && typeof v2aUpdLabel === "function") upd.textContent = v2aUpdLabel();
+  try {
+    if (typeof V2A_ON !== "undefined" && V2A_ON && typeof V2A_VIEW !== "undefined" && V2A_VIEW && V2A_VIEW !== "home" && typeof v2aRenderView === "function") v2aRenderView(V2A_VIEW);
+  } catch (e) {}
 }
 function v2aAuthWhoAmI(justLoggedIn) {
   return fetch("/api/auth/me", { credentials: "same-origin", headers: { accept: "application/json" } })
@@ -6015,17 +6034,18 @@ function v2aAuthWhoAmI(justLoggedIn) {
         V2A_AUTH.provider = String(me.provider || "");
         V2A_AUTH.userKey = String(me.userKey || "");
         V2A_AUTH.nickname = String(me.nickname || "");
+        V2A_AUTH.customNickname = String(me.customNickname || "");
         v2aAuthRender();
         var lastKey = "";
         try { lastKey = localStorage.getItem(V2A_AUTH_SYNCED_KEY) || ""; } catch (e) {}
         if (justLoggedIn || lastKey !== V2A_AUTH.userKey) return v2aAuthInitialSync(justLoggedIn);
       } else {
-        V2A_AUTH.loggedIn = false; V2A_AUTH.provider = ""; V2A_AUTH.userKey = ""; V2A_AUTH.nickname = "";
+        V2A_AUTH.loggedIn = false; V2A_AUTH.provider = ""; V2A_AUTH.userKey = ""; V2A_AUTH.nickname = ""; V2A_AUTH.customNickname = "";
         v2aAuthRender();
       }
       return null;
     })
-    .catch(function() { V2A_AUTH.loggedIn = false; v2aAuthRender(); });
+    .catch(function() { V2A_AUTH.loggedIn = false; V2A_AUTH.nickname = ""; V2A_AUTH.customNickname = ""; v2aAuthRender(); });
 }
 function v2aAuthRender() {
   var box = v2aAuthEl("v2aAuthBox");
@@ -6050,6 +6070,9 @@ function v2aAuthRender() {
   }
   var who = v2aAuthEl("v2aAuthWho");
   if (who) who.textContent = "(" + (v2aAuthLabel(V2A_AUTH.provider) || "연결") + ")";
+  var nickIn = v2aAuthEl("v2aAuthNickInput");
+  if (nickIn) nickIn.value = String(V2A_AUTH.customNickname || "");
+  v2aAuthRefreshLabels();
   v2aAuthRenderTop();
   v2aAuthSetHidden("v2aAuthLoginPane", !!V2A_AUTH.loggedIn);
   v2aAuthSetHidden("v2aAuthLoggedPane", !V2A_AUTH.loggedIn);
@@ -6062,9 +6085,55 @@ function v2aAuthOpen() {
   V2A_AUTH.modal = true;
   V2A_AUTH.confirmDelete = false;
   v2aAuthMsg("");
+  v2aAuthNickMsg("");
   v2aAuthRender();
   v2aAuthSetHidden("v2aAuthModal", false);
   try { if (document.body && document.body.classList) document.body.classList.add("v2a-auth-open"); } catch (e) {}
+}
+// 직접 설정 닉네임 저장(POST /api/auth/nickname). 빈 값이면 기본값(카카오 닉네임)으로 되돌린다.
+// 서버가 돌려준 값만 화면에 반영하고 입력값·피드백은 textContent/value 로만 다룬다.
+function v2aAuthNickKey(e) { if (e && e.key === "Enter") { try { e.preventDefault(); } catch (err) {} v2aAuthNicknameSave(); } }
+function v2aAuthNicknameSave() {
+  if (!V2A_AUTH.loggedIn) return Promise.resolve(false);
+  if (V2A_AUTH.busy) return Promise.resolve(false);
+  var input = v2aAuthEl("v2aAuthNickInput");
+  var raw = (input && typeof input.value === "string") ? input.value : "";
+  var val = raw.replace(/\s+/g, " ").trim();
+  if (Array.from(val).length > 7) { v2aAuthNickMsg("7자까지 쓸 수 있어요", true); return Promise.resolve(false); }
+  V2A_AUTH.busy = true;
+  v2aAuthNickMsg("저장 중…");
+  return fetch("/api/auth/nickname", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify({ nickname: val })
+  })
+    .then(function(res) {
+      if (res && res.status === 401) {
+        V2A_AUTH.loggedIn = false; V2A_AUTH.provider = ""; V2A_AUTH.userKey = ""; V2A_AUTH.nickname = ""; V2A_AUTH.customNickname = "";
+        throw new Error("unauthorized");
+      }
+      if (res && res.status === 400) throw new Error("too_long");
+      if (!res || !res.ok) throw new Error("bad_status");
+      return res.json();
+    })
+    .then(function(j) {
+      if (!j || !j.ok) throw new Error("bad_result");
+      V2A_AUTH.busy = false;
+      V2A_AUTH.customNickname = String(j.customNickname || "");
+      V2A_AUTH.nickname = String(j.nickname || "");
+      v2aAuthRender();
+      v2aAuthNickMsg(V2A_AUTH.customNickname ? "저장했어요" : "기본 닉네임으로 되돌렸어요");
+      return true;
+    })
+    .catch(function(err) {
+      V2A_AUTH.busy = false;
+      var code = (err && err.message) || "";
+      if (code === "too_long") v2aAuthNickMsg("7자까지 쓸 수 있어요", true);
+      else if (code === "unauthorized") { v2aAuthRender(); v2aAuthNickMsg("다시 로그인해 주세요", true); }
+      else v2aAuthNickMsg("저장하지 못했어요. 잠시 후 다시 시도해 주세요", true);
+      return false;
+    });
 }
 function v2aAuthClose() {
   V2A_AUTH.modal = false;
@@ -6250,7 +6319,7 @@ function v2aAuthLogout() {
   fetch("/api/auth/logout", { method: "POST", credentials: "same-origin", headers: { accept: "application/json" } })
     .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
     .then(function() {
-      V2A_AUTH.busy = false; V2A_AUTH.loggedIn = false; V2A_AUTH.provider = ""; V2A_AUTH.userKey = ""; V2A_AUTH.nickname = "";
+      V2A_AUTH.busy = false; V2A_AUTH.loggedIn = false; V2A_AUTH.provider = ""; V2A_AUTH.userKey = ""; V2A_AUTH.nickname = ""; V2A_AUTH.customNickname = "";
       v2aAuthUnmarkSynced();
       v2aAuthMsg("로그아웃했어요. 이 기기에 저장된 조건은 그대로예요");
       v2aAuthRender();
@@ -6266,7 +6335,7 @@ function v2aAuthDeleteYes() {
   fetch("/api/auth/account", { method: "DELETE", credentials: "same-origin", headers: { accept: "application/json" } })
     .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
     .then(function() {
-      V2A_AUTH.busy = false; V2A_AUTH.loggedIn = false; V2A_AUTH.provider = ""; V2A_AUTH.userKey = ""; V2A_AUTH.nickname = ""; V2A_AUTH.confirmDelete = false;
+      V2A_AUTH.busy = false; V2A_AUTH.loggedIn = false; V2A_AUTH.provider = ""; V2A_AUTH.userKey = ""; V2A_AUTH.nickname = ""; V2A_AUTH.customNickname = ""; V2A_AUTH.confirmDelete = false;
       v2aAuthUnmarkSynced();
       v2aAuthMsg("서버에 백업된 데이터를 지우고 연결을 해제했어요");
       v2aAuthToast("연결을 해제하고 서버 백업을 지웠어요");
