@@ -453,10 +453,10 @@ document.addEventListener("keydown", function(e) {
 var curView = "FILTER";
 var curMode = "LIVE";
 var curRegion = "ALL";
-var curCash = 30000;
+var curCash = 20000; // 디폴트 효과: 가장 흔한 조건(현금 2억 · 연봉 6천 · 전국)을 미리 채운 상태로 시작
 var curHouses = 1;
 var curFirstHome = 0; // 1이면 생애최초 무주택 구입 (houses는 1로 고정)
-var curIncome = 10000;
+var curIncome = 6000;
 var curNetMonthly = 0;
 var curGoal = "MAX";
 var showLimit = 25;
@@ -524,13 +524,13 @@ function restoreFilterState() {
     curSggs = __sggParsed.sort();
     // URL 쿼리가 명시돼 있으면 localStorage 저장 조건보다 우선 적용한다 (cash=0도 그대로 인정)
     var cashRaw = params.get("cash");
-    if (cashRaw === null || cashRaw === "") cashRaw = (saved.cash !== undefined && saved.cash !== null) ? String(saved.cash) : "30000";
+    if (cashRaw === null || cashRaw === "") cashRaw = (saved.cash !== undefined && saved.cash !== null) ? String(saved.cash) : "20000";
     var pCash = parseInt(cashRaw, 10);
-    curCash = (isNaN(pCash) || pCash < 0) ? 30000 : pCash;
+    curCash = (isNaN(pCash) || pCash < 0) ? 20000 : pCash;
     var rawGoal = params.get("goal") || saved.goal || "MAX";
     curGoal = (["MAX", "REBOUND", "BARGAIN", "SURGE", "SAFE", "NEWBIG"].indexOf(rawGoal) === -1) ? "MAX" : rawGoal;
     var incRaw = params.get("inc");
-    if (incRaw === null) incRaw = (saved.inc !== undefined && saved.inc !== null) ? String(saved.inc) : "10000";
+    if (incRaw === null) incRaw = (saved.inc !== undefined && saved.inc !== null) ? String(saved.inc) : "6000";
     var pInc = parseInt(incRaw, 10);
     if (!isNaN(pInc) && pInc >= 0) curIncome = pInc;
     var pNet = parseInt(params.get("net") || saved.net || "0", 10);
@@ -1185,7 +1185,7 @@ function expandFilterPanel() {
 function showLandingGuide() {
   var g = document.getElementById("landingGuide");
   if (!g) return;
-  // 저장 조건이 없는 첫 방문이면 지금 아래 등급표는 입력한 적 없는 기본 조건(현금 3억·연봉 1억) 예시다 — 내 조건을 넣어야 할 이유를 분명히 밝힌다
+  // 저장 조건이 없는 첫 방문이면 지금 아래 등급표는 입력한 적 없는 기본 조건(현금 2억·연봉 6천) 예시다 — 내 조건을 넣어야 할 이유를 분명히 밝힌다
   var hasSaved = false;
   try { hasSaved = !!(typeof localStorage !== "undefined" && localStorage.getItem("jikno_filter_state")); } catch (e) {}
   var ex = document.getElementById("landingGuideExample");
@@ -1485,7 +1485,7 @@ function onCustomCashInput() {
 }
 
 function onCustomRangeInput() {
-  var v = parseInt(document.getElementById("cashRange").value, 10) || 30000;
+  var v = parseInt(document.getElementById("cashRange").value, 10) || 20000;
   document.getElementById("cashNum").value = v;
   onCustomCashInput();
 }
@@ -4090,7 +4090,7 @@ function downloadCardImage() {
     ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
     ctx.stroke();
 
-    var cashNow = (typeof curCash !== "undefined") ? Number(curCash) : 30000;
+    var cashNow = (typeof curCash !== "undefined") ? Number(curCash) : 20000;
     var verdict = "내 보유 현금(" + fmtCardEok(cashNow) + ") 기준 ";
     if (reqCash < 0) verdict += "토허제·규제지역으로 전세 승계 매수가 제한됩니다.";
     else if (reqCash <= cashNow) verdict += "실부담금 충족! 예산 내 매수 가능한 단지입니다.";
@@ -4715,7 +4715,8 @@ if (__thrEl && __thrEl.addEventListener) {
    42행: 도크 4개는 body[data-v2a-view] 전용 화면(home | buy | survive | input | card)으로만 열고,
    모든 서브 화면에 ← 홈(#v2aSubBar) 고정 · history.pushState/popstate 로 폰 물리 뒤로가기도 홈 복귀.
    43행: 단지 검색(search) · 관심 단지(watch) · 건의하기(feedback) 전용 화면과 홈 돋보기 · 하단 관심/임장/건의 · 1회성 업데이트 칩.
-   45행: 오늘의 변동(changes) — 홈 작은 칩 + 전용 화면. 저장 스냅샷(jikno_saved_condition.items·snap)과 오늘 데이터를 비교해 어제와 달라진 단지만 보여 준다(거짓 숫자 금지). */
+   45행: 오늘의 변동(changes) — 홈 작은 칩 + 전용 화면. 저장 스냅샷(jikno_saved_condition.items·snap)과 오늘 데이터를 비교해 어제와 달라진 단지만 보여 준다(거짓 숫자 금지).
+   앵커링 대비: '은행 최대 한도' vs '월급이 편한 안전 컷' — 첫 방문 예시 카드(빌드 시 계산) · 재방문 홈(#v2aAnchor) · 버틸 수 있는 집 요약에 같은 SSOT 공식으로 채운다. */
 var V2A_ON = false;
 var V2A_MGMT_MAN = 60; // 관리비 월 가정(만 원) — build_site.py V2A_MGMT_MAN과 같은 값
 var __v2aCache = { rowsRef: null, key: "", data: null };
@@ -4771,6 +4772,94 @@ function v2aUpdLabel() {
 function v2aEsc(s) {
   if (typeof escHtml === "function") return escHtml(s);
   return String(s == null ? "" : s).replace(/[&<>"']/g, function(c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]; });
+}
+/* ── 앵커링 대비: 은행 최대 한도 vs 월급이 편한 안전 컷 (실데이터·SSOT 공식 그대로) ──
+   - 은행 최대 한도: 대출(LTV·DSR)·취득세·중개보수를 넣고 보유 현금으로 살 수 있는 최대 매매가
+   - 월급이 편한 안전 컷: 월 원리금(4.0%·30년)이 세후 월급의 25%(안정 경계) 이하인 최대 매매가
+   가정: 실거주 · 비규제(무주택/1주택 LTV 70% · 다주택 60%) · DSR 40% · 전용 84㎡ · 취득세·중개보수 포함 */
+var V2A_ANCHOR_MAX = 600000;
+var V2A_ANCHOR_AREA = 84;
+var V2A_ANCHOR_GROUP = "SEOUL";
+var V2A_ANCHOR_TITLE = "실거주 · 비규제(무주택/1주택 LTV 70% · 다주택 60%) · DSR 40% · 4.0%·30년 · 취득세·중개보수 포함 · 전용 84㎡ 기준";
+var __v2aAnchorCache = { key: "", data: null };
+function v2aShortEok(man) {
+  man = Math.max(0, Math.round(Number(man) || 0));
+  if (man >= 10000) {
+    var v = Math.round(man / 1000) / 10;
+    return (Math.round(v) === v ? String(Math.round(v)) : v.toFixed(1)) + "억";
+  }
+  return man.toLocaleString() + "만";
+}
+function v2aAnchorFor(cond, netMan) {
+  cond = sanitizeCond(cond);
+  if (cond.mode !== "LIVE") return null;
+  var net = Number(netMan) > 0 ? Number(netMan) : estimateNetMonthlyMan(cond.inc);
+  var key = [cond.cash, cond.inc, cond.houses, cond.first ? 1 : 0, net].join("|");
+  if (__v2aAnchorCache.key === key) return __v2aAnchorCache.data;
+  var houses = cond.houses || 1;
+  var first = cond.first ? 1 : 0;
+  function evalPrice(price) {
+    var loan = calcDynamicLoan(price, false, houses, cond.inc, first, V2A_ANCHOR_GROUP);
+    var tax = calcAcqTaxDetail(price, V2A_ANCHOR_AREA, houses, false).total;
+    var fee = calcBrokerageFeeDetail(price).total;
+    return { loan: loan, needCash: price - loan + tax + fee };
+  }
+  function maxBy(test, hi) {
+    var lo = 0, top = hi;
+    while (lo < top) {
+      var mid = Math.floor((lo + top + 1) / 2);
+      if (test(mid)) lo = mid; else top = mid - 1;
+    }
+    return lo;
+  }
+  var bank = maxBy(function(p) { return evalPrice(p).needCash <= cond.cash; }, V2A_ANCHOR_MAX);
+  if (!(bank > 0)) { __v2aAnchorCache = { key: key, data: null }; return null; }
+  var out = { ok: true, cash: cond.cash, inc: cond.inc, netMan: net, bankMax: bank, bankLoan: evalPrice(bank).loan,
+              safeMax: 0, safeLoan: 0, safePmt: 0, safePct: 0, ratioPct: 0, hasSafe: false };
+  if (net > 0) {
+    var safe = maxBy(function(p) {
+      var pmt = Math.round(calcPMTMan(evalPrice(p).loan, 4.0, 30));
+      var pct = Math.round(pmt / net * 100);
+      return pct <= 25;
+    }, bank);
+    if (safe > 0) {
+      var safeLoan = evalPrice(safe).loan;
+      var safePmt = Math.round(calcPMTMan(safeLoan, 4.0, 30));
+      out.safeMax = safe;
+      out.safeLoan = safeLoan;
+      out.safePmt = safePmt;
+      out.safePct = Math.round(safePmt / net * 100);
+      out.ratioPct = Math.round(safe / bank * 100);
+      out.hasSafe = true;
+    }
+  }
+  __v2aAnchorCache = { key: key, data: out };
+  return out;
+}
+function v2aAnchorInner(a) {
+  if (!a || !a.ok || !(a.bankMax > 0)) return "";
+  var bankS = v2aShortEok(a.bankMax);
+  var out = [];
+  out.push('<div class="v2a-arow"><span class="v2a-ak">은행 최대 한도</span><b class="v2a-av v2a-av-bank">' + v2aEsc(bankS) + '</b></div>');
+  var cap;
+  if (a.hasSafe) {
+    var safeS = v2aShortEok(a.safeMax);
+    var ratio = Math.max(0, Math.min(100, Math.round(Number(a.ratioPct) || 0)));
+    out.push('<div class="v2a-arow v2a-arow-safe"><span class="v2a-ak">월급이 편한 안전 컷</span><b class="v2a-av v2a-av-safe">' + v2aEsc(safeS) + '</b></div>');
+    out.push('<div class="v2a-abar" aria-hidden="true"><i style="width:' + ratio + '%"></i></div>');
+    cap = ratio >= 100 ? "최대 한도까지 월급 부담률 25% 이내예요"
+                       : "더 비싼 집도 대출은 나옵니다 — 월급 25% 안에서 버티는 컷";
+  } else {
+    cap = "연봉을 넣으면 월급이 편한 안전 컷까지 계산해요";
+  }
+  out.push('<div class="v2a-acap">' + cap + '</div>');
+  return out.join("");
+}
+function v2aAnchorAria(a) {
+  if (!a || !a.ok || !(a.bankMax > 0)) return "은행 최대 한도 대비 월급이 편한 안전 컷";
+  var s = "은행 최대 한도 " + v2aShortEok(a.bankMax);
+  if (a.hasSafe) s += " 대비 월급이 편한 안전 컷 " + v2aShortEok(a.safeMax);
+  return s;
 }
 // 저장 조건(jikno_saved_condition)으로 지금 버틸 수 있는 최고가 단지·가능 단지 수·급매 수·월 부담 판정을 다시 계산한다.
 // 원리금·실부담은 calcRealCashInfo / calcStressInfo(calcPMTMan 4.0%·30년) 단일 공식만 쓴다.
@@ -4838,6 +4927,18 @@ function v2aRenderHome() {
   setTxt("v2aUpdTxt", v2aUpdLabel());
   setTxt("v2aCondLine", "현금 " + shortCashText(d.cond.cash) + (d.netMan > 0 ? (" · 월 " + d.netMan.toLocaleString() + "만") : " · 소득 미입력"));
   setTxt("v2aNote", d.note);
+  // 앵커링 대비(재방문): 저장한 내 조건의 은행 최대 한도 vs 월급이 편한 안전 컷 — 실제 계산값만
+  var ancEl = document.getElementById("v2aAnchor");
+  if (ancEl) {
+    var anc = null;
+    try { anc = v2aAnchorFor(d.cond, d.netMan); } catch (eAnc) { anc = null; }
+    if (anc) {
+      ancEl.innerHTML = v2aAnchorInner(anc);
+      ancEl.setAttribute("aria-label", v2aAnchorAria(anc));
+      ancEl.setAttribute("title", V2A_ANCHOR_TITLE);
+      ancEl.hidden = false;
+    } else { ancEl.innerHTML = ""; ancEl.hidden = true; }
+  }
   var proofEl = document.getElementById("v2aProof"), verdictEl = document.getElementById("v2aVerdict");
   var gaugePctEl = document.getElementById("v2aGaugePct"), gaugeFillEl = document.getElementById("v2aGaugeFill");
   var numEl = document.getElementById("v2aRemainNum"), ledgerEl = document.getElementById("v2aLedger");
@@ -5114,6 +5215,9 @@ function v2aRenderSurvive() {
       out.push('<button type="button" class="v2a-band v2a-bs-' + bk + (V2A_SURVIVE_BAND === bk ? ' on' : '') + '" data-v2a-band="' + bk + '" onclick="v2aSurviveBand(\'' + bk + '\')"><span>' + V2A_BAND_LABEL[bk] + '</span><b>' + sd.counts[bk].toLocaleString() + '곳</b></button>');
     }
     out.push('</div>');
+    // 앵커링 대비(판정 요약): 은행 최대 한도 vs 월급이 편한 안전 컷 — 저장 조건·현재 조건 모두 같은 SSOT 공식
+    var svAnc = null; try { svAnc = v2aAnchorFor(cond, netMan); } catch (eAnc) { svAnc = null; }
+    if (svAnc) out.push('<div class="v2a-anchor v2a-anchor-sv" role="group" aria-label="' + v2aEsc(v2aAnchorAria(svAnc)) + '" title="' + v2aEsc(V2A_ANCHOR_TITLE) + '">' + v2aAnchorInner(svAnc) + '</div>');
   }
   out.push('<div class="v2a-pnote">' + v2aEsc(d.note) + '</div>');
   out.push('</div>');
