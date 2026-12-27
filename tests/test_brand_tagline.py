@@ -4,11 +4,16 @@
 
 - 정적: dist/index.html · dist/app.js · build_site.py · dist/manifest.webmanifest
   * BRAND_TAGLINE 한 줄이 첫 방문·재방문 히어로 카드 맨 아래(.v2a-tagline, CTA 보조 줄 다음·도크 앞)에 조용히 들어간다
-  * 강조 박스·테두리·배경·이모지 없음 · 다크 카드 안 은은한 웜 아이보리 rgba(248,244,236,.72) · 11.5px · 360~390에서 1~2줄 균형
+  * 앞구절('대출이 되는 집보다, ')은 은은한 웜 아이보리 rgba(248,244,236,.72), 뒷구절('매달 마음이 편한 집.')만
+    .v2a-tagline-gold — 히어로 강조색(.v2a-hl em)과 같은 CSS 변수(--v2a-gold: #EBCB93)로 색만 포인트(굵기·크기 그대로)
+  * 강조 박스·테두리·배경·이모지 없음 · 11.5px · 360~390에서 1~2줄 균형
   * meta description · og:description · twitter:description 맨 앞과 manifest description 에 같은 문구
-- Canvas: 성적표 카드 푸터 같은 줄 왼쪽에 FLEX_CARD_TAGLINE 이 조용히 그려지고, 주소(FLEX_CARD_FOOTER)는 그대로
+- Canvas: 성적표 카드 푸터 같은 줄 왼쪽에 FLEX_CARD_TAGLINE 이 앞구절(th.sub·alpha .72) + 뒷구절(샴페인 골드 #E2C799·alpha .72)로
+  나뉘어 그려지고, 주소(FLEX_CARD_FOOTER)는 그대로
 - 렌더(Playwright): 390×844 · 375×812 · 360×800 첫 방문/재방문 — 태그라인이 히어로 안에 1줄로 들어오고
   도크 4칸·하단 보조 줄까지 한 화면(스크롤 0)에 들어오며 가로 넘침이 없다
+  · 골드 구절의 실제 계산 색 = 히어로 em 색(rgb(235, 203, 147)) · 11.5px·600 유지
+  · 재방문 홈에 PWA 설치 배너(45px)를 실제로 띄웠을 때 높이 변화(스크롤·도크 위치)를 실측한다
 """
 import functools
 import http.server
@@ -38,6 +43,12 @@ except Exception:  # pragma: no cover
 
 DIST = os.path.join(REPO_ROOT, "dist")
 TAGLINE = "대출이 되는 집보다, 매달 마음이 편한 집."
+TAGLINE_LEAD = "대출이 되는 집보다, "
+TAGLINE_GOLD = "매달 마음이 편한 집."
+TAGLINE_HTML = TAGLINE_LEAD + '<span class="v2a-tagline-gold">' + TAGLINE_GOLD + "</span>"
+GOLD_HEX = "#EBCB93"          # 히어로 강조색(.v2a-hl em) = CSS 변수 --v2a-gold
+GOLD_RGB = "rgb(235, 203, 147)"
+CARD_GOLD_HEX = "#E2C799"     # 공유 성적표 Canvas 푸터 뒷구절
 OLD_TAGLINE_FRAGMENT = "숨 쉬고 버티는"
 FOOTER = "내집컷 apt-radar-5gh.pages.dev · 매일 08:30 업데이트"
 SAVED = {
@@ -74,33 +85,42 @@ class BrandTaglineStaticTest(unittest.TestCase):
             self.assertNotIn(OLD_TAGLINE_FRAGMENT, text)
 
     def test_both_heroes_carry_tagline_at_bottom(self):
-        tag_first = '<p class="v2a-tagline" id="v2aTagline">' + TAGLINE + "</p>"
-        tag_return = '<p class="v2a-tagline" id="v2aTaglineReturn">' + TAGLINE + "</p>"
+        tag_first = '<p class="v2a-tagline" id="v2aTagline">' + TAGLINE_HTML + "</p>"
+        tag_return = '<p class="v2a-tagline" id="v2aTaglineReturn">' + TAGLINE_HTML + "</p>"
         self.assertEqual(self.index.count(tag_first), 1)
         self.assertEqual(self.index.count(tag_return), 1)
         self.assertEqual(self.index.count('class="v2a-tagline"'), 2)  # 히어로 두 벌에 정확히 하나씩
         self.assertEqual(self.index.count('id="v2aTagline"'), 1)      # id 중복 없음
+        self.assertEqual(self.index.count('class="v2a-tagline-gold"'), 2)  # 골드 span 도 두 벌에 정확히 하나씩
         for hero, tag in ((self.hero_first, tag_first), (self.hero_return, tag_return)):
             # CTA 보조 줄 다음, 히어로 카드 맨 아래
             self.assertLess(hero.index('class="v2a-cta-sub"'), hero.index(tag))
             self.assertLess(hero.index(tag), hero.rindex("</section>"))
             self.assertEqual(hero.count('class="v2a-tagline"'), 1)
-            # 강조용 태그·이모지 없이 한 줄 텍스트만
-            self.assertRegex(hero[hero.index(tag):hero.index(tag) + len(tag)], r"^<p class=\"v2a-tagline\"[^>]*>"
-                             + re.escape(TAGLINE) + r"</p>$")
+            # 앞구절은 그대로 텍스트, 뒷구절만 샴페인 골드 span — 다른 강조 태그·이모지 없음
+            seg = hero[hero.index(tag):hero.index(tag) + len(tag)]
+            self.assertEqual(seg, tag)
+            self.assertEqual(re.sub(r"<[^>]+>", "", seg), TAGLINE)  # 태그를 걷어낸 글자는 확정 문구 그대로
+            self.assertEqual(seg.count("<span"), 1)                 # span 은 골드 구절 하나뿐
         # 히어로(태그라인) → 도크 순서 그대로
         self.assertLess(self.index.index(tag_first), self.index.index('<nav class="v2a-dock"'))
         self.assertLess(self.index.index(tag_return), self.index.index('<nav class="v2a-dock"'))
 
     def test_builder_interpolates_constant_not_hardcoded(self):
         fn = self.source[self.source.index("def build_v2a_home_html("):self.source.index("def build_v2a_views_html(")]
-        self.assertIn('<p class="v2a-tagline" id="v2aTagline">{BRAND_TAGLINE}</p>', fn)
-        self.assertIn('<p class="v2a-tagline" id="v2aTaglineReturn">{BRAND_TAGLINE}</p>', fn)
+        self.assertIn('<p class="v2a-tagline" id="v2aTagline">{BRAND_TAGLINE_HTML}</p>', fn)
+        self.assertIn('<p class="v2a-tagline" id="v2aTaglineReturn">{BRAND_TAGLINE_HTML}</p>', fn)
         self.assertNotIn(TAGLINE, fn)
+        # 단일 상수 조합: 앞구절 + 뒷구절 = 확정 한 줄, HTML은 뒷구절만 골드 span으로 감싼다
+        self.assertEqual(bs.BRAND_TAGLINE_LEAD + bs.BRAND_TAGLINE_GOLD, TAGLINE)
+        self.assertEqual(bs.BRAND_TAGLINE, TAGLINE)
+        self.assertEqual(bs.BRAND_TAGLINE_LEAD, TAGLINE_LEAD)
+        self.assertEqual(bs.BRAND_TAGLINE_GOLD, TAGLINE_GOLD)
+        self.assertEqual(bs.BRAND_TAGLINE_HTML, TAGLINE_HTML)
         t = {"verdict_key": "risk", "verdict_txt": "위험", "sale_short": "5.8억", "net_man": 520, "pmt": 199,
              "mgmt": 60, "remain": 261, "pct": 38, "note": "테스트 각주"}
         html = bs.build_v2a_home_html(12345, t)
-        self.assertEqual(html.count(">" + TAGLINE + "</p>"), 2)
+        self.assertEqual(html.count(">" + TAGLINE_HTML + "</p>"), 2)
 
     def test_tagline_css_is_quiet_and_legible(self):
         # 기본 규칙
@@ -117,6 +137,18 @@ class BrandTaglineStaticTest(unittest.TestCase):
             self.assertNotIn(forbidden, rule, forbidden)
         # 모바일(≤380)에서 폭을 조금 더 절약하고 11.5px 유지
         self.assertIn(".v2a-tagline { margin-top: 4px; font-size: 11.5px; }", self.index)
+        # 뒷구절 샴페인 골드 포인트 — 히어로 강조색(.v2a-hl em)과 같은 CSS 변수 --v2a-gold 를 그대로 재사용(색 대칭)
+        self.assertEqual(bs.BRAND_TAGLINE_GOLD_HEX, GOLD_HEX)
+        self.assertIn("#v2aHome { --v2a-gold: " + GOLD_HEX + "; }", self.index)
+        self.assertIn("#v2aHome { display: none; }", self.index)  # 기존 숨김 규칙은 그대로
+        self.assertIn(".v2a-hl em { font-style: normal; color: var(--v2a-gold); }", self.index)
+        g = re.search(r"\.v2a-tagline-gold \{([^}]*)\}", self.index)
+        self.assertIsNotNone(g)
+        self.assertEqual(g.group(1).strip(), "color: var(--v2a-gold);")
+        # 과한 포인트 금지: 굵기·크기·자간·행간·여백·테두리·배경·그림자·투명도 변화 없이 색만 바꾼다
+        for unchanged in ("font-size", "font-weight", "letter-spacing", "line-height", "margin", "padding", "border",
+                          "background", "box-shadow", "outline", "opacity", "text-shadow"):
+            self.assertNotIn(unchanged, g.group(1), unchanged)
 
     def test_meta_and_manifest_description_start_with_tagline(self):
         self.assertEqual(bs.BRAND_TAGLINE, TAGLINE)
@@ -135,13 +167,20 @@ class BrandTaglineStaticTest(unittest.TestCase):
     def test_canvas_footer_tagline_constant_and_draw_call(self):
         self.assertEqual(self.app, bs.APP_JS_CODE)
         self.assertIn('var FLEX_CARD_TAGLINE = "' + TAGLINE + '";', self.app)
+        self.assertIn('var FLEX_CARD_TAGLINE_LEAD = "' + TAGLINE_LEAD + '";', self.app)
+        self.assertIn('var FLEX_CARD_TAGLINE_GOLD = "' + TAGLINE_GOLD + '";', self.app)
+        self.assertIn('var FLEX_CARD_TAGLINE_GOLD_COLOR = "' + CARD_GOLD_HEX + '";', self.app)
+        self.assertEqual(bs.FLEX_CARD_TAGLINE_GOLD_HEX, CARD_GOLD_HEX)
         self.assertIn('var FLEX_CARD_FOOTER = "' + FOOTER + '";', self.app)  # 기존 주소 줄은 그대로
-        self.assertIn("ctx.fillText(FLEX_CARD_TAGLINE, PAD, H - 52);", self.app)
         self.assertIn("ctx.fillText(FLEX_CARD_FOOTER, X2, H - 52);", self.app)
-        self.assertNotIn("__BRAND_TAGLINE_JSON__", self.app)
-        # 주소는 오른쪽 정렬 그대로, 브랜드 한 줄만 왼쪽 정렬·약간 더 작은 21px·0.72 알파로 같은 푸터 줄에
+        for ph in ("__BRAND_TAGLINE_JSON__", "__BRAND_TAGLINE_LEAD_JSON__", "__BRAND_TAGLINE_GOLD_JSON__", "__BRAND_TAGLINE_GOLD_HEX_JSON__"):
+            self.assertNotIn(ph, self.app)
+        # 주소는 오른쪽 정렬 그대로, 브랜드 한 줄은 왼쪽 정렬·21px·0.72 알파로 같은 푸터 줄에 —
+        # 앞구절(th.sub) 뒤, 앞구절 실폭(measureText)만큼 오른쪽에서 시작하는 뒷구절(샴페인 골드)만 색 포인트
         self.assertIn('ctx.textAlign = "left";\n  ctx.globalAlpha = 0.72;\n  ctx.font = flexCanvasFont(600, 21);\n'
-                      '  ctx.fillStyle = th.sub;\n  ctx.fillText(FLEX_CARD_TAGLINE, PAD, H - 52);', self.app)
+                      '  ctx.fillStyle = th.sub;\n  ctx.fillText(FLEX_CARD_TAGLINE_LEAD, PAD, H - 52);\n'
+                      '  ctx.fillStyle = FLEX_CARD_TAGLINE_GOLD_COLOR;\n'
+                      '  ctx.fillText(FLEX_CARD_TAGLINE_GOLD, PAD + ctx.measureText(FLEX_CARD_TAGLINE_LEAD).width, H - 52);', self.app)
         self.assertIn('ctx.textAlign = "right";\n  ctx.globalAlpha = 0.82;\n  ctx.font = flexCanvasFont(600, 22);\n'
                       '  ctx.fillStyle = th.sub;\n  ctx.fillText(FLEX_CARD_FOOTER, X2, H - 52);', self.app)
 
@@ -174,7 +213,7 @@ function __makeCanvas() {
     createLinearGradient: function () { return { addColorStop: function () {} }; },
     createRadialGradient: function () { return { addColorStop: function () {} }; },
     fillRect: function () {}, strokeRect: function () {},
-    fillText: function (t, x) { cv._texts.push(String(t)); cv._x.push([String(t), Number(x), ctx.textAlign]); },
+    fillText: function (t, x) { cv._texts.push(String(t)); cv._x.push([String(t), Number(x), ctx.textAlign, ctx.fillStyle, ctx.globalAlpha]); },
     strokeText: function (t) { cv._texts.push(String(t)); },
     measureText: function (t) { return { width: String(t).length * 18 }; },
     beginPath: function () {}, closePath: function () {}, moveTo: function () {}, lineTo: function () {},
@@ -272,18 +311,30 @@ class BrandTaglineCanvasTest(unittest.TestCase):
         '''
         ctx.eval(body)
         out = json.loads(ctx.eval("JSON.stringify(__out)"))
-        # 금액 OFF·ON 모두: 마지막 두 줄이 [브랜드 한 줄(왼쪽 정렬), 기존 주소(오른쪽 정렬)]
+        # 금액 OFF·ON 모두: 마지막 세 번이 [앞구절(왼쪽 정렬), 골드 뒷구절(앞구절 바로 뒤·왼쪽 정렬), 기존 주소(오른쪽 정렬)]
         for key_x, key_t in (("offX", "offTexts"), ("onX", "onTexts")):
             texts = out[key_t]
-            self.assertEqual(texts[-2], TAGLINE)
+            self.assertEqual(texts[-3], TAGLINE_LEAD)
+            self.assertEqual(texts[-2], TAGLINE_GOLD)
             self.assertEqual(texts[-1], FOOTER)
-            tag_call = out[key_x][-2]
+            self.assertEqual(texts[-3] + texts[-2], TAGLINE)  # 나눠 그려도 글자는 확정 한 줄 그대로
+            lead_call = out[key_x][-3]
+            gold_call = out[key_x][-2]
             foot_call = out[key_x][-1]
-            self.assertEqual(tag_call[2], "left")
+            self.assertEqual(lead_call[2], "left")
+            self.assertEqual(gold_call[2], "left")
             self.assertEqual(foot_call[2], "right")
             # 왼쪽은 카드 안쪽 여백(68), 오른쪽은 오른쪽 여백(1012=1080-68) 기준 그대로
-            self.assertEqual(tag_call[1], 68)
+            self.assertEqual(lead_call[1], 68)
+            # 골드 구절은 앞구절 실폭(하네스 measureText = 글자수×18)만큼 오른쪽에서 시작 — 겹침도 틈도 없이 이어 붙는다
+            self.assertEqual(gold_call[1], 68 + len(TAGLINE_LEAD) * 18)
             self.assertEqual(foot_call[1], 1012)
+            # 앞구절은 기존 th.sub·alpha .72 그대로, 뒷구절만 샴페인 골드(#E2C799)·같은 alpha .72
+            self.assertEqual(gold_call[3], CARD_GOLD_HEX)
+            self.assertNotEqual(lead_call[3], CARD_GOLD_HEX)
+            self.assertEqual(lead_call[4], 0.72)
+            self.assertEqual(gold_call[4], 0.72)
+            self.assertEqual(foot_call[4], 0.82)
 
 
 class _DistHandler(http.server.SimpleHTTPRequestHandler):
@@ -338,6 +389,11 @@ MEASURE_JS = """() => {
   const hero = document.body.classList.contains('v2a-returning') ? q('.v2a-hero-return') : q('.v2a-hero-first');
   const dock = q('.v2a-dock');
   const links = q('.v2a-links');
+  const gold = tag ? tag.querySelector('.v2a-tagline-gold') : null;
+  const em = hero ? hero.querySelector('.v2a-hl em') : null;
+  const banner = q('#pwaInstallBanner');
+  const rangeRects = [];
+  if (tag) { const r = document.createRange(); r.selectNodeContents(tag); Array.from(r.getClientRects()).forEach((x) => rangeRects.push(x.top)); }
   return {
     returning: document.body.classList.contains('v2a-returning'),
     vw: window.innerWidth, vh: window.innerHeight,
@@ -346,7 +402,12 @@ MEASURE_JS = """() => {
     tagText: tag ? tag.innerText : null,
     tag: rect(tag),
     lines: tag ? Math.round(tag.getBoundingClientRect().height / parseFloat(getComputedStyle(tag).lineHeight)) : 0,
+    lineTops: rangeRects.map((t) => Math.round(t)),
     inHero: !!(tag && hero && hero.contains(tag)),
+    gold: gold ? Object.assign(rect(gold), { fs: getComputedStyle(gold).fontSize, fw: getComputedStyle(gold).fontWeight, text: gold.innerText }) : null,
+    emColor: em ? getComputedStyle(em).color : null,
+    banner: banner ? { display: getComputedStyle(banner).display, h: banner.getBoundingClientRect().height,
+                       top: banner.getBoundingClientRect().top, bottom: banner.getBoundingClientRect().bottom } : null,
     ctaSub: rect(hero && hero.querySelector('.v2a-cta-sub')),
     hero: rect(hero),
     dock: dock ? { top: dock.getBoundingClientRect().top, bottom: dock.getBoundingClientRect().bottom } : null,
@@ -407,11 +468,22 @@ class BrandTaglineRenderTest(unittest.TestCase):
                 self.assertEqual(m["visCount"], 1, label)
                 self.assertEqual(m["tagText"], TAGLINE, label)
                 self.assertTrue(m["inHero"], label)
-                # 390·375·360 모두 한 줄로 깔끔히 수납
+                # 390·375·360 모두 한 줄로 깔끔히 수납 (글자 조각·골드 span 모두 같은 줄 위)
                 self.assertEqual(m["lines"], 1, label)
+                self.assertEqual(len(set(m["lineTops"])), 1, label)
                 # 조용한 톤: 11.5px · 웜 아이보리 0.72 · 테두리/배경/그림자 없음 · 가운데 정렬
                 self.assertEqual(m["tag"]["fs"], "11.5px", label)
                 self.assertEqual(m["tag"]["color"], "rgba(248, 244, 236, 0.72)", label)
+                # 뒷구절만 히어로 강조색과 같은 샴페인 골드 — 굵기·크기는 그대로, 색만
+                self.assertEqual(m["gold"]["text"], TAGLINE_GOLD, label)
+                self.assertEqual(m["gold"]["color"], GOLD_RGB, label)
+                self.assertEqual(m["gold"]["color"], m["emColor"], label)  # '버틸 수 있는 집' 강조색과 색 대칭
+                self.assertEqual(m["gold"]["fs"], "11.5px", label)
+                self.assertEqual(m["gold"]["fw"], "600", label)
+                self.assertGreaterEqual(m["gold"]["left"], m["tag"]["left"] - 0.5, label)
+                self.assertLessEqual(m["gold"]["right"], m["tag"]["right"] + 0.5, label)
+                self.assertGreaterEqual(m["gold"]["top"], m["tag"]["top"] - 0.5, label)
+                self.assertLessEqual(m["gold"]["bottom"], m["tag"]["bottom"] + 0.5, label)
                 self.assertEqual(m["tag"]["textAlign"], "center", label)
                 self.assertEqual(m["tag"]["borderTop"], "0px", label)
                 self.assertEqual(m["tag"]["borderTopStyle"], "none", label)
@@ -428,6 +500,74 @@ class BrandTaglineRenderTest(unittest.TestCase):
                 self.assertLessEqual(m["links"]["bottom"], height, label)
                 self.assertLessEqual(m["scrollH"], height, label)
                 self.assertLessEqual(m["scrollW"], width, label)
+                self.assertEqual(m["banner"]["display"], "none", label)  # 배너 없을 때 기준
+
+    def _measure_with_banner(self, width, height):
+        """재방문 홈에서 PWA 설치 배너(45px)를 실제로 띄운 뒤의 높이 변화를 잰다."""
+        ctx = self.browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=1,
+                                       is_mobile=True, locale="ko-KR", service_workers="block")
+        try:
+            ctx.add_init_script("try { localStorage.setItem('jikno_saved_condition', %s); } catch (e) {}"
+                                % json.dumps(json.dumps(SAVED, ensure_ascii=False)))
+            page = ctx.new_page()
+            page.goto(self.base + "/", wait_until="networkidle")
+            page.wait_for_function("document.body.classList.contains('v2a-on') && document.body.classList.contains('v2a-auth-ready')")
+            page.wait_for_timeout(250)
+            before = page.evaluate(MEASURE_JS)
+            # showPwaBanner() 가 재방문 사용자에게 붙이는 것과 같은 클래스
+            page.evaluate("document.getElementById('pwaInstallBanner').classList.add('show')")
+            page.wait_for_timeout(150)
+            after = page.evaluate(MEASURE_JS)
+            return before, after
+        finally:
+            ctx.close()
+
+    def test_return_home_with_pwa_banner_measures_height_shift(self):
+        # 배너는 문서 흐름 맨 위에 45px 로 끼어든다 — 실제 수치를 확인한다
+        for width, height in ((390, 844), (375, 812), (360, 800)):
+            before, after = self._measure_with_banner(width, height)
+            label = (width, height)
+            self.assertEqual(before["banner"]["display"], "none", label)
+            self.assertEqual(after["banner"]["display"], "block", label)
+            self.assertAlmostEqual(after["banner"]["h"], 45.0, delta=0.5, msg=str(label))
+            # 배너가 그만큼 화면 맨 위를 차지하고, 내용은 그 아래로 밀린다
+            self.assertAlmostEqual(after["hero"]["top"] - before["hero"]["top"], after["banner"]["h"], delta=0.5, msg=str(label))
+            # 한 줄·골드 포인트는 배너가 떠도 그대로
+            self.assertEqual(after["lines"], 1, label)
+            self.assertEqual(after["gold"]["color"], GOLD_RGB, label)
+            self.assertEqual(after["tagText"], TAGLINE, label)
+            self.assertEqual(after["scrollW"], width, label)
+            # 배너가 뜬 뒤에는 min-height 가 배너 높이만큼 줄지만, 내용 자체 높이가 그보다 커서
+            # 화면이 그만큼 늘어나고(스크롤 발생) 도크·하단 보조 줄이 화면 아래로 일부 내려간다 — 그 크기를 수치로 고정
+            self.assertGreaterEqual(after["scrollH"], height, label)
+            self.assertGreaterEqual(after["scrollH"] - before["scrollH"], 35.0, label)
+            self.assertGreater(after["links"]["bottom"], height, label)
+            self.assertLess(after["dock"]["top"], height, label)  # 도크는 화면 안에 걸쳐 보인다
+
+    def test_card_footer_tagline_split_fits_without_overlap_with_address(self):
+        # 실제 Canvas 글자 폭으로 앞구절 + 골드 뒷구절이 주소(오른쪽 정렬)와 겹치지 않는지 확인
+        ctx = self.browser.new_context(viewport={"width": 390, "height": 844}, locale="ko-KR", service_workers="block")
+        try:
+            page = ctx.new_page()
+            page.goto(self.base + "/", wait_until="domcontentloaded")
+            page.wait_for_timeout(800)
+            w = page.evaluate("""() => {
+              const c = document.createElement('canvas').getContext('2d');
+              c.font = flexCanvasFont(600, 21);
+              const leadW = c.measureText(FLEX_CARD_TAGLINE_LEAD).width;
+              const goldW = c.measureText(FLEX_CARD_TAGLINE_GOLD).width;
+              const wholeW = c.measureText(FLEX_CARD_TAGLINE).width;
+              c.font = flexCanvasFont(600, 22);
+              const footW = c.measureText(FLEX_CARD_FOOTER).width;
+              return { leadW: leadW, goldW: goldW, wholeW: wholeW, footW: footW, gold: FLEX_CARD_TAGLINE_GOLD_COLOR };
+            }""")
+            self.assertEqual(w["gold"].upper(), CARD_GOLD_HEX)
+            # 나눠 그린 두 조각의 폭 합 = 한 줄 전체 폭 (겹침·틈 없음)
+            self.assertAlmostEqual(w["leadW"] + w["goldW"], w["wholeW"], delta=1.0)
+            # 왼쪽 시작 68 + 태그라인 폭 + 주소 폭 526 ≤ 오른쪽 기준 1012 (여유 있게 안 겹침)
+            self.assertLessEqual(68 + w["leadW"] + w["goldW"], 1012 - w["footW"] - 20)
+        finally:
+            ctx.close()
 
 
 if __name__ == "__main__":

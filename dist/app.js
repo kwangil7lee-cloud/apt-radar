@@ -2884,6 +2884,9 @@ var FLEX_CANVAS_W = 1080;
 var FLEX_CANVAS_H = 1350;
 var FLEX_CARD_FOOTER = "내집컷 apt-radar-5gh.pages.dev · 매일 08:30 업데이트";
 var FLEX_CARD_TAGLINE = "대출이 되는 집보다, 매달 마음이 편한 집.";
+var FLEX_CARD_TAGLINE_LEAD = "대출이 되는 집보다, ";
+var FLEX_CARD_TAGLINE_GOLD = "매달 마음이 편한 집.";
+var FLEX_CARD_TAGLINE_GOLD_COLOR = "#E2C799";
 var FLEX_THEMES = {
   S: { hi: "#FFF7D1", mid: "#F5CE4E", lo: "#B8861B", ink: "#1A1304", line: "rgba(245,205,90,0.62)", lineSoft: "rgba(245,205,90,0.26)", glow1: "rgba(250,205,70,0.30)", glow2: "rgba(255,222,140,0.10)", bg1: "#1A150A", bg2: "#0C0A06", bg3: "#020203", sub: "#AB9E80", text2: "#E8DDC2", pillBg: "rgba(245,205,90,0.13)", pillText: "#FCF0CC", pillLine: "rgba(245,205,90,0.50)", sheen: "rgba(255,240,180,0.16)", mark: "rgba(245,205,90,0.075)", track: "rgba(245,205,90,0.16)", pinInk: "#12161F" },
   A: { hi: "#FBF1D6", mid: "#E4C990", lo: "#A98A4E", ink: "#16130A", line: "rgba(214,196,146,0.52)", lineSoft: "rgba(214,196,146,0.22)", glow1: "rgba(28,170,140,0.30)", glow2: "rgba(230,200,140,0.22)", bg1: "#0D2A33", bg2: "#0A1B2E", bg3: "#050E18", sub: "#8DA3AB", text2: "#D3DEE2", pillBg: "rgba(228,201,144,0.11)", pillText: "#F5EBD3", pillLine: "rgba(228,201,144,0.42)", sheen: "rgba(228,240,230,0.13)", mark: "rgba(228,201,144,0.07)", track: "rgba(228,201,144,0.16)", pinInk: "#12161F" },
@@ -3446,12 +3449,15 @@ function drawFlexReportCanvas(r, showAmounts) {
     blockY += blocks[bi].h + gapY;
   }
   // 12) 구석 작은 주소 — 오른쪽 주소, 왼쪽 끝에는 같은 줄에 조용한 브랜드 한 줄(워터마크)
+  //     앞구절은 th.sub(alpha .72) 그대로, 뒷구절만 샴페인 골드로 색만 포인트(굵기·크기·자리는 그대로)
   ctx.save();
   ctx.textAlign = "left";
   ctx.globalAlpha = 0.72;
   ctx.font = flexCanvasFont(600, 21);
   ctx.fillStyle = th.sub;
-  ctx.fillText(FLEX_CARD_TAGLINE, PAD, H - 52);
+  ctx.fillText(FLEX_CARD_TAGLINE_LEAD, PAD, H - 52);
+  ctx.fillStyle = FLEX_CARD_TAGLINE_GOLD_COLOR;
+  ctx.fillText(FLEX_CARD_TAGLINE_GOLD, PAD + ctx.measureText(FLEX_CARD_TAGLINE_LEAD).width, H - 52);
   ctx.restore();
   ctx.save();
   ctx.textAlign = "right";
