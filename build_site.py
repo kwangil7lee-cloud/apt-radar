@@ -10615,8 +10615,9 @@ def v2a_year_badge_html():
            '<path d="%s" fill="none" stroke="currentColor" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>'
            '<circle cx="27.6" cy="28.4" r="1.5" fill="currentColor"/><circle cx="36.4" cy="28.4" r="1.5" fill="currentColor"/>'
            '</svg>') % (p["hornL"], p["hornR"], p["face"])
+    # '정미년'은 .v2a-year-kr 로 감싼다 — 모바일(≤445px)·닉네임 표시(has-nick) 때만 CSS로 접어 '羊 + 2027 + 未' 컴팩트 배지
     return ('<span class="v2a-year" role="img" aria-label="2027 정미년">' + ram +
-            '<span class="v2a-year-txt"><b>2027</b> 정미년</span>' +
+            '<span class="v2a-year-txt"><b>2027</b><span class="v2a-year-kr"> 정미년</span></span>' +
             '<span class="v2a-year-div" aria-hidden="true"></span>' +
             '<span class="v2a-year-seal" aria-hidden="true">未</span></span>')
 
@@ -11028,6 +11029,8 @@ V2A_CSS = r'''
   .v2a-year-txt b { font-family: Georgia, "Times New Roman", "Noto Serif CJK KR", serif; font-weight: 700; font-size: 13px; letter-spacing: 0.4px; color: #F4DFB0; }
   .v2a-year-div { position: relative; z-index: 1; width: 1px; height: 14px; margin: 0 1px 0 2px; flex: 0 0 auto;
     background: linear-gradient(180deg, rgba(216, 184, 120, 0), rgba(216, 184, 120, .65) 50%, rgba(216, 184, 120, 0)); }
+  /* 2027 배지 컴팩트: 닉네임이 상단 알약에 들어오면(has-nick) '정미년'을 접어 羊 라인아트 + 2027 + 未 인장만 남긴다(7자 닉네임이 말줄임 없이 들어가도록) */
+  #v2aAuthTop.has-nick + .v2a-year .v2a-year-kr { display: none; }
   .v2a-year-seal { position: relative; z-index: 1; width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; flex: 0 0 auto;
     font-family: "Noto Serif CJK KR", "Nanum Myeongjo", Georgia, "Times New Roman", serif; font-size: 12px; font-weight: 900; line-height: 1; color: #FFF3E8;
     background: linear-gradient(145deg, #D57049 0%, #C65D3B 46%, #A4452A 100%);
@@ -11210,22 +11213,26 @@ V2A_CSS = r'''
     #v2aAuthTop { gap: 3px; padding: 0 8px 0 7px; font-size: 10.5px; }
     #v2aAuthTop.is-on { gap: 5px; }
     #v2aAuthTop > span:first-child, #v2aAuthTop svg { width: 16px; height: 16px; }
-    /* 로그인 닉네임이 알약에 들어와도 '내집컷' 워드마크가 줄바꿈·잘림 없이 남는 만큼만 닉네임 폭 허용(나머지 말줍임) */
-    #v2aAuthTop.has-nick .v2a-auth-lb { max-width: calc(100vw - 345px); }
+    /* 2027 배지는 '정미년'을 접은 컴팩트(羊 + 2027 + 未) — 로그인 닉네임 최대 7자(약 69px)가 말줄임 없이 다 들어가는 만큼 닉네임 폭 허용 */
+    #v2aAuthTop.has-nick .v2a-auth-lb { max-width: calc(100vw - 310px); }
   }
-  @media (max-width: 375px) {
-    #v2aAuthTop.has-nick .v2a-auth-lb { max-width: calc(100vw - 346px); }
+  /* 375px 이하: 7자 한글 닉네임도 말줄임 없이 들어가도록 알약·돋보기·배지의 여백을 조금 더 조인다(겹침·줄바꿈 0) */
+  @media (max-width: 380px) {
+    .v2a-brand { gap: 6px; }
+    .v2a-year { padding: 0 2px 0 4px; gap: 3px; }
+    .v2a-ram { width: 18px; height: 18px; }
+    .v2a-search-btn { width: 36px; }
+    #v2aAuthTop { padding: 0 5px 0 4px; }
+    #v2aAuthTop.is-on { gap: 4px; }
+    #v2aAuthTop.has-nick .v2a-auth-lb { max-width: calc(100vw - 292px); }
   }
   @media (max-width: 360px) {
-    #v2aAuthTop.has-nick .v2a-auth-lb { max-width: calc(100vw - 338px); }
+    #v2aAuthTop.has-nick .v2a-auth-lb { max-width: calc(100vw - 283px); }
   }
-  /* 계정 아이콘이 헤더에 들어오면 휴대폰 폭(≤445px)에서는 로고 옆 작은 태그라인을 접어 '내집컷' 워드마크·계정·배지가 한 줄에 깔끔히 들어가게 한다(아래 '오늘의 변동' 칩이 같은 안내를 보여 줌) */
+  /* 계정 아이콘이 헤더에 들어오면 휴대폰 폭(≤445px)에서는 로고 옆 작은 태그라인을 접어 '내집컷' 워드마크·계정·배지가 한 줄에 깔끔히 들어가게 한다(아래 '오늘의 변동' 칩이 같은 안내를 보여 줌). 이 폭에서는 2027 배지도 '정미년'을 접어 컴팩트(羊 + 2027 + 未) */
   @media (max-width: 445px) {
     body.v2a-auth-ready .v2a-sub { display: none; }
-  }
-  /* 401~445px: 2027 배지가 기본 크기라 닉네임 알약에 허용되는 폭이 가장 좁다 */
-  @media (min-width: 401px) and (max-width: 445px) {
-    #v2aAuthTop.has-nick .v2a-auth-lb { max-width: calc(100vw - 371px); }
+    .v2a-year .v2a-year-kr { display: none; }
   }
   /* 320~340px 아주 좁은 폭: 계정 아이콘은 사람 아이콘만(라벨은 aria-label로 유지 · 34×36 터치 타깃) 두고 2027 배지의 미니 양을 접어 워드마크가 잘리지 않게 한다 */
   @media (max-width: 340px) {

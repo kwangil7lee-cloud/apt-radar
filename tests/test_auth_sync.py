@@ -453,12 +453,15 @@ class AuthStaticContractTest(unittest.TestCase):
             ".v2a-auth-dot[hidden] { display: none; }",
             ".v2a-auth-top.is-kakao .v2a-auth-dot { background: #FEE500; }",
             ".v2a-auth-top.is-google .v2a-auth-dot { background: #4285F4; }",
-            # 닉네임이 상단 알약에 들어올 때: 기본 말줍임 폭 + 390px 이하에서 워드마크가 줄바꿈되지 않을 만큼만 허용
+            # 닉네임이 상단 알약에 들어올 때: 기본 말줍임 폭 + 390px 이하에서 7자 닉네임이 말줍임 없이 들어가는 만큼만 허용
+            # (2027 배지는 '정미년'을 접은 컴팩트 '羊 + 2027 + 未' — 닉네임 표시 시 · 모바일 ≤445px)
             ".v2a-auth-lb { display: inline-block; max-width: 7.4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
-            "#v2aAuthTop.has-nick .v2a-auth-lb { max-width: calc(100vw - 345px); }",
-            "#v2aAuthTop.has-nick .v2a-auth-lb { max-width: calc(100vw - 346px); }",
-            "#v2aAuthTop.has-nick .v2a-auth-lb { max-width: calc(100vw - 338px); }",
-            "#v2aAuthTop.has-nick .v2a-auth-lb { max-width: calc(100vw - 371px); }",
+            "#v2aAuthTop.has-nick + .v2a-year .v2a-year-kr { display: none; }",
+            ".v2a-year .v2a-year-kr { display: none; }",
+            '<span class="v2a-year-txt"><b>2027</b><span class="v2a-year-kr"> 정미년</span></span>',
+            "#v2aAuthTop.has-nick .v2a-auth-lb { max-width: calc(100vw - 310px); }",
+            "#v2aAuthTop.has-nick .v2a-auth-lb { max-width: calc(100vw - 292px); }",
+            "#v2aAuthTop.has-nick .v2a-auth-lb { max-width: calc(100vw - 283px); }",
             ".v2a-authm-nick-in::placeholder { color: #9AA3B0;",
             ".v2a-authm-nick-fb.is-err { color: #A4452A; }",
             "@media (max-width: 400px)",

@@ -107,7 +107,10 @@ class V2AStaticMarkupTest(unittest.TestCase):
         # 딥 네이비 + 매트 샴페인 골드 테두리 + 미니 양 단일 선 + 테라코타 未 인장
         self.assertIn('<span class="v2a-year" role="img" aria-label="2027 정미년">', sec)
         self.assertRegex(sec, r'<span class="v2a-year" role="img" aria-label="2027 정미년"><svg class="v2a-ram" viewBox="0 0 64 64"')
-        self.assertIn('<span class="v2a-year-txt"><b>2027</b> 정미년</span>', sec)
+        # '정미년'은 .v2a-year-kr 로 감싸 모바일(≤445px)·닉네임 표시(has-nick) 때만 접어 '羊 + 2027 + 未' 컴팩트 배지로 보여 준다
+        self.assertIn('<span class="v2a-year-txt"><b>2027</b><span class="v2a-year-kr"> 정미년</span></span>', sec)
+        self.assertIn('#v2aAuthTop.has-nick + .v2a-year .v2a-year-kr { display: none; }', self.index)
+        self.assertIn('.v2a-year .v2a-year-kr { display: none; }', self.index)
         self.assertIn('<span class="v2a-year-seal" aria-hidden="true">未</span>', sec)
         self.assertIn(".v2a-year { display: none;", self.index)
         self.assertIn("body.ny2027-season .v2a-year { display: inline-flex; }", self.index)
