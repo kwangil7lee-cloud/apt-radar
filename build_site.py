@@ -11220,8 +11220,8 @@ def build_v2a_home_html(n_items, t, v2a_seo_links=None):
     </nav>
 
     <footer class="v2a-links">
-      <div class="v2a-l1 v2a-foot-first"><button type="button" class="v2a-lk" onclick="v2aOpenView('watch')">관심 단지</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aLink('imjang')">임장 체크</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aOpenView('news')">부동산 뉴스</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aOpenView('feedback')">건의하기</button></div>
-      <div class="v2a-l1 v2a-foot-return"><button type="button" class="v2a-lk" onclick="v2aOpenView('watch')">관심 단지</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aLink('imjang')">임장 체크</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aOpenView('news')">부동산 뉴스</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aOpenView('feedback')">건의하기</button></div>
+      <div class="v2a-l1 v2a-foot-first"><button type="button" class="v2a-lk" onclick="v2aOpenView('watch')">관심 단지</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aLink('imjang')">임장 체크</button><i>·</i><button type="button" class="v2a-lk v2a-lk-news" onclick="v2aOpenView('news')">부동산 뉴스</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aOpenView('feedback')">건의하기</button></div>
+      <div class="v2a-l1 v2a-foot-return"><button type="button" class="v2a-lk" onclick="v2aOpenView('watch')">관심 단지</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aLink('imjang')">임장 체크</button><i>·</i><button type="button" class="v2a-lk v2a-lk-news" onclick="v2aOpenView('news')">부동산 뉴스</button><i>·</i><button type="button" class="v2a-lk" onclick="v2aOpenView('feedback')">건의하기</button></div>
     </footer>
   </div>
 {seo_footer_html}  </div>
@@ -11686,6 +11686,9 @@ V2A_CSS = r'''
   .v2a-l1 i { font-style: normal; color: #9C7B3C; font-weight: 800; font-size: 9px; }
   .v2a-lk { border: none; background: transparent; padding: 0; font-family: inherit; font-size: inherit; font-weight: inherit; letter-spacing: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .v2a-l1 .v2a-data { color: #0F1B2D; font-weight: 800; }
+  /* 하단 보조 줄 '부동산 뉴스'만 테라코타 글자 + 5px 점으로 강조 (높이·줄바꿈 변화 0) */
+  .v2a-lk.v2a-lk-news { display: inline-flex; align-items: center; gap: 4px; color: #C85D37; font-weight: 700; }
+  .v2a-lk.v2a-lk-news::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #C85D37; flex: 0 0 auto; }
   .v2a-foot-return { display: none; }
   body.v2a-returning .v2a-foot-first { display: none; }
   body.v2a-returning .v2a-foot-return { display: flex; }
