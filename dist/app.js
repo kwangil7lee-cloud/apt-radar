@@ -4171,6 +4171,7 @@ function toggleSheetFav() {
   syncSheetFavBtn();
   if (curView === "FAV") renderAll();
   try { if (typeof V2A_ON !== "undefined" && V2A_ON && typeof V2A_VIEW !== "undefined" && V2A_VIEW === "watch") v2aRenderView("watch"); } catch (e) {}
+  try { if (typeof v2aAuthAutoPush === "function") v2aAuthAutoPush(); } catch (e) {}
 }
 
 // ── 임장 준비팩 Stage 2: 메인 상세 시트에서 임장 대상 저장 + 비교용 메타 스냅샷 ──
@@ -5299,6 +5300,7 @@ function v2aWatchRemove(cid) {
   try { localStorage.setItem("jikno_favs", JSON.stringify(favs)); } catch (e2) {}
   try { if (typeof updateFavBadge === "function") updateFavBadge(); } catch (e3) {}
   v2aRenderWatch();
+  try { if (typeof v2aAuthAutoPush === "function") v2aAuthAutoPush(); } catch (e5) {}
   try { if (typeof showAppToast === "function") showAppToast("관심 단지에서 뺐어요"); } catch (e4) {}
 }
 
@@ -5832,7 +5834,7 @@ function v2aSaveInput() {
   var ok = false;
   try { ok = saveMyCondition(); } catch (e) { ok = false; }
   try { if (typeof collapseFilterPanel === "function") collapseFilterPanel(); } catch (e) {}
-  if (ok) { v2aOpenView("home"); return; }
+  if (ok) { try { v2aAuthAutoPush(); } catch (e2) {} v2aOpenView("home"); return; }
   v2aOpenView("survive");
 }
 function v2aScrollTo(el) {
@@ -5864,6 +5866,8 @@ function v2aHomeBoot() {
   try { window.scrollTo(0, 0); } catch (e) {}
   v2aInitUpdateChip();
   v2aRender();
+  // 선택형 로그인 UI 확인은 부트 뒤 다음 틱에 — 첫 화면 그리기를 막지 않고, /api/auth/providers 가 configured일 때만 노출된다
+  try { setTimeout(function() { try { v2aAuthInit(); } catch (e) {} }, 0); } catch (e) {}
 }
 // 처음 방문 CTA · 내 정보: 전용 '내 정보 입력' 화면을 연다(기존 조건 입력 카드를 그대로 옮겨 온다)
 function v2aOpenCondition() {
@@ -5934,6 +5938,327 @@ function v2aLink(kind) {
   } catch (e) {}
   try {
     if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("popstate", v2aOnPopState);
+  } catch (e) {}
+})();
+
+/* ── 선택형 로그인(1단계): 카카오·구글 최소 수집 백업 — /api/auth/providers 가 configured일 때만 UI 노출(미설정·오프라인이면 그대로 숨김) ── */
+var V2A_AUTH = { ready: false, shown: false, configured: false, kakao: false, google: false, loggedIn: false, provider: "", userKey: "", nickname: "", busy: false, modal: false, confirmDelete: false };
+var V2A_AUTH_SYNCED_KEY = "naejipcut_auth_synced";
+function v2aAuthEsc(s) { return v2aEsc(s); }
+function v2aAuthLabel(provider) { return provider === "kakao" ? "카카오" : (provider === "google" ? "구글" : ""); }
+function v2aAuthEl(id) { try { return document.getElementById(id); } catch (e) { return null; } }
+function v2aAuthSetHidden(id, hidden) { var el = v2aAuthEl(id); if (el) el.hidden = !!hidden; }
+function v2aAuthToast(msg) { try { if (typeof showAppToast === "function") showAppToast(msg); } catch (e) {} }
+function v2aAuthMsg(text) { var el = v2aAuthEl("v2aAuthMsg"); if (el) el.textContent = text || ""; }
+
+function v2aAuthInit() {
+  if (V2A_AUTH.ready) return;
+  if (typeof fetch !== "function") return;
+  V2A_AUTH.ready = true;
+  var authFlag = "";
+  var errFlag = "";
+  try {
+    var params = new URLSearchParams(location.search);
+    authFlag = String(params.get("auth") || "");
+    errFlag = String(params.get("auth_error") || "");
+    if (authFlag || errFlag) {
+      var clean = location.pathname + (location.hash || "");
+      if (window.history && window.history.replaceState) window.history.replaceState(window.history.state, "", clean);
+    }
+  } catch (e) {}
+  if (errFlag) v2aAuthToast("로그인에 실패했어요. 잠시 후 다시 시도해 주세요");
+  fetch("/api/auth/providers", { credentials: "same-origin", headers: { accept: "application/json" } })
+    .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
+    .then(function(info) {
+      V2A_AUTH.kakao = !!(info && info.kakao);
+      V2A_AUTH.google = !!(info && info.google);
+      V2A_AUTH.configured = !!(info && info.configured && (V2A_AUTH.kakao || V2A_AUTH.google));
+      if (!V2A_AUTH.configured) { v2aAuthShow(false); return null; }
+      v2aAuthShow(true);
+      v2aAuthRender();
+      return v2aAuthWhoAmI(authFlag === "ok");
+    })
+    .catch(function() { v2aAuthShow(false); });
+}
+function v2aAuthShow(on) {
+  V2A_AUTH.shown = !!on;
+  v2aAuthSetHidden("v2aAuthBox", !on);
+  v2aAuthSetHidden("v2aAuthBarChanges", !on);
+  v2aAuthSetHidden("v2aAuthBarWatch", !on);
+  if (!on) { V2A_AUTH.modal = false; v2aAuthSetHidden("v2aAuthModal", true); }
+}
+function v2aAuthWhoAmI(justLoggedIn) {
+  return fetch("/api/auth/me", { credentials: "same-origin", headers: { accept: "application/json" } })
+    .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
+    .then(function(me) {
+      if (me && me.loggedIn) {
+        V2A_AUTH.loggedIn = true;
+        V2A_AUTH.provider = String(me.provider || "");
+        V2A_AUTH.userKey = String(me.userKey || "");
+        V2A_AUTH.nickname = String(me.nickname || "");
+        v2aAuthRender();
+        var lastKey = "";
+        try { lastKey = localStorage.getItem(V2A_AUTH_SYNCED_KEY) || ""; } catch (e) {}
+        if (justLoggedIn || lastKey !== V2A_AUTH.userKey) return v2aAuthInitialSync(justLoggedIn);
+      } else {
+        V2A_AUTH.loggedIn = false; V2A_AUTH.provider = ""; V2A_AUTH.userKey = ""; V2A_AUTH.nickname = "";
+        v2aAuthRender();
+      }
+      return null;
+    })
+    .catch(function() { V2A_AUTH.loggedIn = false; v2aAuthRender(); });
+}
+function v2aAuthRender() {
+  var box = v2aAuthEl("v2aAuthBox");
+  if (box) {
+    if (V2A_AUTH.loggedIn) {
+      box.innerHTML = '<div class="v2a-authbox-hd"><b>' + v2aAuthEsc(v2aAuthLabel(V2A_AUTH.provider)) + ' 연결됨</b><span>조건·관심 단지·임장 기록을 이 계정에 백업했어요</span></div>' +
+        '<button type="button" class="v2a-authbox-btn" onclick="v2aAuthOpen()">지금 백업 · 불러오기 · 관리</button>';
+    } else {
+      box.innerHTML = '<div class="v2a-authbox-hd"><b>다른 기기에서도 이어보기 · 백업</b><span>이메일·전화번호는 받지 않고 내 조건·관심 단지만 백업해요</span></div>' +
+        '<button type="button" class="v2a-authbox-btn" onclick="v2aAuthOpen()">선택형 로그인으로 백업하기</button>';
+    }
+  }
+  var bars = ["v2aAuthBarChanges", "v2aAuthBarWatch"];
+  for (var i = 0; i < bars.length; i++) {
+    var b = v2aAuthEl(bars[i]);
+    var btn = (b && b.querySelector) ? b.querySelector("button") : null;
+    if (btn) {
+      btn.innerHTML = V2A_AUTH.loggedIn
+        ? '<span class="v2a-authbar-k">' + v2aAuthEsc(v2aAuthLabel(V2A_AUTH.provider)) + ' 연결됨 · 다른 기기에서도 이어보기</span><i aria-hidden="true">→</i>'
+        : '<span class="v2a-authbar-k">다른 기기에서도 이어보기 · 백업</span><i aria-hidden="true">→</i>';
+    }
+  }
+  var who = v2aAuthEl("v2aAuthWho");
+  if (who) who.textContent = "(" + (v2aAuthLabel(V2A_AUTH.provider) || "연결") + ")";
+  v2aAuthSetHidden("v2aAuthLoginPane", !!V2A_AUTH.loggedIn);
+  v2aAuthSetHidden("v2aAuthLoggedPane", !V2A_AUTH.loggedIn);
+  v2aAuthSetHidden("v2aAuthKakao", !V2A_AUTH.kakao);
+  v2aAuthSetHidden("v2aAuthGoogle", !V2A_AUTH.google);
+  v2aAuthSetHidden("v2aAuthDeleteConfirm", !V2A_AUTH.confirmDelete);
+}
+function v2aAuthOpen() {
+  if (!V2A_AUTH.configured) return;
+  V2A_AUTH.modal = true;
+  V2A_AUTH.confirmDelete = false;
+  v2aAuthMsg("");
+  v2aAuthRender();
+  v2aAuthSetHidden("v2aAuthModal", false);
+  try { if (document.body && document.body.classList) document.body.classList.add("v2a-auth-open"); } catch (e) {}
+}
+function v2aAuthClose() {
+  V2A_AUTH.modal = false;
+  V2A_AUTH.confirmDelete = false;
+  v2aAuthSetHidden("v2aAuthModal", true);
+  try { if (document.body && document.body.classList) document.body.classList.remove("v2a-auth-open"); } catch (e) {}
+}
+function v2aAuthGo(provider) {
+  if (provider !== "kakao" && provider !== "google") return;
+  if (provider === "kakao" && !V2A_AUTH.kakao) return;
+  if (provider === "google" && !V2A_AUTH.google) return;
+  try { window.location.href = "/api/auth/" + provider + "/start"; } catch (e) {}
+}
+function v2aAuthReadLocal() {
+  var out = { condition: null, savedSnapshot: null, watchlist: [], imjang: null };
+  try { var f = JSON.parse(localStorage.getItem("jikno_filter_state") || "null"); if (f && typeof f === "object" && !Array.isArray(f)) out.condition = f; } catch (e) {}
+  try { var sc = JSON.parse(localStorage.getItem("jikno_saved_condition") || "null"); if (sc && typeof sc === "object" && sc.cond && sc.items) out.savedSnapshot = sc; } catch (e) {}
+  try { var w = JSON.parse(localStorage.getItem("jikno_favs") || "[]"); if (Array.isArray(w)) out.watchlist = w.map(function(x) { return String(x); }).slice(0, 200); } catch (e) {}
+  try { var ij = JSON.parse(localStorage.getItem("naejipcut_imjang_v1") || "null"); if (ij && typeof ij === "object" && !Array.isArray(ij)) out.imjang = ij; } catch (e) {}
+  return out;
+}
+function v2aAuthHasLocal(d) {
+  if (!d) return false;
+  if (d.condition || d.savedSnapshot) return true;
+  if (d.watchlist && d.watchlist.length) return true;
+  if (d.imjang && typeof d.imjang === "object" && Object.keys(d.imjang).length) return true;
+  return false;
+}
+// 서버 백업과 이 기기 데이터 병합. preferRemote(수동 불러오기)면 저장 조각은 서버 것을 우선하고,
+// 그 밖에는 savedAt 이 더 최근인 쪽을 쓴다. 관심 단지·임장 기록은 단지별 합집합(이 기기 우선).
+function v2aAuthMerge(local, remote, preferRemote) {
+  remote = remote || {};
+  local = local || { condition: null, savedSnapshot: null, watchlist: [], imjang: null };
+  var out = { condition: local.condition, savedSnapshot: local.savedSnapshot, watchlist: (local.watchlist || []).slice(), imjang: local.imjang };
+  var rSnap = remote.savedSnapshot || null;
+  var lSnap = local.savedSnapshot || null;
+  var useRemoteSaved = false;
+  if (rSnap && !lSnap) useRemoteSaved = true;
+  else if (rSnap && lSnap) {
+    if (preferRemote) useRemoteSaved = true;
+    else {
+      var rt = Date.parse(rSnap.savedAt || "") || 0;
+      var lt = Date.parse(lSnap.savedAt || "") || 0;
+      if (rt > lt) useRemoteSaved = true;
+    }
+  }
+  if (useRemoteSaved) {
+    out.savedSnapshot = rSnap;
+    if (remote.condition) out.condition = remote.condition;
+  } else if (remote.condition && (!local.condition || (preferRemote && !lSnap))) {
+    out.condition = remote.condition;
+  }
+  var seen = {};
+  var merged = [];
+  function pushId(id) { id = String(id || ""); if (!id || seen[id]) return; seen[id] = 1; merged.push(id); }
+  (local.watchlist || []).forEach(pushId);
+  (remote.watchlist || []).forEach(pushId);
+  out.watchlist = merged.slice(0, 200);
+  var lij = local.imjang && typeof local.imjang === "object" ? local.imjang : null;
+  var rij = remote.imjang && typeof remote.imjang === "object" ? remote.imjang : null;
+  if (lij && rij) {
+    var ij = {};
+    var k;
+    for (k in rij) { if (Object.prototype.hasOwnProperty.call(rij, k)) ij[k] = rij[k]; }
+    for (k in lij) { if (Object.prototype.hasOwnProperty.call(lij, k)) ij[k] = lij[k]; }
+    out.imjang = ij;
+  } else if (rij && !lij) out.imjang = rij;
+  return out;
+}
+function v2aAuthApplyLocal(merged) {
+  if (!merged) return;
+  try { if (merged.savedSnapshot) localStorage.setItem("jikno_saved_condition", JSON.stringify(merged.savedSnapshot)); } catch (e) {}
+  try { if (merged.condition) localStorage.setItem("jikno_filter_state", JSON.stringify(merged.condition)); } catch (e) {}
+  try { localStorage.setItem("jikno_favs", JSON.stringify(merged.watchlist || [])); } catch (e) {}
+  try { if (merged.imjang) localStorage.setItem("naejipcut_imjang_v1", JSON.stringify(merged.imjang)); } catch (e) {}
+  try { __savedCondLoaded = false; } catch (e) {}
+  try { __cmpCache = { savedRef: null, rowsRef: null, key: "", result: null }; } catch (e) {}
+  try { if (merged.condition && typeof applyCondToCurrent === "function") applyCondToCurrent(merged.condition); } catch (e) {}
+  try { if (typeof updateFavBadge === "function") updateFavBadge(); } catch (e) {}
+  try { if (V2A_ON) v2aRender(); } catch (e) {}
+  try { if (V2A_ON && V2A_VIEW === "watch") v2aRenderView("watch"); } catch (e) {}
+  try { if (V2A_ON && V2A_VIEW === "changes") v2aRenderView("changes"); } catch (e) {}
+}
+function v2aAuthMarkSynced() {
+  try { localStorage.setItem(V2A_AUTH_SYNCED_KEY, V2A_AUTH.userKey || ""); } catch (e) {}
+}
+function v2aAuthUnmarkSynced() {
+  try { localStorage.removeItem(V2A_AUTH_SYNCED_KEY); } catch (e) {}
+}
+function v2aAuthPush(reason, data) {
+  if (!V2A_AUTH.loggedIn) return Promise.resolve(false);
+  var payload = data || v2aAuthReadLocal();
+  if (!v2aAuthHasLocal(payload)) {
+    if (reason === "manual") v2aAuthMsg("백업할 조건·관심 단지가 아직 없어요");
+    return Promise.resolve(false);
+  }
+  return fetch("/api/me/sync", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(payload)
+  })
+    .then(function(res) {
+      if (res && res.status === 401) { V2A_AUTH.loggedIn = false; v2aAuthRender(); throw new Error("unauthorized"); }
+      if (!res || !res.ok) throw new Error("bad_status");
+      return res.json();
+    })
+    .then(function(j) {
+      if (!j || !j.ok) throw new Error("bad_result");
+      v2aAuthMarkSynced();
+      if (reason === "manual") { v2aAuthMsg("지금 백업했어요"); v2aAuthToast("지금 백업했어요"); }
+      else if (reason === "auto") v2aAuthMsg("자동 백업됨");
+      return true;
+    })
+    .catch(function() {
+      if (reason === "manual") v2aAuthMsg("백업하지 못했어요. 잠시 후 다시 시도해 주세요");
+      return false;
+    });
+}
+function v2aAuthAutoPush() {
+  if (!V2A_AUTH.configured || !V2A_AUTH.loggedIn || V2A_AUTH.busy) return;
+  v2aAuthPush("auto", null);
+}
+function v2aAuthInitialSync(justLoggedIn) {
+  if (V2A_AUTH.busy) return null;
+  V2A_AUTH.busy = true;
+  v2aAuthMsg("불러오는 중…");
+  return fetch("/api/me/sync", { credentials: "same-origin", headers: { accept: "application/json" } })
+    .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
+    .then(function(remote) {
+      var local = v2aAuthReadLocal();
+      if (remote && remote.hasData && remote.data) {
+        var merged = v2aAuthMerge(local, remote.data, false);
+        v2aAuthApplyLocal(merged);
+        return v2aAuthPush("merge", merged).then(function() {
+          V2A_AUTH.busy = false;
+          v2aAuthMsg("");
+          if (justLoggedIn) v2aAuthToast("다른 기기에서 이어서 불러왔어요");
+        });
+      }
+      if (!v2aAuthHasLocal(local)) {
+        V2A_AUTH.busy = false;
+        v2aAuthMarkSynced();
+        v2aAuthMsg("");
+        if (justLoggedIn) v2aAuthToast("연결됐어요. 조건을 저장하면 자동으로 백업돼요");
+        return null;
+      }
+      return v2aAuthPush("upload", local).then(function() {
+        V2A_AUTH.busy = false;
+        v2aAuthMsg("");
+        if (justLoggedIn) v2aAuthToast("이 기기 조건을 백업했어요");
+      });
+    })
+    .catch(function() {
+      V2A_AUTH.busy = false;
+      v2aAuthMsg("연결은 됐는데 백업을 확인하지 못했어요");
+    });
+}
+function v2aAuthPull() {
+  if (!V2A_AUTH.loggedIn || V2A_AUTH.busy) return;
+  V2A_AUTH.busy = true;
+  v2aAuthMsg("불러오는 중…");
+  fetch("/api/me/sync", { credentials: "same-origin", headers: { accept: "application/json" } })
+    .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
+    .then(function(remote) {
+      V2A_AUTH.busy = false;
+      if (!remote || !remote.hasData || !remote.data) {
+        v2aAuthMsg("서버에 백업된 데이터가 없어요. 먼저 '지금 백업'을 눌러 주세요");
+        return;
+      }
+      var merged = v2aAuthMerge(v2aAuthReadLocal(), remote.data, true);
+      v2aAuthApplyLocal(merged);
+      v2aAuthMarkSynced();
+      v2aAuthMsg("서버에서 불러왔어요");
+      v2aAuthToast("다른 기기에서 백업한 조건을 불러왔어요");
+    })
+    .catch(function() { V2A_AUTH.busy = false; v2aAuthMsg("불러오지 못했어요. 잠시 후 다시 시도해 주세요"); });
+}
+function v2aAuthLogout() {
+  if (V2A_AUTH.busy) return;
+  V2A_AUTH.busy = true;
+  v2aAuthMsg("로그아웃 중…");
+  fetch("/api/auth/logout", { method: "POST", credentials: "same-origin", headers: { accept: "application/json" } })
+    .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
+    .then(function() {
+      V2A_AUTH.busy = false; V2A_AUTH.loggedIn = false; V2A_AUTH.provider = ""; V2A_AUTH.userKey = ""; V2A_AUTH.nickname = "";
+      v2aAuthUnmarkSynced();
+      v2aAuthMsg("로그아웃했어요. 이 기기에 저장된 조건은 그대로예요");
+      v2aAuthRender();
+    })
+    .catch(function() { V2A_AUTH.busy = false; v2aAuthMsg("로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요"); });
+}
+function v2aAuthDeleteAsk() { V2A_AUTH.confirmDelete = true; v2aAuthRender(); }
+function v2aAuthDeleteCancel() { V2A_AUTH.confirmDelete = false; v2aAuthRender(); }
+function v2aAuthDeleteYes() {
+  if (V2A_AUTH.busy) return;
+  V2A_AUTH.busy = true;
+  v2aAuthMsg("지우는 중…");
+  fetch("/api/auth/account", { method: "DELETE", credentials: "same-origin", headers: { accept: "application/json" } })
+    .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
+    .then(function() {
+      V2A_AUTH.busy = false; V2A_AUTH.loggedIn = false; V2A_AUTH.provider = ""; V2A_AUTH.userKey = ""; V2A_AUTH.nickname = ""; V2A_AUTH.confirmDelete = false;
+      v2aAuthUnmarkSynced();
+      v2aAuthMsg("서버에 백업된 데이터를 지우고 연결을 해제했어요");
+      v2aAuthToast("연결을 해제하고 서버 백업을 지웠어요");
+      v2aAuthRender();
+    })
+    .catch(function() { V2A_AUTH.busy = false; v2aAuthMsg("연결 해제에 실패했어요. 잠시 후 다시 시도해 주세요"); });
+}
+(function() {
+  try {
+    if (typeof window !== "undefined" && window.addEventListener) {
+      window.addEventListener("keydown", function(e) { if (e && e.key === "Escape" && V2A_AUTH.modal) v2aAuthClose(); });
+    }
   } catch (e) {}
 })();
 
