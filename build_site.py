@@ -8822,12 +8822,13 @@ V2A_JS = r'''
    ③ 단지 수는 ROWS.length 실데이터 바인딩(하드코딩 금지). 조건 쿼리·share/tax 무입력 랜딩·검색(q) 유입은 기존 흐름 유지.
    42행: 도크 4개는 body[data-v2a-view] 전용 화면(home | buy | survive | input | card)으로만 열고,
    모든 서브 화면에 ← 홈(#v2aSubBar) 고정 · history.pushState/popstate 로 폰 물리 뒤로가기도 홈 복귀.
-   43행: 단지 검색(search) · 관심 단지(watch) · 건의하기(feedback) 전용 화면과 홈 돋보기 · 하단 관심/임장/건의 · 1회성 업데이트 칩. */
+   43행: 단지 검색(search) · 관심 단지(watch) · 건의하기(feedback) 전용 화면과 홈 돋보기 · 하단 관심/임장/건의 · 1회성 업데이트 칩.
+   45행: 오늘의 변동(changes) — 홈 작은 칩 + 전용 화면. 저장 스냅샷(jikno_saved_condition.items·snap)과 오늘 데이터를 비교해 어제와 달라진 단지만 보여 준다(거짓 숫자 금지). */
 var V2A_ON = false;
 var V2A_MGMT_MAN = 60; // 관리비 월 가정(만 원) — build_site.py V2A_MGMT_MAN과 같은 값
 var __v2aCache = { rowsRef: null, key: "", data: null };
 var V2A_VIEW = "home"; // home | buy | survive | input | card | search | watch | feedback — body[data-v2a-view] 단일 뷰 상태 머신
-var V2A_VIEW_TITLES = { buy: "살 수 있는 집", survive: "버틸 수 있는 집", input: "내 정보 입력", card: "성적표 카드", search: "단지 검색", watch: "관심 단지", feedback: "건의하기" };
+var V2A_VIEW_TITLES = { buy: "살 수 있는 집", survive: "버틸 수 있는 집", input: "내 정보 입력", card: "성적표 카드", search: "단지 검색", watch: "관심 단지", feedback: "건의하기", changes: "오늘의 변동" };
 var V2A_SEARCH_LIMIT = 20;
 var __v2aSearchCache = { rowsRef: null, q: null, data: null };
 var V2A_FB_CAT = "feature";
@@ -8928,6 +8929,15 @@ function v2aRenderHome() {
   var nTotal = (typeof ROWS !== "undefined" && ROWS) ? ROWS.length : 0;
   var nodes = document.querySelectorAll ? document.querySelectorAll("[data-v2a-rows]") : [];
   for (var k = 0; k < nodes.length; k++) nodes[k].textContent = nTotal.toLocaleString() + "개 단지";
+  // 45행: 오늘의 변동 칩 — 재방문은 저장 스냅샷과 오늘 데이터의 실제 변동만, 첫 방문은 정적 문구(거짓 숫자 금지)
+  if (isRet) {
+    var chgTxt = document.getElementById("v2aChgRetTxt");
+    if (chgTxt) {
+      var chg = null;
+      try { chg = v2aChangesData(); } catch (eChg) { chg = null; }
+      chgTxt.textContent = v2aChgChipLabel(chg);
+    }
+  }
   if (!isRet) return;
   var d = v2aReturningData(sv);
   function setTxt(id, txt) { var el = document.getElementById(id); if (el) el.textContent = txt; }
@@ -9242,6 +9252,7 @@ function v2aRenderView(view) {
   else if (view === "search") v2aRenderSearch();
   else if (view === "watch") v2aRenderWatch();
   else if (view === "feedback") v2aRenderFeedback();
+  else if (view === "changes") v2aRenderChanges();
   else if (view === "card") { try { if (typeof renderFlexCard === "function") renderFlexCard(); } catch (e) {} }
 }
 
@@ -9484,6 +9495,295 @@ function v2aDismissUpdateChip() {
   if (el) el.hidden = true;
 }
 
+/* ── 45행: 오늘의 변동 — 저장 스냅샷(jikno_saved_condition.items·snap)과 오늘 데이터를 비교해 변동된 단지만 모은다 ── */
+var V2A_CHG_FILTER = "ALL"; // ALL | new | drop | up
+var V2A_CHG_LIMIT = 20;
+var __v2aChgCache = { savedRef: null, rowsRef: null, key: "", data: null };
+var __v2aNationCache = { rowsRef: null, date: "", data: null };
+function v2aDateStamp() {
+  var ds = (typeof window !== "undefined" && window.DATA_DATE) ? String(window.DATA_DATE) : "";
+  var m = ds.match(/^(\d{4})\.(\d{1,2})\.(\d{1,2})$/);
+  return m ? (parseInt(m[2], 10) + "/" + parseInt(m[3], 10) + " 08:30 갱신") : "매일 08:30 갱신";
+}
+function v2aSavedAtLabel(iso) {
+  if (!iso) return "";
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return String(iso).slice(0, 10);
+  function p(n) { return (n < 10 ? "0" : "") + n; }
+  return (d.getMonth() + 1) + "/" + d.getDate() + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+}
+function v2aRowById(cid) {
+  cid = String(cid);
+  if (typeof ROW_MAP !== "undefined" && ROW_MAP && typeof ROW_MAP.get === "function") {
+    var d = ROW_MAP.get(cid);
+    if (d) return d;
+  }
+  if (typeof ROWS !== "undefined" && ROWS) {
+    for (var i = 0; i < ROWS.length; i++) { if (ROWS[i] && String(ROWS[i][0]) === cid) return ROWS[i]; }
+  }
+  return null;
+}
+// 변동 분류: new = 새로 가능(cmp.newOnes) · drop = 실부담 하락(cmp.dropped) + 스냅샷 대비 시세 하락·갭 축소 · up = 시세 상승·갭 확대·실부담 상승
+// 사유 문구는 기존 reasonForChange() 규칙(시세 ± · 전세 ± 갭축소/갭확대 · 실부담 ±)을 그대로 쓴다. 스냅샷이 없으면 지어내지 않고 건너뛴다.
+function v2aChangesData() {
+  var saved = null; try { saved = getSavedCondition(); } catch (e) { saved = null; }
+  if (!saved) return null;
+  var cmp = null; try { cmp = compareSavedCondition(); } catch (e2) { cmp = null; }
+  if (!cmp) return null;
+  var ds = (typeof window !== "undefined" && window.DATA_DATE) ? String(window.DATA_DATE) : "";
+  var cacheKey = String(cmp.savedAt || "") + "|" + condKey(cmp.cond) + "|" + ds + "|" + ROWS.length;
+  if (__v2aChgCache.savedRef === saved && __v2aChgCache.rowsRef === ROWS && __v2aChgCache.key === cacheKey) return __v2aChgCache.data;
+  var today = cmp.today || {};
+  var savedItems = (cmp.saved && cmp.saved.items && typeof cmp.saved.items === "object") ? cmp.saved.items : {};
+  var snap = (cmp.saved && cmp.saved.snap && typeof cmp.saved.snap === "object") ? cmp.saved.snap : null;
+  var hasOwn = Object.prototype.hasOwnProperty;
+  var items = [], seen = {};
+  var counts = { "new": 0, drop: 0, up: 0, total: 0 };
+  function add(d, cid, kind, why, prevReq, curReq, mag) {
+    items.push({ cid: cid, d: d, kind: kind, why: why || "", prevReq: prevReq || 0, curReq: curReq || 0, mag: mag || 0 });
+    seen[cid] = 1;
+    counts[kind]++;
+  }
+  var i, id, d, prev, why;
+  var newOnes = cmp.newOnes || [];
+  for (i = 0; i < newOnes.length; i++) {
+    id = String(newOnes[i]);
+    d = v2aRowById(id); if (!d) continue;
+    prev = (snap && hasOwn.call(snap, id)) ? snap[id] : null;
+    why = (cmp.reasons && hasOwn.call(cmp.reasons, id)) ? String(cmp.reasons[id] || "") : "";
+    if (!why) why = "신규 진입";
+    var nS = Number(d[6]) || 0, nP = prev ? (Number(prev[0]) || 0) : 0;
+    add(d, id, "new", why, 0, Number(today[id]) || 0, (nP > 0 && nS > 0) ? Math.abs(nS - nP) : 0);
+  }
+  var dropped = cmp.dropped || [];
+  for (i = 0; i < dropped.length; i++) {
+    id = String(dropped[i]);
+    d = v2aRowById(id); if (!d) continue;
+    var pv = Number(savedItems[id]) || 0, cv = Number(today[id]) || 0;
+    why = (cmp.reasons && hasOwn.call(cmp.reasons, id)) ? String(cmp.reasons[id] || "") : "";
+    if (!why && pv > cv + 0.5) why = "실부담 -" + fmtDeltaMan(pv - cv);
+    add(d, id, "drop", why || "실부담 하락", pv, cv, Math.max(0, pv - cv));
+  }
+  if (snap) {
+    var ids = Object.keys(snap);
+    for (i = 0; i < ids.length; i++) {
+      id = String(ids[i]);
+      if (seen[id]) continue;
+      d = v2aRowById(id); if (!d) continue;
+      prev = snap[id]; if (!prev) continue;
+      why = "";
+      try { why = reasonForChange(d, prev, 0, 0, false, cmp.cond.mode); } catch (e3) { why = ""; }
+      if (!why) continue;
+      var cS = Number(d[6]) || 0, pS = Number(prev[0]) || 0, cJ = Number(d[7]) || 0, pJ = Number(prev[1]) || 0;
+      var kind = "drop";
+      if (pS > 0 && cS > 0 && cS > pS) kind = "up";
+      else if (pS > 0 && cS > 0 && cS < pS) kind = "drop";
+      else if (pJ > 0 && cJ > 0 && cJ < pJ) kind = "up";
+      var mag = Math.abs(cS - pS);
+      if (pJ > 0 && cJ > 0 && Math.abs(cJ - pJ) > mag) mag = Math.abs(cJ - pJ);
+      add(d, id, kind, why, 0, Number(today[id]) || 0, mag);
+    }
+  }
+  // 스냅샷에 시세 변화가 없는데 실부담만 오른 단지(저장 items 대비)도 가격 상승으로 센다
+  var sIds = Object.keys(savedItems);
+  for (i = 0; i < sIds.length; i++) {
+    id = String(sIds[i]);
+    if (seen[id]) continue;
+    var curV = Number(today[id]) || 0, prevV = Number(savedItems[id]) || 0;
+    if (!curV || !prevV || curV <= prevV + 0.5) continue;
+    d = v2aRowById(id); if (!d) continue;
+    add(d, id, "up", "실부담 +" + fmtDeltaMan(curV - prevV), prevV, curV, curV - prevV);
+  }
+  var rank = { "new": 0, drop: 1, up: 2 };
+  items.sort(function(a, b) {
+    if (rank[a.kind] !== rank[b.kind]) return rank[a.kind] - rank[b.kind];
+    if (b.mag !== a.mag) return b.mag - a.mag;
+    var sa = Number(a.d[6]) || 0, sb = Number(b.d[6]) || 0;
+    if (sb !== sa) return sb - sa;
+    return (Number(b.d[5]) || 0) - (Number(a.d[5]) || 0);
+  });
+  counts.total = items.length;
+  var data = { savedAt: cmp.savedAt || "", cond: cmp.cond, items: items, counts: counts };
+  __v2aChgCache = { savedRef: saved, rowsRef: ROWS, key: cacheKey, data: data };
+  return data;
+}
+function v2aChgChipLabel(ch) {
+  if (!ch || !ch.counts) return "어제 대비 변동 확인";
+  var c = ch.counts;
+  var parts = [];
+  if (c["new"] > 0) parts.push("새로 가능 +" + c["new"].toLocaleString());
+  if (c.drop > 0) parts.push("하락 " + c.drop.toLocaleString());
+  if (!parts.length && c.up > 0) parts.push("상승 " + c.up.toLocaleString());
+  if (!parts.length) return "0건 · 매일 08:30 실거래 확인";
+  return parts.join(" · ");
+}
+// 전국 데이터 요약(실제 ROWS 바인딩): 최근 7일 국토부 실거래 반영·급매 실거래·KB 상한 돌파 — 어제 대비를 지어내지 않는 실제 숫자만
+function v2aDateMs(s) {
+  var m = String(s || "").match(/^(\d{4})\.(\d{1,2})\.(\d{1,2})$/);
+  if (!m) return 0;
+  return Date.UTC(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+}
+function v2aNationStats() {
+  var ds = (typeof window !== "undefined" && window.DATA_DATE) ? String(window.DATA_DATE) : "";
+  if (__v2aNationCache.rowsRef === ROWS && __v2aNationCache.date === ds && __v2aNationCache.data) return __v2aNationCache.data;
+  var base = v2aDateMs(ds);
+  var from = base > 0 ? base - 6 * 86400000 : 0;
+  var out = { total: 0, rtWeek: 0, drop: 0, surge: 0, recent: [] };
+  var rec = [];
+  for (var i = 0; i < ROWS.length; i++) {
+    var d = ROWS[i]; if (!d) continue;
+    out.total++;
+    if (d[17] === "DROP") out.drop++;
+    else if (d[17] === "SURGE") out.surge++;
+    var ms = v2aDateMs(d[23]);
+    if (ms > 0 && base > 0 && ms >= from && ms <= base + 86400000) { out.rtWeek++; rec.push({ ms: ms, d: d }); }
+  }
+  rec.sort(function(a, b) {
+    if (b.ms !== a.ms) return b.ms - a.ms;
+    return (Number(b.d[5]) || 0) - (Number(a.d[5]) || 0) || (Number(b.d[6]) || 0) - (Number(a.d[6]) || 0);
+  });
+  for (var k = 0; k < rec.length && k < 5; k++) out.recent.push(rec[k].d);
+  __v2aNationCache = { rowsRef: ROWS, date: ds, data: out };
+  return out;
+}
+function v2aChgReasonHtml(why) {
+  var parts = String(why || "").split(" · ");
+  var out = [];
+  for (var i = 0; i < parts.length; i++) {
+    var p = parts[i];
+    if (!p) continue;
+    var cls = "v2a-chg-rs";
+    if (p.indexOf("신규") === 0) cls += " v2a-chg-rs-new";
+    else if (p.indexOf("갭축소") !== -1) cls += " v2a-chg-rs-down";
+    else if (p.indexOf("갭확대") !== -1) cls += " v2a-chg-rs-up";
+    else if (p.indexOf("+") !== -1) cls += " v2a-chg-rs-up";
+    else if (p.indexOf("-") !== -1) cls += " v2a-chg-rs-down";
+    else cls += " v2a-chg-rs-new";
+    out.push('<span class="' + cls + '">' + v2aEsc(p) + '</span>');
+  }
+  return out.length ? '<span class="v2a-chg-reasons">' + out.join("") + '</span>' : "";
+}
+function v2aChgRowHtml(it) {
+  var d = it.d;
+  var cid = v2aEsc(String(it.cid));
+  var loc = v2aEsc(String(d[2] || "") + " " + String(d[3] || "")) + " · " + fmtHhCount(d[5]);
+  var bcls = it.kind === "new" ? "v2a-chg-b-new" : (it.kind === "drop" ? "v2a-chg-b-drop" : "v2a-chg-b-up");
+  var btxt = it.kind === "new" ? "새로 가능" : (it.kind === "drop" ? "하락" : "상승");
+  var req;
+  if (it.prevReq > 0 && it.curReq > 0 && it.prevReq !== it.curReq) req = "실부담 " + fmtEok(it.prevReq) + " → " + fmtEok(it.curReq);
+  else if (it.curReq > 0) req = "실부담 " + fmtEok(it.curReq) + (it.kind === "new" ? " · 가능" : "");
+  else req = Number(d[7]) > 0 ? ("전세 " + fmtEok(d[7])) : "전세 없음";
+  return '<button type="button" class="v2a-row v2a-chg-row" data-v2a-open="' + cid + '">' +
+    '<span class="v2a-row-l1"><span class="v2a-row-loc">' + loc + '</span><span class="v2a-chg-b ' + bcls + '">' + btxt + '</span></span>' +
+    '<span class="v2a-row-name">' + v2aEsc(d[4] || "") + '</span>' +
+    v2aChgReasonHtml(it.why) +
+    '<span class="v2a-row-l2"><span class="v2a-row-price">' + fmtEok(d[6]) + '</span><span class="v2a-row-req">' + req + '</span></span>' +
+    '<span class="v2a-row-l3">' + v2aRowFoot(d) + '</span>' +
+    '</button>';
+}
+function v2aChgNationRowHtml(d) {
+  var cid = v2aEsc(String(d[0]));
+  var loc = v2aEsc(String(d[2] || "") + " " + String(d[3] || "")) + " · " + fmtHhCount(d[5]);
+  var rtDate = String(d[23] || "");
+  var mmdd = rtDate.length >= 10 ? (rtDate.slice(5, 7).replace(/^0/, "") + "." + rtDate.slice(8, 10)) : rtDate;
+  return '<button type="button" class="v2a-row v2a-chg-row" data-v2a-open="' + cid + '">' +
+    '<span class="v2a-row-l1"><span class="v2a-row-loc">' + loc + '</span><span class="v2a-chg-b v2a-chg-b-rt">실거래 ' + v2aEsc(mmdd) + '</span></span>' +
+    '<span class="v2a-row-name">' + v2aEsc(d[4] || "") + '</span>' +
+    '<span class="v2a-row-l2"><span class="v2a-row-price">' + fmtEok(d[6]) + '</span><span class="v2a-row-req">실거래 ' + fmtEok(d[24]) + '</span></span>' +
+    '<span class="v2a-row-l3">' + v2aRowFoot(d) + '</span>' +
+    '</button>';
+}
+function v2aChgNationHtml() {
+  var st = null; try { st = v2aNationStats(); } catch (e) { st = null; }
+  if (!st) return "";
+  var out = [];
+  out.push('<div class="v2a-chg-nation">');
+  out.push('<div class="v2a-chg-nh"><b>전국 변동 요약</b><span>' + v2aEsc(v2aDateStamp()) + ' · 전국 데이터 기준</span></div>');
+  out.push('<div class="v2a-chg-nstats">');
+  out.push('<div class="v2a-chg-ns"><span>전국 단지</span><b>' + st.total.toLocaleString() + '개</b></div>');
+  out.push('<div class="v2a-chg-ns"><span>최근 7일 실거래 반영</span><b>' + st.rtWeek.toLocaleString() + '곳</b></div>');
+  out.push('<div class="v2a-chg-ns"><span>급매 실거래 (시세 대비 할인)</span><b>' + st.drop.toLocaleString() + '곳</b></div>');
+  out.push('<div class="v2a-chg-ns"><span>KB 상한 돌파</span><b>' + st.surge.toLocaleString() + '곳</b></div>');
+  out.push('</div>');
+  if (st.recent && st.recent.length) {
+    out.push('<div class="v2a-detmeta"><b>최근 실거래 반영</b> ' + st.recent.length + '곳 · 국토부 실거래일 최신순 · 단지를 누르면 상세</div>');
+    out.push('<div class="v2a-rows">');
+    for (var i = 0; i < st.recent.length; i++) out.push(v2aChgNationRowHtml(st.recent[i]));
+    out.push('</div>');
+  }
+  out.push('</div>');
+  return out.join("");
+}
+function v2aChgFirstHtml() {
+  var out = [];
+  out.push('<div class="v2a-sumcard v2a-chgcard">');
+  out.push('<div class="v2a-kick"><span class="v2a-live" aria-hidden="true"></span>' + v2aEsc("전국 기준 · " + v2aDateStamp()) + '</div>');
+  out.push('<div class="v2a-chg-first"><b>내 조건을 저장하면 어제와 달라진 단지를 매일 자동으로 표시해 드립니다</b><p>새로 가능한 집, 가격·실부담 하락, 가격 상승 — 어제와 달라진 단지만 모아 보여드려요. 입력한 조건은 이 기기에만 저장돼요.</p></div>');
+  out.push('<button type="button" class="v2a-cta v2a-cta-go" id="v2aChgInputBtn" onclick="v2aStart()">내 조건 10초 입력하기 →</button>');
+  out.push('</div>');
+  out.push(v2aChgNationHtml());
+  return out.join("");
+}
+function v2aChgFilter(kind) {
+  if (kind !== "new" && kind !== "drop" && kind !== "up") kind = "ALL";
+  V2A_CHG_FILTER = kind;
+  V2A_CHG_LIMIT = 20;
+  v2aRenderChanges();
+  try { if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0); } catch (e) {}
+}
+function v2aRenderChanges() {
+  var el = document.getElementById("v2aChangesBody");
+  if (!el) return;
+  if (!v2aDataReady()) { el.innerHTML = '<div class="v2a-loading">불러오는 중…</div>'; return; }
+  var sv = null; try { sv = getSavedCondition(); } catch (e) { sv = null; }
+  if (!sv) { el.innerHTML = v2aChgFirstHtml(); return; }
+  var data = null; try { data = v2aChangesData(); } catch (e2) { data = null; }
+  if (!data) { el.innerHTML = v2aChgFirstHtml(); return; }
+  var counts = data.counts || { "new": 0, drop: 0, up: 0, total: 0 };
+  var rd = null; try { rd = v2aReturningData(sv); } catch (e3) { rd = null; }
+  var cond = data.cond || (sv && sv.cond) || {};
+  var condTxt = (rd && typeof v2aCondLabel === "function") ? v2aCondLabel(cond, rd.netMan) : "";
+  var savedLbl = v2aSavedAtLabel(data.savedAt);
+  var out = [];
+  out.push('<div class="v2a-sumcard v2a-chgcard">');
+  out.push('<div class="v2a-kick"><span class="v2a-live" aria-hidden="true"></span>' + v2aEsc(v2aUpdLabel()) + '</div>');
+  if (counts.total <= 0) {
+    out.push('<div class="v2a-chg-zero"><b>어제 저장 기준 대비 새로 달라진 단지가 없어요</b><p>저장한 조건과 오늘 데이터가 그대로예요. 내일 다시 오면 바뀐 단지를 알려드릴게요.</p></div>');
+    out.push('<div class="v2a-chg-base">기준 · ' + v2aEsc((savedLbl ? savedLbl + " 저장한" : "저장한") + " 내 조건" + (condTxt ? " · " + condTxt : "")) + '</div>');
+    out.push('</div>');
+    out.push(v2aChgNationHtml());
+    el.innerHTML = out.join("");
+    return;
+  }
+  out.push('<div class="v2a-chg-lbl">' + v2aEsc((savedLbl ? savedLbl + " 저장한" : "저장한") + " 내 조건과 비교") + '</div>');
+  out.push('<div class="v2a-chg-total"><b>' + counts.total.toLocaleString() + '</b><span>곳 달라졌어요</span></div>');
+  out.push('<div class="v2a-chg-stats">');
+  out.push('<div class="v2a-chg-stat v2a-chg-s-new"><span>새로 가능</span><b>' + counts["new"].toLocaleString() + '곳</b></div>');
+  out.push('<div class="v2a-chg-stat v2a-chg-s-drop"><span>가격·실부담 하락</span><b>' + counts.drop.toLocaleString() + '곳</b></div>');
+  out.push('<div class="v2a-chg-stat v2a-chg-s-up"><span>가격 상승</span><b>' + counts.up.toLocaleString() + '곳</b></div>');
+  out.push('</div>');
+  out.push('<div class="v2a-chg-base">기준 · ' + v2aEsc((savedLbl ? savedLbl + " 저장" : "저장") + (condTxt ? " · " + condTxt : "")) + '</div>');
+  out.push('</div>');
+  var f = V2A_CHG_FILTER;
+  if (f !== "new" && f !== "drop" && f !== "up") f = "ALL";
+  if ((f === "new" && counts["new"] <= 0) || (f === "drop" && counts.drop <= 0) || (f === "up" && counts.up <= 0)) f = "ALL";
+  var chips = ['<button type="button" class="v2a-chip' + (f === "ALL" ? " on" : "") + '" onclick="v2aChgFilter(\'ALL\')">전체 <b>' + counts.total.toLocaleString() + '</b></button>'];
+  if (counts["new"] > 0) chips.push('<button type="button" class="v2a-chip' + (f === "new" ? " on" : "") + '" onclick="v2aChgFilter(\'new\')">새로 가능 <b>' + counts["new"].toLocaleString() + '</b></button>');
+  if (counts.drop > 0) chips.push('<button type="button" class="v2a-chip' + (f === "drop" ? " on" : "") + '" onclick="v2aChgFilter(\'drop\')">하락 <b>' + counts.drop.toLocaleString() + '</b></button>');
+  if (counts.up > 0) chips.push('<button type="button" class="v2a-chip' + (f === "up" ? " on" : "") + '" onclick="v2aChgFilter(\'up\')">상승 <b>' + counts.up.toLocaleString() + '</b></button>');
+  out.push('<div class="v2a-chiprow" id="v2aChgChips" role="group" aria-label="변동 종류">' + chips.join("") + '</div>');
+  var list = [];
+  for (var i = 0; i < data.items.length; i++) { if (f === "ALL" || data.items[i].kind === f) list.push(data.items[i]); }
+  var fmeta = f === "ALL" ? "전체" : (f === "new" ? "새로 가능" : (f === "drop" ? "하락" : "상승"));
+  out.push('<div class="v2a-detmeta"><b>' + fmeta + '</b> ' + list.length.toLocaleString() + '곳 · 어제와 달라진 것만 · 단지를 누르면 상세</div>');
+  var lim = Math.min(list.length, V2A_CHG_LIMIT);
+  out.push('<div class="v2a-rows">');
+  for (var k = 0; k < lim; k++) out.push(v2aChgRowHtml(list[k]));
+  out.push('</div>');
+  if (list.length > lim) out.push('<button type="button" class="v2a-more" onclick="v2aMore(\'changes\')">더 보기 (' + (list.length - lim).toLocaleString() + '곳 남음)</button>');
+  el.innerHTML = out.join("");
+}
+
 /* ── 42행 화면 이동(상태 머신) · ← 홈 · 뒤로가기 ── */
 function v2aRelocate(el, host) {
   if (!el || !host || !host.appendChild || !el.parentNode) return;
@@ -9572,6 +9872,7 @@ function v2aSetView(view, opts) {
     if (view === "buy") { V2A_BUY_DETAIL = false; V2A_BUY_REGION = "ALL"; V2A_BUY_LIMIT = 20; }
     if (view === "survive") { V2A_SURVIVE_BAND = "ALL"; V2A_SURV_LIMIT = 20; }
     if (view === "search") { V2A_SEARCH_LIMIT = 20; }
+    if (view === "changes") { V2A_CHG_FILTER = "ALL"; V2A_CHG_LIMIT = 20; }
     if (view === "input") v2aPrepareInput();
     if (view === "card") v2aPrepareCard();
     if (view !== "home") v2aApplySavedForView();
@@ -9587,7 +9888,7 @@ function v2aSetView(view, opts) {
 function v2aOpenView(view, opts) {
   opts = opts || {};
   if (!V2A_ON) return;
-  if (["buy", "survive", "input", "card", "search", "watch", "feedback"].indexOf(view) === -1) view = "home";
+  if (["buy", "survive", "input", "card", "search", "watch", "feedback"].indexOf(view) === -1 && view !== "changes") view = "home";
   if (view === "home") { v2aGoHome(); return; }
   if (!opts.fromPop) v2aHistoryEnter(view);
   v2aSetView(view, opts);
@@ -9629,6 +9930,7 @@ function v2aMore(which) {
   if (which === "buy") { V2A_BUY_LIMIT += 20; v2aRenderView("buy"); }
   else if (which === "survive") { V2A_SURV_LIMIT += 20; v2aRenderView("survive"); }
   else if (which === "search") { V2A_SEARCH_LIMIT += 20; v2aRenderView("search"); }
+  else if (which === "changes") { V2A_CHG_LIMIT += 20; v2aRenderView("changes"); }
 }
 function v2aOpenRow(cid) {
   if (!cid) return;
@@ -9946,6 +10248,15 @@ def build_v2a_home_html(n_items, t):
       <button type="button" class="v2a-upd-x" onclick="v2aDismissUpdateChip()" aria-label="업데이트 안내 닫기">×</button>
     </div>
 
+    <!-- 45행: 오늘의 변동 칩 — 재방문은 저장 스냅샷과 비교한 실제 변동, 첫 방문은 거짓 숫자 없이 안내만 -->
+    <button type="button" class="v2a-tday" id="v2aChgChip" onclick="v2aOpenView('changes')" aria-label="오늘의 변동 보기">
+      <span class="v2a-tday-dot" aria-hidden="true"></span>
+      <span class="v2a-tday-k">오늘의 변동</span>
+      <span class="v2a-tday-t v2a-only-first">매일 08:30 갱신 · 시세 변동 보기</span>
+      <span class="v2a-tday-t v2a-only-return" id="v2aChgRetTxt">어제 대비 변동 확인</span>
+      <span class="v2a-tday-ar" aria-hidden="true">→</span>
+    </button>
+
     <!-- ① 처음 방문(저장 조건 없음): 예시 판정 티저 + 테라코타 CTA 1방 -->
     <section class="v2a-hero v2a-hero-first" aria-label="처음 방문 판정 맛보기">
       <div class="v2a-kick">살 수 있는 집 vs 버틸 수 있는 집</div>
@@ -10155,6 +10466,11 @@ def build_v2a_views_html(n_items=0):
         <div class="v2a-fb-log-foot">지금 전국 <span data-v2a-rows>{n_items:,}개 단지</span> 데이터로 운영 중이에요.</div>
       </div>
     </section>
+
+    <!-- 45행: 오늘의 변동 전용 화면 — 어제 저장 스냅샷과 오늘 데이터를 비교해 달라진 단지만 -->
+    <section class="v2a-view" id="v2aViewChanges" aria-label="오늘의 변동">
+      <div id="v2aChangesBody" class="v2a-chg"><div class="v2a-loading">불러오는 중…</div></div>
+    </section>
   </div>
 </div>
 '''
@@ -10180,19 +10496,29 @@ V2A_CSS = r'''
       linear-gradient(180deg, #F8F4EB 0%, #F1EBDE 100%); }
   .v2a *, .v2a *::before, .v2a *::after { box-sizing: border-box; }
   .v2a-in { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; max-width: 480px; margin: 0 auto;
-    padding: calc(20px + env(safe-area-inset-top, 0px)) 20px calc(16px + env(safe-area-inset-bottom, 0px)); }
+    padding: calc(14px + env(safe-area-inset-top, 0px)) 20px calc(14px + env(safe-area-inset-bottom, 0px)); }
   .v2a-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 44px; flex: 0 0 auto; }
   .v2a-top-r { display: flex; align-items: center; gap: 0; flex: 0 0 auto; }
   .v2a-search-btn { width: 44px; height: 44px; flex: 0 0 auto; display: grid; place-items: center; padding: 0; border: none; border-radius: 999px; background: transparent; color: #0F1B2D; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .v2a-search-btn svg { width: 21px; height: 21px; display: block; }
   .v2a-search-btn:active { transform: scale(0.94); background: rgba(15, 27, 45, .06); }
-  .v2a-upd { flex: 0 0 auto; display: flex; align-items: center; gap: 2px; margin-top: 8px; }
+  .v2a-upd { flex: 0 0 auto; display: flex; align-items: center; gap: 2px; margin-top: 6px; }
   .v2a-upd[hidden] { display: none; }
   .v2a-upd-go { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 999px; border: 1px solid rgba(216, 184, 120, .5); background: rgba(255, 253, 248, .7); color: #6E5527; font-family: inherit; font-size: 11px; font-weight: 800; letter-spacing: -0.2px; cursor: pointer; text-align: left; -webkit-tap-highlight-color: transparent; }
   .v2a-upd-dot { width: 6px; height: 6px; border-radius: 50%; background: #C65D3B; flex: 0 0 auto; box-shadow: 0 0 0 3px rgba(198, 93, 59, .14); }
   .v2a-upd-txt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .v2a-upd-go i { font-style: normal; color: #C65D3B; font-weight: 900; flex: 0 0 auto; }
   .v2a-upd-x { width: 30px; height: 30px; flex: 0 0 auto; border: none; border-radius: 50%; background: transparent; color: #8A7A5E; font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1; cursor: pointer; padding: 0; }
+  /* 45행: 오늘의 변동 칩 — 히어로 위 한 줄, 높이 32px 컴팩트 */
+  .v2a-tday { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 6px; padding: 0 11px;
+    border-radius: 999px; border: 1px solid rgba(15, 27, 45, .12); background: linear-gradient(180deg, #FFFDF8 0%, #FBF5E9 100%);
+    font-family: inherit; color: #0F1B2D; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    box-shadow: 0 6px 14px -12px rgba(15, 27, 45, .35), inset 0 1px 0 rgba(255, 255, 255, .85); }
+  .v2a-tday:active { transform: scale(0.985); }
+  .v2a-tday-dot { width: 6px; height: 6px; border-radius: 50%; background: #C65D3B; flex: 0 0 auto; box-shadow: 0 0 0 3px rgba(198, 93, 59, .14); }
+  .v2a-tday-k { flex: 0 0 auto; font-size: 11px; font-weight: 900; letter-spacing: -0.2px; color: #9A3E24; white-space: nowrap; }
+  .v2a-tday-t { flex: 1 1 auto; min-width: 0; font-size: 11px; font-weight: 700; letter-spacing: -0.2px; color: #5B6576; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v2a-tday-ar { flex: 0 0 auto; font-size: 12px; font-weight: 900; color: #9C7B3C; }
   .v2a-brand { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; overflow: hidden; }
   .v2a-mark { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex: 0 0 auto;
     background: linear-gradient(158deg, #1A2C45 0%, #0F1B2D 58%, #0B1422 100%);
@@ -10228,7 +10554,7 @@ V2A_CSS = r'''
     text-shadow: 0 1px 1px rgba(96, 34, 18, .55); }
 
   /* ── 다크 히어로 카드 ── */
-  .v2a-hero { position: relative; overflow: hidden; flex: 1 1 auto; margin-top: 18px; display: flex; flex-direction: column;
+  .v2a-hero { position: relative; overflow: hidden; flex: 1 1 auto; margin-top: 12px; display: flex; flex-direction: column;
     padding: 28px 22px 22px; border-radius: 28px; color: #FFFFFF;
     background:
       radial-gradient(88% 56% at 100% 0%, rgba(198, 93, 59, .30), rgba(198, 93, 59, 0) 60%),
@@ -10311,7 +10637,7 @@ V2A_CSS = r'''
   .v2a-cta-sub b { font-weight: 800; color: #EBCB93; }
 
   /* ── 4아이콘 도크 ── */
-  .v2a-dock { flex: 0 0 auto; margin-top: 12px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+  .v2a-dock { flex: 0 0 auto; margin-top: 10px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
   .v2a-d { position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; width: 100%; min-width: 0;
     padding: 10px 3px 9px; border-radius: 18px; border: 1px solid rgba(15, 27, 45, .11);
     background: linear-gradient(180deg, #FFFDF8 0%, #FBF7EE 100%); font-family: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
@@ -10356,7 +10682,7 @@ V2A_CSS = r'''
   body.v2a-returning .v2a-unlock { display: grid; }
 
   /* ── 하단 보조 줄 ── */
-  .v2a-links { flex: 0 0 auto; margin-top: 11px; display: flex; flex-direction: column; align-items: center; }
+  .v2a-links { flex: 0 0 auto; margin-top: 8px; display: flex; flex-direction: column; align-items: center; }
   .v2a-l1 { display: flex; align-items: center; justify-content: center; gap: 6px; height: 18px; white-space: nowrap;
     font-size: 10.5px; font-weight: 600; letter-spacing: -0.25px; color: #5B6576; }
   .v2a-l1 i { font-style: normal; color: #9C7B3C; font-weight: 800; font-size: 9px; }
@@ -10382,6 +10708,13 @@ V2A_CSS = r'''
     .v2a-year-div { display: none; }
     .v2a-year-seal { width: 18px; height: 18px; font-size: 11px; }
     .v2a-ram { width: 19px; height: 19px; }
+    /* 45행: 오늘의 변동 칩이 한 줄 늘어도 작은 화면(360×800) 한 화면 유지 */
+    .v2a-in { padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
+    .v2a-upd { margin-top: 5px; }
+    .v2a-tday { margin-top: 5px; }
+    .v2a-hero { margin-top: 10px; padding: 24px 18px 18px; }
+    .v2a-dock { margin-top: 8px; }
+    .v2a-links { margin-top: 7px; }
   }
   @media (max-width: 340px) {
     .v2a-sub { display: none; }
@@ -10627,6 +10960,49 @@ V2A_CSS = r'''
   .v2a-fb-done { flex: 0 0 auto; display: inline-flex; align-items: center; height: 21px; padding: 0 7px; border-radius: 999px; background: rgba(47, 158, 107, .12); border: 1px solid rgba(47, 158, 107, .32); color: #237E55; font-size: 10px; font-weight: 900; white-space: nowrap; }
   .v2a-fb-log-foot { margin-top: 8px; font-size: 10.5px; font-weight: 600; color: #7A8494; word-break: keep-all; }
   .v2a-fb-log-foot [data-v2a-rows] { color: #0F1B2D; font-weight: 800; }
+
+  /* ── 45행: 오늘의 변동 전용 화면 (변동된 단지만) ── */
+  body.v2a-on[data-v2a-view="changes"] #v2aSub { display: block; }
+  body.v2a-on[data-v2a-view="changes"] #v2aHome { display: none !important; }
+  body[data-v2a-view="changes"] #v2aViewChanges { display: block; }
+  .v2a-chg { min-height: 60px; }
+  .v2a-chgcard { padding: 20px 18px 16px; }
+  .v2a-chg-lbl { margin-top: 14px; font-size: 12.5px; font-weight: 800; letter-spacing: -0.2px; color: #D8B878; }
+  .v2a-chg-total { margin-top: 2px; display: flex; align-items: baseline; gap: 7px; }
+  .v2a-chg-total b { font-size: 58px; font-weight: 900; letter-spacing: -2.2px; line-height: 1; color: #FFFFFF; font-variant-numeric: tabular-nums; }
+  .v2a-chg-total span { font-size: 18px; font-weight: 800; color: #EBCB93; }
+  .v2a-chg-stats { margin-top: 14px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .v2a-chg-stat { padding: 9px 9px 8px; border-radius: 13px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(216, 184, 120, .2); display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .v2a-chg-stat span { font-size: 10.5px; font-weight: 700; color: #93A5BC; letter-spacing: -0.2px; word-break: keep-all; line-height: 1.25; }
+  .v2a-chg-stat b { font-size: 15px; font-weight: 900; color: #F4E7CB; letter-spacing: -0.3px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .v2a-chg-s-new b { color: #F0D9A8; }
+  .v2a-chg-s-drop b { color: #8BD8AC; }
+  .v2a-chg-s-up b { color: #FF9E7C; }
+  .v2a-chg-base { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .09); font-size: 10.5px; font-weight: 600; letter-spacing: -0.15px; line-height: 1.45; color: #8FA1B8; word-break: keep-all; }
+  .v2a-chg-zero b { display: block; margin-top: 18px; font-size: 24px; font-weight: 900; letter-spacing: -0.8px; line-height: 1.32; color: #FFFFFF; word-break: keep-all; }
+  .v2a-chg-zero p { margin-top: 9px; font-size: 12.5px; font-weight: 600; line-height: 1.55; color: #C3CFDF; word-break: keep-all; }
+  .v2a-chg-first b { display: block; margin-top: 16px; font-size: 20px; font-weight: 900; letter-spacing: -0.6px; line-height: 1.38; color: #FFFFFF; word-break: keep-all; }
+  .v2a-chg-first p { margin-top: 8px; font-size: 12.5px; font-weight: 600; line-height: 1.55; color: #C3CFDF; word-break: keep-all; }
+  .v2a-chg-first .v2a-cta { margin-top: 16px; height: 50px; font-size: 16px; }
+  .v2a-chg-reasons { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+  .v2a-chg-rs { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 7px; font-size: 11px; font-weight: 900; letter-spacing: -0.15px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .v2a-chg-rs-down { border: 1px solid rgba(47, 158, 107, .34); background: rgba(47, 158, 107, .10); color: #1F7A52; }
+  .v2a-chg-rs-up { border: 1px solid rgba(198, 93, 59, .34); background: rgba(198, 93, 59, .10); color: #A4452A; }
+  .v2a-chg-rs-new { border: 1px solid rgba(216, 184, 120, .6); background: rgba(216, 184, 120, .18); color: #6E5527; }
+  .v2a-chg-b { flex: 0 0 auto; display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px; font-size: 10.5px; font-weight: 800; letter-spacing: -0.1px; white-space: nowrap; }
+  .v2a-chg-b-new { border: 1px solid rgba(216, 184, 120, .6); background: rgba(216, 184, 120, .18); color: #6E5527; }
+  .v2a-chg-b-drop { border: 1px solid rgba(47, 158, 107, .32); background: rgba(47, 158, 107, .10); color: #1F7A52; }
+  .v2a-chg-b-up { border: 1px solid rgba(198, 93, 59, .34); background: rgba(198, 93, 59, .10); color: #A4452A; }
+  .v2a-chg-b-rt { border: 1px solid rgba(15, 27, 45, .14); background: rgba(15, 27, 45, .04); color: #33415A; }
+  .v2a-chg-nation { margin-top: 14px; border-radius: 22px; padding: 14px 14px 12px; background: linear-gradient(180deg, #FFFDF8 0%, #FBF7EE 100%); border: 1px solid rgba(15, 27, 45, .09); box-shadow: 0 10px 22px -18px rgba(15, 27, 45, .35), inset 0 1px 0 rgba(255, 255, 255, .85); }
+  .v2a-chg-nh { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .v2a-chg-nh b { font-size: 14px; font-weight: 900; letter-spacing: -0.35px; color: #0F1B2D; }
+  .v2a-chg-nh span { font-size: 10.5px; font-weight: 600; color: #7A8494; letter-spacing: -0.1px; }
+  .v2a-chg-nstats { margin-top: 9px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .v2a-chg-ns { padding: 9px 10px; border-radius: 12px; border: 1px solid rgba(15, 27, 45, .08); background: rgba(255, 255, 255, .55); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .v2a-chg-ns span { font-size: 10.5px; font-weight: 700; color: #6B7684; letter-spacing: -0.15px; }
+  .v2a-chg-ns b { font-size: 14.5px; font-weight: 900; color: #0F1B2D; letter-spacing: -0.3px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .v2a-chg-nation .v2a-detmeta { margin-top: 12px; }
 
   @media (max-width: 360px) {
     .v2a-by-num b { font-size: 56px; }
