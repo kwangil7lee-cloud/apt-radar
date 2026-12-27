@@ -445,17 +445,25 @@ class AuthStaticContractTest(unittest.TestCase):
         self.assertNotIn("v2aAuthBar", home)
         self.assertNotIn("id=\"v2aAuthModal\"", home)
         self.assertIn('<div class="v2a-cta-sub">무료<i>·</i>로그인 없음</div>', home)
-        # 기본 hidden 강제 · 36px 터치 타깃 · 로그인 시 제공자 색 점(카카오 #FEE500 · 구글 #4285F4)
+        # 기본 hidden 강제 · 34px 알약(2027 배지·로고 마크와 높이 동일) · 로그인 시 제공자 색 점(카카오 #FEE500 · 구글 #4285F4)
         css = self.html
         for needle in [
-            ".v2a-auth-top { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; height: 36px;",
+            ".v2a-auth-top { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; height: 34px;",
             ".v2a-auth-top[hidden] { display: none !important; }",
             ".v2a-auth-dot[hidden] { display: none; }",
             ".v2a-auth-top.is-kakao .v2a-auth-dot { background: #FEE500; }",
             ".v2a-auth-top.is-google .v2a-auth-dot { background: #4285F4; }",
+            # 2027 배지도 34px(border-box) — 계정 알약·로고 마크와 렌더 높이·중심 y를 똑같이 맞춘다
+            ".v2a-year { display: none; position: relative; overflow: hidden; flex: 0 0 auto; align-items: center; gap: 5px;",
+            "height: 34px; padding: 0 5px 0 8px; border-radius: 999px; border: 1px solid transparent;",
+            # 로그인 점 배지는 아이콘 위 오른쪽 모서리에 두되 첫 글자(닉네임)를 스치지 않도록 top -4px · right -2px
+            ".v2a-auth-dot { position: absolute; top: -4px; right: -2px; width: 8px; height: 8px; border-radius: 50%; display: block; background: #9C7B3C;",
+            "#v2aAuthTopDot { right: -1px; }",
             # 닉네임이 상단 알약에 들어올 때: 기본 말줍임 폭 + 390px 이하에서 7자 닉네임이 말줍임 없이 들어가는 만큼만 허용
             # (2027 배지는 '정미년'을 접은 컴팩트 '羊 + 2027 + 未' — 닉네임 표시 시 · 모바일 ≤445px)
             ".v2a-auth-lb { display: inline-block; max-width: 7.4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;",
+            # 한글 닉네임 윗부분 잘림 방지: line-height 1.35 + 상하 여유(위 3px·아래 1px)
+            "line-height: 1.35; padding: 3px 0 1px; }",
             "#v2aAuthTop.has-nick + .v2a-year .v2a-year-kr { display: none; }",
             ".v2a-year .v2a-year-kr { display: none; }",
             '<span class="v2a-year-txt"><b>2027</b><span class="v2a-year-kr"> 정미년</span></span>',
