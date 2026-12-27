@@ -613,8 +613,15 @@
   /* ══ V2A 홈(첫 화면 A안): 처음 방문 판정 티저 · 저장 후 재방문 대시보드 ══ */
   #v2aHome { display: none; }
   body.v2a-on { background: #F4EFE6; overflow-x: visible; }
-  body.v2a-on .brand-bar, body.v2a-on .pwa-install-banner, body.v2a-on .dark-hero, body.v2a-on #imjangQuickWrap,
+  body.v2a-on .brand-bar, body.v2a-on .dark-hero, body.v2a-on #imjangQuickWrap,
   body.v2a-on #listSection, body.v2a-on .seo-links, body.v2a-on .bottom-nav, body.v2a-on .compare-bar { display: none !important; }
+  /* PWA 홈 화면 설치 한 줄 배너 복구: 조건을 저장한 재방문 사용자에게 JS가 .show를 붙였을 때만 V2A에서도 상단 한 줄로 노출한다.
+     첫 방문은 JS(hasSavedCondition)가 .show를 주지 않고, standalone(body.is-standalone · display-mode: standalone)은 설치 배너 !important 숨김 규칙이 그대로 막는다. */
+  body.v2a-on #pwaInstallBanner.show:not(.is-inapp) { display: block; }
+  /* 배너가 뜬 V2A 첫 화면·서브 화면은 배너 높이(45px)만큼 100dvh를 줄여 도크가 한 화면 안에 들어와 보이게 한다 */
+  body.v2a-on:has(> #pwaInstallBanner.show:not(.is-inapp)) #v2aHome,
+  body.v2a-on:has(> #pwaInstallBanner.show:not(.is-inapp)) #v2aSub,
+  body.v2a-on:has(> #pwaInstallBanner.show:not(.is-inapp)) .v2a-in { min-height: calc(100vh - 45px); min-height: calc(100dvh - 45px); }
   body.v2a-on #v2aHome { display: block; position: relative; min-height: 100vh; min-height: 100dvh; color: #0F1B2D;
     background:
       radial-gradient(120% 44% at 100% 0%, rgba(216, 184, 120, .22), rgba(216, 184, 120, 0) 62%),
