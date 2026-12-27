@@ -5985,7 +5985,26 @@ function v2aAuthShow(on) {
   v2aAuthSetHidden("v2aAuthBox", !on);
   v2aAuthSetHidden("v2aAuthBarChanges", !on);
   v2aAuthSetHidden("v2aAuthBarWatch", !on);
+  v2aAuthSetHidden("v2aAuthTop", !on);
+  try { if (document.body && document.body.classList) document.body.classList.toggle("v2a-auth-ready", !!on); } catch (e) {}
   if (!on) { V2A_AUTH.modal = false; v2aAuthSetHidden("v2aAuthModal", true); }
+  v2aAuthRenderTop();
+}
+// 첫 화면 상단 계정 아이콘: 비로그인=사람 아이콘만, 로그인=제공자(카카오 노랑 · 구글 파랑) 점 배지 + aria-label 갱신
+function v2aAuthRenderTop() {
+  var top = v2aAuthEl("v2aAuthTop");
+  if (!top) return;
+  var on = !!V2A_AUTH.loggedIn;
+  var prov = on ? String(V2A_AUTH.provider || "") : "";
+  var known = (prov === "kakao" || prov === "google");
+  top.className = "v2a-auth-top" + (on ? " is-on" : "") + (known ? " is-" + prov : "");
+  var state = on ? (known ? prov : "on") : "off";
+  try {
+    top.setAttribute("data-auth", state);
+    top.setAttribute("aria-label", on ? ((v2aAuthLabel(prov) || "계정") + " 연결됨 · 계정 관리") : "계정 연동 · 카카오·구글 로그인");
+  } catch (e) {}
+  var dot = v2aAuthEl("v2aAuthTopDot");
+  if (dot) dot.hidden = !on;
 }
 function v2aAuthWhoAmI(justLoggedIn) {
   return fetch("/api/auth/me", { credentials: "same-origin", headers: { accept: "application/json" } })
@@ -6031,6 +6050,7 @@ function v2aAuthRender() {
   }
   var who = v2aAuthEl("v2aAuthWho");
   if (who) who.textContent = "(" + (v2aAuthLabel(V2A_AUTH.provider) || "연결") + ")";
+  v2aAuthRenderTop();
   v2aAuthSetHidden("v2aAuthLoginPane", !!V2A_AUTH.loggedIn);
   v2aAuthSetHidden("v2aAuthLoggedPane", !V2A_AUTH.loggedIn);
   v2aAuthSetHidden("v2aAuthKakao", !V2A_AUTH.kakao);

@@ -10,11 +10,12 @@
   * /api/me/sync: 401·저장·조회·64KB 제한·형식 검증·교차 출처 차단·KV 미바인딩
   * 로그아웃(POST) · 회원 탈퇴(DELETE: KV 삭제 + 쿠키 삭제)
 - 정적: dist/index.html · dist/app.js · dist/privacy.html · build_site.py
-  * 첫 화면(#v2aHome)에는 로그인 진입 없음 · input 하단/ changes·watch 상단 얇은 바 · 모두 hidden(미설정 시 비노출)
+  * 첫 화면(#v2aHome) 상단 헤더 우측에 작은 계정 아이콘(#v2aAuthTop) 하나만 hidden으로 — configured:true 일 때만 노출 · 클릭 시 #v2aAuthModal
+  * input 하단/ changes·watch 상단 얇은 바 · 모두 hidden(미설정 시 비노출)
   * 바텀시트: 카카오 #FEE500 · Google 화이트 · 이메일·전화번호 미수집 1줄 안내 · /privacy.html 링크
   * 프런트 feature-flag: providers configured:false면 끝까지 숨김, true일 때만 노출 · 로그인 시 api 경로
   * 개인정보처리방침 초안(최소 수집·탈퇴 즉시 삭제·운영자 직노20퍼센트)
-- 런타임(quickjs): 프런트 feature-flag 숨김/노출 · 모달 열기·닫기 · 로그인 후 병합·자동 업로드 · 탈퇴 호출
+- 런타임(quickjs): 프런트 feature-flag 숨김/노출 · 상단 계정 아이콘(configured 노출·클릭 시 모달·로그인 시 카카오/구글 점) · 모달 열기·닫기 · 로그인 후 병합·자동 업로드 · 탈퇴 호출
 """
 import base64
 import hashlib
@@ -411,12 +412,50 @@ class AuthStaticContractTest(unittest.TestCase):
         self.assertIn("HttpOnly; SameSite=Lax", lib)
         self.assertIn('headers.set("cache-control", "no-store")', lib)
 
-    def test_first_home_has_no_login_entry(self):
-        # 첫 화면(#v2aHome)에는 로그인·백업 진입이 전혀 없다(무료·로그인 없음 유지)
-        self.assertNotIn("v2aAuth", self.home)
-        self.assertNotIn("/api/auth", self.home)
-        self.assertNotIn("v2aAuthOpen", self.home)
-        self.assertIn('<div class="v2a-cta-sub">무료<i>·</i>로그인 없음</div>', self.home)
+    def test_first_home_has_single_compact_auth_entry_hidden_by_default(self):
+        # 첫 화면(#v2aHome)의 로그인 진입은 상단 헤더 우측 작은 계정 아이콘 하나뿐 — 기본 hidden(feature flag)
+        home = self.home
+        self.assertEqual(home.count('onclick="v2aAuthOpen()"'), 1)
+        m = re.search(r'<button[^>]*id="v2aAuthTop"[^>]*>', home)
+        self.assertIsNotNone(m)
+        tag = m.group(0)
+        self.assertIn('onclick="v2aAuthOpen()"', tag)
+        self.assertRegex(tag, r'\shidden(\s|>|$)')
+        self.assertIn('aria-label="계정 연동"', tag)
+        # 헤더 우측 클러스터: 돋보기 옆 · 2027 배지 왼쪽(같은 줄, 헤더 높이 44px 그대로 → 첫 화면 높이 0px 증가)
+        top_r = home[home.index('class="v2a-top-r"'):home.index("</header>")]
+        self.assertIn('id="v2aTopSearch"', top_r)
+        self.assertIn('id="v2aAuthTop"', top_r)
+        self.assertIn('v2a-year', top_r)
+        self.assertLess(top_r.index('id="v2aTopSearch"'), top_r.index('id="v2aAuthTop"'))
+        self.assertLess(top_r.index('id="v2aAuthTop"'), top_r.index('v2a-year'))
+        self.assertIn('.v2a-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 44px;', self.html)
+        # 깔끔한 사람(계정) 단일 선 SVG + 짧은 라벨 '계정' + 로그인 점 배지(기본 hidden)
+        btn = home[home.index('id="v2aAuthTop"'):home.index('</button>', home.index('id="v2aAuthTop"'))]
+        self.assertIn('<svg', btn)
+        self.assertIn('<circle', btn)
+        self.assertEqual(btn.count('<path'), 1)
+        self.assertIn('<span class="v2a-auth-lb">계정</span>', btn)
+        self.assertIn('class="v2a-auth-dot" id="v2aAuthTopDot" hidden', btn)
+        # 첫 화면에는 계정 아이콘 외의 로그인 UI·API 경로가 없다(로그인 없이 모든 기능)
+        self.assertNotIn("/api/auth", home)
+        self.assertNotIn("v2aAuthBox", home)
+        self.assertNotIn("v2aAuthBar", home)
+        self.assertNotIn("id=\"v2aAuthModal\"", home)
+        self.assertIn('<div class="v2a-cta-sub">무료<i>·</i>로그인 없음</div>', home)
+        # 기본 hidden 강제 · 36px 터치 타깃 · 로그인 시 제공자 색 점(카카오 #FEE500 · 구글 #4285F4)
+        css = self.html
+        for needle in [
+            ".v2a-auth-top { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; height: 36px;",
+            ".v2a-auth-top[hidden] { display: none !important; }",
+            ".v2a-auth-dot[hidden] { display: none; }",
+            ".v2a-auth-top.is-kakao .v2a-auth-dot { background: #FEE500; }",
+            ".v2a-auth-top.is-google .v2a-auth-dot { background: #4285F4; }",
+            "@media (max-width: 400px)",
+            "body.v2a-auth-ready .v2a-sub { display: none; }",
+            ".v2a-search-btn { width: 40px; }",
+        ]:
+            self.assertIn(needle, css, needle)
 
     def test_auth_ui_hidden_by_default_and_placed_in_views(self):
         sub = self.sub
@@ -472,6 +511,13 @@ class AuthStaticContractTest(unittest.TestCase):
             'v2aAuthSetHidden("v2aAuthBox", !on);',
             'v2aAuthSetHidden("v2aAuthBarChanges", !on);',
             'v2aAuthSetHidden("v2aAuthBarWatch", !on);',
+            'v2aAuthSetHidden("v2aAuthTop", !on);',
+            'document.body.classList.toggle("v2a-auth-ready", !!on);',
+            'function v2aAuthRenderTop() {',
+            'top.className = "v2a-auth-top" + (on ? " is-on" : "") + (known ? " is-" + prov : "");',
+            'top.setAttribute("data-auth", state);',
+            'top.setAttribute("aria-label", on ? ((v2aAuthLabel(prov) || "계정") + " 연결됨 · 계정 관리") : "계정 연동 · 카카오·구글 로그인");',
+            'if (dot) dot.hidden = !on;',
             'fetch("/api/auth/me"',
             'fetch("/api/me/sync"',
             'fetch("/api/auth/logout", { method: "POST"',
@@ -1051,7 +1097,7 @@ El.prototype.insertBefore = function (c, ref) { this.children.push(c); c.parentN
 var __els = {};
 function __mk(id) { if (!__els[id]) __els[id] = new El(id); return __els[id]; }
 // 실제 dist/index.html 처럼 인증 UI 요소는 처음에 모두 hidden 이다(feature flag)
-["v2aAuthBox", "v2aAuthBarChanges", "v2aAuthBarWatch", "v2aAuthModal", "v2aAuthLoggedPane", "v2aAuthKakao", "v2aAuthGoogle", "v2aAuthDeleteConfirm"].forEach(function (id) { __mk(id).hidden = true; });
+["v2aAuthBox", "v2aAuthBarChanges", "v2aAuthBarWatch", "v2aAuthTop", "v2aAuthTopDot", "v2aAuthModal", "v2aAuthLoggedPane", "v2aAuthKakao", "v2aAuthGoogle", "v2aAuthDeleteConfirm"].forEach(function (id) { __mk(id).hidden = true; });
 var document = {
   body: { classList: (function () { var c = {}; return { add: function (x) { c[x] = true; }, remove: function (x) { c[x] = false; }, toggle: function (x, on) { if (on === undefined) on = !c[x]; c[x] = !!on; return !!c[x]; }, contains: function (x) { return !!c[x]; } }; })(), setAttribute: function () {}, getAttribute: function () { return null; } },
   getElementById: function (id) { return __mk(id); },
@@ -1133,6 +1179,12 @@ def run_front(body_js, routes=None, search="", storage=None, steps=0):
       __out.boxHidden = __mk("v2aAuthBox").hidden;
       __out.barChangesHidden = __mk("v2aAuthBarChanges").hidden;
       __out.barWatchHidden = __mk("v2aAuthBarWatch").hidden;
+      __out.topAuthHidden = __mk("v2aAuthTop").hidden;
+      __out.topAuthClass = __mk("v2aAuthTop").className;
+      __out.topAuthState = __mk("v2aAuthTop").attrs["data-auth"] || "";
+      __out.topAuthAria = __mk("v2aAuthTop").attrs["aria-label"] || "";
+      __out.topDotHidden = __mk("v2aAuthTopDot").hidden;
+      __out.authReady = document.body.classList.contains("v2a-auth-ready");
       __out.modalHidden = __mk("v2aAuthModal").hidden;
       __out.loginPaneHidden = __mk("v2aAuthLoginPane").hidden;
       __out.loggedPaneHidden = __mk("v2aAuthLoggedPane").hidden;
@@ -1160,6 +1212,10 @@ class FrontAuthRuntimeTest(unittest.TestCase):
         self.assertTrue(out["boxHidden"])
         self.assertTrue(out["barChangesHidden"])
         self.assertTrue(out["barWatchHidden"])
+        self.assertTrue(out["topAuthHidden"])
+        self.assertTrue(out["topDotHidden"])
+        self.assertEqual(out["topAuthState"], "off")
+        self.assertFalse(out["authReady"])
         self.assertTrue(out["modalHidden"])
         self.assertEqual(out["boxHtml"], "")
         # providers 가 실패(404·오프라인)해도 숨김 유지
@@ -1168,10 +1224,14 @@ class FrontAuthRuntimeTest(unittest.TestCase):
         self.assertTrue(out2["boxHidden"])
         self.assertTrue(out2["barChangesHidden"])
         self.assertTrue(out2["barWatchHidden"])
+        self.assertTrue(out2["topAuthHidden"])
+        self.assertTrue(out2["topDotHidden"])
+        self.assertFalse(out2["authReady"])
         # v2aAuthOpen 은 미설정 상태에서 무시
         out3 = run_front("v2aAuthOpen();", routes={"/api/auth/providers": {"status": 200, "body": {"kakao": False, "google": False, "configured": False}}})
         self.assertTrue(out3["modalHidden"])
         self.assertEqual(out3["auth"]["modal"], False)
+        self.assertTrue(out3["topAuthHidden"])
 
     def test_feature_flag_shows_only_configured_providers_and_modal_opens(self):
         routes = {
@@ -1183,6 +1243,13 @@ class FrontAuthRuntimeTest(unittest.TestCase):
         self.assertFalse(out["boxHidden"])
         self.assertFalse(out["barChangesHidden"])
         self.assertFalse(out["barWatchHidden"])
+        # 첫 화면 상단 계정 아이콘: configured:true 일 때만 노출 · 비로그인은 점 없이 사람 아이콘
+        self.assertFalse(out["topAuthHidden"])
+        self.assertEqual(out["topAuthClass"], "v2a-auth-top")
+        self.assertEqual(out["topAuthState"], "off")
+        self.assertEqual(out["topAuthAria"], "계정 연동 · 카카오·구글 로그인")
+        self.assertTrue(out["topDotHidden"])
+        self.assertTrue(out["authReady"])
         # 설정 직후 모달은 아직 닫혀 있고(첫 화면 강요 없음), 열린 뒤에 로그인 패널
         self.assertTrue(out["modalHidden"])
         self.assertIn("다른 기기에서도 이어보기 · 백업", out["boxHtml"])
@@ -1199,6 +1266,48 @@ class FrontAuthRuntimeTest(unittest.TestCase):
         out_close = run_front("v2aAuthInit(); return __waitFor(function () { return V2A_AUTH.shown; }).then(function () { v2aAuthOpen(); v2aAuthClose(); });", routes=routes)
         self.assertTrue(out_close["modalHidden"])
         self.assertEqual(out_close["auth"]["modal"], False)
+        self.assertFalse(out_close["topAuthHidden"])
+
+    def test_top_header_auth_icon_states_and_modal_open(self):
+        # 설정 + 비로그인: 상단 아이콘 클릭(v2aAuthOpen)으로 로그인 패널 모달이 열린다 · 점 배지 없음
+        routes = {
+            "/api/auth/providers": {"status": 200, "body": {"kakao": True, "google": True, "configured": True}},
+            "/api/auth/me": {"status": 200, "body": {"loggedIn": False}},
+        }
+        out = run_front("v2aAuthInit(); return __waitFor(function () { return V2A_AUTH.shown; }).then(function () { __out.modalBeforeTopClick = __mk('v2aAuthModal').hidden; v2aAuthOpen(); });", routes=routes)
+        self.assertFalse(out["topAuthHidden"])
+        self.assertTrue(out["modalBeforeTopClick"])
+        self.assertFalse(out["modalHidden"])
+        self.assertFalse(out["loginPaneHidden"])
+        self.assertTrue(out["loggedPaneHidden"])
+        self.assertTrue(out["topDotHidden"])
+        # 카카오 로그인: 노란 점(is-kakao) + aria-label · 클릭하면 연결됨 패널
+        routes_k = dict(routes)
+        routes_k["/api/auth/me"] = {"status": 200, "body": {"loggedIn": True, "provider": "kakao", "userKey": "kakao:" + "e" * 32, "nickname": ""}}
+        routes_k["GET /api/me/sync"] = {"status": 200, "body": {"ok": True, "hasData": False, "data": None}}
+        out_k = run_front("v2aAuthInit(); return __waitFor(function () { return V2A_AUTH.loggedIn && V2A_AUTH.busy === false; }).then(function () { v2aAuthOpen(); });", routes=routes_k)
+        self.assertFalse(out_k["topAuthHidden"])
+        self.assertEqual(out_k["topAuthClass"], "v2a-auth-top is-on is-kakao")
+        self.assertEqual(out_k["topAuthState"], "kakao")
+        self.assertFalse(out_k["topDotHidden"])
+        self.assertEqual(out_k["topAuthAria"], "카카오 연결됨 · 계정 관리")
+        self.assertFalse(out_k["modalHidden"])
+        self.assertTrue(out_k["loginPaneHidden"])
+        self.assertFalse(out_k["loggedPaneHidden"])
+        # 구글 로그인: 파란 점(is-google) · 로그아웃하면 점이 사라지고 기본(off)로
+        routes_g = dict(routes)
+        routes_g["/api/auth/me"] = {"status": 200, "body": {"loggedIn": True, "provider": "google", "userKey": "google:" + "f" * 32, "nickname": ""}}
+        routes_g["GET /api/me/sync"] = {"status": 200, "body": {"ok": True, "hasData": False, "data": None}}
+        routes_g["POST /api/auth/logout"] = {"status": 200, "body": {"ok": True}}
+        out_g = run_front("v2aAuthInit(); return __waitFor(function () { return V2A_AUTH.loggedIn && V2A_AUTH.busy === false; }).then(function () { __out.classBeforeLogout = __mk('v2aAuthTop').className; __out.stateBeforeLogout = __mk('v2aAuthTop').attrs['data-auth']; v2aAuthLogout(); return __waitFor(function () { return !V2A_AUTH.loggedIn && V2A_AUTH.busy === false; }); });", routes=routes_g)
+        self.assertEqual(out_g["classBeforeLogout"], "v2a-auth-top is-on is-google")
+        self.assertEqual(out_g["stateBeforeLogout"], "google")
+        self.assertEqual(out_g["topAuthClass"], "v2a-auth-top")
+        self.assertEqual(out_g["topAuthState"], "off")
+        self.assertTrue(out_g["topDotHidden"])
+        self.assertEqual(out_g["topAuthAria"], "계정 연동 · 카카오·구글 로그인")
+        self.assertFalse(out_g["topAuthHidden"])
+        self.assertTrue(out_g["authReady"])
 
     def test_google_button_visible_only_when_google_configured_and_go_navigates(self):
         routes_both = {
@@ -1253,6 +1362,10 @@ class FrontAuthRuntimeTest(unittest.TestCase):
         self.assertTrue(out["loginPaneHidden"])
         self.assertTrue(out["boxHtml"].index("카카오 연결됨") != -1)
         self.assertEqual(out["who"], "(카카오)")
+        self.assertEqual(out["topAuthClass"], "v2a-auth-top is-on is-kakao")
+        self.assertEqual(out["topAuthState"], "kakao")
+        self.assertFalse(out["topDotHidden"])
+        self.assertEqual(out["topAuthAria"], "카카오 연결됨 · 계정 관리")
         # 더 최근인 서버 저장 스냅샷(12-26 > 12-25)과 조건을 채택, 관심 단지·임장은 합집합(기기 우선)
         saved = json.loads(out["storage"]["jikno_saved_condition"])
         self.assertEqual(saved["savedAt"], "2026-12-26T09:00:00.000Z")
@@ -1292,6 +1405,8 @@ class FrontAuthRuntimeTest(unittest.TestCase):
         self.assertIsNone(body["imjang"])
         self.assertIn("이 기기 조건을 백업했어요", out["toasts"])
         self.assertEqual(out["storage"]["naejipcut_auth_synced"], "kakao:" + "b" * 32)
+        self.assertEqual(out["topAuthState"], "kakao")
+        self.assertFalse(out["topDotHidden"])
 
     def test_merge_rules_and_manual_pull_prefers_remote(self):
         js = r'''
@@ -1373,6 +1488,9 @@ class FrontAuthRuntimeTest(unittest.TestCase):
         self.assertNotIn("naejipcut_auth_synced", out2["storage"])
         self.assertIn("연결을 해제하고 서버 백업을 지웠어요", out2["toasts"])
         self.assertIn("서버에 백업된 데이터를 지우고 연결을 해제했어요", out2["msg"])
+        self.assertEqual(out2["topAuthClass"], "v2a-auth-top")
+        self.assertEqual(out2["topAuthState"], "off")
+        self.assertTrue(out2["topDotHidden"])
 
     def test_logout_clears_state_keeps_local_data(self):
         routes = {
@@ -1399,6 +1517,9 @@ class FrontAuthRuntimeTest(unittest.TestCase):
         self.assertIn("로그아웃했어요. 이 기기에 저장된 조건은 그대로예요", out["msg"])
         self.assertTrue(out["loginPaneHidden"] is False)
         self.assertTrue(out["loggedPaneHidden"])
+        self.assertEqual(out["topAuthClass"], "v2a-auth-top")
+        self.assertEqual(out["topAuthState"], "off")
+        self.assertTrue(out["topDotHidden"])
 
 
 if __name__ == "__main__":

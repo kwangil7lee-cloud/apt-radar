@@ -10094,7 +10094,26 @@ function v2aAuthShow(on) {
   v2aAuthSetHidden("v2aAuthBox", !on);
   v2aAuthSetHidden("v2aAuthBarChanges", !on);
   v2aAuthSetHidden("v2aAuthBarWatch", !on);
+  v2aAuthSetHidden("v2aAuthTop", !on);
+  try { if (document.body && document.body.classList) document.body.classList.toggle("v2a-auth-ready", !!on); } catch (e) {}
   if (!on) { V2A_AUTH.modal = false; v2aAuthSetHidden("v2aAuthModal", true); }
+  v2aAuthRenderTop();
+}
+// 첫 화면 상단 계정 아이콘: 비로그인=사람 아이콘만, 로그인=제공자(카카오 노랑 · 구글 파랑) 점 배지 + aria-label 갱신
+function v2aAuthRenderTop() {
+  var top = v2aAuthEl("v2aAuthTop");
+  if (!top) return;
+  var on = !!V2A_AUTH.loggedIn;
+  var prov = on ? String(V2A_AUTH.provider || "") : "";
+  var known = (prov === "kakao" || prov === "google");
+  top.className = "v2a-auth-top" + (on ? " is-on" : "") + (known ? " is-" + prov : "");
+  var state = on ? (known ? prov : "on") : "off";
+  try {
+    top.setAttribute("data-auth", state);
+    top.setAttribute("aria-label", on ? ((v2aAuthLabel(prov) || "계정") + " 연결됨 · 계정 관리") : "계정 연동 · 카카오·구글 로그인");
+  } catch (e) {}
+  var dot = v2aAuthEl("v2aAuthTopDot");
+  if (dot) dot.hidden = !on;
 }
 function v2aAuthWhoAmI(justLoggedIn) {
   return fetch("/api/auth/me", { credentials: "same-origin", headers: { accept: "application/json" } })
@@ -10140,6 +10159,7 @@ function v2aAuthRender() {
   }
   var who = v2aAuthEl("v2aAuthWho");
   if (who) who.textContent = "(" + (v2aAuthLabel(V2A_AUTH.provider) || "연결") + ")";
+  v2aAuthRenderTop();
   v2aAuthSetHidden("v2aAuthLoginPane", !!V2A_AUTH.loggedIn);
   v2aAuthSetHidden("v2aAuthLoggedPane", !V2A_AUTH.loggedIn);
   v2aAuthSetHidden("v2aAuthKakao", !V2A_AUTH.kakao);
@@ -10563,6 +10583,14 @@ def build_v2a_home_html(n_items, t):
         <button type="button" class="v2a-search-btn" id="v2aTopSearch" onclick="v2aOpenView('search')" aria-label="단지 검색">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.4"/><path d="m15.8 15.8 4.2 4.2"/></svg>
         </button>
+        <!-- 선택형 로그인(1단계) 진입: 헤더 높이 그대로, providers configured:true 일 때만 JS가 hidden 해제 · 로그인 시 카카오/구글 색 점 배지 -->
+        <button type="button" class="v2a-auth-top" id="v2aAuthTop" onclick="v2aAuthOpen()" aria-label="계정 연동" hidden>
+          <span class="v2a-auth-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.2" r="3.6"/><path d="M4.8 19.4c.9-3.3 3.7-5.1 7.2-5.1s6.3 1.8 7.2 5.1"/></svg>
+            <span class="v2a-auth-dot" id="v2aAuthTopDot" hidden></span>
+          </span>
+          <span class="v2a-auth-lb">계정</span>
+        </button>
         {v2a_year_badge_html()}
       </div>
     </header>
@@ -10807,7 +10835,7 @@ def build_v2a_views_html(n_items=0):
   </div>
 </div>
 
-<!-- ── 선택형 로그인 바텀시트(1단계): 카카오·구글 최소 수집 백업. /api/auth/providers configured일 때만 JS가 노출하고 첫 화면(#v2aHome)에는 로그인 진입을 두지 않는다 ── -->
+<!-- ── 선택형 로그인 바텀시트(1단계): 카카오·구글 최소 수집 백업. /api/auth/providers configured일 때만 JS가 노출하고 첫 화면(#v2aHome)에서는 상단 헤더의 작은 계정 아이콘(#v2aAuthTop)으로만 연다 ── -->
 <div id="v2aAuthModal" class="v2a-authm" hidden role="dialog" aria-modal="true" aria-labelledby="v2aAuthTitle">
   <div class="v2a-authm-bd" onclick="v2aAuthClose()"></div>
   <div class="v2a-authm-sh" role="document">
@@ -11093,6 +11121,28 @@ V2A_CSS = r'''
   }
   @media (max-width: 340px) {
     .v2a-sub { display: none; }
+  }
+  /* 첫 화면 헤더 계정 아이콘(#v2aAuthTop) 반응형: 390px 폭에서 돋보기·계정 아이콘·2027 배지가 한 줄에 겹침 없이 들어가도록 400px 이하에서 배지를 컴팩트하게(내용 동일) */
+  @media (max-width: 400px) {
+    .v2a-year { padding: 0 4px 0 6px; gap: 4px; }
+    .v2a-year-div { display: none; }
+    .v2a-year-seal { width: 18px; height: 18px; font-size: 11px; }
+    .v2a-ram { width: 19px; height: 19px; }
+    .v2a-search-btn { width: 40px; }
+    #v2aAuthTop { gap: 3px; padding: 0 8px 0 7px; font-size: 10.5px; }
+    #v2aAuthTop.is-on { gap: 5px; }
+    #v2aAuthTop > span:first-child, #v2aAuthTop svg { width: 16px; height: 16px; }
+  }
+  /* 계정 아이콘이 헤더에 들어오면 휴대폰 폭(≤445px)에서는 로고 옆 작은 태그라인을 접어 '내집컷' 워드마크·계정·배지가 한 줄에 깔끔히 들어가게 한다(아래 '오늘의 변동' 칩이 같은 안내를 보여 줌) */
+  @media (max-width: 445px) {
+    body.v2a-auth-ready .v2a-sub { display: none; }
+  }
+  /* 320~340px 아주 좁은 폭: 계정 아이콘은 사람 아이콘만(라벨은 aria-label로 유지 · 34×36 터치 타깃) 두고 2027 배지의 미니 양을 접어 워드마크가 잘리지 않게 한다 */
+  @media (max-width: 340px) {
+    .v2a-search-btn { width: 36px; }
+    #v2aAuthTop { width: 34px; padding: 0; justify-content: center; margin-right: 1px; }
+    #v2aAuthTop .v2a-auth-lb { display: none; }
+    .v2a-year .v2a-ram { display: none; }
   }
 
   /* ══ V2A 전용 서브 화면(42행): body[data-v2a-view] 상태 머신 · ← 홈 고정 상단 바 ══ */
@@ -11380,6 +11430,23 @@ V2A_CSS = r'''
   .v2a-chg-nation .v2a-detmeta { margin-top: 12px; }
 
   /* ══ 선택형 로그인(1단계): 카카오·구글 최소 수집 백업 — /api/auth/providers configured일 때만 JS가 hidden을 해제 ══ */
+  /* 첫 화면 상단 헤더 우측 계정 아이콘: 헤더 44px 높이를 늘리지 않는 36px 알약(돋보기 옆·2027 배지 왼쪽).
+     기본 hidden(미설정이면 그대로 숨김) · 비로그인=사람 아이콘+계정 · 로그인=제공자 색 점 배지 */
+  .v2a-auth-top { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 9px 0 8px; margin-right: 3px;
+    border-radius: 999px; border: 1px solid rgba(15, 27, 45, .14); background: linear-gradient(180deg, #FFFDF8 0%, #F6EFE1 100%); color: #0F1B2D;
+    font-family: inherit; font-size: 11px; font-weight: 800; letter-spacing: -0.2px; line-height: 1; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    box-shadow: 0 6px 14px -10px rgba(15, 27, 45, .4), inset 0 1px 0 rgba(255, 255, 255, .85); }
+  .v2a-auth-top[hidden] { display: none !important; }
+  .v2a-auth-top:active { transform: scale(0.95); }
+  .v2a-auth-top svg { width: 17px; height: 17px; display: block; flex: 0 0 auto; }
+  .v2a-auth-ico { position: relative; width: 17px; height: 17px; display: block; flex: 0 0 auto; color: #33415A; }
+  .v2a-auth-dot { position: absolute; top: -2px; right: -3px; width: 8px; height: 8px; border-radius: 50%; display: block; background: #9C7B3C;
+    box-shadow: 0 0 0 1.5px #FFFDF8, 0 0 0 2.5px rgba(15, 27, 45, .16); }
+  .v2a-auth-dot[hidden] { display: none; }
+  .v2a-auth-top.is-on { border-color: rgba(156, 123, 60, .55); background: linear-gradient(180deg, #FFFDF6 0%, #F7EEDB 100%); color: #5A431B; gap: 6px; }
+  .v2a-auth-top.is-on .v2a-auth-ico { color: #9C7B3C; }
+  .v2a-auth-top.is-kakao .v2a-auth-dot { background: #FEE500; }
+  .v2a-auth-top.is-google .v2a-auth-dot { background: #4285F4; }
   .v2a-authbox { margin-top: 14px; padding: 14px 14px 13px; border-radius: 20px; border: 1px solid rgba(15, 27, 45, .1); background: linear-gradient(180deg, #FFFDF8 0%, #FBF5E9 100%); box-shadow: 0 10px 22px -18px rgba(15, 27, 45, .35), inset 0 1px 0 rgba(255, 255, 255, .85); }
   .v2a-authbox[hidden] { display: none; }
   .v2a-authbox-hd { display: flex; flex-direction: column; gap: 3px; }
