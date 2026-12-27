@@ -29,7 +29,17 @@ def asset_version(text):
 SITE_BASE_URL = "https://apt-radar-5gh.pages.dev"
 SITE_NAME = "직노20퍼센트 내집컷"
 SITE_TITLE = "내집컷 | 내 예산·월급 컷에 딱 들어오는 집 · 실부담금 판정"
-SITE_DESC = "내집컷 — 내 예산·월급 컷에 딱 들어오는 집. 매수 방식, 지역, 보유 현금, 급매 기준 4단계만 선택하면 실부담금 기준 가능한 단지를 바로 보여줍니다."
+# 브랜드 한 줄(2026-12-27 확정): 첫 화면 히어로 하단 · 공유 성적표 카드 푸터 · 메타 설명 맨 앞에 같은 문구를 조용히 새긴다.
+# 앞구절('대출이 되는 집보다, ')은 은은한 웜 아이보리, 뒷구절('매달 마음이 편한 집.')은 히어로 강조색(.v2a-hl em)과 같은 샴페인 골드로 색만 포인트.
+BRAND_TAGLINE_LEAD = "대출이 되는 집보다, "
+BRAND_TAGLINE_GOLD = "매달 마음이 편한 집."
+BRAND_TAGLINE = BRAND_TAGLINE_LEAD + BRAND_TAGLINE_GOLD
+BRAND_TAGLINE_HTML = BRAND_TAGLINE_LEAD + '<span class="v2a-tagline-gold">' + BRAND_TAGLINE_GOLD + "</span>"
+# 히어로 강조색 — V2A CSS 변수(--v2a-gold)와 .v2a-hl em·.v2a-tagline-gold 가 같은 값을 쓴다
+BRAND_TAGLINE_GOLD_HEX = "#EBCB93"
+# 공유 성적표 Canvas 푸터 뒷구절 전용 샴페인 골드(alpha .72 위에 얹음)
+FLEX_CARD_TAGLINE_GOLD_HEX = "#E2C799"
+SITE_DESC = BRAND_TAGLINE + " " + "내집컷 — 내 예산·월급 컷에 딱 들어오는 집. 매수 방식, 지역, 보유 현금, 급매 기준 4단계만 선택하면 실부담금 기준 가능한 단지를 바로 보여줍니다."
 OG_IMAGE_PATH = "/og-cover.png"
 OG_IMAGE_URL = SITE_BASE_URL + OG_IMAGE_PATH
 OG_IMAGE_W = 1200
@@ -6950,6 +6960,10 @@ var FLEX_NEXT_TARGET = { D: 60, C: 35, B: 15, A: 5 };
 var FLEX_CANVAS_W = 1080;
 var FLEX_CANVAS_H = 1350;
 var FLEX_CARD_FOOTER = "내집컷 apt-radar-5gh.pages.dev · 매일 08:30 업데이트";
+var FLEX_CARD_TAGLINE = __BRAND_TAGLINE_JSON__;
+var FLEX_CARD_TAGLINE_LEAD = __BRAND_TAGLINE_LEAD_JSON__;
+var FLEX_CARD_TAGLINE_GOLD = __BRAND_TAGLINE_GOLD_JSON__;
+var FLEX_CARD_TAGLINE_GOLD_COLOR = __BRAND_TAGLINE_GOLD_HEX_JSON__;
 var FLEX_THEMES = {
   S: { hi: "#FFF7D1", mid: "#F5CE4E", lo: "#B8861B", ink: "#1A1304", line: "rgba(245,205,90,0.62)", lineSoft: "rgba(245,205,90,0.26)", glow1: "rgba(250,205,70,0.30)", glow2: "rgba(255,222,140,0.10)", bg1: "#1A150A", bg2: "#0C0A06", bg3: "#020203", sub: "#AB9E80", text2: "#E8DDC2", pillBg: "rgba(245,205,90,0.13)", pillText: "#FCF0CC", pillLine: "rgba(245,205,90,0.50)", sheen: "rgba(255,240,180,0.16)", mark: "rgba(245,205,90,0.075)", track: "rgba(245,205,90,0.16)", pinInk: "#12161F" },
   A: { hi: "#FBF1D6", mid: "#E4C990", lo: "#A98A4E", ink: "#16130A", line: "rgba(214,196,146,0.52)", lineSoft: "rgba(214,196,146,0.22)", glow1: "rgba(28,170,140,0.30)", glow2: "rgba(230,200,140,0.22)", bg1: "#0D2A33", bg2: "#0A1B2E", bg3: "#050E18", sub: "#8DA3AB", text2: "#D3DEE2", pillBg: "rgba(228,201,144,0.11)", pillText: "#F5EBD3", pillLine: "rgba(228,201,144,0.42)", sheen: "rgba(228,240,230,0.13)", mark: "rgba(228,201,144,0.07)", track: "rgba(228,201,144,0.16)", pinInk: "#12161F" },
@@ -7511,7 +7525,17 @@ function drawFlexReportCanvas(r, showAmounts) {
     blocks[bi].draw(blockY);
     blockY += blocks[bi].h + gapY;
   }
-  // 12) 구석 작은 주소
+  // 12) 구석 작은 주소 — 오른쪽 주소, 왼쪽 끝에는 같은 줄에 조용한 브랜드 한 줄(워터마크)
+  //     앞구절은 th.sub(alpha .72) 그대로, 뒷구절만 샴페인 골드로 색만 포인트(굵기·크기·자리는 그대로)
+  ctx.save();
+  ctx.textAlign = "left";
+  ctx.globalAlpha = 0.72;
+  ctx.font = flexCanvasFont(600, 21);
+  ctx.fillStyle = th.sub;
+  ctx.fillText(FLEX_CARD_TAGLINE_LEAD, PAD, H - 52);
+  ctx.fillStyle = FLEX_CARD_TAGLINE_GOLD_COLOR;
+  ctx.fillText(FLEX_CARD_TAGLINE_GOLD, PAD + ctx.measureText(FLEX_CARD_TAGLINE_LEAD).width, H - 52);
+  ctx.restore();
   ctx.save();
   ctx.textAlign = "right";
   ctx.globalAlpha = 0.82;
@@ -10734,6 +10758,10 @@ function v2aAuthDeleteYes() {
 })();
 '''
 APP_JS_CODE = APP_JS_CODE.replace("/* __V2A_HOME_JS__ */", V2A_JS, 1)
+APP_JS_CODE = APP_JS_CODE.replace("__BRAND_TAGLINE_JSON__", json.dumps(BRAND_TAGLINE, ensure_ascii=False))
+APP_JS_CODE = APP_JS_CODE.replace("__BRAND_TAGLINE_LEAD_JSON__", json.dumps(BRAND_TAGLINE_LEAD, ensure_ascii=False))
+APP_JS_CODE = APP_JS_CODE.replace("__BRAND_TAGLINE_GOLD_JSON__", json.dumps(BRAND_TAGLINE_GOLD, ensure_ascii=False))
+APP_JS_CODE = APP_JS_CODE.replace("__BRAND_TAGLINE_GOLD_HEX_JSON__", json.dumps(FLEX_CARD_TAGLINE_GOLD_HEX))
 
 
 def ny2027_ram_paths():
@@ -11076,6 +11104,7 @@ def build_v2a_home_html(n_items, t):
         <button type="button" class="v2a-cta" id="v2aCtaFirst" onclick="v2aStart()">내 조건 10초 판정하기 {V2A_ICO_ARROW}</button>
         <div class="v2a-cta-sub">무료<i>·</i>로그인 없음</div>
       </div>
+      <p class="v2a-tagline" id="v2aTagline">{BRAND_TAGLINE_HTML}</p>
     </section>
 
     <!-- ② 저장 후 재방문(jikno_saved_condition 있음): 내 기준 판정 대시보드 — 수치는 JS가 실데이터로 계산해 채운다 -->
@@ -11110,6 +11139,7 @@ def build_v2a_home_html(n_items, t):
         <button type="button" class="v2a-cta" id="v2aCtaReturn" onclick="v2aOpenResults('list')">내 판정·가능 단지 자세히 보기 {V2A_ICO_ARROW}</button>
         <div class="v2a-cta-sub">관심 조건 변경은 하단 <b>내 정보</b>에서</div>
       </div>
+      <p class="v2a-tagline" id="v2aTaglineReturn">{BRAND_TAGLINE_HTML}</p>
     </section>
 
     <!-- 4아이콘 도크: 성적표 카드는 입력 전 맨 뒤 비활성 → 저장 후 재방문에서 골드로 활성 -->
@@ -11353,6 +11383,7 @@ def build_v2a_views_html(n_items=0):
 
 V2A_CSS = r'''
   /* ══ V2A 홈(첫 화면 A안): 처음 방문 판정 티저 · 저장 후 재방문 대시보드 ══ */
+  #v2aHome { --v2a-gold: __BRAND_TAGLINE_GOLD_HEX__; }
   #v2aHome { display: none; }
   body.v2a-on { background: #F4EFE6; overflow-x: visible; }
   body.v2a-on .brand-bar, body.v2a-on .dark-hero, body.v2a-on #imjangQuickWrap,
@@ -11371,7 +11402,7 @@ V2A_CSS = r'''
       linear-gradient(180deg, #F8F4EB 0%, #F1EBDE 100%); }
   .v2a *, .v2a *::before, .v2a *::after { box-sizing: border-box; }
   .v2a-in { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; max-width: 480px; margin: 0 auto;
-    padding: calc(10px + env(safe-area-inset-top, 0px)) 20px calc(8px + env(safe-area-inset-bottom, 0px)); }
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 20px calc(6px + env(safe-area-inset-bottom, 0px)); }
   .v2a-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 44px; flex: 0 0 auto; }
   .v2a-top-r { display: flex; align-items: center; gap: 0; flex: 0 0 auto; }
   .v2a-search-btn { width: 44px; height: 44px; flex: 0 0 auto; display: grid; place-items: center; padding: 0; border: none; border-radius: 999px; background: transparent; color: #0F1B2D; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -11433,7 +11464,7 @@ V2A_CSS = r'''
 
   /* ── 다크 히어로 카드 ── */
   .v2a-hero { position: relative; overflow: hidden; flex: 1 1 auto; margin-top: 8px; display: flex; flex-direction: column;
-    padding: 22px 20px 18px; border-radius: 28px; color: #FFFFFF;
+    padding: 20px 20px 14px; border-radius: 28px; color: #FFFFFF;
     background:
       radial-gradient(88% 56% at 100% 0%, rgba(198, 93, 59, .30), rgba(198, 93, 59, 0) 60%),
       radial-gradient(70% 48% at 0% 100%, rgba(216, 184, 120, .13), rgba(216, 184, 120, 0) 64%),
@@ -11449,12 +11480,12 @@ V2A_CSS = r'''
   .v2a-hero-first .v2a-kick::before { content: ""; flex: 0 0 auto; width: 18px; height: 1.5px; border-radius: 2px; background: linear-gradient(90deg, rgba(216, 184, 120, .25), #D8B878); }
   .v2a-kick .v2a-live { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto;
     background: radial-gradient(circle at 35% 30%, #A6E8C2 0%, #5FB98A 72%); box-shadow: 0 0 0 3px rgba(95, 185, 138, .16), 0 0 9px rgba(95, 185, 138, .65); }
-  .v2a-hl { margin-top: 10px; font-size: 32px; line-height: 1.3; font-weight: 900; letter-spacing: -1.2px; color: #FFFFFF; word-break: keep-all; }
-  .v2a-hl em { font-style: normal; color: #EBCB93; }
+  .v2a-hl { margin-top: 8px; font-size: 32px; line-height: 1.3; font-weight: 900; letter-spacing: -1.2px; color: #FFFFFF; word-break: keep-all; }
+  .v2a-hl em { font-style: normal; color: var(--v2a-gold); }
   .v2a-hl .v2a-hsub { display: block; margin-bottom: 5px; font-size: 24px; font-weight: 800; letter-spacing: -0.9px; color: #DCE4EE; }
 
   /* ── 판정 박스 ── */
-  .v2a-proof { position: relative; margin-top: 12px; padding: 12px 14px 12px; border-radius: 20px;
+  .v2a-proof { position: relative; margin-top: 10px; padding: 12px 14px 12px; border-radius: 20px;
     background: linear-gradient(180deg, rgba(255, 255, 255, .085) 0%, rgba(255, 255, 255, .032) 100%);
     border: 1px solid rgba(216, 184, 120, .28);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .09), 0 12px 24px -16px rgba(0, 0, 0, .6); }
@@ -11523,19 +11554,25 @@ V2A_CSS = r'''
     font-size: 9.5px; font-weight: 900; letter-spacing: -0.1px; line-height: 1; }
 
   /* ── CTA ── */
-  .v2a-cta-wrap { margin-top: auto; padding-top: 8px; }
+  .v2a-cta-wrap { margin-top: auto; padding-top: 6px; }
   .v2a-cta { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 56px; border: none; border-radius: 17px;
     background: linear-gradient(180deg, #DB6E46 0%, #C65D3B 52%, #A9472A 100%);
     color: #FFF8F2; font-family: inherit; font-size: 17.5px; font-weight: 900; letter-spacing: -0.45px; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent;
     box-shadow: 0 16px 26px -12px rgba(198, 93, 59, .78), inset 0 1px 0 rgba(255, 226, 208, .50), inset 0 -1px 0 rgba(90, 30, 12, .35); }
   .v2a-cta:active { transform: scale(0.985); }
   .v2a-cta svg { width: 18px; height: 18px; display: block; flex: 0 0 auto; }
-  .v2a-cta-sub { margin-top: 5px; text-align: center; font-size: 11px; font-weight: 600; letter-spacing: 0.1px; color: #93A4BA; }
+  .v2a-cta-sub { margin-top: 4px; text-align: center; font-size: 11px; font-weight: 600; letter-spacing: 0.1px; color: #93A4BA; }
   .v2a-cta-sub i { font-style: normal; color: rgba(216, 184, 120, .75); margin: 0 5px; }
   .v2a-cta-sub b { font-weight: 800; color: #EBCB93; }
 
+  /* ── 브랜드 한 줄: 히어로 카드 맨 아래 조용한 서명 (강조 박스·테두리 없음) ── */
+  .v2a-tagline { flex: 0 0 auto; margin: 7px 0 0; text-align: center; font-size: 11.5px; font-weight: 600; letter-spacing: -0.15px; line-height: 1.5;
+    color: rgba(248, 244, 236, .72); word-break: keep-all; text-wrap: balance; }
+  /* 뒷구절 '매달 마음이 편한 집.' — 히어로 강조색('버틸 수 있는 집')과 같은 샴페인 골드, 굵기·크기 변화 없이 색만 */
+  .v2a-tagline-gold { color: var(--v2a-gold); }
+
   /* ── 4아이콘 도크 ── */
-  .v2a-dock { flex: 0 0 auto; margin-top: 6px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+  .v2a-dock { flex: 0 0 auto; margin-top: 5px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
   .v2a-d { position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; width: 100%; min-width: 0;
     padding: 10px 3px 9px; border-radius: 18px; border: 1px solid rgba(15, 27, 45, .11);
     background: linear-gradient(180deg, #FFFDF8 0%, #FBF7EE 100%); font-family: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
@@ -11580,7 +11617,7 @@ V2A_CSS = r'''
   body.v2a-returning .v2a-unlock { display: grid; }
 
   /* ── 하단 보조 줄 ── */
-  .v2a-links { flex: 0 0 auto; margin-top: 4px; display: flex; flex-direction: column; align-items: center; }
+  .v2a-links { flex: 0 0 auto; margin-top: 2px; display: flex; flex-direction: column; align-items: center; }
   .v2a-l1 { display: flex; align-items: center; justify-content: center; gap: 6px; height: 18px; white-space: nowrap;
     font-size: 10.5px; font-weight: 600; letter-spacing: -0.25px; color: #5B6576; }
   .v2a-l1 i { font-style: normal; color: #9C7B3C; font-weight: 800; font-size: 9px; }
@@ -11610,9 +11647,11 @@ V2A_CSS = r'''
     .v2a-in { padding-top: calc(8px + env(safe-area-inset-top, 0px)); }
     .v2a-upd { margin-top: 3px; }
     .v2a-tday { margin-top: 3px; }
-    .v2a-hero { margin-top: 6px; padding: 18px 14px 14px; }
+    .v2a-hero { margin-top: 6px; padding: 14px 14px 6px; }
+    .v2a-cta-wrap { padding-top: 4px; }
     .v2a-dock { margin-top: 4px; }
-    .v2a-links { margin-top: 3px; }
+    .v2a-links { margin-top: 2px; }
+    .v2a-tagline { margin-top: 4px; font-size: 11.5px; }
     .v2a-acap { font-size: 9.5px; }
   }
   @media (max-width: 340px) {
@@ -12083,6 +12122,7 @@ V2A_CSS = r'''
     .v2a-fb-log-list li { gap: 6px; }
   }
 '''
+V2A_CSS = V2A_CSS.replace("__BRAND_TAGLINE_GOLD_HEX__", BRAND_TAGLINE_GOLD_HEX)
 
 
 def _dedup_types(types, rt_rows=None):
