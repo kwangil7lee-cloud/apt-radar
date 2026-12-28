@@ -1,0 +1,22 @@
+# 🔔 내집컷 '오늘의 변동' 웹 푸시 발송 — .github/workflows/radar_alert.yml 에 추가할 스텝 (제안)
+#
+# 붙여넣는 위치: radar_alert.yml 의 jobs.send-radar-alert.steps 에서
+#   "Run 08:30 Change Alert Bot" 스텝 *바로 앞*
+#   (radar_daily_alert.py 가 prev_radar_snapshot.json 을 덮어쓰기 전에 실행해야
+#    '어제 대비 오늘 변동'이 계산된다. requests 는 앞 스텝 "Install requests" 에서 이미 설치된다.)
+#
+# 준비:
+#   1) GitHub 저장소 → Settings → Secrets and variables → Actions → New repository secret
+#      이름 RADAR_ADMIN_TOKEN · 값은 Cloudflare Pages(apt-radar) 의 RADAR_ADMIN_TOKEN 과 같은 값
+#   2) VAPID_PUBLIC_KEY · VAPID_PRIVATE_KEY · VAPID_SUBJECT 는 Cloudflare Pages 환경 변수에만 둔다(이 워크플로에는 넣지 않는다).
+#
+# 기대 동작:
+#   - 오늘의 변동이 1곳 이상일 때만 POST /api/push/send 호출 (0곳이면 호출조차 하지 않음)
+#   - 구독자 0명·VAPID 미설정·발송 실패는 로그에만 남고, 실패로 워크플로를 멈추지 않는다(continue-on-error)
+#   - 스냅샷 갱신은 기존 "Run 08:30 Change Alert Bot" · "Save Snapshot" 스텝이 그대로 담당한다.
+
+      - name: 🔔 오늘의 변동 웹 푸시 발송 (0원)
+        env:
+          RADAR_ADMIN_TOKEN: ${{ secrets.RADAR_ADMIN_TOKEN }}
+        run: python scripts/send_daily_push.py
+        continue-on-error: true
