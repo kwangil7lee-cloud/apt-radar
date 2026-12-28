@@ -4917,8 +4917,6 @@ function v2aRender() {
   if (V2A_VIEW !== "home") v2aRenderView(V2A_VIEW);
 }
 function v2aRenderHome() {
-  // 47행: 첫 화면 '오늘의 변동' 줄 오른쪽 끝 알림 알약 상태(대기/켜짐/미지원)를 홈 렌더마다 맞춘다 — 권한 팝업은 절대 자동으로 띄우지 않는다
-  try { v2aPushInit(); v2aPushRefresh(); } catch (ePushHome) {}
   var sv = null;
   try { sv = getSavedCondition(); } catch (e) { sv = null; }
   var isRet = !!sv;
@@ -5803,14 +5801,15 @@ function v2aRenderChanges() {
 }
 
 /* ── 47행: '오늘의 변동' 웹 푸시 알림 토글 (0원 · VAPID + Cloudflare KV) ──
-   원칙: 첫 화면에서 알림 권한 팝업을 절대 띄우지 않는다. 권한 요청(Notification.requestPermission)은
-         사용자가 첫 화면 '오늘의 변동' 줄 오른쪽 끝 알약(#v2aPushPill) 또는 '오늘의 변동' 화면의
-         [변동 알림 받기](#v2aPushBtn)를 누른 그 제스처 안에서만 호출한다.
+   원칙: 첫 화면에서 알림 권한 팝업을 절대 띄우지 않는다. 첫 화면에는 알림 버튼을 두지 않는다 —
+         삼성 인터넷·WebAPK 에서 권한 팝업 응답이 오지 않던 첫 화면 알림 알약은 제거했다.
+         권한 요청(Notification.requestPermission)은 '오늘의 변동' 화면의 [변동 알림 받기](#v2aPushBtn)를
+         누른 그 제스처 안에서만 호출한다.
    조용히 실패하지 않는다 — 상태가 바뀌면 색·문구가 바로 바뀌고, 실패는 정확한 원인을 1줄로 보여 준다:
-   - 대기: 테두리 알약 ([알림] / [변동 알림 받기])
+   - 대기: 테두리 알약 ([변동 알림 받기])
    - 처리 중: 비활성 + '설정 중...' + 회전 스피너
-   - 켜짐: 테라코타 채움 + 흰 글자 [알림 켜짐] ('오늘의 변동' 화면은 [알림 켜짐 · 끄기]) + 토스트 '오늘의 변동 알림을 켰어요'
-   - 실패·권한 거부·미지원: 1줄 안내(빨강/주황) + 홈은 같은 문구를 토스트로
+   - 켜짐: 테라코타 채움 + 흰 글자 [알림 켜짐 · 끄기] + 토스트 '오늘의 변동 알림을 켰어요'
+   - 실패·권한 거부·미지원: 1줄 안내(빨강/주황) + 같은 문구를 토스트로
      · 알림 권한이 차단돼 있어요 · 브라우저 사이트 설정에서 알림을 허용해 주세요
      · 알림 권한 허용을 눌러야 켤 수 있어요  (권한 팝업을 닫았을 때)
      · 서버 저장에 실패했어요 (503)  ·  알림 구독에 실패했어요 (AbortError)  ·  알림 서비스를 불러오지 못했어요
@@ -5951,22 +5950,6 @@ function v2aPushRender() {
       }
     }
   }
-  // ② 첫 화면 '오늘의 변동' 줄 오른쪽 끝 알약 (#v2aPushPill) — 상태가 바뀌면 색·문구가 즉시 바뀐다
-  var pill = v2aPushEl("v2aPushPill");
-  if (pill) {
-    var plb = v2aPushEl("v2aPushPillLb");
-    var busy = !!st.busy;
-    var on = supported && !!st.subscribed && !busy;
-    if (plb) plb.textContent = busy ? "설정 중..." : (on ? "알림 켜짐" : "알림");
-    pill.setAttribute("aria-pressed", on ? "true" : "false");
-    pill.setAttribute("aria-label", busy ? "알림 설정 중" : (on ? "알림 켜짐 · 끄기" : "변동 알림 받기"));
-    if (pill.classList) {
-      pill.classList.toggle("on", on);
-      pill.classList.toggle("is-busy", busy);
-      pill.classList.toggle("is-off", !supported);
-    }
-    pill.disabled = busy;
-  }
 }
 function v2aPushInit(force) {
   var st = V2A_PUSH;
@@ -6048,19 +6031,6 @@ function v2aPushRefresh() {
       if (on !== st.subscribed) { st.sub = sub || null; st.subscribed = on; v2aPushRender(); }
     }).catch(function () {});
   } catch (e2) {}
-}
-// 첫 화면 '오늘의 변동' 줄 알약 클릭 — 미지원·차단 상태에서도 조용히 끝내지 않고 정확한 이유를 토스트로 보여 준다.
-function v2aPushPillTap() {
-  var st = V2A_PUSH;
-  if (st.busy) return;
-  if (st.mode === "supported") { v2aPushToggle(); return; }
-  if (st.mode === "sw_error") {
-    v2aPushToast(V2A_PUSH_NOTE.sw_error, true);
-    v2aPushInit(true);
-    return;
-  }
-  if (st.mode === "checking" || st.loading) { v2aPushToast(V2A_PUSH_NOTE.checking, false); return; }
-  v2aPushToast(st.note || V2A_PUSH_NOTE.unsupported, true);
 }
 function v2aPushToggle() {
   var st = V2A_PUSH;

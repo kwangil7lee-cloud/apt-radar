@@ -90,10 +90,11 @@ class V2AChangesStaticTest(unittest.TestCase):
         self.assertIn('class="v2a-tday-t v2a-only-first">매일 08:30 시세 갱신</span>', home)
         self.assertIn('class="v2a-tday-t v2a-only-return" id="v2aChgRetTxt"', home)
         self.assertIn('<span class="v2a-tday-k">오늘의 변동</span>', home)
-        # 컴팩트 32px 한 줄 칩 — 줄(.v2a-tdayrow) 안에서 칩은 남는 폭, 오른쪽 끝 [알림] 알약은 32px 고정(높이 증가 0)
-        self.assertIn(".v2a-tdayrow { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 4px; }", self.html)
-        self.assertIn(".v2a-tday { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; height: 32px;", self.html)
-        self.assertIn(".v2a-tpush { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 32px;", self.html)
+        # 컴팩트 32px 한 줄 칩 — 첫 화면 알림 알약은 제거하고 칩이 줄 전체 100% 폭을 쓴다
+        self.assertIn(".v2a-tday { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 4px; padding: 0 11px;", self.html)
+        self.assertNotIn("v2a-tdayrow", self.html)
+        self.assertNotIn("v2a-tpush", self.html)
+        self.assertNotIn("v2aPushPill", home)
         self.assertIn(".v2a-tday-t { flex: 1 1 auto; min-width: 0; font-size: 11px; font-weight: 700;", self.html)
 
     def test_changes_view_section_and_state_machine_css(self):

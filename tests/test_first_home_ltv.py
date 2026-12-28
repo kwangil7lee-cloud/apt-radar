@@ -140,7 +140,7 @@ class FirstHomeStaticTest(unittest.TestCase):
         # 서비스 워커: 캐시 버전 갱신 + 이전 캐시 정리 + skipWaiting/clients.claim
         self.assertEqual(self.sw, bs.PWA_SW_JS)
         self.assertIn('var APT_RADAR_STATIC_CACHE = "apt-radar-static-v3";', self.sw)
-        self.assertIn('var APT_RADAR_HTML_CACHE = "apt-radar-html-v2";', self.sw)
+        self.assertIn('var APT_RADAR_HTML_CACHE = "apt-radar-html-v3";', self.sw)
         self.assertIn("self.skipWaiting()", self.sw)
         self.assertIn("self.clients.claim()", self.sw)
         self.assertIn("caches.delete(key)", self.sw)
