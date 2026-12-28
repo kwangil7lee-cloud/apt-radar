@@ -21,6 +21,12 @@ jobs:
       - name: Install requests
         run: pip install requests
 
+      - name: 🔔 오늘의 변동 웹 푸시 발송 (0원)
+        env:
+          RADAR_ADMIN_TOKEN: ${{ secrets.RADAR_ADMIN_TOKEN }}
+        run: python scripts/send_daily_push.py
+        continue-on-error: true
+
       - name: Run 08:30 Change Alert Bot
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
