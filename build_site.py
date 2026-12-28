@@ -167,7 +167,7 @@ PWA_SW_JS = r'''/* 내집컷(naejipcut · 구 apt-radar) 서비스 워커
  *  - 47행: '오늘의 변동' 웹 푸시 — push 수신(showNotification) · notificationclick(앱 열기)
  */
 var APT_RADAR_STATIC_CACHE = "apt-radar-static-v3";
-var APT_RADAR_HTML_CACHE = "apt-radar-html-v2";
+var APT_RADAR_HTML_CACHE = "apt-radar-html-v3";
 var APT_RADAR_PRECACHE_PATHS = [
   "/manifest.webmanifest",
   "/icon-192.png",
@@ -9129,8 +9129,6 @@ function v2aRender() {
   if (V2A_VIEW !== "home") v2aRenderView(V2A_VIEW);
 }
 function v2aRenderHome() {
-  // 47행: 첫 화면 '오늘의 변동' 줄 오른쪽 끝 알림 알약 상태(대기/켜짐/미지원)를 홈 렌더마다 맞춘다 — 권한 팝업은 절대 자동으로 띄우지 않는다
-  try { v2aPushInit(); v2aPushRefresh(); } catch (ePushHome) {}
   var sv = null;
   try { sv = getSavedCondition(); } catch (e) { sv = null; }
   var isRet = !!sv;
@@ -10015,14 +10013,15 @@ function v2aRenderChanges() {
 }
 
 /* ── 47행: '오늘의 변동' 웹 푸시 알림 토글 (0원 · VAPID + Cloudflare KV) ──
-   원칙: 첫 화면에서 알림 권한 팝업을 절대 띄우지 않는다. 권한 요청(Notification.requestPermission)은
-         사용자가 첫 화면 '오늘의 변동' 줄 오른쪽 끝 알약(#v2aPushPill) 또는 '오늘의 변동' 화면의
-         [변동 알림 받기](#v2aPushBtn)를 누른 그 제스처 안에서만 호출한다.
+   원칙: 첫 화면에서 알림 권한 팝업을 절대 띄우지 않는다. 첫 화면에는 알림 버튼을 두지 않는다 —
+         삼성 인터넷·WebAPK 에서 권한 팝업 응답이 오지 않던 첫 화면 알림 알약은 제거했다.
+         권한 요청(Notification.requestPermission)은 '오늘의 변동' 화면의 [변동 알림 받기](#v2aPushBtn)를
+         누른 그 제스처 안에서만 호출한다.
    조용히 실패하지 않는다 — 상태가 바뀌면 색·문구가 바로 바뀌고, 실패는 정확한 원인을 1줄로 보여 준다:
-   - 대기: 테두리 알약 ([알림] / [변동 알림 받기])
+   - 대기: 테두리 알약 ([변동 알림 받기])
    - 처리 중: 비활성 + '설정 중...' + 회전 스피너
-   - 켜짐: 테라코타 채움 + 흰 글자 [알림 켜짐] ('오늘의 변동' 화면은 [알림 켜짐 · 끄기]) + 토스트 '오늘의 변동 알림을 켰어요'
-   - 실패·권한 거부·미지원: 1줄 안내(빨강/주황) + 홈은 같은 문구를 토스트로
+   - 켜짐: 테라코타 채움 + 흰 글자 [알림 켜짐 · 끄기] + 토스트 '오늘의 변동 알림을 켰어요'
+   - 실패·권한 거부·미지원: 1줄 안내(빨강/주황) + 같은 문구를 토스트로
      · 알림 권한이 차단돼 있어요 · 브라우저 사이트 설정에서 알림을 허용해 주세요
      · 알림 권한 허용을 눌러야 켤 수 있어요  (권한 팝업을 닫았을 때)
      · 서버 저장에 실패했어요 (503)  ·  알림 구독에 실패했어요 (AbortError)  ·  알림 서비스를 불러오지 못했어요
@@ -10163,22 +10162,6 @@ function v2aPushRender() {
       }
     }
   }
-  // ② 첫 화면 '오늘의 변동' 줄 오른쪽 끝 알약 (#v2aPushPill) — 상태가 바뀌면 색·문구가 즉시 바뀐다
-  var pill = v2aPushEl("v2aPushPill");
-  if (pill) {
-    var plb = v2aPushEl("v2aPushPillLb");
-    var busy = !!st.busy;
-    var on = supported && !!st.subscribed && !busy;
-    if (plb) plb.textContent = busy ? "설정 중..." : (on ? "알림 켜짐" : "알림");
-    pill.setAttribute("aria-pressed", on ? "true" : "false");
-    pill.setAttribute("aria-label", busy ? "알림 설정 중" : (on ? "알림 켜짐 · 끄기" : "변동 알림 받기"));
-    if (pill.classList) {
-      pill.classList.toggle("on", on);
-      pill.classList.toggle("is-busy", busy);
-      pill.classList.toggle("is-off", !supported);
-    }
-    pill.disabled = busy;
-  }
 }
 function v2aPushInit(force) {
   var st = V2A_PUSH;
@@ -10260,19 +10243,6 @@ function v2aPushRefresh() {
       if (on !== st.subscribed) { st.sub = sub || null; st.subscribed = on; v2aPushRender(); }
     }).catch(function () {});
   } catch (e2) {}
-}
-// 첫 화면 '오늘의 변동' 줄 알약 클릭 — 미지원·차단 상태에서도 조용히 끝내지 않고 정확한 이유를 토스트로 보여 준다.
-function v2aPushPillTap() {
-  var st = V2A_PUSH;
-  if (st.busy) return;
-  if (st.mode === "supported") { v2aPushToggle(); return; }
-  if (st.mode === "sw_error") {
-    v2aPushToast(V2A_PUSH_NOTE.sw_error, true);
-    v2aPushInit(true);
-    return;
-  }
-  if (st.mode === "checking" || st.loading) { v2aPushToast(V2A_PUSH_NOTE.checking, false); return; }
-  v2aPushToast(st.note || V2A_PUSH_NOTE.unsupported, true);
 }
 function v2aPushToggle() {
   var st = V2A_PUSH;
@@ -11609,21 +11579,14 @@ def build_v2a_home_html(n_items, t, v2a_seo_links=None):
       <button type="button" class="v2a-upd-x" onclick="v2aDismissUpdateChip()" aria-label="업데이트 안내 닫기">×</button>
     </div>
 
-    <!-- 45행: 오늘의 변동 칩 + 47행: 알림 알약 — 히어로 위 한 줄(32px 그대로) · 알림은 줄 오른쪽 끝. 재방문은 저장 스냅샷과 비교한 실제 변동, 첫 방문은 거짓 숫자 없이 안내만 -->
-    <div class="v2a-tdayrow" id="v2aTdayRow">
-      <button type="button" class="v2a-tday" id="v2aChgChip" onclick="v2aOpenView('changes')" aria-label="오늘의 변동 보기">
-        <span class="v2a-tday-dot" aria-hidden="true"></span>
-        <span class="v2a-tday-k">오늘의 변동</span>
-        <span class="v2a-tday-t v2a-only-first">매일 08:30 시세 갱신</span>
-        <span class="v2a-tday-t v2a-only-return" id="v2aChgRetTxt">어제 대비 변동 확인</span>
-        <span class="v2a-tday-ar" aria-hidden="true">→</span>
-      </button>
-      <!-- 47행: 웹 푸시 알림 알약(줄 오른쪽 끝) — 첫 화면에서 권한 팝업 없음. 누를 때만 requestPermission, 켜지면 테라코타 채움 + '알림 켜짐' -->
-      <button type="button" class="v2a-tpush" id="v2aPushPill" onclick="v2aPushPillTap()" aria-pressed="false" aria-label="변동 알림 받기">
-        <svg class="v2a-tpush-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.2 9.6a5.8 5.8 0 0 1 11.6 0c0 4.1 1.6 5.4 2.2 6H4c.6-.6 2.2-1.9 2.2-6Z"/><path d="M10 19a2.2 2.2 0 0 0 4 0"/></svg>
-        <span class="v2a-tpush-lb" id="v2aPushPillLb">알림</span>
-      </button>
-    </div>
+    <!-- 45행: 오늘의 변동 칩 — 히어로 위 한 줄(32px 컴팩트, 100% 폭). 재방문은 저장 스냅샷과 비교한 실제 변동, 첫 방문은 거짓 숫자 없이 안내만 -->
+    <button type="button" class="v2a-tday" id="v2aChgChip" onclick="v2aOpenView('changes')" aria-label="오늘의 변동 보기">
+      <span class="v2a-tday-dot" aria-hidden="true"></span>
+      <span class="v2a-tday-k">오늘의 변동</span>
+      <span class="v2a-tday-t v2a-only-first">매일 08:30 시세 갱신</span>
+      <span class="v2a-tday-t v2a-only-return" id="v2aChgRetTxt">어제 대비 변동 확인</span>
+      <span class="v2a-tday-ar" aria-hidden="true">→</span>
+    </button>
 
     <!-- ① 처음 방문(저장 조건 없음): 예시 판정 티저 + 테라코타 CTA 1방 -->
     <section class="v2a-hero v2a-hero-first" aria-label="처음 방문 판정 맛보기">
@@ -11982,9 +11945,8 @@ V2A_CSS = r'''
   .v2a-upd-txt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .v2a-upd-go i { font-style: normal; color: #C65D3B; font-weight: 900; flex: 0 0 auto; }
   .v2a-upd-x { width: 30px; height: 30px; flex: 0 0 auto; border: none; border-radius: 50%; background: transparent; color: #8A7A5E; font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1; cursor: pointer; padding: 0; }
-  /* 45행: 오늘의 변동 칩 + 47행: 알림 알약 — 히어로 위 한 줄(높이 32px 그대로 · 0px 증가), 칩이 남는 폭을 채우고 [알림] 알약은 줄 오른쪽 끝 고정 */
-  .v2a-tdayrow { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 4px; }
-  .v2a-tday { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px;
+  /* 45행: 오늘의 변동 칩 — 히어로 위 한 줄, 높이 32px 컴팩트 · 100% 폭 */
+  .v2a-tday { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 4px; padding: 0 11px;
     border-radius: 999px; border: 1px solid rgba(15, 27, 45, .12); background: linear-gradient(180deg, #FFFDF8 0%, #FBF5E9 100%);
     font-family: inherit; color: #0F1B2D; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
     box-shadow: 0 6px 14px -12px rgba(15, 27, 45, .35), inset 0 1px 0 rgba(255, 255, 255, .85); }
@@ -11993,23 +11955,6 @@ V2A_CSS = r'''
   .v2a-tday-k { flex: 0 0 auto; font-size: 11px; font-weight: 900; letter-spacing: -0.2px; color: #9A3E24; white-space: nowrap; }
   .v2a-tday-t { flex: 1 1 auto; min-width: 0; font-size: 11px; font-weight: 700; letter-spacing: -0.2px; color: #5B6576; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .v2a-tday-ar { flex: 0 0 auto; font-size: 12px; font-weight: 900; color: #9C7B3C; }
-  /* 47행: 알림 알약 — 대기: 테두리 알약 [알림] · 처리 중: 비활성 + 설정 중... + 스피너 · 켜짐: 테라코타 채움 + 흰 글자 [알림 켜짐] */
-  .v2a-tpush { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 32px; padding: 0 9px; border-radius: 999px;
-    border: 1px solid rgba(15, 27, 45, .18); background: linear-gradient(180deg, #FFFDF8 0%, #FBF5E9 100%); color: #1B2940;
-    font-family: inherit; font-size: 11px; font-weight: 800; letter-spacing: -0.2px; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent;
-    box-shadow: 0 6px 14px -12px rgba(15, 27, 45, .35), inset 0 1px 0 rgba(255, 255, 255, .85); }
-  .v2a-tpush:active { transform: scale(0.97); }
-  .v2a-tpush:disabled { opacity: .72; cursor: default; }
-  .v2a-tpush-ic { width: 12px; height: 12px; flex: 0 0 auto; display: block; color: #8A94A6; }
-  /* 한글 윗부분 안 잘리게 line-height 1 대신 1.3 + 미세 상단 패딩 */
-  .v2a-tpush-lb { display: block; line-height: 1.3; padding-top: 1px; }
-  .v2a-tpush.on { border-color: #A4452A; background: linear-gradient(180deg, #D0693F 0%, #B4502F 100%); color: #FFFFFF;
-    box-shadow: 0 8px 16px -10px rgba(180, 80, 47, .85), inset 0 1px 0 rgba(255, 255, 255, .28); }
-  .v2a-tpush.on .v2a-tpush-ic { color: #FFFFFF; }
-  .v2a-tpush.is-off { color: #6B7684; }
-  .v2a-tpush.is-off .v2a-tpush-ic { color: #A3ADBB; }
-  .v2a-tpush.is-busy .v2a-tpush-ic { display: none; }
-  .v2a-tpush.is-busy::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2px solid rgba(15, 27, 45, .22); border-top-color: #C65D3B; animation: v2aPushSpin .7s linear infinite; }
   @keyframes v2aPushSpin { to { transform: rotate(360deg); } }
   .v2a-brand { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; overflow: hidden; }
   .v2a-mark { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex: 0 0 auto;
@@ -12236,7 +12181,7 @@ V2A_CSS = r'''
     /* 45행: 오늘의 변동 칩이 한 줄 늘어도 작은 화면(360×800) 한 화면 유지 · 앵커링 대비 블록까지 한 화면에 들어오게 조인다 */
     .v2a-in { padding-top: calc(8px + env(safe-area-inset-top, 0px)); }
     .v2a-upd { margin-top: 3px; }
-    .v2a-tdayrow { margin-top: 3px; }
+    .v2a-tday { margin-top: 3px; }
     .v2a-hero { margin-top: 6px; padding: 14px 14px 6px; }
     .v2a-cta-wrap { padding-top: 4px; }
     .v2a-dock { margin-top: 4px; }

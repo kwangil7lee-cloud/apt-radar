@@ -8,7 +8,7 @@
  *  - 47행: '오늘의 변동' 웹 푸시 — push 수신(showNotification) · notificationclick(앱 열기)
  */
 var APT_RADAR_STATIC_CACHE = "apt-radar-static-v3";
-var APT_RADAR_HTML_CACHE = "apt-radar-html-v2";
+var APT_RADAR_HTML_CACHE = "apt-radar-html-v3";
 var APT_RADAR_PRECACHE_PATHS = [
   "/manifest.webmanifest",
   "/icon-192.png",

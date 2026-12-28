@@ -238,20 +238,17 @@ class WebPushStaticTest(unittest.TestCase):
         self.assertIn('class="v2a-push" id="v2aPushBox" hidden', sec)
         self.assertIn('class="v2a-push-btn" id="v2aPushBtn" onclick="v2aPushToggle()" aria-pressed="false" hidden>변동 알림 받기</button>', sec)
         self.assertIn('id="v2aPushNote" hidden', sec)
-        # 첫 화면(홈)에는 권한 팝업·토스트 요청이 없고, '오늘의 변동' 줄 오른쪽 끝에 작은 [알림] 알약만 있다(47행 스티어링)
+        # 첫 화면(홈)에는 권한 팝업·알림 버튼이 없다 — '오늘의 변동' 칩 한 줄(100% 폭)만 둔다
         home = self.home_section
         self.assertNotIn("v2aPushBox", home)
         self.assertNotIn("v2aPushBtn", home)
         self.assertNotIn("Notification.requestPermission", home)
-        self.assertEqual(home.count('id="v2aPushPill"'), 1)
-        self.assertIn('class="v2a-tdayrow" id="v2aTdayRow"', home)
-        row_start = home.index('id="v2aTdayRow"')
-        row = home[row_start:home.index("</div>", row_start) + 6]
-        self.assertIn('id="v2aChgChip"', row)
-        self.assertIn('class="v2a-tpush" id="v2aPushPill" onclick="v2aPushPillTap()" aria-pressed="false" aria-label="변동 알림 받기"', row)
-        # 같은 줄 안에서 칩 오른쪽(뒤)에 알약이 온다
-        self.assertLess(row.index('id="v2aChgChip"'), row.index('id="v2aPushPill"'))
-        self.assertIn('id="v2aPushPillLb">알림</span>', row)
+        self.assertNotIn("v2aPushPill", home)
+        self.assertNotIn("v2aPushPillTap", home)
+        self.assertNotIn("v2aPushToggle", home)
+        self.assertNotIn("v2a-tpush", home)
+        self.assertEqual(home.count('id="v2aChgChip"'), 1)
+        self.assertIn('class="v2a-tday" id="v2aChgChip" onclick="v2aOpenView(\'changes\')" aria-label="오늘의 변동 보기"', home)
         # 실제 권한 요청 호출은 버튼 클릭(v2aPushToggle) 안 한 곳뿐 — 자동 팝업 없음 (콜백 인자를 받는 한 번의 호출)
         self.assertEqual(self.app.count("Notification.requestPermission("), 1)
 
@@ -265,9 +262,8 @@ class WebPushStaticTest(unittest.TestCase):
         # init 함수에는 권한 요청이 없다(읽기만)
         init_src = push_js[push_js.index("function v2aPushInit("):push_js.index("function v2aPushRefresh()")]
         self.assertNotIn("requestPermission", init_src)
-        # 홈 알약 탭 함수(v2aPushPillTap)는 토글을 부르기만 하고 권한 요청을 직접 하지 않는다
-        pill_src = push_js[push_js.index("function v2aPushPillTap()"):push_js.index("function v2aPushToggle()")]
-        self.assertNotIn("requestPermission", pill_src)
+        # 첫 화면 알약 탭 함수(v2aPushPillTap)는 제거됐다 — 권한 요청 입구는 토글 하나뿐
+        self.assertNotIn("v2aPushPillTap", push_js)
 
     def test_js_labels_and_ios_install_note(self):
         js = self.app
@@ -278,10 +274,8 @@ class WebPushStaticTest(unittest.TestCase):
             "function v2aPushToggle()",
             "function v2aPushOff()",
             "function v2aPushRender()",
-            "function v2aPushPillTap()",
             "function v2aPushToast(msg, isErr)",
             'btn.textContent = st.busy ? "설정 중..." : (st.subscribed ? "알림 켜짐 · 끄기" : "변동 알림 받기");',
-            'plb.textContent = busy ? "설정 중..." : (on ? "알림 켜짐" : "알림");',
             "홈 화면에 앱 추가 후 알림을 켤 수 있어요",
             "홈 화면에 앱을 추가한 브라우저에서 알림을 켤 수 있어요",
             "알림 준비 중이에요",
@@ -298,9 +292,12 @@ class WebPushStaticTest(unittest.TestCase):
             "userVisibleOnly: true",
             "applicationServerKey",
             "try { v2aPushInit(); v2aPushRefresh(); } catch (ePush) {}",
-            "try { v2aPushInit(); v2aPushRefresh(); } catch (ePushHome) {}",
         ]:
             self.assertIn(needle, js, needle)
+        # 첫 화면 렌더에서는 푸시 초기화를 부르지 않는다(알림 버튼은 '오늘의 변동' 화면 안에만)
+        self.assertNotIn("ePushHome", js)
+        self.assertNotIn("v2aPushPillTap", js)
+        self.assertNotIn("v2aPushPill", js)
         # 새 코드에 이모지·별표 없음
         push_js = js[js.index(V2A_PUSH_START):js.index(V2A_NEWS_START)]
         for bad in ["🔗", "⭐", "🔥", "✨", "💡", "🚀", "🔔", "**"]:
@@ -316,15 +313,13 @@ class WebPushStaticTest(unittest.TestCase):
             ".v2a-push-btn.is-busy::before {",
             ".v2a-push-note {",
             ".v2a-push-note.to-ok {",
-            # 첫 화면 '오늘의 변동' 줄 + 오른쪽 끝 알림 알약(한 줄 32px, 높이 증가 0)
-            ".v2a-tdayrow { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 4px; }",
-            ".v2a-tday { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; height: 32px;",
-            ".v2a-tpush { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 32px;",
-            ".v2a-tpush.on {",
-            ".v2a-tpush.is-busy::before {",
+            # 첫 화면 '오늘의 변동' 칩 한 줄(100% 폭, 32px) — 알림 알약 없음
+            ".v2a-tday { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 4px; padding: 0 11px;",
             ".app-toast.is-err{",
         ]:
             self.assertIn(needle, self.html, needle)
+        self.assertNotIn(".v2a-tpush", self.html)
+        self.assertNotIn("v2aPushPill", self.html)
 
     def test_sw_has_push_and_notificationclick_handlers(self):
         self.assertEqual(self.sw, bs.PWA_SW_JS)
@@ -336,9 +331,10 @@ class WebPushStaticTest(unittest.TestCase):
         self.assertIn('icon: "/icon-192.png"', self.sw)
         self.assertIn("self.clients.matchAll", self.sw)
         self.assertIn("openWindow", self.sw)
-        # 기존 캐시 이름 유지
+        # 기존 캐시 이름 유지 · HTML 캐시는 v3로 올려 구버전 HTML(v2) 자동 폐기
         self.assertIn('"apt-radar-static-v3"', self.sw)
-        self.assertIn('"apt-radar-html-v2"', self.sw)
+        self.assertIn('"apt-radar-html-v3"', self.sw)
+        self.assertNotIn('"apt-radar-html-v2"', self.sw)
 
     def test_docs_and_workflow_snippet(self):
         doc = open(os.path.join(REPO_ROOT, "docs/webpush-daily-change.md"), encoding="utf-8").read()
@@ -1534,14 +1530,8 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertFalse(res["noteEl"]["hidden"])
         self.assertIn("홈 화면에 앱을 추가한 브라우저에서 알림을 켤 수 있어요", res["noteEl"]["text"])
         self.assertEqual(res["out"]["fetch"], [])
-        # 첫 화면 알약은 남아 있고(미지원 표시), 누르면 조용히 끝나지 않고 정확한 이유를 토스트로 알린다
-        self.assertEqual(res["pill"]["text"], "알림")
-        self.assertTrue(res["pill"]["offCls"])
-        res2 = run_push_ui(cfg, self._responses(), ["v2aPushInit();", "v2aPushPillTap();"])
-        self.assertEqual(res2["out"]["permCalls"], 0)
-        self.assertEqual(len(res2["out"]["toasts"]), 1)
-        self.assertIn("홈 화면에 앱을 추가한 브라우저에서 알림을 켤 수 있어요", res2["out"]["toasts"][0]["msg"])
-        self.assertEqual(res2["out"]["toasts"][0]["kind"], "err")
+        # 첫 화면 알약은 없다 — 미지원 환경에서는 '오늘의 변동' 화면 안 1줄 안내만 보여 준다
+        self.assertIsNone(res["pill"])
 
     def test_ios_safari_before_install_gets_install_hint(self):
         cfg = self._cfg(isIos=True, standalone=False)
@@ -1590,10 +1580,8 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertFalse(res["btn"]["cls"])
         self.assertFalse(res["hint"]["hidden"])
         self.assertTrue(res["noteEl"]["hidden"])
-        # 첫 화면 알약은 대기 상태 '알림' (켜짐·처리 중 클래스 없음)
-        self.assertEqual(res["pill"]["text"], "알림")
-        self.assertFalse(res["pill"]["on"])
-        self.assertFalse(res["pill"]["busyCls"])
+        # 첫 화면 알약은 없다
+        self.assertIsNone(res["pill"])
         self.assertEqual(res["out"]["toasts"], [])
 
     def test_existing_subscription_shows_on_state(self):
@@ -1604,10 +1592,7 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertEqual(res["btn"]["text"], "알림 켜짐 · 끄기")
         self.assertEqual(res["btn"]["attrs"]["aria-pressed"], "true")
         self.assertTrue(res["btn"]["cls"])
-        # 첫 화면 알약도 켜짐 상태로 색을 바꿔 보여 준다
-        self.assertEqual(res["pill"]["text"], "알림 켜짐")
-        self.assertTrue(res["pill"]["on"])
-        self.assertEqual(res["pill"]["attrs"]["aria-pressed"], "true")
+        self.assertIsNone(res["pill"])
 
     def test_denied_permission_from_start_blocks_button(self):
         cfg = self._cfg(permission="denied")
@@ -1616,11 +1601,7 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertTrue(res["btn"]["hidden"])
         self.assertIn("알림 권한이 차단돼 있어요", res["noteEl"]["text"])
         self.assertIn("사이트 설정에서 알림을 허용해 주세요", res["noteEl"]["text"])
-        # 홈 알약을 누르면 같은 이유를 토스트로 알려 준다(조용히 실패 0)
-        res2 = run_push_ui(cfg, self._responses(), ["v2aPushInit();", "v2aPushPillTap();"])
-        self.assertEqual(res2["out"]["permCalls"], 0)
-        self.assertEqual(len(res2["out"]["toasts"]), 1)
-        self.assertIn("알림 권한이 차단돼 있어요", res2["out"]["toasts"][0]["msg"])
+        self.assertEqual(res["out"]["toasts"], [])
 
     def test_toggle_on_requests_permission_subscribes_and_posts(self):
         cfg = self._cfg()
@@ -1641,9 +1622,8 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertFalse(res["btn"]["disabled"])
         self.assertIn("오늘의 변동 알림을 켰어요", res["noteEl"]["text"])
         self.assertTrue(res["noteEl"]["okCls"])
-        # 첫 화면 알약: 켜짐 색(테라코타) + '알림 켜짐' + 토스트
-        self.assertEqual(res["pill"]["text"], "알림 켜짐")
-        self.assertTrue(res["pill"]["on"])
+        # 첫 화면 알약은 없고, 켜짐 토스트만 띄운다
+        self.assertIsNone(res["pill"])
         self.assertEqual(res["out"]["toasts"], [{"msg": "오늘의 변동 알림을 켰어요", "kind": ""}])
 
     def test_toggle_shows_busy_state_while_permission_pending(self):
@@ -1655,29 +1635,6 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertTrue(res["btn"]["disabled"])
         self.assertTrue(res["btn"]["busyCls"])
         self.assertFalse(res["btn"]["cls"])
-        self.assertEqual(res["pill"]["text"], "설정 중...")
-        self.assertTrue(res["pill"]["busyCls"])
-        self.assertTrue(res["pill"]["disabled"])
-
-    def test_pill_tap_toggles_on_from_home(self):
-        cfg = self._cfg()
-        res = run_push_ui(cfg, self._responses(), ["v2aPushInit();", "v2aPushPillTap();"])
-        self.assertEqual(res["out"]["permCalls"], 1)
-        self.assertEqual(res["out"]["subCalls"], 1)
-        self.assertTrue(res["state"]["subscribed"])
-        self.assertEqual(res["pill"]["text"], "알림 켜짐")
-        self.assertTrue(res["pill"]["on"])
-        self.assertEqual(res["btn"]["text"], "알림 켜짐 · 끄기")
-        self.assertEqual(res["out"]["toasts"][-1]["msg"], "오늘의 변동 알림을 켰어요")
-
-    def test_pill_tap_turns_off_when_subscribed(self):
-        cfg = self._cfg(existingSub=True)
-        res = run_push_ui(cfg, self._responses(), ["v2aPushInit();", "v2aPushPillTap();"])
-        self.assertEqual(res["out"]["unsubCalls"], 1)
-        self.assertFalse(res["state"]["subscribed"])
-        self.assertEqual(res["pill"]["text"], "알림")
-        self.assertFalse(res["pill"]["on"])
-        self.assertEqual(res["out"]["toasts"][-1]["msg"], "변동 알림을 껐어요.")
 
     def test_toggle_off_unsubscribes_and_deletes(self):
         cfg = self._cfg(existingSub=True)
@@ -1721,7 +1678,6 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertTrue(res["state"]["subscribed"])
         self.assertFalse(res["state"]["busy"])
         self.assertEqual(res["btn"]["text"], "알림 켜짐 · 끄기")
-        self.assertEqual(res["pill"]["text"], "알림 켜짐")
         posts = [f for f in res["out"]["fetch"] if f["url"] == "/api/push/subscribe" and f["method"] == "POST"]
         self.assertEqual(len(posts), 1)
         self.assertEqual(res["pendingTimers"], [])
@@ -1754,8 +1710,6 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertEqual(res["noteEl"]["text"], "서버 저장에 실패했어요 (503)")
         self.assertEqual(res["out"]["toasts"][-1]["msg"], "서버 저장에 실패했어요 (503)")
         self.assertEqual(res["out"]["toasts"][-1]["kind"], "err")
-        self.assertFalse(res["pill"]["on"])
-        self.assertEqual(res["pill"]["text"], "알림")
 
     def test_subscribe_failure_shows_error_code(self):
         cfg = self._cfg(subscribeThrows=True)
@@ -1779,12 +1733,8 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertEqual(res2["state"]["mode"], "sw_error")
         self.assertIn("알림 서비스를 불러오지 못했어요", res2["noteEl"]["text"])
         self.assertTrue(res2["btn"]["hidden"])
-        self.assertTrue(res2["pill"]["offCls"])
-        # 알약을 누르면 이유를 알리고 다시 초기화를 시도한다(영구 고장 고정 0)
-        res3 = run_push_ui(cfg2, self._responses(), ["v2aPushInit();", "v2aPushPillTap();"])
-        self.assertEqual(res3["out"]["toasts"][0]["kind"], "err")
-        self.assertIn("알림 서비스를 불러오지 못했어요", res3["out"]["toasts"][0]["msg"])
-        self.assertEqual(res3["out"]["permCalls"], 0)
+        # 권한 요청은 토글 클릭 때만 — 초기화만으로는 절대 부르지 않는다
+        self.assertEqual(res2["out"]["permCalls"], 0)
 
     def test_refresh_flips_state_when_browser_revokes_permission(self):
         cfg = self._cfg(existingSub=True)
@@ -1793,8 +1743,6 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertFalse(res["state"]["subscribed"])
         self.assertTrue(res["btn"]["hidden"])
         self.assertIn("사이트 설정에서 알림을 허용해 주세요", res["noteEl"]["text"])
-        self.assertFalse(res["pill"]["on"])
-        self.assertEqual(res["pill"]["text"], "알림")
 
     def test_refresh_reinits_when_user_unblocks_permission_in_browser_settings(self):
         cfg = self._cfg(permission="denied")
@@ -1830,9 +1778,6 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertEqual(res2["btn"]["text"], "변동 알림 받기")
         self.assertFalse(res2["btn"]["disabled"])
         self.assertFalse(res2["btn"]["busyCls"])
-        self.assertEqual(res2["pill"]["text"], "알림")
-        self.assertFalse(res2["pill"]["busyCls"])
-        self.assertFalse(res2["pill"]["disabled"])
         self.assertEqual(res2["pendingTimers"], [])  # 워치독까지 정리됨
 
     def test_api_timeout_aborts_rolls_back_and_releases_busy(self):
@@ -1854,8 +1799,6 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertEqual(len(posts), 1)
         self.assertTrue(posts[0]["hasSignal"])  # AbortController signal을 넘긴다
         self.assertGreaterEqual(res2["out"].get("abortCalls", 0), 1)  # 타임아웃 시 요청 중단
-        self.assertEqual(res2["pill"]["text"], "알림")
-        self.assertFalse(res2["pill"]["busyCls"])
         self.assertEqual(res2["pendingTimers"], [])
 
     def test_sw_timeout_releases_busy_and_shows_exact_message(self):
@@ -1871,8 +1814,6 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertEqual(res["noteEl"]["text"], self.MSG_SW_TIMEOUT)
         self.assertEqual(res["out"]["toasts"][-1], {"msg": self.MSG_SW_TIMEOUT, "kind": "err"})
         self.assertEqual(res["out"]["subCalls"], 0)
-        self.assertEqual(res["pill"]["text"], "알림")
-        self.assertFalse(res["pill"]["busyCls"])
         self.assertEqual(res["pendingTimers"], [])
 
     def test_hard_watchdog_20s_releases_busy_during_permission_popup(self):
@@ -1888,8 +1829,6 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertEqual(res2["out"]["toasts"][-1], {"msg": self.MSG_PERM_WATCHDOG, "kind": "err"})
         self.assertEqual(res2["btn"]["text"], "변동 알림 받기")
         self.assertFalse(res2["btn"]["disabled"])
-        self.assertEqual(res2["pill"]["text"], "알림")
-        self.assertFalse(res2["pill"]["disabled"])
         self.assertEqual(res2["pendingTimers"], [])
         # 워치독으로 풀린 뒤 다시 누르면 정상 진행(영구 잠김 0)
         res3 = run_push_ui(cfg, self._responses(), [
@@ -1901,7 +1840,6 @@ class PushUiRuntimeTest(unittest.TestCase):
         ])
         self.assertTrue(res3["state"]["subscribed"])
         self.assertFalse(res3["state"]["busy"])
-        self.assertEqual(res3["pill"]["text"], "알림 켜짐")
         self.assertEqual(res3["out"]["toasts"][-1], {"msg": "오늘의 변동 알림을 켰어요", "kind": ""})
         self.assertEqual(res3["pendingTimers"], [])
 
@@ -1924,7 +1862,6 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertFalse(res["state"]["busy"])
         self.assertEqual(res["state"]["note"], "알림 구독에 실패했어요 (sub / AbortError)")
         self.assertEqual(res["out"]["toasts"][-1], {"msg": "알림 구독에 실패했어요 (sub / AbortError)", "kind": "err"})
-        self.assertEqual(res["pill"]["text"], "알림")
         self.assertEqual(res["pendingTimers"], [])
 
     def test_toggle_off_delete_timeout_releases_busy(self):
@@ -1939,7 +1876,6 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertFalse(res2["state"]["subscribed"])
         self.assertEqual(res2["noteEl"]["text"], "변동 알림을 껐어요.")
         self.assertGreaterEqual(res2["out"].get("abortCalls", 0), 1)
-        self.assertEqual(res2["pill"]["text"], "알림")
         self.assertEqual(res2["pendingTimers"], [])
 
     def test_successful_toggle_clears_watchdog_and_timeout_timers(self):
