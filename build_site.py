@@ -164,6 +164,7 @@ PWA_SW_JS = r'''/* 내집컷(naejipcut · 구 apt-radar) 서비스 워커
  *    네트워크가 실패(오프라인)할 때만 캐시로 응답한다.
  *  - 아이콘·매니페스트 같은 정적 파일만 가볍게 캐시한다.
  *  - app.js·data.js 등 나머지 요청은 브라우저 기본 처리(캐시 개입 없음).
+ *  - 47행: '오늘의 변동' 웹 푸시 — push 수신(showNotification) · notificationclick(앱 열기)
  */
 var APT_RADAR_STATIC_CACHE = "apt-radar-static-v3";
 var APT_RADAR_HTML_CACHE = "apt-radar-html-v2";
@@ -254,6 +255,74 @@ self.addEventListener("fetch", function (event) {
           });
         });
       });
+    })
+  );
+});
+
+// ── 47행: '오늘의 변동' 웹 푸시 알림 — push 수신 · notificationclick 시 앱 열기 ──
+// 서버(functions/api/push/send.js)가 { title, body, url, tag } JSON 을 보낸다.
+// 문구가 없거나 깨져도 기본 문구로 조용히 표시한다.
+self.addEventListener("push", function (event) {
+  var data = {
+    title: "내집컷 · 오늘의 변동",
+    body: "새로 갱신된 단지가 있어요. 내 조건 기준으로 확인해 보세요.",
+    url: "/?utm_source=webpush&utm_campaign=daily_change",
+    tag: "naejipcut-daily-change"
+  };
+  try {
+    if (event && event.data) {
+      var parsed = event.data.json();
+      if (parsed && typeof parsed === "object") {
+        if (typeof parsed.title === "string" && parsed.title) data.title = parsed.title;
+        if (typeof parsed.body === "string" && parsed.body) data.body = parsed.body;
+        if (typeof parsed.url === "string" && parsed.url) data.url = parsed.url;
+        if (typeof parsed.tag === "string" && parsed.tag) data.tag = parsed.tag;
+      }
+    }
+  } catch (e) {}
+  event.waitUntil(
+    self.registration.showNotification(data.title, {
+      body: data.body,
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      tag: data.tag,
+      renotify: false,
+      data: { url: data.url }
+    })
+  );
+});
+
+// 알림 클릭: 이미 열린 탭(같은 오리진)이 있으면 그 탭을 열어 딥링크로 이동하고, 없으면 새 창으로 연다.
+self.addEventListener("notificationclick", function (event) {
+  try { if (event.notification && event.notification.close) event.notification.close(); } catch (e) {}
+  var target = "/?utm_source=webpush&utm_campaign=daily_change";
+  try {
+    if (event.notification && event.notification.data && typeof event.notification.data.url === "string") {
+      target = event.notification.data.url;
+    }
+  } catch (e2) {}
+  var url;
+  try {
+    url = new URL(target, self.location.origin);
+    if (url.origin !== self.location.origin) url = new URL("/", self.location.origin);
+  } catch (e3) {
+    url = new URL("/", self.location.origin);
+  }
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (list) {
+      for (var i = 0; i < list.length; i++) {
+        var c = list[i];
+        var same = false;
+        try { same = !!(c && c.url && new URL(c.url).origin === self.location.origin); } catch (e4) { same = false; }
+        if (same && typeof c.focus === "function") {
+          return Promise.resolve(c.focus()).then(function (client) {
+            if (client && typeof client.navigate === "function") {
+              return Promise.resolve(client.navigate(url.href)).catch(function () {});
+            }
+          }).catch(function () {});
+        }
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(url.href);
     })
   );
 });
@@ -9889,6 +9958,7 @@ function v2aChgFilter(kind) {
   try { if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0); } catch (e) {}
 }
 function v2aRenderChanges() {
+  try { v2aPushInit(); v2aPushRefresh(); } catch (ePush) {}
   var el = document.getElementById("v2aChangesBody");
   if (!el) return;
   if (!v2aDataReady()) { el.innerHTML = '<div class="v2a-loading">불러오는 중…</div>'; return; }
@@ -9939,6 +10009,221 @@ function v2aRenderChanges() {
   out.push('</div>');
   if (list.length > lim) out.push('<button type="button" class="v2a-more" onclick="v2aMore(\'changes\')">더 보기 (' + (list.length - lim).toLocaleString() + '곳 남음)</button>');
   el.innerHTML = out.join("");
+}
+
+/* ── 47행: '오늘의 변동' 웹 푸시 알림 토글 (0원 · VAPID + Cloudflare KV) ──
+   원칙: 첫 화면에서 알림 권한 팝업을 절대 띄우지 않는다. '오늘의 변동' 화면 안의 조용한 토글 버튼 하나만 둔다.
+   - 지원 환경(Service Worker + PushManager + Notification, iOS 는 홈 화면에 추가한 standalone 부터): [변동 알림 받기] ↔ [알림 켜짐 · 끄기]
+   - 미지원 환경(iOS Safari 설치 전 · 인앱 브라우저 등): 에러 대신 "홈 화면에 앱 추가 후 알림을 켤 수 있어요" 1줄 안내
+   - 서버에 VAPID 키가 아직 없으면(config.enabled=false): "알림 준비 중이에요" 1줄 안내
+   권한 요청(Notification.requestPermission)은 버튼을 누른 사용자 제스처 안에서만 호출한다. */
+var V2A_PUSH = {
+  ready: false, loading: false, busy: false,
+  mode: "checking", // checking | supported | unsupported | unconfigured | denied
+  subscribed: false, configured: false, publicKey: "", note: "", reg: null, sub: null
+};
+function v2aPushEl(id) { try { return document.getElementById(id); } catch (e) { return null; } }
+function v2aPushIosInstallNeeded() {
+  try { return (typeof isIosDevice === "function" && isIosDevice() && !(typeof isStandaloneApp === "function" && isStandaloneApp())); } catch (e) { return false; }
+}
+function v2aPushSupportedEnv() {
+  if (typeof navigator === "undefined" || typeof window === "undefined") return false;
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return false;
+  if (v2aPushIosInstallNeeded()) return false;
+  try { if (typeof isInAppBrowser === "function" && isInAppBrowser()) return false; } catch (e) {}
+  return true;
+}
+function v2aPushTimeout(promise, ms) {
+  return new Promise(function (resolve, reject) {
+    var done = false;
+    var t = setTimeout(function () { if (!done) { done = true; reject(new Error("timeout")); } }, ms);
+    Promise.resolve(promise).then(function (v) { if (!done) { done = true; clearTimeout(t); resolve(v); } },
+      function (e) { if (!done) { done = true; clearTimeout(t); reject(e); } });
+  });
+}
+function v2aPushUrlB64ToU8(b64) {
+  var s = String(b64 || "").replace(/-/g, "+").replace(/_/g, "/");
+  while (s.length % 4) s += "=";
+  var raw = atob(s);
+  var out = new Uint8Array(raw.length);
+  for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+function v2aPushKeyB64(buf) {
+  if (!buf) return "";
+  var u = new Uint8Array(buf);
+  var bin = "";
+  for (var i = 0; i < u.length; i++) bin += String.fromCharCode(u[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function v2aPushSubKeys(sub) {
+  try {
+    if (sub && typeof sub.toJSON === "function") {
+      var j = sub.toJSON();
+      if (j && j.keys && j.keys.p256dh && j.keys.auth) return { p256dh: j.keys.p256dh, auth: j.keys.auth };
+    }
+  } catch (e) {}
+  try {
+    var p = v2aPushKeyB64(sub.getKey("p256dh"));
+    var a = v2aPushKeyB64(sub.getKey("auth"));
+    if (p && a) return { p256dh: p, auth: a };
+  } catch (e2) {}
+  return null;
+}
+function v2aPushRender() {
+  var box = v2aPushEl("v2aPushBox");
+  if (!box) return;
+  var btn = v2aPushEl("v2aPushBtn");
+  var hint = v2aPushEl("v2aPushHint");
+  var note = v2aPushEl("v2aPushNote");
+  var st = V2A_PUSH;
+  if (st.mode === "checking") { box.hidden = true; return; }
+  box.hidden = false;
+  var supported = (st.mode === "supported");
+  if (btn) {
+    btn.hidden = !supported;
+    if (supported) {
+      btn.textContent = st.subscribed ? "알림 켜짐 · 끄기" : "변동 알림 받기";
+      btn.setAttribute("aria-pressed", st.subscribed ? "true" : "false");
+      if (btn.classList) btn.classList.toggle("on", !!st.subscribed);
+      btn.disabled = !!st.busy;
+    }
+  }
+  if (hint) hint.hidden = !(supported && !st.note);
+  if (note) {
+    note.textContent = st.note || "";
+    note.hidden = !st.note;
+  }
+}
+function v2aPushInit() {
+  var st = V2A_PUSH;
+  if (st.ready || st.loading) { v2aPushRender(); return; }
+  if (!v2aPushSupportedEnv()) {
+    st.mode = "unsupported";
+    st.note = v2aPushIosInstallNeeded() ? "홈 화면에 앱 추가 후 알림을 켤 수 있어요" : "홈 화면에 앱을 추가한 브라우저에서 알림을 켤 수 있어요";
+    st.ready = true;
+    v2aPushRender();
+    return;
+  }
+  st.loading = true;
+  v2aPushRender();
+  if (typeof fetch !== "function") {
+    st.loading = false; st.ready = true; st.mode = "unconfigured"; st.note = "알림 준비 중이에요"; v2aPushRender(); return;
+  }
+  fetch("/api/push/config", { credentials: "same-origin", headers: { accept: "application/json" } })
+    .then(function (res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
+    .then(function (cfg) {
+      st.loading = false;
+      st.configured = !!(cfg && cfg.enabled && typeof cfg.publicKey === "string" && cfg.publicKey);
+      st.publicKey = st.configured ? cfg.publicKey : "";
+      if (!st.configured) { st.mode = "unconfigured"; st.note = "알림 준비 중이에요"; st.ready = true; v2aPushRender(); return null; }
+      var perm = "default";
+      try { perm = Notification.permission || "default"; } catch (e) { perm = "default"; }
+      if (perm === "denied") {
+        st.mode = "denied"; st.note = "브라우저 설정에서 알림이 막혀 있어요. 사이트 설정에서 알림을 허용해 주세요.";
+        st.ready = true; v2aPushRender(); return null;
+      }
+      return v2aPushTimeout(navigator.serviceWorker.ready, 5000).then(function (reg) {
+        st.reg = reg;
+        return reg.pushManager.getSubscription().then(function (sub) { st.sub = sub || null; st.subscribed = !!sub; })
+          .catch(function () { st.sub = null; st.subscribed = false; });
+      }).then(function () {
+        st.mode = "supported"; st.ready = true; v2aPushRender();
+      });
+    })
+    .catch(function () {
+      st.loading = false; st.ready = true;
+      if (st.mode === "checking") { st.mode = "unconfigured"; st.note = "알림 준비 중이에요"; }
+      v2aPushRender();
+    });
+}
+function v2aPushRefresh() {
+  var st = V2A_PUSH;
+  if (!st.ready || st.mode !== "supported" || st.busy) return;
+  try {
+    var perm = Notification.permission || "default";
+    if (perm === "denied") {
+      st.mode = "denied"; st.subscribed = false; st.note = "브라우저 설정에서 알림이 막혀 있어요. 사이트 설정에서 알림을 허용해 주세요.";
+      v2aPushRender(); return;
+    }
+  } catch (e) { return; }
+  if (!st.reg || !st.reg.pushManager || !st.reg.pushManager.getSubscription) return;
+  try {
+    st.reg.pushManager.getSubscription().then(function (sub) {
+      var on = !!sub;
+      if (on !== st.subscribed) { st.sub = sub || null; st.subscribed = on; v2aPushRender(); }
+    }).catch(function () {});
+  } catch (e2) {}
+}
+function v2aPushToggle() {
+  var st = V2A_PUSH;
+  if (st.busy || st.mode !== "supported") return;
+  if (st.subscribed) { v2aPushOff(); return; }
+  st.busy = true; st.note = ""; v2aPushRender();
+  var createdSub = null;
+  var permReq = null;
+  try { permReq = Notification.requestPermission(); } catch (e) { permReq = null; }
+  Promise.resolve(permReq).then(function (perm) {
+    if (perm !== "granted") {
+      st.busy = false;
+      if (perm === "denied") {
+        st.mode = "denied"; st.note = "브라우저 설정에서 알림이 막혀 있어요. 사이트 설정에서 알림을 허용해 주세요.";
+      } else {
+        st.note = "알림을 켜려면 브라우저의 알림 허용을 눌러 주세요.";
+      }
+      v2aPushRender(); return null;
+    }
+    var keyArr = v2aPushUrlB64ToU8(st.publicKey);
+    var regP = st.reg ? Promise.resolve(st.reg) : navigator.serviceWorker.ready;
+    return regP.then(function (reg) {
+      st.reg = reg;
+      return reg.pushManager.getSubscription().then(function (existing) {
+        if (existing) return existing;
+        return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyArr });
+      });
+    }).then(function (sub) {
+      createdSub = sub;
+      var keys = v2aPushSubKeys(sub);
+      if (!keys) throw new Error("no_keys");
+      return fetch("/api/push/subscribe", {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ endpoint: sub.endpoint, keys: keys })
+      }).then(function (res) {
+        if (!res || !res.ok) throw new Error("save_failed");
+        st.sub = sub; st.subscribed = true; st.busy = false;
+        st.note = "알림을 켰어요. 새 변동이 생긴 날 아침에 알려드릴게요.";
+        v2aPushRender();
+      });
+    }).catch(function () {
+      st.busy = false; st.sub = null; st.subscribed = false;
+      st.note = "알림을 켜지 못했어요. 잠시 후 다시 시도해 주세요.";
+      v2aPushRender();
+      try { if (createdSub && typeof createdSub.unsubscribe === "function") { Promise.resolve(createdSub.unsubscribe()).catch(function () {}); } } catch (e) {}
+    });
+  }).catch(function () {
+    st.busy = false; st.note = "알림을 켜지 못했어요. 잠시 후 다시 시도해 주세요."; v2aPushRender();
+  });
+}
+function v2aPushOff() {
+  var st = V2A_PUSH;
+  st.busy = true; st.note = ""; v2aPushRender();
+  var sub = st.sub;
+  var endpoint = (sub && sub.endpoint) || "";
+  function done(msg) {
+    st.busy = false; st.sub = null; st.subscribed = false; st.note = msg; v2aPushRender();
+  }
+  var unsub = Promise.resolve(true);
+  try { if (sub && typeof sub.unsubscribe === "function") unsub = Promise.resolve(sub.unsubscribe()).catch(function () { return false; }); } catch (e) {}
+  unsub.then(function () {
+    if (!endpoint || typeof fetch !== "function") { done("변동 알림을 껐어요."); return null; }
+    return fetch("/api/push/subscribe", {
+      method: "DELETE", credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ endpoint: endpoint })
+    }).then(function () { done("변동 알림을 껐어요."); })
+      .catch(function () { done("변동 알림을 껐어요."); });
+  });
 }
 
 /* ── 46행: 부동산 뉴스 전용 화면 — dist/news.json (매일 08:20 KST 자동 수집: scripts/fetch_news.py) ──
@@ -11355,6 +11640,12 @@ def build_v2a_views_html(n_items=0):
       <div class="v2a-authbar" id="v2aAuthBarChanges" hidden>
         <button type="button" class="v2a-authbar-btn" onclick="v2aAuthOpen()"><span class="v2a-authbar-k">다른 기기에서도 이어보기 · 백업</span><i aria-hidden="true">→</i></button>
       </div>
+      <!-- 47행: '오늘의 변동' 웹 푸시 알림 토글 — 첫 화면 팝업 금지, 이 화면 안의 버튼 1개만(권한 요청은 클릭 때만) -->
+      <div class="v2a-push" id="v2aPushBox" hidden>
+        <button type="button" class="v2a-push-btn" id="v2aPushBtn" onclick="v2aPushToggle()" aria-pressed="false" hidden>변동 알림 받기</button>
+        <p class="v2a-push-hint" id="v2aPushHint" hidden>새 변동이 생긴 날 아침에만 보내요. 언제든 끌 수 있어요.</p>
+        <p class="v2a-push-note" id="v2aPushNote" hidden></p>
+      </div>
       <div id="v2aChangesBody" class="v2a-chg"><div class="v2a-loading">불러오는 중…</div></div>
     </section>
 
@@ -12056,6 +12347,16 @@ V2A_CSS = r'''
   .v2a-chg-ns span { font-size: 10.5px; font-weight: 700; color: #6B7684; letter-spacing: -0.15px; }
   .v2a-chg-ns b { font-size: 14.5px; font-weight: 900; color: #0F1B2D; letter-spacing: -0.3px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .v2a-chg-nation .v2a-detmeta { margin-top: 12px; }
+  /* 47행: '오늘의 변동' 웹 푸시 알림 토글 — 조용한 알약 버튼 1개 + 1줄 안내 */
+  .v2a-push { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin: 0 2px 10px; }
+  .v2a-push-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(15, 27, 45, .18); background: #FFFDF8; color: #1B2940; font-family: inherit; font-size: 12px; font-weight: 800; letter-spacing: -0.2px; cursor: pointer; box-shadow: 0 6px 14px -12px rgba(15, 27, 45, .5); -webkit-tap-highlight-color: transparent; }
+  .v2a-push-btn:active { transform: scale(0.97); }
+  .v2a-push-btn:disabled { opacity: .55; cursor: default; }
+  .v2a-push-btn::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #B9C4D3; }
+  .v2a-push-btn.on { border-color: rgba(216, 184, 120, .85); background: linear-gradient(180deg, #1B2E48 0%, #101D32 100%); color: #F0D9A8; }
+  .v2a-push-btn.on::before { background: #8BD8AC; box-shadow: 0 0 0 3px rgba(139, 216, 172, .2); }
+  .v2a-push-hint, .v2a-push-note { margin: 0; font-size: 10.5px; font-weight: 600; letter-spacing: -0.1px; line-height: 1.4; color: #7A8494; text-align: right; word-break: keep-all; }
+  .v2a-push-note { color: #9A3E24; font-weight: 700; }
 
   /* ── 46행: 부동산 뉴스 전용 화면 (dist/news.json · 매일 08:20 KST 자동 수집) ── */
   body.v2a-on[data-v2a-view="news"] #v2aSub { display: block; }

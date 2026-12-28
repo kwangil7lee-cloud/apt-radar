@@ -5,6 +5,7 @@
  *    네트워크가 실패(오프라인)할 때만 캐시로 응답한다.
  *  - 아이콘·매니페스트 같은 정적 파일만 가볍게 캐시한다.
  *  - app.js·data.js 등 나머지 요청은 브라우저 기본 처리(캐시 개입 없음).
+ *  - 47행: '오늘의 변동' 웹 푸시 — push 수신(showNotification) · notificationclick(앱 열기)
  */
 var APT_RADAR_STATIC_CACHE = "apt-radar-static-v3";
 var APT_RADAR_HTML_CACHE = "apt-radar-html-v2";
@@ -95,6 +96,74 @@ self.addEventListener("fetch", function (event) {
           });
         });
       });
+    })
+  );
+});
+
+// ── 47행: '오늘의 변동' 웹 푸시 알림 — push 수신 · notificationclick 시 앱 열기 ──
+// 서버(functions/api/push/send.js)가 { title, body, url, tag } JSON 을 보낸다.
+// 문구가 없거나 깨져도 기본 문구로 조용히 표시한다.
+self.addEventListener("push", function (event) {
+  var data = {
+    title: "내집컷 · 오늘의 변동",
+    body: "새로 갱신된 단지가 있어요. 내 조건 기준으로 확인해 보세요.",
+    url: "/?utm_source=webpush&utm_campaign=daily_change",
+    tag: "naejipcut-daily-change"
+  };
+  try {
+    if (event && event.data) {
+      var parsed = event.data.json();
+      if (parsed && typeof parsed === "object") {
+        if (typeof parsed.title === "string" && parsed.title) data.title = parsed.title;
+        if (typeof parsed.body === "string" && parsed.body) data.body = parsed.body;
+        if (typeof parsed.url === "string" && parsed.url) data.url = parsed.url;
+        if (typeof parsed.tag === "string" && parsed.tag) data.tag = parsed.tag;
+      }
+    }
+  } catch (e) {}
+  event.waitUntil(
+    self.registration.showNotification(data.title, {
+      body: data.body,
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      tag: data.tag,
+      renotify: false,
+      data: { url: data.url }
+    })
+  );
+});
+
+// 알림 클릭: 이미 열린 탭(같은 오리진)이 있으면 그 탭을 열어 딥링크로 이동하고, 없으면 새 창으로 연다.
+self.addEventListener("notificationclick", function (event) {
+  try { if (event.notification && event.notification.close) event.notification.close(); } catch (e) {}
+  var target = "/?utm_source=webpush&utm_campaign=daily_change";
+  try {
+    if (event.notification && event.notification.data && typeof event.notification.data.url === "string") {
+      target = event.notification.data.url;
+    }
+  } catch (e2) {}
+  var url;
+  try {
+    url = new URL(target, self.location.origin);
+    if (url.origin !== self.location.origin) url = new URL("/", self.location.origin);
+  } catch (e3) {
+    url = new URL("/", self.location.origin);
+  }
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (list) {
+      for (var i = 0; i < list.length; i++) {
+        var c = list[i];
+        var same = false;
+        try { same = !!(c && c.url && new URL(c.url).origin === self.location.origin); } catch (e4) { same = false; }
+        if (same && typeof c.focus === "function") {
+          return Promise.resolve(c.focus()).then(function (client) {
+            if (client && typeof client.navigate === "function") {
+              return Promise.resolve(client.navigate(url.href)).catch(function () {});
+            }
+          }).catch(function () {});
+        }
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(url.href);
     })
   );
 });
