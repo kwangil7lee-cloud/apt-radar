@@ -16,6 +16,8 @@
   * .v2a-seo 푸터는 display:block 이고 첫 화면 뷰포트 바로 아래(스크롤 전 top >= 뷰포트)에 있다
   * .v2a-scroll 을 끝까지 스크롤하면 푸터가 화면에 들어오고, 문서 scrollHeight 는 그대로
   * 서브 화면을 갔다 홈으로 돌아오면 스크롤 컨테이너도 맨 위로 초기화된다
+- canonical(SeoCanonicalTest): 모든 SEO 페이지가 자기 자신의 절대 URL canonical 을 정확히 1개만
+  <head> 안에 선언(중복 0·누락 0) · sitemap 15,030 URL 과 일치 · 빌더 템플릿 5곳에 각 1개
 """
 import functools
 import http.server
@@ -165,6 +167,141 @@ class SeoIndexStaticTest(unittest.TestCase):
         self.assertEqual(bs.SEO_PAGE_LIMIT, 15000)
         self.assertEqual(bs.CF_PAGES_FILE_LIMIT, 20000)
         self.assertEqual(len([n for n in os.listdir(LIST_DIR) if n.endswith(".html")]), 29)
+
+
+CANONICAL_BASE = "https://apt-radar-5gh.pages.dev"
+CANONICAL_TAG_RE = re.compile(rb'<link\b[^>]*\brel=["\']canonical["\'][^>]*>', re.I)
+CANONICAL_HREF_RE = re.compile(rb'\bhref=["\']([^"\']*)["\']', re.I)
+HEAD_END_RE = re.compile(rb"</head\s*>", re.I)
+# Google·Naver 소유확인용 평문 파일 — HTML 페이지가 아니라 canonical 대상이 아니다
+VERIFY_FILES = ("google894f2b1e5c838284.html", "naver88d08aa267b4ce5fe3521adc264171ae.html")
+# index 1 + privacy 1 + list 29 + compare 132 + apt 15,000
+CANONICAL_PAGE_COUNT = 15163
+
+
+class SeoCanonicalTest(unittest.TestCase):
+    """검색엔진 표준 URL(`<link rel="canonical">`) 회귀 가드.
+
+    구글 서치콘솔 '사용자 선언 표준 URL' 이 비지 않도록 빌드된 모든 SEO 페이지가
+    자기 자신의 절대 URL 을 canonical 로 정확히 1개만(중복 0·누락 0) <head> 안에 선언하는지 확인한다.
+    - index `/` · privacy `/privacy.html` · list `/list/{slug}` · compare `/compare/{slug}` · apt `/apt/{cid}.html`
+    - canonical 은 sitemap 의 색인 URL(홈 1 + list 29 + apt 15,000)과 일치하고, compare 는 noindex 라 sitemap 밖이다
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(REPO_ROOT, "build_site.py"), encoding="utf-8-sig") as f:
+            cls.source = f.read()
+        with open(os.path.join(DIST, "index.html"), encoding="utf-8") as f:
+            cls.index_html = f.read()
+        cls.pages = {}      # rel path -> {"count", "hrefs", "in_head"}
+        cls.families = {}   # family -> [rel path, ...]
+        for root, _, files in os.walk(DIST):
+            for fn in sorted(files):
+                if not fn.endswith(".html") or fn in VERIFY_FILES:
+                    continue
+                path = os.path.join(root, fn)
+                rel = "/" + os.path.relpath(path, DIST).replace(os.sep, "/")
+                with open(path, "rb") as f:
+                    raw = f.read()
+                tags = list(CANONICAL_TAG_RE.finditer(raw))
+                hrefs = []
+                for tag in tags:
+                    m = CANONICAL_HREF_RE.search(tag.group(0))
+                    hrefs.append(m.group(1).decode("utf-8") if m else "")
+                head_end = HEAD_END_RE.search(raw)
+                in_head = bool(tags) and head_end is not None and tags[-1].start() < head_end.start()
+                if rel == "/index.html":
+                    fam = "index"
+                elif rel == "/privacy.html":
+                    fam = "privacy"
+                else:
+                    fam = rel.strip("/").split("/")[0]   # list · compare · apt
+                cls.pages[rel] = {"count": len(tags), "hrefs": hrefs, "in_head": in_head}
+                cls.families.setdefault(fam, []).append(rel)
+        with open(os.path.join(DIST, "sitemap.xml"), encoding="utf-8") as f:
+            cls.sitemap = f.read()
+
+    @staticmethod
+    def _expected(rel):
+        """그 페이지가 자기 자신을 가리켜야 하는 정확한 절대 URL (슬래시·.html 규칙은 sitemap 과 같다)."""
+        if rel == "/index.html":
+            return CANONICAL_BASE + "/"
+        if rel == "/privacy.html":
+            return CANONICAL_BASE + "/privacy.html"
+        if rel.startswith("/apt/"):
+            return bs._apt_page_url(rel[len("/apt/"):-len(".html")])   # 한글 단지는 URL 인코딩 포함
+        return CANONICAL_BASE + rel[:-len(".html")]                     # /list/{slug} · /compare/{slug}
+
+    def test_every_seo_page_has_exactly_one_self_canonical(self):
+        # 페이지 수 고정 — 새 SEO 페이지 계열이 생기면 canonical 가드에 잡히도록 기대값도 함께 갱신한다
+        self.assertEqual(len(self.pages), CANONICAL_PAGE_COUNT)
+        self.assertEqual({k: len(v) for k, v in self.families.items()},
+                         {"index": 1, "privacy": 1, "list": 29, "compare": 132, "apt": 15000})
+        bad = []
+        for rel, info in self.pages.items():
+            if info["count"] != 1:
+                bad.append((rel, "tag_count", info["count"]))
+            elif info["hrefs"][0] != self._expected(rel):
+                bad.append((rel, "href", info["hrefs"][0], self._expected(rel)))
+            elif not info["in_head"]:
+                bad.append((rel, "not_in_head"))
+        self.assertEqual(bad, [], f"canonical 누락·중복·불일치 {len(bad)}건: {bad[:10]}")
+
+    def test_canonical_is_absolute_https_url_on_site_origin(self):
+        bad = []
+        for rel, info in self.pages.items():
+            for href in info["hrefs"]:
+                if not href.startswith(CANONICAL_BASE + "/"):
+                    bad.append((rel, href))
+        self.assertEqual(bad, [], bad[:10])
+        # 빌더의 URL 헬퍼도 같은 절대 주소를 쓴다
+        self.assertEqual(bs.SITE_BASE_URL, CANONICAL_BASE)
+        self.assertEqual(bs.landing_page_url("seoul-3eok"), CANONICAL_BASE + "/list/seoul-3eok")
+        self.assertTrue(bs._apt_page_url("32148").startswith(CANONICAL_BASE + "/apt/"))
+
+    def test_index_head_canonical_matches_og_url(self):
+        html = self.index_html
+        self.assertEqual(len(CANONICAL_TAG_RE.findall(html.encode("utf-8"))), 1)
+        self.assertIn('<link rel="canonical" href="https://apt-radar-5gh.pages.dev/">', html)
+        og_url = re.search(r'<meta property="og:url" content="(.*?)">', html).group(1)
+        self.assertEqual(og_url, CANONICAL_BASE + "/")
+        head = html[html.index("<head>"):html.index("</head>")]
+        self.assertEqual(head.count('rel="canonical"'), 1)
+        self.assertLess(head.index('name="robots"'), head.index('rel="canonical"'))
+        self.assertLess(head.index('rel="canonical"'), head.index('property="og:type"'))
+
+    def test_sitemap_indexed_urls_equal_canonical_urls(self):
+        locs = re.findall(r"<loc>([^<]+)</loc>", self.sitemap)
+        self.assertEqual(len(locs), 15030)   # 홈 1 + list 29 + apt 15,000 (compare 는 noindex)
+        canon_urls = {self._expected(rel): rel for rel, _ in self.pages.items()
+                      if not rel.startswith("/compare/") and rel != "/privacy.html"}
+        self.assertEqual(set(locs), set(canon_urls))
+        sm = set(locs)
+        for rel in self.families["compare"]:
+            self.assertNotIn(self._expected(rel), sm)
+
+    def test_build_templates_emit_exactly_one_canonical_each(self):
+        def fn_src(name):
+            m = re.search(r"^def " + re.escape(name) + r"\(.*?(?=^def |\Z)", self.source, re.S | re.M)
+            self.assertIsNotNone(m, name)
+            return m.group(0)
+        cases = [
+            ("build_rows_and_index", '<link rel="canonical" href="{SITE_BASE_URL}/">'),
+            ("render_landing_html", '<link rel="canonical" href="{_esc_html(canonical)}">'),
+            ("render_detail_html", '<link rel="canonical" href="{_esc_html(canon_url)}">'),
+            ("render_compare_share_html", '<link rel="canonical" href="{_esc_html(canonical)}">'),
+            ("build_privacy_html", '<link rel="canonical" href="https://apt-radar-5gh.pages.dev/privacy.html">'),
+        ]
+        for name, literal in cases:
+            body = fn_src(name)
+            self.assertEqual(body.count('rel="canonical"'), 1, f"{name}: canonical 은 정확히 1개만")
+            self.assertIn(literal, body, name)
+        # 빌더 소스 전체에서도 canonical 태그는 이 5곳뿐 — 템플릿 밖 중복 생성 없음
+        self.assertEqual(self.source.count('rel="canonical"'), 5)
+        priv = bs.build_privacy_html()
+        self.assertEqual(len(CANONICAL_TAG_RE.findall(priv.encode("utf-8"))), 1)
+        self.assertIn('rel="canonical" href="https://apt-radar-5gh.pages.dev/privacy.html"', priv)
 
 
 class _DistHandler(http.server.SimpleHTTPRequestHandler):
