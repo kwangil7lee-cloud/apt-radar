@@ -14,7 +14,12 @@
 // OAuth Redirect URI (제공자 콘솔에 그대로 등록):
 //   - https://apt-radar-5gh.pages.dev/api/auth/kakao/callback
 //   - https://apt-radar-5gh.pages.dev/api/auth/google/callback
-// 원칙: 이메일·전화번호는 요청하지도, 저장하지도 않는다. 토큰 원문·시크릿은 응답·로그에 남기지 않는다.
+// 계정 통합(2026-12-28): 카카오·구글에서 "인증된 이메일"이 확인되면 같은 사람의 두 계정을 하나로 묶는다.
+//   - Google OIDC: email 존재 + email_verified === true 일 때만
+//   - Kakao OAuth: kakao_account.email 존재 + is_email_valid === true && is_email_verified === true 일 때만
+//   - 원문 이메일은 어디에도 저장하지 않는다. 정규화(email.trim().toLowerCase())한 값의 SHA-256 해시만
+//     KV auth:email:<hash> 인덱스에 쓴다. 미인증·누락 이메일은 절대 다른 계정과 합치지 않는다.
+// 원칙: 전화번호는 요청하지도, 저장하지도 않는다. 토큰 원문·시크릿·원문 이메일은 응답·로그에 남기지 않는다.
 
 const PRIMARY_ORIGIN = "https://apt-radar-5gh.pages.dev";
 const PREVIEW_ORIGIN_RE = /^https:\/\/[a-z0-9-]+\.apt-radar-5gh\.pages\.dev$/;
@@ -25,9 +30,13 @@ const STATE_TTL_SEC = 600;
 const MAX_SYNC_BYTES = 64 * 1024;
 const MAX_WATCHLIST = 200;
 const MAX_NICKNAME_CHARS = 7;
-const KAKAO_SCOPE = "profile_nickname";
-const GOOGLE_SCOPE = "openid";
+const KAKAO_SCOPE = "profile_nickname,account_email";
+const GOOGLE_SCOPE = "openid email";
 const HASH_ID_RE = /^[0-9a-f]{32}$/;
+const EMAIL_HASH_RE = /^[0-9a-f]{64}$/;
+const EMAIL_INDEX_PREFIX = "auth:email:";
+const EMAIL_LINK_PREFIX = "auth:link:";
+const ACCOUNT_PROVIDERS = ["kakao", "google"];
 const PROVIDER_USER_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 // ── 기본 유틸 ────────────────────────────────────────────────────────────────
@@ -153,6 +162,361 @@ function customNicknameFromRecord(rec) {
   if (!rec || typeof rec.customNickname !== "string") return "";
   const c = sanitizeCustomNickname(rec.customNickname);
   return c.error ? "" : c.value;
+}
+
+// ── 인증된 이메일 기반 계정 통합 ─────────────────────────────────────────
+//
+// KV 키 (기존 RADAR_EVENTS 재사용):
+//   - auth:email:<sha256hex>         → { v, userId: "<canonical provider:hashId>", linkedProviders: [..], accounts: { provider: hashId }, updatedAt }
+//   - auth:link:<provider>:<hashId>  → { v, userId: "<canonical>", linkedAt }   (canonical 이 아닌 연결 계정의 별칭)
+//   - user:<provider>:<hashId>       → canonical 계정의 사용자 레코드 (emailHash·emailVerified·createdAt 포함)
+//
+// 원칙:
+//   * 인증된 이메일만 사용한다(호출부에서 emailVerified === true 인 값만 넘긴다).
+//   * 정규화는 email.trim().toLowerCase() 뿐. 원문 이메일은 KV·토큰·응답 어디에도 저장하지 않고 SHA-256 해시만 쓴다.
+//   * 데이터 손실 0: 두 계정을 합칠 때 관심 단지·임장 기록은 합집합, 비어 있는 필드는 상대 값으로 채운다.
+//   * 기록이 더 풍부한 계정을 canonical 로 유지한다(동률이면 기존 canonical 유지).
+
+function normalizeEmail(v) {
+  if (typeof v !== "string") return "";
+  const s = v.trim().toLowerCase();
+  if (!s || s.length > 254) return "";
+  if (s.indexOf("@") <= 0) return "";
+  if (/\s/.test(s)) return "";
+  return s;
+}
+
+async function sha256Hex(text) {
+  return bytesToHex(await sha256Bytes(text));
+}
+
+function emailIndexKey(emailHash) {
+  return EMAIL_INDEX_PREFIX + emailHash;
+}
+
+function linkKvKey(provider, hashId) {
+  return EMAIL_LINK_PREFIX + provider + ":" + hashId;
+}
+
+function parseUserId(userId) {
+  if (typeof userId !== "string") return null;
+  const m = /^(kakao|google):([0-9a-f]{32})$/.exec(userId);
+  return m ? { provider: m[1], hashId: m[2] } : null;
+}
+
+function hasNonEmptyValue(v) {
+  if (v === null || v === undefined) return false;
+  if (typeof v === "string") return v.trim().length > 0;
+  if (Array.isArray(v)) return v.length > 0;
+  if (typeof v === "object") return Object.keys(v).length > 0;
+  return true;
+}
+
+function orderProviders(list) {
+  const set = {};
+  const arr = Array.isArray(list) ? list : [];
+  for (let i = 0; i < arr.length; i++) {
+    if (ACCOUNT_PROVIDERS.indexOf(arr[i]) !== -1) set[arr[i]] = 1;
+  }
+  const out = [];
+  for (let i = 0; i < ACCOUNT_PROVIDERS.length; i++) {
+    if (set[ACCOUNT_PROVIDERS[i]]) out.push(ACCOUNT_PROVIDERS[i]);
+  }
+  return out;
+}
+
+async function readJsonKey(kv, key) {
+  if (!kv) return null;
+  try {
+    const raw = await kv.get(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function writeJsonKey(kv, key, value) {
+  await kv.put(key, JSON.stringify(value));
+}
+
+// 레코드에 저장된 인증 이메일 해시. 새 형식은 emailHash, 예전/외부 형식은 email + emailVerified === true 를 해시로 바꿔 읽는다.
+async function recordEmailHash(rec) {
+  if (!rec || typeof rec !== "object" || rec.emailVerified !== true) return "";
+  if (typeof rec.emailHash === "string" && EMAIL_HASH_RE.test(rec.emailHash)) return rec.emailHash;
+  if (typeof rec.email === "string") {
+    const norm = normalizeEmail(rec.email);
+    if (norm) return await sha256Hex(norm);
+  }
+  return "";
+}
+
+function cleanCustomNickname(v) {
+  if (typeof v !== "string") return "";
+  const c = sanitizeCustomNickname(v);
+  return !c || c.error ? "" : c.value;
+}
+
+function cleanWatchlistValues(list) {
+  const out = [];
+  const seen = {};
+  const arr = Array.isArray(list) ? list : [];
+  for (let i = 0; i < arr.length; i++) {
+    const v = arr[i];
+    if (typeof v !== "string") continue;
+    const id = v.replace(/[<>"'`\u0000-\u001F]/g, "").trim().slice(0, 80);
+    if (!id || seen[id]) continue;
+    seen[id] = 1;
+    out.push(id);
+    if (out.length >= MAX_WATCHLIST) break;
+  }
+  return out;
+}
+
+function mergeImjangRecords(winIj, loseIj) {
+  const wOk = winIj && typeof winIj === "object" && !Array.isArray(winIj);
+  const lOk = loseIj && typeof loseIj === "object" && !Array.isArray(loseIj);
+  if (!wOk && !lOk) return null;
+  if (!wOk) return loseIj;
+  if (!lOk) return winIj;
+  const out = {};
+  const wkeys = Object.keys(winIj);
+  for (let i = 0; i < wkeys.length; i++) out[wkeys[i]] = winIj[wkeys[i]];
+  const lkeys = Object.keys(loseIj);
+  for (let i = 0; i < lkeys.length; i++) {
+    if (!Object.prototype.hasOwnProperty.call(out, lkeys[i])) out[lkeys[i]] = loseIj[lkeys[i]];
+  }
+  return out;
+}
+
+function earliestIso(a, b) {
+  const va = typeof a === "string" && a ? a : "";
+  const vb = typeof b === "string" && b ? b : "";
+  if (!va) return vb;
+  if (!vb) return va;
+  const ta = Date.parse(va), tb = Date.parse(vb);
+  if (!isNaN(ta) && !isNaN(tb)) return ta <= tb ? va : vb;
+  return va;
+}
+
+function mergeUserRecords(winRec, loseRec) {
+  const w = winRec && typeof winRec === "object" && !Array.isArray(winRec) ? winRec : {};
+  const l = loseRec && typeof loseRec === "object" && !Array.isArray(loseRec) ? loseRec : {};
+  const out = { v: 1 };
+  const strPick = (k) => {
+    const a = typeof w[k] === "string" ? w[k] : "";
+    if (a) return a;
+    return typeof l[k] === "string" ? l[k] : "";
+  };
+  out.nickname = strPick("nickname");
+  out.customNickname = cleanCustomNickname(w.customNickname) || cleanCustomNickname(l.customNickname);
+  out.condition = hasNonEmptyValue(w.condition) ? w.condition : hasNonEmptyValue(l.condition) ? l.condition : null;
+  out.savedSnapshot = hasNonEmptyValue(w.savedSnapshot) ? w.savedSnapshot : hasNonEmptyValue(l.savedSnapshot) ? l.savedSnapshot : null;
+  out.watchlist = cleanWatchlistValues([].concat(Array.isArray(w.watchlist) ? w.watchlist : [], Array.isArray(l.watchlist) ? l.watchlist : []));
+  out.imjang = mergeImjangRecords(w.imjang, l.imjang);
+  out.createdAt = earliestIso(w.createdAt, l.createdAt);
+  return out;
+}
+
+function recordRichness(rec) {
+  if (!rec || typeof rec !== "object" || Array.isArray(rec)) return 0;
+  let score = 0;
+  if (cleanCustomNickname(rec.customNickname)) score += 4;
+  if (typeof rec.nickname === "string" && rec.nickname.trim()) score += 1;
+  if (hasNonEmptyValue(rec.condition)) score += 3;
+  if (hasNonEmptyValue(rec.savedSnapshot)) score += 3;
+  if (Array.isArray(rec.watchlist)) score += Math.min(rec.watchlist.length, 100) * 2;
+  if (hasNonEmptyValue(rec.imjang)) score += 2 + Object.keys(rec.imjang).length * 2;
+  return score;
+}
+
+function normalizeEmailIndex(idx) {
+  if (!idx || typeof idx !== "object" || Array.isArray(idx)) return null;
+  const parsed = parseUserId(idx.userId);
+  if (!parsed) return null;
+  const accounts = {};
+  if (idx.accounts && typeof idx.accounts === "object" && !Array.isArray(idx.accounts)) {
+    for (let i = 0; i < ACCOUNT_PROVIDERS.length; i++) {
+      const p = ACCOUNT_PROVIDERS[i];
+      if (typeof idx.accounts[p] === "string" && HASH_ID_RE.test(idx.accounts[p])) accounts[p] = idx.accounts[p];
+    }
+  }
+  if (!accounts[parsed.provider]) accounts[parsed.provider] = parsed.hashId;
+  let providers = Object.keys(accounts);
+  if (Array.isArray(idx.linkedProviders)) providers = providers.concat(idx.linkedProviders);
+  return {
+    v: 1,
+    userId: parsed.provider + ":" + parsed.hashId,
+    accounts,
+    linkedProviders: orderProviders(providers),
+    updatedAt: typeof idx.updatedAt === "string" ? idx.updatedAt : "",
+  };
+}
+
+// 세션의 로그인 제공자 계정(p:u)이 연결된 canonical userId 를 찾는다. 연결 별칭이 없으면 자기 자신.
+async function resolveSessionContext(kv, sess) {
+  const loginProvider = sess.p;
+  const loginHashId = sess.u;
+  const loginUserId = loginProvider + ":" + loginHashId;
+  let canonical = loginUserId;
+  if (kv) {
+    const alias = await readJsonKey(kv, linkKvKey(loginProvider, loginHashId));
+    if (alias) {
+      const parsed = parseUserId(alias.userId);
+      if (parsed && alias.userId !== loginUserId) canonical = alias.userId;
+    }
+  }
+  const parts = parseUserId(canonical) || { provider: loginProvider, hashId: loginHashId };
+  return {
+    canonical: parts.provider + ":" + parts.hashId,
+    provider: parts.provider,
+    hashId: parts.hashId,
+    loginProvider,
+    loginHashId,
+  };
+}
+
+// 표시용 기본 닉네임: 레코드의 제공자 닉네임이 있으면 그것(통합 계정은 canonical 닉네임 유지), 없으면 세션 닉네임.
+function oauthNicknameFor(rec, sess) {
+  const fromRec = rec && typeof rec.nickname === "string" ? rec.nickname.trim() : "";
+  if (fromRec) return fromRec;
+  return sess && typeof sess.n === "string" ? sess.n : "";
+}
+
+async function linkedProvidersFor(kv, ctx, rec, sess) {
+  const fallback = [ctx.loginProvider];
+  if (!kv) return fallback;
+  let eh = await recordEmailHash(rec);
+  if (!eh && sess && typeof sess.e === "string" && EMAIL_HASH_RE.test(sess.e)) eh = sess.e;
+  if (!eh) return fallback;
+  const idx = normalizeEmailIndex(await readJsonKey(kv, emailIndexKey(eh)));
+  if (!idx || idx.userId !== ctx.canonical) return fallback;
+  return idx.linkedProviders.length ? idx.linkedProviders : fallback;
+}
+
+// 레코드를 다시 쓰기 전에 이메일 신원을 정리한다: 원문 email 필드는 버리고 인증 해시만 남긴다.
+async function applyRecordEmailIdentity(rec, sess) {
+  let eh = await recordEmailHash(rec);
+  if (!eh && sess && typeof sess.e === "string" && EMAIL_HASH_RE.test(sess.e)) eh = sess.e;
+  if (eh) {
+    rec.emailHash = eh;
+    rec.emailVerified = true;
+  }
+  if (Object.prototype.hasOwnProperty.call(rec, "email")) delete rec.email;
+  return rec;
+}
+
+// 인증된 이메일로 로그인한 계정을 인덱스에 등록하고, 이미 다른 제공자 계정이 연결돼 있으면 데이터를 합친다.
+// 반환: { userId } (이번 로그인 계정이 속한 canonical userId). KV 오류는 호출부에서 삼킨다(로그인은 계속).
+async function linkVerifiedAccount(kv, provider, hashId, oauthNickname, emailHash) {
+  const nowIso = new Date().toISOString();
+  const selfUserId = provider + ":" + hashId;
+  const emailKey = emailIndexKey(emailHash);
+  const storedIdx = normalizeEmailIndex(await readJsonKey(kv, emailKey));
+  const selfRec = await readUserRecord(kv, provider, hashId);
+  const selfAliasRaw = await readJsonKey(kv, linkKvKey(provider, hashId));
+  const selfAliasUser = selfAliasRaw && parseUserId(selfAliasRaw.userId) ? selfAliasRaw.userId : "";
+
+  let canonical = selfAliasUser || (storedIdx ? storedIdx.userId : "");
+  if (canonical === selfUserId) canonical = "";
+
+  if (!canonical) {
+    // 이 계정이 canonical 이 된다(첫 등록이거나 이미 canonical 인 계정의 재로그인).
+    const accounts = storedIdx ? Object.assign({}, storedIdx.accounts) : {};
+    accounts[provider] = hashId;
+    if (selfRec) {
+      const next = Object.assign({}, selfRec);
+      delete next.email; // 원문 이메일은 저장하지 않는다
+      next.emailHash = emailHash;
+      next.emailVerified = true;
+      if (oauthNickname && next.nickname !== oauthNickname) next.nickname = oauthNickname;
+      if (typeof next.createdAt !== "string" || !next.createdAt) next.createdAt = nowIso;
+      next.updatedAt = nowIso;
+      await writeJsonKey(kv, userKvKey(provider, hashId), next);
+    }
+    await writeJsonKey(kv, emailKey, {
+      v: 1,
+      userId: selfUserId,
+      linkedProviders: orderProviders(Object.keys(accounts)),
+      accounts,
+      updatedAt: nowIso,
+    });
+    if (selfAliasRaw) {
+      try { await kv.delete(linkKvKey(provider, hashId)); } catch (e) {}
+    }
+    return { userId: selfUserId };
+  }
+
+  // 이미 canonical 이 있는 상태에서 새 제공자 계정을 연결한다.
+  const cparts = parseUserId(canonical);
+  const canonRec = await readUserRecord(kv, cparts.provider, cparts.hashId);
+  const alreadyLinked = selfAliasUser === canonical;
+  const accounts = {};
+  if (storedIdx) {
+    const akeys = Object.keys(storedIdx.accounts);
+    for (let i = 0; i < akeys.length; i++) accounts[akeys[i]] = storedIdx.accounts[akeys[i]];
+  }
+  accounts[cparts.provider] = cparts.hashId;
+  accounts[provider] = hashId;
+
+  // 새로 연결할 때는 기록이 더 풍부한 쪽을 canonical 로 유지한다(동률이면 기존 canonical 유지).
+  let newCanonical = canonical;
+  let winner = canonRec, loser = selfRec;
+  let oldRecordKeyToDelete = "";
+  if (!alreadyLinked) {
+    if (recordRichness(selfRec) > recordRichness(canonRec)) {
+      newCanonical = selfUserId;
+      winner = selfRec;
+      loser = canonRec;
+      oldRecordKeyToDelete = userKvKey(cparts.provider, cparts.hashId);
+    } else {
+      oldRecordKeyToDelete = userKvKey(provider, hashId);
+    }
+  }
+
+  const newParts = parseUserId(newCanonical);
+  if (winner || loser) {
+    const merged = mergeUserRecords(winner, loser);
+    merged.v = 1;
+    merged.provider = newParts.provider;
+    merged.emailHash = emailHash;
+    merged.emailVerified = true;
+    if (!merged.createdAt) merged.createdAt = nowIso;
+    // canonical 제공자로 로그인했으면 그 제공자의 최신 닉네임으로 맞추고, canonical 닉네임이 비어 있으면 이번 로그인 닉네임으로 채운다.
+    if (!alreadyLinked && oauthNickname && (!merged.nickname || provider === newParts.provider)) merged.nickname = oauthNickname;
+    merged.updatedAt = nowIso;
+    await writeJsonKey(kv, userKvKey(newParts.provider, newParts.hashId), merged);
+  }
+  if (oldRecordKeyToDelete && oldRecordKeyToDelete !== userKvKey(newParts.provider, newParts.hashId)) {
+    try { await kv.delete(oldRecordKeyToDelete); } catch (e) {}
+  }
+
+  // 통합된 계정들의 별칭: canonical 은 별칭 삭제, 나머지는 새 canonical 을 가리키게 한다.
+  const acctKeys = Object.keys(accounts);
+  for (let i = 0; i < acctKeys.length; i++) {
+    const p = acctKeys[i];
+    if (ACCOUNT_PROVIDERS.indexOf(p) === -1 || !HASH_ID_RE.test(accounts[p])) continue;
+    const lk = linkKvKey(p, accounts[p]);
+    if (p + ":" + accounts[p] === newCanonical) {
+      const stale = await readJsonKey(kv, lk);
+      if (stale) {
+        try { await kv.delete(lk); } catch (e) {}
+      }
+    } else {
+      const prevAlias = await readJsonKey(kv, lk);
+      const keepAt = prevAlias && prevAlias.userId === newCanonical && typeof prevAlias.linkedAt === "string" ? prevAlias.linkedAt : nowIso;
+      await writeJsonKey(kv, lk, { v: 1, userId: newCanonical, linkedAt: keepAt });
+    }
+  }
+  await writeJsonKey(kv, emailKey, {
+    v: 1,
+    userId: newCanonical,
+    linkedProviders: orderProviders(acctKeys),
+    accounts,
+    updatedAt: nowIso,
+  });
+  return { userId: newCanonical };
 }
 
 // ── 설정·오리진 ──────────────────────────────────────────────────────────────
@@ -290,9 +654,11 @@ function userKvKey(provider, hashId) {
   return "user:" + provider + ":" + hashId;
 }
 
-async function createSessionToken(cfg, provider, hashId, nickname) {
+async function createSessionToken(cfg, provider, hashId, nickname, emailHash) {
   const now = Math.floor(Date.now() / 1000);
   const payload = { v: 1, p: provider, u: hashId, n: nickname || "", iat: now, exp: now + SESSION_TTL_SEC };
+  // 인증된 이메일의 해시(원문 아님)만 선택적으로 담는다 — 레코드에 emailHash 를 채우고 계정 인덱스를 찾는 데 쓴다.
+  if (typeof emailHash === "string" && EMAIL_HASH_RE.test(emailHash)) payload.e = emailHash;
   const body = bufToB64url(enc(JSON.stringify(payload)));
   const sig = bufToB64url(await hmacBytes(cfg.secret, "naejipcut-session.v1." + body));
   return "v1." + body + "." + sig;
@@ -316,6 +682,7 @@ async function verifySessionToken(cfg, token) {
   if (!payload || payload.v !== 1) return null;
   if (payload.p !== "kakao" && payload.p !== "google") return null;
   if (typeof payload.u !== "string" || !HASH_ID_RE.test(payload.u)) return null;
+  if (payload.e !== undefined && (typeof payload.e !== "string" || !EMAIL_HASH_RE.test(payload.e))) return null;
   const now = Math.floor(Date.now() / 1000);
   if (!(Number(payload.exp) > now)) return null;
   return payload;
@@ -354,9 +721,28 @@ async function fetchKakaoIdentity(cfg, code, redirectUri) {
   const me = await meRes.json();
   const id = me && me.id !== undefined && me.id !== null ? String(me.id) : "";
   if (!PROVIDER_USER_ID_RE.test(id)) return null;
-  // 이메일·전화번호·프로필 사진은 읽지 않는다. 닉네임만 선택적으로.
-  const prof = me && me.kakao_account && me.kakao_account.profile;
-  return { id, nickname: prof && typeof prof.nickname === "string" ? prof.nickname : "" };
+  // 전화번호·프로필 사진은 읽지 않는다. 닉네임과 "인증된 이메일"만 읽는다.
+  // 이메일은 카카오가 is_email_valid && is_email_verified 를 모두 true 로 알려 준 경우에만 계정 연결에 쓴다.
+  const acct = me && me.kakao_account;
+  const prof = acct && acct.profile;
+  let email = "";
+  let emailVerified = false;
+  let emailUnverified = false;
+  if (acct && typeof acct.email === "string" && acct.email.trim()) {
+    if (acct.is_email_valid === true && acct.is_email_verified === true) {
+      email = normalizeEmail(acct.email);
+      emailVerified = !!email;
+    } else {
+      emailUnverified = true;
+    }
+  }
+  return {
+    id,
+    nickname: prof && typeof prof.nickname === "string" ? prof.nickname : "",
+    email,
+    emailVerified,
+    emailUnverified,
+  };
 }
 
 function parseJwtPayload(jwt) {
@@ -394,10 +780,21 @@ async function fetchGoogleIdentity(cfg, code, redirectUri) {
     const expOk = !!claims && Number(claims.exp) > now;
     const sub = claims && typeof claims.sub === "string" ? claims.sub : "";
     if (audOk && issOk && expOk && PROVIDER_USER_ID_RE.test(sub)) {
-      return { id: sub, nickname: typeof claims.name === "string" ? claims.name : "" };
+      let email = "";
+      let emailVerified = false;
+      let emailUnverified = false;
+      if (typeof claims.email === "string" && claims.email.trim()) {
+        if (claims.email_verified === true) {
+          email = normalizeEmail(claims.email);
+          emailVerified = !!email;
+        } else {
+          emailUnverified = true;
+        }
+      }
+      return { id: sub, nickname: typeof claims.name === "string" ? claims.name : "", email, emailVerified, emailUnverified };
     }
   }
-  // id_token 이 없을 때만 OpenID userinfo(openid scope라 sub만 온다)로 확인.
+  // id_token 이 없을 때만 OpenID userinfo(openid email scope)로 확인.
   const accessToken = tokenJson && typeof tokenJson.access_token === "string" ? tokenJson.access_token : "";
   if (!accessToken) return null;
   const infoRes = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
@@ -408,7 +805,18 @@ async function fetchGoogleIdentity(cfg, code, redirectUri) {
   const info = await infoRes.json();
   const sub = info && typeof info.sub === "string" ? info.sub : "";
   if (!PROVIDER_USER_ID_RE.test(sub)) return null;
-  return { id: sub, nickname: typeof info.name === "string" ? info.name : "" };
+  let email = "";
+  let emailVerified = false;
+  let emailUnverified = false;
+  if (info && typeof info.email === "string" && info.email.trim()) {
+    if (info.email_verified === true) {
+      email = normalizeEmail(info.email);
+      emailVerified = !!email;
+    } else {
+      emailUnverified = true;
+    }
+  }
+  return { id: sub, nickname: typeof info.name === "string" ? info.name : "", email, emailVerified, emailUnverified };
 }
 
 // ── 핸들러: GET /api/auth/providers ─────────────────────────────────────────
@@ -496,7 +904,28 @@ export async function handleCallback(request, env, provider) {
   }
   const hashId = await userHashId(cfg, provider, identity.id);
   const nickname = cleanNickname(identity.nickname);
-  const token = await createSessionToken(cfg, provider, hashId, nickname);
+  // 인증된 이메일(emailVerified === true)만 정규화해 SHA-256 해시로 만든다. 원문은 저장하지 않는다.
+  const emailNorm = identity.emailVerified === true ? normalizeEmail(identity.email) : "";
+  let emailHash = "";
+  if (emailNorm) emailHash = await sha256Hex(emailNorm);
+  const kv = env && env.RADAR_EVENTS;
+  // 이메일이 아예 오지 않았을 때만(미인증으로 왔을 때는 절대 안 됨) 이 계정의 기존 레코드에 이미 저장된
+  // 인증 이메일 해시로 마이그레이션한다.
+  if (!emailHash && kv && identity.emailUnverified !== true) {
+    try {
+      const selfRec = await readUserRecord(kv, provider, hashId);
+      emailHash = await recordEmailHash(selfRec);
+    } catch (e) {
+      emailHash = "";
+    }
+  }
+  // 이미 다른 제공자 계정이 같은 인증 이메일로 연결돼 있으면 데이터를 합치고 인덱스에 등록한다(실패해도 로그인은 계속).
+  if (kv && emailHash) {
+    try {
+      await linkVerifiedAccount(kv, provider, hashId, nickname, emailHash);
+    } catch (e) {}
+  }
+  const token = await createSessionToken(cfg, provider, hashId, nickname, emailHash);
   return redirectResponse(origin + "/?auth=ok", [clearStateCookie(origin), sessionCookie(origin, token)]);
 }
 
@@ -511,16 +940,20 @@ export async function handleMe(request, env) {
   const cookies = parseCookies(request.headers.get("cookie"));
   const sess = await verifySessionToken(cfg, cookies[SESSION_COOKIE] || "");
   if (!sess) return jsonResponse({ loggedIn: false }, 200);
-  const rec = await readUserRecord(env && env.RADAR_EVENTS, sess.p, sess.u);
-  const oauthNickname = typeof sess.n === "string" ? sess.n : "";
+  const kv = env && env.RADAR_EVENTS;
+  const ctx = await resolveSessionContext(kv, sess);
+  const rec = await readUserRecord(kv, ctx.provider, ctx.hashId);
+  const oauthNickname = oauthNicknameFor(rec, sess);
   const customNickname = customNicknameFromRecord(rec);
+  const linkedProviders = await linkedProvidersFor(kv, ctx, rec, sess);
   return jsonResponse(
     {
       loggedIn: true,
-      provider: sess.p,
-      userKey: sess.p + ":" + sess.u,
+      provider: ctx.loginProvider,
+      userKey: ctx.canonical,
       nickname: effectiveNickname(customNickname, oauthNickname),
       customNickname,
+      linkedProviders,
     },
     200
   );
@@ -560,7 +993,8 @@ export async function handleNickname(request, env) {
   }
   const cleaned = sanitizeCustomNickname(body.nickname);
   if (cleaned.error) return jsonResponse({ ok: false, error: cleaned.error }, 400);
-  const key = userKvKey(sess.p, sess.u);
+  const ctx = await resolveSessionContext(kv, sess);
+  const key = userKvKey(ctx.provider, ctx.hashId);
   let prevRaw = null;
   try {
     prevRaw = await kv.get(key);
@@ -577,12 +1011,13 @@ export async function handleNickname(request, env) {
     }
   }
   const nowIso = new Date().toISOString();
-  const oauthNickname = typeof sess.n === "string" ? sess.n : "";
-  const next = rec || { v: 1, provider: sess.p, nickname: oauthNickname };
+  const oauthNickname = oauthNicknameFor(rec, sess);
+  const next = rec || { v: 1, provider: ctx.provider, nickname: oauthNickname };
   next.v = 1;
-  next.provider = sess.p;
+  next.provider = ctx.provider;
   next.nickname = oauthNickname || (typeof next.nickname === "string" ? next.nickname : "");
   next.customNickname = cleaned.value;
+  await applyRecordEmailIdentity(next, sess);
   next.updatedAt = nowIso;
   const serialized = JSON.stringify(next);
   if (enc(serialized).length > MAX_SYNC_BYTES) return jsonResponse({ ok: false, error: "too_large" }, 413);
@@ -627,8 +1062,44 @@ export async function handleDeleteAccount(request, env) {
   if (!sess) return jsonResponse({ ok: false, error: "unauthorized" }, 401, [clearSessionCookie(origin)]);
   const kv = env && env.RADAR_EVENTS;
   if (!kv) return jsonResponse({ ok: false, error: "kv_not_bound" }, 503);
+  // 회원 탈퇴: canonical 계정 레코드 + 연결된 다른 제공자 계정 레코드·별칭 + 인증 이메일 인덱스를 함께 지운다.
+  const ctx = await resolveSessionContext(kv, sess);
+  const targets = [];
+  const addTarget = (k) => {
+    if (k && targets.indexOf(k) === -1) targets.push(k);
+  };
+  const canonRec = await readUserRecord(kv, ctx.provider, ctx.hashId);
+  let emailHash = await recordEmailHash(canonRec);
+  if (!emailHash && typeof sess.e === "string" && EMAIL_HASH_RE.test(sess.e)) emailHash = sess.e;
+  let idx = null;
+  if (emailHash) idx = normalizeEmailIndex(await readJsonKey(kv, emailIndexKey(emailHash)));
+  const accountIds = [];
+  const addAccountId = (id) => {
+    if (parseUserId(id) && accountIds.indexOf(id) === -1) accountIds.push(id);
+  };
+  addAccountId(ctx.canonical);
+  addAccountId(ctx.loginProvider + ":" + ctx.loginHashId);
+  if (idx) {
+    const pks = Object.keys(idx.accounts);
+    for (let i = 0; i < pks.length; i++) addAccountId(pks[i] + ":" + idx.accounts[pks[i]]);
+  }
+  for (let i = 0; i < accountIds.length; i++) {
+    const parts = parseUserId(accountIds[i]);
+    if (accountIds[i] !== ctx.canonical) addTarget(linkKvKey(parts.provider, parts.hashId));
+    addTarget(userKvKey(parts.provider, parts.hashId));
+  }
+  if (emailHash) addTarget(emailIndexKey(emailHash));
   try {
-    await kv.delete(userKvKey(sess.p, sess.u));
+    // 존재하는 키만 지운다(다른 데이터는 건드리지 않는다).
+    for (let i = 0; i < targets.length; i++) {
+      let existing = null;
+      try {
+        existing = await kv.get(targets[i]);
+      } catch (e) {
+        existing = null;
+      }
+      if (existing !== null && existing !== undefined) await kv.delete(targets[i]);
+    }
   } catch (e) {
     return jsonResponse({ ok: false, error: "kv_error" }, 503);
   }
@@ -683,11 +1154,13 @@ export async function handleSync(request, env) {
   const sess = await verifySessionToken(cfg, cookies[SESSION_COOKIE] || "");
   if (!sess) return jsonResponse({ ok: false, error: "unauthorized" }, 401);
   const kv = env && env.RADAR_EVENTS;
+  const ctx = kv ? await resolveSessionContext(kv, sess) : { canonical: sess.p + ":" + sess.u, provider: sess.p, hashId: sess.u, loginProvider: sess.p, loginHashId: sess.u };
+  const key = userKvKey(ctx.provider, ctx.hashId);
   if (method === "GET") {
     if (!kv) return jsonResponse({ ok: false, error: "kv_not_bound" }, 503);
     let raw = null;
     try {
-      raw = await kv.get(userKvKey(sess.p, sess.u));
+      raw = await kv.get(key);
     } catch (e) {
       return jsonResponse({ ok: false, error: "kv_error" }, 503);
     }
@@ -704,12 +1177,13 @@ export async function handleSync(request, env) {
     const res = sanitizeSyncPayload(rec);
     const data = res.data || { condition: null, savedSnapshot: null, watchlist: [], imjang: null };
     const customNickname = customNicknameFromRecord(rec);
+    const oauthNickname = oauthNicknameFor(rec, sess);
     return jsonResponse(
       {
         ok: true,
         hasData: true,
         provider: sess.p,
-        nickname: effectiveNickname(customNickname, sess.n || ""),
+        nickname: effectiveNickname(customNickname, oauthNickname),
         customNickname,
         updatedAt: rec.updatedAt || null,
         data,
@@ -736,14 +1210,17 @@ export async function handleSync(request, env) {
   }
   const parsed = sanitizeSyncPayload(body);
   if (parsed.error) return jsonResponse({ ok: false, error: parsed.error }, 400);
-  // 직접 설정한 닉네임(customNickname)은 백업 저장 때 덮어쓰지 않고 기존 레코드 값 그대로 유지한다.
-  const prevRec = await readUserRecord(kv, sess.p, sess.u);
+  // 직접 설정한 닉네임(customNickname)·인증 이메일 해시·createdAt 은 백업 저장 때 덮어쓰지 않고 기존 레코드 값을 유지한다.
+  const prevRec = await readUserRecord(kv, ctx.provider, ctx.hashId);
   const customNickname = customNicknameFromRecord(prevRec);
+  const oauthNickname = oauthNicknameFor(prevRec, sess);
+  let emailHash = await recordEmailHash(prevRec);
+  if (!emailHash && typeof sess.e === "string" && EMAIL_HASH_RE.test(sess.e)) emailHash = sess.e;
   const nowIso = new Date().toISOString();
   const record = {
     v: 1,
-    provider: sess.p,
-    nickname: sess.n || "",
+    provider: ctx.provider,
+    nickname: oauthNickname,
     customNickname,
     updatedAt: nowIso,
     condition: parsed.data.condition,
@@ -751,11 +1228,16 @@ export async function handleSync(request, env) {
     watchlist: parsed.data.watchlist,
     imjang: parsed.data.imjang,
   };
+  if (emailHash) {
+    record.emailHash = emailHash;
+    record.emailVerified = true;
+  }
+  if (prevRec && typeof prevRec.createdAt === "string" && prevRec.createdAt) record.createdAt = prevRec.createdAt;
   const serialized = JSON.stringify(record);
   const size = enc(serialized).length;
   if (size > MAX_SYNC_BYTES) return jsonResponse({ ok: false, error: "too_large" }, 413);
   try {
-    await kv.put(userKvKey(sess.p, sess.u), serialized);
+    await kv.put(key, serialized);
   } catch (e) {
     return jsonResponse({ ok: false, error: "kv_error" }, 503);
   }
