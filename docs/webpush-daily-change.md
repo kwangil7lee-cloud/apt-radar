@@ -1,12 +1,12 @@
 # '오늘의 변동' 웹 푸시 알림 (0원 · VAPID + Cloudflare KV) — 설정 메모
 
-내집컷(apt-radar)의 **'오늘의 변동'** 화면에 조용한 알림 토글 1개를 두고,
+내집컷(apt-radar)의 **'오늘의 변동'** 화면과 첫 화면에 조용한 알림 토글을 두고,
 매일 아침 변동이 있던 날에만 **웹 푸시**로 "새로 N곳이 갱신됐어요"를 보낸다.
 
 - 비용 0원: 브라우저 내장 Web Push(VAPID) + 기존 Cloudflare Pages Functions + 기존 KV `RADAR_EVENTS` + GitHub Actions.
 - 외부 SaaS·유료 구독·서드파티 라이브러리 없음. VAPID 서명(ES256)·페이로드 암호화(aes128gcm)는 Workers Web Crypto(`functions/_lib/webpush.js`)로 직접 구현.
-- **첫 화면에서 알림 권한 팝업을 강요하지 않는다.** `오늘의 변동` 화면 안의 `[변동 알림 받기]` / `[알림 켜짐 · 끄기]` 버튼 1개만 두고, 권한 요청은 그 버튼을 누를 때만 뜬다.
-- iOS Safari(홈 화면 추가 전)·인앱 브라우저 등 미지원 환경에서는 에러 대신 `홈 화면에 앱 추가 후 알림을 켤 수 있어요` 1줄 안내만 보여 준다. 서버에 VAPID 키가 아직 없으면 `알림 준비 중이에요` 1줄.
+- **첫 화면에서 알림 권한 팝업을 강요하지 않는다.** 첫 화면 `'오늘의 변동'` 줄 오른쪽 끝의 작은 `[알림]` 알약(`#v2aPushPill`)과 `오늘의 변동` 화면 안의 `[변동 알림 받기]` 버튼(`#v2aPushBtn`)이 있고, 권한 요청은 이 둘을 누를 때만 뜬다.
+- **조용히 실패하지 않는다.** 대기 `[알림]` → 처리 중 `설정 중...`(비활성 + 스피너) → 켜짐 `알림 켜짐`(테라코타 채움 + 흰 글자) + 토스트 `오늘의 변동 알림을 켰어요`. 실패·권한 거부·미지원은 1줄 안내(빨강/주황) 또는 홈 토스트로 정확한 원인을 보여 준다(`알림 권한이 차단돼 있어요`, `서버 저장에 실패했어요 (503)`, `알림 구독에 실패했어요 (AbortError)`, `홈 화면에 앱 추가 후 알림을 켤 수 있어요`, `알림 서비스를 불러오지 못했어요` 등). 서버에 VAPID 키가 아직 없으면 `알림 준비 중이에요` 1줄.
 
 ## Cloudflare Pages 환경 변수 (프로젝트 `apt-radar` → 설정 → 환경 변수 · 바인딩)
 
@@ -36,7 +36,7 @@ python3 scripts/generate_vapid_keys.py --subject mailto:you@example.com
 | `GET /api/push/config` | 공개 | `{ enabled, publicKey }` — VAPID 세 변수가 올바르게 설정됐을 때만 `enabled:true` 와 공개키. 비밀키·subject 는 내보내지 않는다. |
 | `POST /api/push/subscribe` | 공개(같은 출처) | `{ endpoint, keys:{ p256dh, auth } }` → KV `push:sub:{sha256(endpoint)}` 저장. 201 `{ ok:true, subscribed:true, id }` |
 | `DELETE /api/push/subscribe` | 공개(같은 출처) | 본문 `{ endpoint }` 또는 `?endpoint=` → KV 키 삭제. 200 `{ ok:true, removed }` |
-| `GET /api/push/stats` | 관리자 | `x-radar-admin: RADAR_ADMIN_TOKEN` 필수. `{ subscribers, truncated, pages, lastSend, generatedAt }` — **집계 숫자만** (endpoint·키 값 등 개별 구독 정보 0개) |
+| `GET /api/push/stats` | 관리자 | `x-radar-admin: RADAR_ADMIN_TOKEN` 필수. `{ subscribers, listed, counter, truncated, pages, lastSend, generatedAt }` — **집계 숫자만** (endpoint·키 값 등 개별 구독 정보 0개). `subscribers = max(listed, counter)` — KV `list()` 전파가 늦어(실측 6~11초, 문서상 최대 60초) 구독 직후 0으로 보이지 않도록 즉시 카운터 `push:count` 와 비교한다 |
 | `POST /api/push/send` | 관리자 | `x-radar-admin: RADAR_ADMIN_TOKEN` 필수. `{ count, date?, skip?, max?, dryRun? }` → VAPID 서명 + aes128gcm 암호화 발송, 404/410 만료 구독 자동 삭제 |
 
 ### `POST /api/push/send` 자세히
@@ -67,11 +67,13 @@ python3 scripts/generate_vapid_keys.py --subject mailto:you@example.com
 | 키 | 값 | 보관 |
 | --- | --- | --- |
 | `push:sub:{sha256(endpoint)}` | `{ v:1, endpoint, p256dh, auth, createdAt, updatedAt }` | 해지·만료(404/410) 전까지 |
+| `push:count` | 구독자 수 즉시 카운터(정수 문자열) — 새 구독 +1 · 해지/만료 -1 | 계속 |
 | `push_cnt:{KST날짜}:{IP해시}` | 하루 저장 건수 | 2일 |
 | `push:last` | 마지막 발송 요약 `{ date, ts, count, subscribers, sent, removed, failed, deferred }` | 90일 |
 
 - 엔드포인트 원문은 KV 키에 쓰지 않는다. IP·UA·계정·이메일은 저장하지 않는다.
 - 구독 해지(`DELETE /api/push/subscribe`)나 브라우저에서 구독이 사라지면(404/410) 레코드가 삭제된다.
+- **KV `list()` 전파 지연**: Cloudflare KV 는 같은 colo 의 `get` 은 즉시지만 `list()` 는 늦게 반영된다(실측 6~11초, 문서상 최대 60초). 그래서 `POST /api/push/subscribe` 는 저장과 함께 `push:count` 를 +1 하고, `GET /api/push/stats` 는 `list()` 개수와 카운터 중 큰 쪽을 `subscribers` 로 보고한다. 동시 요청이 겹치면 카운터가 조금 어긋날 수 있어 `list()` 개수(`listed`)를 정본으로 함께 내려준다.
 
 ## 발송 스크립트 `scripts/send_daily_push.py`
 
@@ -97,10 +99,14 @@ python3 scripts/send_daily_push.py --count 12 --dry-run     # 건수 직접 지�
 
 ## 프런트 동작 (`build_site.py` → `dist/index.html` · `dist/app.js` · `dist/sw.js`)
 
-- `#v2aViewChanges`(오늘의 변동) 안 맨 위 `#v2aPushBox` — 버튼 1개 `#v2aPushBtn` + 1줄 안내.
-- 상태: `확인 중` → `supported`(버튼 표시) / `unsupported`(1줄 안내) / `unconfigured`(알림 준비 중이에요) / `denied`(사이트 설정 안내).
-- 켜기: 버튼 클릭 → `Notification.requestPermission()` → `reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey })` → `POST /api/push/subscribe`. 실패하면 방금 만든 구독을 되돌린다.
-- 끄기: `sub.unsubscribe()` → `DELETE /api/push/subscribe`. 버튼 문구는 `알림 켜짐 · 끄기`.
+- **첫 화면(첫 방문·재방문 모두)**: `'오늘의 변동'` chip 줄(`#v2aTdayRow`, 높이 32px 그대로)의 **오른쪽 끝**에 작은 알약 `#v2aPushPill` (`[알림]` ↔ 켜지면 테라코타 채움 + 흰 글자 `알림 켜짐`). 360·390px 한 줄 유지·줄바꿈 0·높이 증가 0px.
+  - 미지원·권한 차단 상태에서도 알약은 남아 있고, 누르면 정확한 이유를 토스트(`#appToast`, 빨강/주황 테두리 `is-err`)로 보여 준다.
+- **`#v2aViewChanges`(오늘의 변동) 안 맨 위** `#v2aPushBox` — 버튼 1개 `#v2aPushBtn` + 1줄 안내(`#v2aPushNote`).
+- 상태: `checking` → `supported`(버튼 표시) / `unsupported`(1줄 안내) / `unconfigured`(알림 준비 중이에요) / `denied`(권한 차단 안내) / `sw_error`(서비스워커 준비 실패 — 알약을 다시 누르면 재시도, 12초까지 `serviceWorker.ready` 대기 + `/sw.js` 재등록 1회).
+- 처리 중: 버튼·알약 모두 비활성 + `설정 중...` + 회전 스피너(`is-busy`).
+- 켜기: 클릭 → `Notification.requestPermission()` → `reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey })` → `POST /api/push/subscribe`. 실패하면 방금 만든 구독을 되돌리고 원인 코드를 1줄로 보여 준다(`서버 저장에 실패했어요 (503)` · `알림 구독에 실패했어요 (오류명)`).
+- 끄기: `sub.unsubscribe()` → `DELETE /api/push/subscribe`. 버튼 문구는 `알림 켜짐 · 끄기`, 켜짐 상태 색은 테라코타 채움 + 흰 글자.
+- 성공 토스트: `오늘의 변동 알림을 켰어요` (실패 토스트는 같은 이유 문구 + `is-err`).
 - 토글 상태(구독자 수)는 `GET /api/push/stats` 의 `subscribers` 로 본다. 기존 `/api/event` 허용 목록은 건드리지 않았다.
 - `sw.js`: `push` → `showNotification(title, { body, icon:"/icon-192.png", tag, data:{ url } })` · `notificationclick` → 열려 있는 같은 출처 탭을 focus 후 딥링크로 이동, 없으면 새 창.
 - 캐시: 새 오리진/캐시 이름을 만들지 않았다(기존 `apt-radar-static-v3`·`apt-radar-html-v2` 그대로). `/api/push/*` 도 기존 `/api/*` 규칙대로 캐시하지 않는다.
@@ -109,11 +115,11 @@ python3 scripts/send_daily_push.py --count 12 --dry-run     # 건수 직접 지�
 
 | 환경 | 동작 |
 | --- | --- |
-| Android Chrome · 데스크톱 Chrome/Edge/Firefox/Safari(macOS) | `변동 알림 받기` 버튼 표시 → 클릭 때 권한 요청 |
-| iOS 16.4+ **홈 화면에 추가한** 내집컷(standalone) | 버튼 표시 → 클릭 때 권한 요청 |
-| iOS Safari (홈 화면 추가 전) | 버튼 대신 `홈 화면에 앱 추가 후 알림을 켤 수 있어요` 1줄 |
-| 카카오톡 등 인앱 브라우저 | 버튼 대신 `홈 화면에 앱을 추가한 브라우저에서 알림을 켤 수 있어요` 1줄 |
-| VAPID 미설정 | 버튼 대신 `알림 준비 중이에요` 1줄 |
+| Android Chrome · 데스크톱 Chrome/Edge/Firefox/Safari(macOS) | 첫 화면 `[알림]` 알약 · `오늘의 변동` 화면 `변동 알림 받기` 버튼 → 클릭 때 권한 요청 |
+| iOS 16.4+ **홈 화면에 추가한** 내집컷(standalone) | 알약·버튼 표시 → 클릭 때 권한 요청 |
+| iOS Safari (홈 화면 추가 전) | 알약은 안내용, 누르면 `홈 화면에 앱 추가 후 알림을 켤 수 있어요` 토스트 · 화면 안 버튼 대신 같은 1줄 |
+| 카카오톡 등 인앱 브라우저 | 알약은 안내용, 누르면 `홈 화면에 앱을 추가한 브라우저에서 알림을 켤 수 있어요` 토스트 · 화면 안 버튼 대신 같은 1줄 |
+| VAPID 미설정 | `알림 준비 중이에요` 1줄 |
 
 ## 직노님 1회 설정 체크리스트 (머지 후)
 

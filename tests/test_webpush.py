@@ -230,7 +230,7 @@ class WebPushStaticTest(unittest.TestCase):
 
     def test_changes_view_has_single_quiet_toggle_and_ios_note(self):
         views = self.views
-        # 오늘의 변동 화면 안에만 푸시 토글이 있다
+        # '오늘의 변동' 화면 안에 푸시 토글 버튼 1개
         sec_start = views.index('id="v2aViewChanges"')
         sec = views[sec_start:views.index("</section>", sec_start)]
         self.assertEqual(sec.count('id="v2aPushBox"'), 1)
@@ -238,9 +238,20 @@ class WebPushStaticTest(unittest.TestCase):
         self.assertIn('class="v2a-push" id="v2aPushBox" hidden', sec)
         self.assertIn('class="v2a-push-btn" id="v2aPushBtn" onclick="v2aPushToggle()" aria-pressed="false" hidden>변동 알림 받기</button>', sec)
         self.assertIn('id="v2aPushNote" hidden', sec)
-        # 첫 화면(홈)에는 푸시 UI·팝업·권한 요청이 전혀 없다
-        self.assertNotIn("v2aPush", self.home_section)
-        self.assertNotIn("Notification.requestPermission", self.home_section)
+        # 첫 화면(홈)에는 권한 팝업·토스트 요청이 없고, '오늘의 변동' 줄 오른쪽 끝에 작은 [알림] 알약만 있다(47행 스티어링)
+        home = self.home_section
+        self.assertNotIn("v2aPushBox", home)
+        self.assertNotIn("v2aPushBtn", home)
+        self.assertNotIn("Notification.requestPermission", home)
+        self.assertEqual(home.count('id="v2aPushPill"'), 1)
+        self.assertIn('class="v2a-tdayrow" id="v2aTdayRow"', home)
+        row_start = home.index('id="v2aTdayRow"')
+        row = home[row_start:home.index("</div>", row_start) + 6]
+        self.assertIn('id="v2aChgChip"', row)
+        self.assertIn('class="v2a-tpush" id="v2aPushPill" onclick="v2aPushPillTap()" aria-pressed="false" aria-label="변동 알림 받기"', row)
+        # 같은 줄 안에서 칩 오른쪽(뒤)에 알약이 온다
+        self.assertLess(row.index('id="v2aChgChip"'), row.index('id="v2aPushPill"'))
+        self.assertIn('id="v2aPushPillLb">알림</span>', row)
         # 실제 권한 요청 호출은 버튼 클릭(v2aPushToggle) 안 한 곳뿐 — 자동 팝업 없음
         self.assertEqual(self.app.count("Notification.requestPermission()"), 1)
 
@@ -252,20 +263,34 @@ class WebPushStaticTest(unittest.TestCase):
         idx_perm = push_js.index("Notification.requestPermission()")
         self.assertGreater(idx_perm, idx_toggle)
         # init 함수에는 권한 요청이 없다(읽기만)
-        init_src = push_js[push_js.index("function v2aPushInit()"):push_js.index("function v2aPushRefresh()")]
+        init_src = push_js[push_js.index("function v2aPushInit("):push_js.index("function v2aPushRefresh()")]
         self.assertNotIn("requestPermission", init_src)
+        # 홈 알약 탭 함수(v2aPushPillTap)는 토글을 부르기만 하고 권한 요청을 직접 하지 않는다
+        pill_src = push_js[push_js.index("function v2aPushPillTap()"):push_js.index("function v2aPushToggle()")]
+        self.assertNotIn("requestPermission", pill_src)
 
     def test_js_labels_and_ios_install_note(self):
         js = self.app
         for needle in [
             "var V2A_PUSH = {",
-            "function v2aPushInit()",
+            "var V2A_PUSH_NOTE = {",
+            "function v2aPushInit(force)",
             "function v2aPushToggle()",
             "function v2aPushOff()",
             "function v2aPushRender()",
-            'btn.textContent = st.subscribed ? "알림 켜짐 · 끄기" : "변동 알림 받기";',
+            "function v2aPushPillTap()",
+            "function v2aPushToast(msg, isErr)",
+            'btn.textContent = st.busy ? "설정 중..." : (st.subscribed ? "알림 켜짐 · 끄기" : "변동 알림 받기");',
+            'plb.textContent = busy ? "설정 중..." : (on ? "알림 켜짐" : "알림");',
             "홈 화면에 앱 추가 후 알림을 켤 수 있어요",
+            "홈 화면에 앱을 추가한 브라우저에서 알림을 켤 수 있어요",
             "알림 준비 중이에요",
+            "알림 권한이 차단돼 있어요",
+            "알림 권한 허용을 눌러야 켤 수 있어요",
+            "서버 저장에 실패했어요 (",
+            "알림 구독에 실패했어요 (",
+            "알림 서비스를 불러오지 못했어요",
+            'v2aPushToast("오늘의 변동 알림을 켰어요", false);',
             'fetch("/api/push/config"',
             'fetch("/api/push/subscribe"',
             'method: "POST"',
@@ -273,6 +298,7 @@ class WebPushStaticTest(unittest.TestCase):
             "userVisibleOnly: true",
             "applicationServerKey",
             "try { v2aPushInit(); v2aPushRefresh(); } catch (ePush) {}",
+            "try { v2aPushInit(); v2aPushRefresh(); } catch (ePushHome) {}",
         ]:
             self.assertIn(needle, js, needle)
         # 새 코드에 이모지·별표 없음
@@ -280,13 +306,23 @@ class WebPushStaticTest(unittest.TestCase):
         for bad in ["🔗", "⭐", "🔥", "✨", "💡", "🚀", "🔔", "**"]:
             self.assertNotIn(bad, push_js, bad)
         self.assertNotIn("🔔", self.views[self.views.index('id="v2aViewChanges"'):self.views.index('id="v2aViewChanges"') + 2000])
+        self.assertNotIn("🔔", self.home_section)
 
     def test_css_added_inside_v2a_section_without_collision(self):
         for needle in [
             ".v2a-push { display: flex;",
             ".v2a-push-btn { display: inline-flex;",
             ".v2a-push-btn.on {",
+            ".v2a-push-btn.is-busy::before {",
             ".v2a-push-note {",
+            ".v2a-push-note.to-ok {",
+            # 첫 화면 '오늘의 변동' 줄 + 오른쪽 끝 알림 알약(한 줄 32px, 높이 증가 0)
+            ".v2a-tdayrow { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 4px; }",
+            ".v2a-tday { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; height: 32px;",
+            ".v2a-tpush { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 32px;",
+            ".v2a-tpush.on {",
+            ".v2a-tpush.is-busy::before {",
+            ".app-toast.is-err{",
         ]:
             self.assertIn(needle, self.html, needle)
 
@@ -322,10 +358,16 @@ class WebPushStaticTest(unittest.TestCase):
             if line.strip().startswith("#"):
                 continue
             self.assertNotIn("VAPID", line)
-        # .github/workflows 는 변경하지 않는다(스니펫만 제안)
-        for wf in ["radar_alert.yml", "auto_update.yml", "update_news.yml"]:
+        # .github/workflows 는 이 PR에서 건드리지 않는다(스니펫만 제안) — 단, 저장소 주인이 스니펫을 radar_alert.yml 에 이미 붙였으면
+        # 그 스텝은 비밀키(VAPID) 없이 secrets.RADAR_ADMIN_TOKEN 만 써야 한다.
+        for wf in ["auto_update.yml", "update_news.yml"]:
             src = open(os.path.join(REPO_ROOT, ".github/workflows", wf), encoding="utf-8").read()
             self.assertNotIn("send_daily_push", src)
+        wf_src = open(os.path.join(REPO_ROOT, ".github/workflows", "radar_alert.yml"), encoding="utf-8").read()
+        if "send_daily_push" in wf_src:
+            step = wf_src[wf_src.index("send_daily_push") - 400:wf_src.index("send_daily_push") + 200]
+            self.assertIn("secrets.RADAR_ADMIN_TOKEN", step)
+            self.assertNotIn("secrets.VAPID", step)
 
     def test_build_site_source_contains_push_block(self):
         self.assertIn("v2aPushBox", bs.V2A_CSS + bs.build_v2a_views_html(1))
@@ -857,6 +899,34 @@ class PushSubscribeFnTest(unittest.TestCase):
                       headers={"origin": "https://evil.example"}, seed=dict(seed))
         self.assertEqual(res5["status"], 403)
 
+    def test_immediate_counter_push_count_on_new_update_and_delete(self):
+        # KV list() 전파 지연(실측 6~11초) 때문에 구독 직후 stats 가 0으로 보이지 않도록
+        # subscribe/delete 가 즉시 카운터 push:count 를 함께 갱신한다.
+        s, payload = self._sub("https://fcm.googleapis.com/fcm/send/cnt1")
+        res = run_fn("subscribe", method="POST", url=self.URL, body=json.dumps(payload), headers={"origin": SITE}, seed={})
+        self.assertEqual(res["status"], 201)
+        self.assertEqual(res["store"].get("push:count"), "1")
+        # 같은 endpoint 재등록(업데이트)은 카운트하지 않는다
+        res2 = run_fn("subscribe", method="POST", url=self.URL, body=json.dumps(payload), headers={"origin": SITE}, seed=dict(res["store"]))
+        self.assertEqual(res2["status"], 201)
+        self.assertEqual(res2["store"].get("push:count"), "1")
+        # 다른 구독은 +1
+        s2, payload2 = self._sub("https://fcm.googleapis.com/fcm/send/cnt2")
+        res3 = run_fn("subscribe", method="POST", url=self.URL, body=json.dumps(payload2), headers={"origin": SITE}, seed=dict(res2["store"]))
+        self.assertEqual(res3["status"], 201)
+        self.assertEqual(res3["store"].get("push:count"), "2")
+        # 삭제하면 -1 (이미 없는 구독 삭제는 그대로)
+        res4 = run_fn("subscribe", method="DELETE", url=self.URL, body=json.dumps({"endpoint": s["endpoint"]}), headers={"origin": SITE}, seed=dict(res3["store"]))
+        self.assertEqual(res4["status"], 200)
+        self.assertEqual(res4["store"].get("push:count"), "1")
+        res5 = run_fn("subscribe", method="DELETE", url=self.URL, body=json.dumps({"endpoint": s["endpoint"]}), headers={"origin": SITE}, seed=dict(res4["store"]))
+        self.assertEqual(res5["body"]["removed"], False)
+        self.assertEqual(res5["store"].get("push:count"), "1")
+        # 0 아래로는 내려가지 않는다
+        seed0 = dict(res3["store"]); seed0["push:count"] = "0"
+        res6 = run_fn("subscribe", method="DELETE", url=self.URL, body=json.dumps({"endpoint": s2["endpoint"]}), headers={"origin": SITE}, seed=seed0)
+        self.assertEqual(res6["store"].get("push:count"), "0")
+
 
 # ── functions: stats.js ─────────────────────────────────────────────────────
 
@@ -923,10 +993,39 @@ class PushStatsFnTest(unittest.TestCase):
         self.assertEqual(res2["body"]["pages"], 10)
 
     def test_get_sends_no_endpoint_get_calls(self):
-        # 키 수만 세고 값은 읽지 않는다(push:last 1건만 get)
+        # 키 수만 세고 값은 읽지 않는다 — get 은 즉시 카운터(push:count)와 push:last 2건뿐, push:sub:* 값은 읽지 않는다
         res = run_fn("stats", url=self.URL, headers={"x-radar-admin": ADMIN_TOKEN},
                      env={"RADAR_ADMIN_TOKEN": ADMIN_TOKEN}, seed=self._seed(4))
-        self.assertEqual(res["calls"]["get"], 1)
+        self.assertEqual(res["calls"]["get"], 2)
+        self.assertEqual(res["body"]["subscribers"], 4)
+        self.assertEqual(res["body"]["listed"], 4)
+        self.assertEqual(res["body"]["counter"], 0)
+
+    def test_counter_covers_kv_list_lag_right_after_subscribe(self):
+        # KV list() 전파가 늦어 push:sub:* 키가 아직 안 보여도(목록 0개) 즉시 카운터(push:count)가 1이면 구독자 1로 보고한다
+        seed = {"push:count": "1", "push:last": None}
+        seed.pop("push:last")
+        res = run_fn("stats", url=self.URL, headers={"x-radar-admin": ADMIN_TOKEN},
+                     env={"RADAR_ADMIN_TOKEN": ADMIN_TOKEN}, seed=seed)
+        self.assertEqual(res["status"], 200)
+        self.assertEqual(res["body"]["listed"], 0)
+        self.assertEqual(res["body"]["counter"], 1)
+        self.assertEqual(res["body"]["subscribers"], 1)
+        # 반대로 카운터가 낡아 목록이 더 많으면 목록(listed)을 정본으로 쓴다
+        seed2 = self._seed(3)
+        seed2["push:count"] = "1"
+        res2 = run_fn("stats", url=self.URL, headers={"x-radar-admin": ADMIN_TOKEN},
+                      env={"RADAR_ADMIN_TOKEN": ADMIN_TOKEN}, seed=seed2)
+        self.assertEqual(res2["body"]["listed"], 3)
+        self.assertEqual(res2["body"]["counter"], 1)
+        self.assertEqual(res2["body"]["subscribers"], 3)
+        # truncated 일 때는 카운터를 읽지 않는다(기존 동작 유지)
+        seed3 = self._seed(11)
+        seed3["push:count"] = "99"
+        res3 = run_fn("stats", url=self.URL, headers={"x-radar-admin": ADMIN_TOKEN},
+                      env={"RADAR_ADMIN_TOKEN": ADMIN_TOKEN}, seed=seed3, kv_opts={"pageSize": 1})
+        self.assertTrue(res3["body"]["truncated"])
+        self.assertEqual(res3["body"]["subscribers"], 10)
 
 
 # ── functions: send.js ──────────────────────────────────────────────────────
@@ -1021,6 +1120,7 @@ class PushSendFnTest(unittest.TestCase):
             "https://updates.push.services.mozilla.com/wpush/v2/ccc333",
         ]
         subs, seed = self._seed_subs(endpoints)
+        seed["push:count"] = "3"
         fetch_map = {endpoints[0]: 201, endpoints[1]: 201, endpoints[2]: 410}
         res = run_fn("send", method="POST", url=self.URL, body=self._body(count=12),
                      headers={"x-radar-admin": ADMIN_TOKEN}, env=env, seed=seed, fetch_map=fetch_map)
@@ -1033,10 +1133,11 @@ class PushSendFnTest(unittest.TestCase):
         self.assertTrue(b["done"])
         self.assertEqual(len(b["statuses"]) >= 2, True)
         self.assertEqual(len(res["fetchCalls"]), 3)
-        # 만료(410) 구독만 삭제, push:last 저장
+        # 만료(410) 구독만 삭제, push:last 저장, 즉시 카운터도 삭제만큼 감소
         expired_key = sub_kv_key(endpoints[2])
         self.assertEqual(res["calls"]["deleted"], [expired_key])
         self.assertNotIn(expired_key, res["store"])
+        self.assertEqual(res["store"].get("push:count"), "2")
         self.assertIn(sub_kv_key(endpoints[0]), res["store"])
         last = json.loads(res["store"]["push:last"])
         self.assertEqual(last["sent"], 2)
@@ -1263,9 +1364,10 @@ class ServiceWorkerPushTest(unittest.TestCase):
 # ── 프런트: v2aPush* (quickjs 가짜 DOM) ─────────────────────────────────────
 
 PUSH_UI_HEAD = r'''
-var __out = { fetch: [], permCalls: 0, unsubCalls: 0, subCalls: 0 };
+var __out = { fetch: [], permCalls: 0, unsubCalls: 0, subCalls: 0, regCalls: 0, toasts: [] };
 var window = {};
 var navigator = {};
+function showAppToast(msg, kind) { __out.toasts.push({ msg: String(msg || ""), kind: kind || "" }); }
 function setTimeout(fn, ms) { return 0; }
 function clearTimeout(t) {}
 var __B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -1300,8 +1402,7 @@ function El(id) {
 El.prototype.setAttribute = function (k, v) { this.attrs[k] = String(v); };
 El.prototype.getAttribute = function (k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; };
 var __els = {};
-function __mk(id) { if (!__els[id]) { __els[id] = new El(id); if (id === "v2aPushBox" || id === "v2aPushBtn" || id === "v2aPushHint" || id === "v2aPushNote") __els[id].hidden = true; } return __els[id]; }
-var document = { getElementById: function (id) { return __mk(id); } };
+function __mk(id) { if (!__els[id]) { __els[id] = new El(id); if (id === "v2aPushBox" || id === "v2aPushBtn" || id === "v2aPushHint" || id === "v2aPushNote") __els[id].hidden = true; } return __els[id]; }var document = { getElementById: function (id) { return __mk(id); } };
 function isIosDevice() { return !!__cfg.isIos; }
 function isStandaloneApp() { return !!__cfg.standalone; }
 function isInAppBrowser() { return !!__cfg.inApp; }
@@ -1326,6 +1427,7 @@ if (__cfg.hasNotification) {
     permission: __cfg.permission || "default",
     requestPermission: function () {
       __out.permCalls++;
+      if (__cfg.permPending) return new Promise(function () {});
       Notification.permission = __cfg.permissionResult || "granted";
       return Promise.resolve(Notification.permission);
     }
@@ -1348,7 +1450,10 @@ if (__cfg.hasSW) {
     }
   };
   if (__cfg.existingSub) __sub = __makeSub();
-  navigator.serviceWorker = { ready: Promise.resolve(__reg) };
+  navigator.serviceWorker = {
+    ready: __cfg.swReadyReject ? Promise.reject(new Error("timeout")) : Promise.resolve(__reg),
+    register: function (u) { __out.regCalls++; __out.regUrl = u; return Promise.resolve(__reg); }
+  };
 }
 '''
 
@@ -1372,7 +1477,7 @@ def run_push_ui(cfg, responses, body_js):
         for _ in range(3000):
             if not ctx.execute_pending_job():
                 break
-    out = ctx.eval("JSON.stringify({ out: __out, state: { mode: V2A_PUSH.mode, subscribed: V2A_PUSH.subscribed, note: V2A_PUSH.note, busy: V2A_PUSH.busy }, box: __els['v2aPushBox'] || null, btn: __els['v2aPushBtn'] ? { hidden: __els['v2aPushBtn'].hidden, text: __els['v2aPushBtn'].textContent, disabled: __els['v2aPushBtn'].disabled, attrs: __els['v2aPushBtn'].attrs, cls: __els['v2aPushBtn'].classList.contains('on') } : null, hint: __els['v2aPushHint'] ? { hidden: __els['v2aPushHint'].hidden } : null, noteEl: __els['v2aPushNote'] ? { hidden: __els['v2aPushNote'].hidden, text: __els['v2aPushNote'].textContent } : null })")
+    out = ctx.eval("JSON.stringify({ out: __out, state: { mode: V2A_PUSH.mode, subscribed: V2A_PUSH.subscribed, note: V2A_PUSH.note, noteKind: V2A_PUSH.noteKind, busy: V2A_PUSH.busy }, box: __els['v2aPushBox'] || null, btn: __els['v2aPushBtn'] ? { hidden: __els['v2aPushBtn'].hidden, text: __els['v2aPushBtn'].textContent, disabled: __els['v2aPushBtn'].disabled, attrs: __els['v2aPushBtn'].attrs, cls: __els['v2aPushBtn'].classList.contains('on'), busyCls: __els['v2aPushBtn'].classList.contains('is-busy') } : null, pill: __els['v2aPushPill'] ? { text: (__els['v2aPushPillLb'] || {}).textContent, attrs: __els['v2aPushPill'].attrs, disabled: __els['v2aPushPill'].disabled, on: __els['v2aPushPill'].classList.contains('on'), busyCls: __els['v2aPushPill'].classList.contains('is-busy'), offCls: __els['v2aPushPill'].classList.contains('is-off') } : null, hint: __els['v2aPushHint'] ? { hidden: __els['v2aPushHint'].hidden } : null, noteEl: __els['v2aPushNote'] ? { hidden: __els['v2aPushNote'].hidden, text: __els['v2aPushNote'].textContent, okCls: __els['v2aPushNote'].classList.contains('to-ok') } : null })")
     return json.loads(out)
 
 
@@ -1411,6 +1516,14 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertFalse(res["noteEl"]["hidden"])
         self.assertIn("홈 화면에 앱을 추가한 브라우저에서 알림을 켤 수 있어요", res["noteEl"]["text"])
         self.assertEqual(res["out"]["fetch"], [])
+        # 첫 화면 알약은 남아 있고(미지원 표시), 누르면 조용히 끝나지 않고 정확한 이유를 토스트로 알린다
+        self.assertEqual(res["pill"]["text"], "알림")
+        self.assertTrue(res["pill"]["offCls"])
+        res2 = run_push_ui(cfg, self._responses(), ["v2aPushInit();", "v2aPushPillTap();"])
+        self.assertEqual(res2["out"]["permCalls"], 0)
+        self.assertEqual(len(res2["out"]["toasts"]), 1)
+        self.assertIn("홈 화면에 앱을 추가한 브라우저에서 알림을 켤 수 있어요", res2["out"]["toasts"][0]["msg"])
+        self.assertEqual(res2["out"]["toasts"][0]["kind"], "err")
 
     def test_ios_safari_before_install_gets_install_hint(self):
         cfg = self._cfg(isIos=True, standalone=False)
@@ -1459,6 +1572,11 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertFalse(res["btn"]["cls"])
         self.assertFalse(res["hint"]["hidden"])
         self.assertTrue(res["noteEl"]["hidden"])
+        # 첫 화면 알약은 대기 상태 '알림' (켜짐·처리 중 클래스 없음)
+        self.assertEqual(res["pill"]["text"], "알림")
+        self.assertFalse(res["pill"]["on"])
+        self.assertFalse(res["pill"]["busyCls"])
+        self.assertEqual(res["out"]["toasts"], [])
 
     def test_existing_subscription_shows_on_state(self):
         cfg = self._cfg(existingSub=True)
@@ -1468,13 +1586,23 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertEqual(res["btn"]["text"], "알림 켜짐 · 끄기")
         self.assertEqual(res["btn"]["attrs"]["aria-pressed"], "true")
         self.assertTrue(res["btn"]["cls"])
+        # 첫 화면 알약도 켜짐 상태로 색을 바꿔 보여 준다
+        self.assertEqual(res["pill"]["text"], "알림 켜짐")
+        self.assertTrue(res["pill"]["on"])
+        self.assertEqual(res["pill"]["attrs"]["aria-pressed"], "true")
 
     def test_denied_permission_from_start_blocks_button(self):
         cfg = self._cfg(permission="denied")
         res = run_push_ui(cfg, self._responses(), "v2aPushInit();")
         self.assertEqual(res["state"]["mode"], "denied")
         self.assertTrue(res["btn"]["hidden"])
+        self.assertIn("알림 권한이 차단돼 있어요", res["noteEl"]["text"])
         self.assertIn("사이트 설정에서 알림을 허용해 주세요", res["noteEl"]["text"])
+        # 홈 알약을 누르면 같은 이유를 토스트로 알려 준다(조용히 실패 0)
+        res2 = run_push_ui(cfg, self._responses(), ["v2aPushInit();", "v2aPushPillTap();"])
+        self.assertEqual(res2["out"]["permCalls"], 0)
+        self.assertEqual(len(res2["out"]["toasts"]), 1)
+        self.assertIn("알림 권한이 차단돼 있어요", res2["out"]["toasts"][0]["msg"])
 
     def test_toggle_on_requests_permission_subscribes_and_posts(self):
         cfg = self._cfg()
@@ -1493,7 +1621,45 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertEqual(res["btn"]["text"], "알림 켜짐 · 끄기")
         self.assertTrue(res["btn"]["cls"])
         self.assertFalse(res["btn"]["disabled"])
-        self.assertIn("알림을 켰어요", res["noteEl"]["text"])
+        self.assertIn("오늘의 변동 알림을 켰어요", res["noteEl"]["text"])
+        self.assertTrue(res["noteEl"]["okCls"])
+        # 첫 화면 알약: 켜짐 색(테라코타) + '알림 켜짐' + 토스트
+        self.assertEqual(res["pill"]["text"], "알림 켜짐")
+        self.assertTrue(res["pill"]["on"])
+        self.assertEqual(res["out"]["toasts"], [{"msg": "오늘의 변동 알림을 켰어요", "kind": ""}])
+
+    def test_toggle_shows_busy_state_while_permission_pending(self):
+        cfg = self._cfg(permPending=True)
+        res = run_push_ui(cfg, self._responses(), ["v2aPushInit();", "v2aPushToggle();"])
+        self.assertEqual(res["out"]["permCalls"], 1)
+        self.assertTrue(res["state"]["busy"])
+        self.assertEqual(res["btn"]["text"], "설정 중...")
+        self.assertTrue(res["btn"]["disabled"])
+        self.assertTrue(res["btn"]["busyCls"])
+        self.assertFalse(res["btn"]["cls"])
+        self.assertEqual(res["pill"]["text"], "설정 중...")
+        self.assertTrue(res["pill"]["busyCls"])
+        self.assertTrue(res["pill"]["disabled"])
+
+    def test_pill_tap_toggles_on_from_home(self):
+        cfg = self._cfg()
+        res = run_push_ui(cfg, self._responses(), ["v2aPushInit();", "v2aPushPillTap();"])
+        self.assertEqual(res["out"]["permCalls"], 1)
+        self.assertEqual(res["out"]["subCalls"], 1)
+        self.assertTrue(res["state"]["subscribed"])
+        self.assertEqual(res["pill"]["text"], "알림 켜짐")
+        self.assertTrue(res["pill"]["on"])
+        self.assertEqual(res["btn"]["text"], "알림 켜짐 · 끄기")
+        self.assertEqual(res["out"]["toasts"][-1]["msg"], "오늘의 변동 알림을 켰어요")
+
+    def test_pill_tap_turns_off_when_subscribed(self):
+        cfg = self._cfg(existingSub=True)
+        res = run_push_ui(cfg, self._responses(), ["v2aPushInit();", "v2aPushPillTap();"])
+        self.assertEqual(res["out"]["unsubCalls"], 1)
+        self.assertFalse(res["state"]["subscribed"])
+        self.assertEqual(res["pill"]["text"], "알림")
+        self.assertFalse(res["pill"]["on"])
+        self.assertEqual(res["out"]["toasts"][-1]["msg"], "변동 알림을 껐어요.")
 
     def test_toggle_off_unsubscribes_and_deletes(self):
         cfg = self._cfg(existingSub=True)
@@ -1513,7 +1679,9 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertEqual(res["out"]["subCalls"], 0)
         self.assertEqual(res["state"]["mode"], "denied")
         self.assertTrue(res["btn"]["hidden"])
+        self.assertIn("알림 권한이 차단돼 있어요", res["noteEl"]["text"])
         self.assertIn("사이트 설정에서 알림을 허용해 주세요", res["noteEl"]["text"])
+        self.assertEqual(res["out"]["toasts"][-1]["kind"], "err")
 
     def test_permission_dismissed_keeps_button(self):
         cfg = self._cfg(permissionResult="default")
@@ -1522,7 +1690,8 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertEqual(res["state"]["mode"], "supported")
         self.assertFalse(res["state"]["subscribed"])
         self.assertEqual(res["btn"]["text"], "변동 알림 받기")
-        self.assertIn("알림 허용", res["noteEl"]["text"])
+        self.assertIn("알림 권한 허용", res["noteEl"]["text"])
+        self.assertEqual(res["out"]["toasts"][-1]["msg"], "알림 권한 허용을 눌러야 켤 수 있어요")
 
     def test_save_failure_rolls_back_subscription(self):
         cfg = self._cfg()
@@ -1533,7 +1702,40 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertEqual(res["out"]["unsubCalls"], 1)  # 방금 만든 구독 롤백
         self.assertFalse(res["state"]["subscribed"])
         self.assertEqual(res["btn"]["text"], "변동 알림 받기")
-        self.assertIn("알림을 켜지 못했어요", res["noteEl"]["text"])
+        self.assertEqual(res["noteEl"]["text"], "서버 저장에 실패했어요 (503)")
+        self.assertEqual(res["out"]["toasts"][-1]["msg"], "서버 저장에 실패했어요 (503)")
+        self.assertEqual(res["out"]["toasts"][-1]["kind"], "err")
+        self.assertFalse(res["pill"]["on"])
+        self.assertEqual(res["pill"]["text"], "알림")
+
+    def test_subscribe_failure_shows_error_code(self):
+        cfg = self._cfg(subscribeThrows=True)
+        res = run_push_ui(cfg, self._responses(), ["v2aPushInit();", "v2aPushToggle();"])
+        self.assertEqual(res["out"]["subCalls"], 1)
+        self.assertFalse(res["state"]["subscribed"])
+        self.assertEqual(res["state"]["mode"], "supported")
+        self.assertEqual(res["btn"]["text"], "변동 알림 받기")
+        self.assertIn("알림 구독에 실패했어요 (", res["noteEl"]["text"])
+        self.assertEqual(res["out"]["toasts"][-1]["kind"], "err")
+
+    def test_sw_not_ready_shows_sw_error_and_allows_retry(self):
+        cfg = self._cfg()
+        res = run_push_ui(cfg, self._responses(), "v2aPushInit();")
+        self.assertEqual(res["state"]["mode"], "supported")
+        self.assertGreaterEqual(res["out"]["regCalls"], 1)  # 준비 대기 전에 /sw.js 등록을 한 번 더 시도
+        self.assertEqual(res["out"]["regUrl"], "/sw.js")
+        # serviceWorker.ready 가 거절되면 '알림 준비 중(서버 미설정)'이 아니라 서비스워커 오류를 보여 준다
+        cfg2 = self._cfg(swReadyReject=True)
+        res2 = run_push_ui(cfg2, self._responses(), "v2aPushInit();")
+        self.assertEqual(res2["state"]["mode"], "sw_error")
+        self.assertIn("알림 서비스를 불러오지 못했어요", res2["noteEl"]["text"])
+        self.assertTrue(res2["btn"]["hidden"])
+        self.assertTrue(res2["pill"]["offCls"])
+        # 알약을 누르면 이유를 알리고 다시 초기화를 시도한다(영구 고장 고정 0)
+        res3 = run_push_ui(cfg2, self._responses(), ["v2aPushInit();", "v2aPushPillTap();"])
+        self.assertEqual(res3["out"]["toasts"][0]["kind"], "err")
+        self.assertIn("알림 서비스를 불러오지 못했어요", res3["out"]["toasts"][0]["msg"])
+        self.assertEqual(res3["out"]["permCalls"], 0)
 
     def test_refresh_flips_state_when_browser_revokes_permission(self):
         cfg = self._cfg(existingSub=True)
@@ -1542,6 +1744,19 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertFalse(res["state"]["subscribed"])
         self.assertTrue(res["btn"]["hidden"])
         self.assertIn("사이트 설정에서 알림을 허용해 주세요", res["noteEl"]["text"])
+        self.assertFalse(res["pill"]["on"])
+        self.assertEqual(res["pill"]["text"], "알림")
+
+    def test_refresh_reinits_when_user_unblocks_permission_in_browser_settings(self):
+        cfg = self._cfg(permission="denied")
+        res = run_push_ui(cfg, self._responses(), [
+            "v2aPushInit();",
+            "Notification.permission = 'default'; v2aPushRefresh();",
+        ])
+        self.assertEqual(res["state"]["mode"], "supported")
+        self.assertFalse(res["btn"]["hidden"])
+        self.assertEqual(res["btn"]["text"], "변동 알림 받기")
+        self.assertEqual(res["out"]["permCalls"], 0)  # 재초기화만 — 권한 요청은 클릭 때만
 
 
 # ── Python 스크립트: send_daily_push.py · generate_vapid_keys.py ─────────────

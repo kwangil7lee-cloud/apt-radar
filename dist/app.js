@@ -590,13 +590,14 @@ function restoreFilterState() {
 
 /* ── 공유용 조건 딥링크 · 클립보드 복사 · Web Share · 토스트 ── */
 var appToastTimer = null;
-function showAppToast(msg) {
+function showAppToast(msg, kind) {
   var el = document.getElementById("appToast");
   if (!el) return;
   el.textContent = msg || "";
+  try { if (el.classList) el.classList.toggle("is-err", kind === "err"); } catch (e) {}
   el.classList.add("show");
   if (appToastTimer) clearTimeout(appToastTimer);
-  appToastTimer = setTimeout(function() { el.classList.remove("show"); }, 3400);
+  appToastTimer = setTimeout(function() { el.classList.remove("show"); }, 3600);
 }
 
 /* ── 건의하기 모달 · /api/feedback 전송 ── */
@@ -4916,6 +4917,8 @@ function v2aRender() {
   if (V2A_VIEW !== "home") v2aRenderView(V2A_VIEW);
 }
 function v2aRenderHome() {
+  // 47행: 첫 화면 '오늘의 변동' 줄 오른쪽 끝 알림 알약 상태(대기/켜짐/미지원)를 홈 렌더마다 맞춘다 — 권한 팝업은 절대 자동으로 띄우지 않는다
+  try { v2aPushInit(); v2aPushRefresh(); } catch (ePushHome) {}
   var sv = null;
   try { sv = getSavedCondition(); } catch (e) { sv = null; }
   var isRet = !!sv;
@@ -5800,15 +5803,31 @@ function v2aRenderChanges() {
 }
 
 /* ── 47행: '오늘의 변동' 웹 푸시 알림 토글 (0원 · VAPID + Cloudflare KV) ──
-   원칙: 첫 화면에서 알림 권한 팝업을 절대 띄우지 않는다. '오늘의 변동' 화면 안의 조용한 토글 버튼 하나만 둔다.
-   - 지원 환경(Service Worker + PushManager + Notification, iOS 는 홈 화면에 추가한 standalone 부터): [변동 알림 받기] ↔ [알림 켜짐 · 끄기]
-   - 미지원 환경(iOS Safari 설치 전 · 인앱 브라우저 등): 에러 대신 "홈 화면에 앱 추가 후 알림을 켤 수 있어요" 1줄 안내
-   - 서버에 VAPID 키가 아직 없으면(config.enabled=false): "알림 준비 중이에요" 1줄 안내
-   권한 요청(Notification.requestPermission)은 버튼을 누른 사용자 제스처 안에서만 호출한다. */
+   원칙: 첫 화면에서 알림 권한 팝업을 절대 띄우지 않는다. 권한 요청(Notification.requestPermission)은
+         사용자가 첫 화면 '오늘의 변동' 줄 오른쪽 끝 알약(#v2aPushPill) 또는 '오늘의 변동' 화면의
+         [변동 알림 받기](#v2aPushBtn)를 누른 그 제스처 안에서만 호출한다.
+   조용히 실패하지 않는다 — 상태가 바뀌면 색·문구가 바로 바뀌고, 실패는 정확한 원인을 1줄로 보여 준다:
+   - 대기: 테두리 알약 ([알림] / [변동 알림 받기])
+   - 처리 중: 비활성 + '설정 중...' + 회전 스피너
+   - 켜짐: 테라코타 채움 + 흰 글자 [알림 켜짐] ('오늘의 변동' 화면은 [알림 켜짐 · 끄기]) + 토스트 '오늘의 변동 알림을 켰어요'
+   - 실패·권한 거부·미지원: 1줄 안내(빨강/주황) + 홈은 같은 문구를 토스트로
+     · 알림 권한이 차단돼 있어요 · 브라우저 사이트 설정에서 알림을 허용해 주세요
+     · 알림 권한 허용을 눌러야 켤 수 있어요  (권한 팝업을 닫았을 때)
+     · 서버 저장에 실패했어요 (503)  ·  알림 구독에 실패했어요 (AbortError)  ·  알림 서비스를 불러오지 못했어요
+     · 홈 화면에 앱 추가 후 켤 수 있어요 (iOS Safari 미설치) · 홈 화면에 앱을 추가한 브라우저에서 알림을 켤 수 있어요 */
 var V2A_PUSH = {
   ready: false, loading: false, busy: false,
-  mode: "checking", // checking | supported | unsupported | unconfigured | denied
-  subscribed: false, configured: false, publicKey: "", note: "", reg: null, sub: null
+  mode: "checking", // checking | supported | unsupported | unconfigured | denied | sw_error
+  subscribed: false, configured: false, publicKey: "", note: "", noteKind: "", reg: null, sub: null
+};
+var V2A_PUSH_NOTE = {
+  denied: "알림 권한이 차단돼 있어요 · 브라우저 사이트 설정에서 알림을 허용해 주세요",
+  ios: "홈 화면에 앱 추가 후 알림을 켤 수 있어요",
+  unsupported: "홈 화면에 앱을 추가한 브라우저에서 알림을 켤 수 있어요",
+  unconfigured: "알림 준비 중이에요",
+  sw_error: "알림 서비스를 불러오지 못했어요 · 잠시 후 다시 시도해 주세요",
+  dismissed: "알림 권한 허용을 눌러야 켤 수 있어요",
+  checking: "알림을 준비하고 있어요 · 잠시 후 다시 눌러 주세요"
 };
 function v2aPushEl(id) { try { return document.getElementById(id); } catch (e) { return null; } }
 function v2aPushIosInstallNeeded() {
@@ -5858,45 +5877,77 @@ function v2aPushSubKeys(sub) {
   } catch (e2) {}
   return null;
 }
+function v2aPushToast(msg, isErr) {
+  try { if (typeof showAppToast === "function") showAppToast(msg, isErr ? "err" : ""); } catch (e) {}
+}
 function v2aPushRender() {
-  var box = v2aPushEl("v2aPushBox");
-  if (!box) return;
-  var btn = v2aPushEl("v2aPushBtn");
-  var hint = v2aPushEl("v2aPushHint");
-  var note = v2aPushEl("v2aPushNote");
   var st = V2A_PUSH;
-  if (st.mode === "checking") { box.hidden = true; return; }
-  box.hidden = false;
   var supported = (st.mode === "supported");
-  if (btn) {
-    btn.hidden = !supported;
-    if (supported) {
-      btn.textContent = st.subscribed ? "알림 켜짐 · 끄기" : "변동 알림 받기";
-      btn.setAttribute("aria-pressed", st.subscribed ? "true" : "false");
-      if (btn.classList) btn.classList.toggle("on", !!st.subscribed);
-      btn.disabled = !!st.busy;
+  // ① '오늘의 변동' 화면 안 토글 (#v2aPushBox)
+  var box = v2aPushEl("v2aPushBox");
+  if (box) {
+    var btn = v2aPushEl("v2aPushBtn");
+    var hint = v2aPushEl("v2aPushHint");
+    var note = v2aPushEl("v2aPushNote");
+    if (st.mode === "checking") {
+      box.hidden = true;
+    } else {
+      box.hidden = false;
+      if (btn) {
+        btn.hidden = !supported;
+        if (supported) {
+          btn.textContent = st.busy ? "설정 중..." : (st.subscribed ? "알림 켜짐 · 끄기" : "변동 알림 받기");
+          btn.setAttribute("aria-pressed", st.subscribed ? "true" : "false");
+          if (btn.classList) {
+            btn.classList.toggle("on", !!st.subscribed && !st.busy);
+            btn.classList.toggle("is-busy", !!st.busy);
+          }
+          btn.disabled = !!st.busy;
+        }
+      }
+      if (hint) hint.hidden = !(supported && !st.note);
+      if (note) {
+        note.textContent = st.note || "";
+        note.hidden = !st.note;
+        if (note.classList) note.classList.toggle("to-ok", st.noteKind === "ok");
+      }
     }
   }
-  if (hint) hint.hidden = !(supported && !st.note);
-  if (note) {
-    note.textContent = st.note || "";
-    note.hidden = !st.note;
+  // ② 첫 화면 '오늘의 변동' 줄 오른쪽 끝 알약 (#v2aPushPill) — 상태가 바뀌면 색·문구가 즉시 바뀐다
+  var pill = v2aPushEl("v2aPushPill");
+  if (pill) {
+    var plb = v2aPushEl("v2aPushPillLb");
+    var busy = !!st.busy;
+    var on = supported && !!st.subscribed && !busy;
+    if (plb) plb.textContent = busy ? "설정 중..." : (on ? "알림 켜짐" : "알림");
+    pill.setAttribute("aria-pressed", on ? "true" : "false");
+    pill.setAttribute("aria-label", busy ? "알림 설정 중" : (on ? "알림 켜짐 · 끄기" : "변동 알림 받기"));
+    if (pill.classList) {
+      pill.classList.toggle("on", on);
+      pill.classList.toggle("is-busy", busy);
+      pill.classList.toggle("is-off", !supported);
+    }
+    pill.disabled = busy;
   }
 }
-function v2aPushInit() {
+function v2aPushInit(force) {
   var st = V2A_PUSH;
+  if (force) { st.ready = false; st.loading = false; }
   if (st.ready || st.loading) { v2aPushRender(); return; }
   if (!v2aPushSupportedEnv()) {
     st.mode = "unsupported";
-    st.note = v2aPushIosInstallNeeded() ? "홈 화면에 앱 추가 후 알림을 켤 수 있어요" : "홈 화면에 앱을 추가한 브라우저에서 알림을 켤 수 있어요";
+    st.subscribed = false;
+    st.note = v2aPushIosInstallNeeded() ? V2A_PUSH_NOTE.ios : V2A_PUSH_NOTE.unsupported;
+    st.noteKind = "err";
     st.ready = true;
     v2aPushRender();
     return;
   }
+  st.mode = "checking";
   st.loading = true;
   v2aPushRender();
   if (typeof fetch !== "function") {
-    st.loading = false; st.ready = true; st.mode = "unconfigured"; st.note = "알림 준비 중이에요"; v2aPushRender(); return;
+    st.loading = false; st.ready = true; st.mode = "unconfigured"; st.note = V2A_PUSH_NOTE.unconfigured; st.noteKind = "err"; v2aPushRender(); return;
   }
   fetch("/api/push/config", { credentials: "same-origin", headers: { accept: "application/json" } })
     .then(function (res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
@@ -5904,34 +5955,51 @@ function v2aPushInit() {
       st.loading = false;
       st.configured = !!(cfg && cfg.enabled && typeof cfg.publicKey === "string" && cfg.publicKey);
       st.publicKey = st.configured ? cfg.publicKey : "";
-      if (!st.configured) { st.mode = "unconfigured"; st.note = "알림 준비 중이에요"; st.ready = true; v2aPushRender(); return null; }
+      if (!st.configured) { st.mode = "unconfigured"; st.note = V2A_PUSH_NOTE.unconfigured; st.noteKind = "err"; st.ready = true; v2aPushRender(); return null; }
+      st.configOk = true;
       var perm = "default";
       try { perm = Notification.permission || "default"; } catch (e) { perm = "default"; }
       if (perm === "denied") {
-        st.mode = "denied"; st.note = "브라우저 설정에서 알림이 막혀 있어요. 사이트 설정에서 알림을 허용해 주세요.";
+        st.mode = "denied"; st.note = V2A_PUSH_NOTE.denied; st.noteKind = "err";
         st.ready = true; v2aPushRender(); return null;
       }
-      return v2aPushTimeout(navigator.serviceWorker.ready, 5000).then(function (reg) {
+      // 서비스 워커가 아직 없으면 한 번 더 등록을 시도하고, 준비를 넉넉히(12초) 기다린다.
+      // 예전엔 5초 타임아웃을 '알림 준비 중(서버 미설정)'으로 잘못 표시하고 그 세션 동안 다시 시도하지 못했다.
+      try { if (navigator.serviceWorker && typeof navigator.serviceWorker.register === "function") { navigator.serviceWorker.register("/sw.js").catch(function () {}); } } catch (eReg) {}
+      if (!navigator.serviceWorker || !navigator.serviceWorker.ready) throw new Error("no_sw_ready");
+      return v2aPushTimeout(navigator.serviceWorker.ready, 12000).then(function (reg) {
         st.reg = reg;
         return reg.pushManager.getSubscription().then(function (sub) { st.sub = sub || null; st.subscribed = !!sub; })
           .catch(function () { st.sub = null; st.subscribed = false; });
       }).then(function () {
-        st.mode = "supported"; st.ready = true; v2aPushRender();
+        st.mode = "supported"; st.ready = true; st.note = ""; st.noteKind = "";
+        v2aPushRender();
       });
     })
-    .catch(function () {
+    .catch(function (err) {
       st.loading = false; st.ready = true;
-      if (st.mode === "checking") { st.mode = "unconfigured"; st.note = "알림 준비 중이에요"; }
+      if (st.mode === "checking") {
+        var isSw = !!st.configOk || !!(err && (err.message === "timeout" || err.message === "no_sw_ready"));
+        st.mode = isSw ? "sw_error" : "unconfigured";
+        st.note = isSw ? V2A_PUSH_NOTE.sw_error : V2A_PUSH_NOTE.unconfigured;
+        st.noteKind = "err";
+      }
       v2aPushRender();
     });
 }
 function v2aPushRefresh() {
   var st = V2A_PUSH;
-  if (!st.ready || st.mode !== "supported" || st.busy) return;
+  if (!st.ready || st.busy) return;
+  // 권한이 막혀 있던 상태에서 사용자가 브라우저 설정에서 알림을 허용하면 다시 초기화한다
+  if (st.mode === "denied") {
+    try { if ((Notification.permission || "default") !== "denied") v2aPushInit(true); } catch (e0) {}
+    return;
+  }
+  if (st.mode !== "supported") return;
   try {
     var perm = Notification.permission || "default";
     if (perm === "denied") {
-      st.mode = "denied"; st.subscribed = false; st.note = "브라우저 설정에서 알림이 막혀 있어요. 사이트 설정에서 알림을 허용해 주세요.";
+      st.mode = "denied"; st.subscribed = false; st.note = V2A_PUSH_NOTE.denied; st.noteKind = "err";
       v2aPushRender(); return;
     }
   } catch (e) { return; }
@@ -5943,26 +6011,49 @@ function v2aPushRefresh() {
     }).catch(function () {});
   } catch (e2) {}
 }
+// 첫 화면 '오늘의 변동' 줄 알약 클릭 — 미지원·차단 상태에서도 조용히 끝내지 않고 정확한 이유를 토스트로 보여 준다.
+function v2aPushPillTap() {
+  var st = V2A_PUSH;
+  if (st.busy) return;
+  if (st.mode === "supported") { v2aPushToggle(); return; }
+  if (st.mode === "sw_error") {
+    v2aPushToast(V2A_PUSH_NOTE.sw_error, true);
+    v2aPushInit(true);
+    return;
+  }
+  if (st.mode === "checking" || st.loading) { v2aPushToast(V2A_PUSH_NOTE.checking, false); return; }
+  v2aPushToast(st.note || V2A_PUSH_NOTE.unsupported, true);
+}
 function v2aPushToggle() {
   var st = V2A_PUSH;
-  if (st.busy || st.mode !== "supported") return;
+  if (st.busy) return;
+  if (st.mode !== "supported") {
+    v2aPushToast(st.note || V2A_PUSH_NOTE.unsupported, true);
+    return;
+  }
   if (st.subscribed) { v2aPushOff(); return; }
-  st.busy = true; st.note = ""; v2aPushRender();
+  st.busy = true; st.note = ""; st.noteKind = ""; v2aPushRender();
   var createdSub = null;
+  var phase = "perm";
   var permReq = null;
   try { permReq = Notification.requestPermission(); } catch (e) { permReq = null; }
   Promise.resolve(permReq).then(function (perm) {
     if (perm !== "granted") {
       st.busy = false;
+      st.subscribed = false;
       if (perm === "denied") {
-        st.mode = "denied"; st.note = "브라우저 설정에서 알림이 막혀 있어요. 사이트 설정에서 알림을 허용해 주세요.";
+        st.mode = "denied"; st.note = V2A_PUSH_NOTE.denied;
       } else {
-        st.note = "알림을 켜려면 브라우저의 알림 허용을 눌러 주세요.";
+        st.note = V2A_PUSH_NOTE.dismissed;
       }
-      v2aPushRender(); return null;
+      st.noteKind = "err";
+      v2aPushRender();
+      v2aPushToast(st.note, true);
+      return null;
     }
     var keyArr = v2aPushUrlB64ToU8(st.publicKey);
     var regP = st.reg ? Promise.resolve(st.reg) : navigator.serviceWorker.ready;
+    phase = "sub";
     return regP.then(function (reg) {
       st.reg = reg;
       return reg.pushManager.getSubscription().then(function (existing) {
@@ -5973,33 +6064,53 @@ function v2aPushToggle() {
       createdSub = sub;
       var keys = v2aPushSubKeys(sub);
       if (!keys) throw new Error("no_keys");
+      phase = "save";
       return fetch("/api/push/subscribe", {
         method: "POST", credentials: "same-origin",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ endpoint: sub.endpoint, keys: keys })
       }).then(function (res) {
-        if (!res || !res.ok) throw new Error("save_failed");
+        if (!res || !res.ok) {
+          var eSave = new Error("save_failed");
+          eSave.pushCode = (res && res.status) ? String(res.status) : "error";
+          throw eSave;
+        }
         st.sub = sub; st.subscribed = true; st.busy = false;
-        st.note = "알림을 켰어요. 새 변동이 생긴 날 아침에 알려드릴게요.";
+        st.note = "오늘의 변동 알림을 켰어요 · 새 변동이 생긴 날 아침에만 보내요";
+        st.noteKind = "ok";
         v2aPushRender();
+        v2aPushToast("오늘의 변동 알림을 켰어요", false);
       });
-    }).catch(function () {
+    }).catch(function (err) {
       st.busy = false; st.sub = null; st.subscribed = false;
-      st.note = "알림을 켜지 못했어요. 잠시 후 다시 시도해 주세요.";
+      var msg;
+      if (err && err.pushCode) msg = "서버 저장에 실패했어요 (" + err.pushCode + ")";
+      else if (phase === "save") msg = "서버 저장에 실패했어요 (네트워크)";
+      else if (err && err.message === "no_keys") msg = "알림 구독 정보를 읽지 못했어요 (no_keys)";
+      else {
+        var nm = (err && (err.name || err.message)) ? String(err.name || err.message) : "error";
+        msg = "알림 구독에 실패했어요 (" + nm + ")";
+      }
+      st.note = msg; st.noteKind = "err";
       v2aPushRender();
+      v2aPushToast(msg, true);
       try { if (createdSub && typeof createdSub.unsubscribe === "function") { Promise.resolve(createdSub.unsubscribe()).catch(function () {}); } } catch (e) {}
     });
   }).catch(function () {
-    st.busy = false; st.note = "알림을 켜지 못했어요. 잠시 후 다시 시도해 주세요."; v2aPushRender();
+    st.busy = false; st.note = "알림을 켜지 못했어요 · 잠시 후 다시 시도해 주세요"; st.noteKind = "err";
+    v2aPushRender();
+    v2aPushToast(st.note, true);
   });
 }
 function v2aPushOff() {
   var st = V2A_PUSH;
-  st.busy = true; st.note = ""; v2aPushRender();
+  st.busy = true; st.note = ""; st.noteKind = ""; v2aPushRender();
   var sub = st.sub;
   var endpoint = (sub && sub.endpoint) || "";
   function done(msg) {
-    st.busy = false; st.sub = null; st.subscribed = false; st.note = msg; v2aPushRender();
+    st.busy = false; st.sub = null; st.subscribed = false; st.note = msg; st.noteKind = "";
+    v2aPushRender();
+    v2aPushToast(msg, false);
   }
   var unsub = Promise.resolve(true);
   try { if (sub && typeof sub.unsubscribe === "function") unsub = Promise.resolve(sub.unsubscribe()).catch(function () { return false; }); } catch (e) {}

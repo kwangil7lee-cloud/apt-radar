@@ -6,6 +6,10 @@
 // 저장 키: push:sub:{sha256(endpoint 앞 64자리 16진)}  (엔드포인트 원문은 키에 쓰지 않는다)
 // 값(JSON): { v:1, endpoint, p256dh, auth, createdAt, updatedAt }
 //   - 브라우저 PushSubscription 의 endpoint · keys.p256dh · keys.auth 만 저장한다. IP·UA·계정 정보는 저장하지 않는다.
+// 구독자 수 카운터: push:count (정수 문자열) — 새 구독 저장/삭제 때 함께 갱신한다.
+//   - Cloudflare KV 의 list() 는 결과 전파가 늦어(실측 6~11초, 문서상 최대 60초) 방금 구독한 사용자가 stats에서 0으로 보인다.
+//     stats 는 list() 개수와 이 카운터 중 큰 쪽을 구독자 수로 보고해 '구독 직후 0명' 오표시를 막는다.
+//     (동시에 여러 요청이 들어오면 카운터가 조금 어긋날 수 있어 list() 개수를 정본으로 함께 비교한다.)
 //   - endpoint 는 https 푸시 서비스 주소만 허용(최대 1024자, 자격증명·기본 포트 외 포트 불가).
 //   - p256dh 는 65바이트 비압축 P-256 공개키, auth 는 16바이트 비밀값(base64url)만 허용.
 // 도배 방지: 같은 IP 해시로 하루 30건까지만 새 저장을 허용한다(push_cnt:{KST날짜}:{해시}, 2일 보관).
@@ -18,6 +22,7 @@
 import { b64urlDecode } from "../../_lib/webpush.js";
 
 const KV_PREFIX = "push:sub:";
+const COUNT_KEY = "push:count";
 const MAX_BODY_BYTES = 4096;
 const MAX_ENDPOINT_CHARS = 1024;
 const DAILY_LIMIT = 30;
@@ -124,6 +129,7 @@ export async function onRequestPost({ request, env }) {
     dayCount = parseInt((await kv.get(dayKey)) || "0", 10) || 0;
     if (dayCount >= DAILY_LIMIT) return json({ ok: false, error: "rate_limited" }, 429);
     const prevRaw = await kv.get(key);
+    const isNew = !prevRaw;
     if (prevRaw) {
       try {
         const prev = JSON.parse(prevRaw);
@@ -139,6 +145,13 @@ export async function onRequestPost({ request, env }) {
       updatedAt: nowIso,
     };
     await kv.put(key, JSON.stringify(record));
+    // 새 구독일 때만 즉시 카운터(push:count)를 +1 — 같은 endpoint 재등록은 카운트하지 않는다.
+    if (isNew) {
+      try {
+        const curCount = parseInt((await kv.get(COUNT_KEY)) || "0", 10) || 0;
+        await kv.put(COUNT_KEY, String(curCount + 1));
+      } catch (e) { /* 카운터 실패는 구독 결과에 영향을 주지 않는다 */ }
+    }
     try {
       await kv.put(dayKey, String(dayCount + 1), { expirationTtl: COOLDOWN_TTL_SEC });
     } catch (e) { /* 제한 카운터 실패는 구독 결과에 영향을 주지 않는다 */ }
@@ -182,7 +195,13 @@ export async function onRequestDelete({ request, env }) {
   const key = subKvKey(hash);
   try {
     const existed = !!(await kv.get(key));
-    if (existed) await kv.delete(key);
+    if (existed) {
+      await kv.delete(key);
+      try {
+        const curCount = parseInt((await kv.get(COUNT_KEY)) || "0", 10) || 0;
+        await kv.put(COUNT_KEY, String(Math.max(0, curCount - 1)));
+      } catch (e) { /* 카운터 실패는 삭제 결과에 영향을 주지 않는다 */ }
+    }
     return json({ ok: true, removed: existed }, 200);
   } catch (e) {
     return json({ ok: false, error: "kv_error" }, 503);

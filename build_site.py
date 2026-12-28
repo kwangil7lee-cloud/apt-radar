@@ -4760,13 +4760,14 @@ function restoreFilterState() {
 
 /* ── 공유용 조건 딥링크 · 클립보드 복사 · Web Share · 토스트 ── */
 var appToastTimer = null;
-function showAppToast(msg) {
+function showAppToast(msg, kind) {
   var el = document.getElementById("appToast");
   if (!el) return;
   el.textContent = msg || "";
+  try { if (el.classList) el.classList.toggle("is-err", kind === "err"); } catch (e) {}
   el.classList.add("show");
   if (appToastTimer) clearTimeout(appToastTimer);
-  appToastTimer = setTimeout(function() { el.classList.remove("show"); }, 3400);
+  appToastTimer = setTimeout(function() { el.classList.remove("show"); }, 3600);
 }
 
 /* ── 건의하기 모달 · /api/feedback 전송 ── */
@@ -9128,6 +9129,8 @@ function v2aRender() {
   if (V2A_VIEW !== "home") v2aRenderView(V2A_VIEW);
 }
 function v2aRenderHome() {
+  // 47행: 첫 화면 '오늘의 변동' 줄 오른쪽 끝 알림 알약 상태(대기/켜짐/미지원)를 홈 렌더마다 맞춘다 — 권한 팝업은 절대 자동으로 띄우지 않는다
+  try { v2aPushInit(); v2aPushRefresh(); } catch (ePushHome) {}
   var sv = null;
   try { sv = getSavedCondition(); } catch (e) { sv = null; }
   var isRet = !!sv;
@@ -10012,15 +10015,31 @@ function v2aRenderChanges() {
 }
 
 /* ── 47행: '오늘의 변동' 웹 푸시 알림 토글 (0원 · VAPID + Cloudflare KV) ──
-   원칙: 첫 화면에서 알림 권한 팝업을 절대 띄우지 않는다. '오늘의 변동' 화면 안의 조용한 토글 버튼 하나만 둔다.
-   - 지원 환경(Service Worker + PushManager + Notification, iOS 는 홈 화면에 추가한 standalone 부터): [변동 알림 받기] ↔ [알림 켜짐 · 끄기]
-   - 미지원 환경(iOS Safari 설치 전 · 인앱 브라우저 등): 에러 대신 "홈 화면에 앱 추가 후 알림을 켤 수 있어요" 1줄 안내
-   - 서버에 VAPID 키가 아직 없으면(config.enabled=false): "알림 준비 중이에요" 1줄 안내
-   권한 요청(Notification.requestPermission)은 버튼을 누른 사용자 제스처 안에서만 호출한다. */
+   원칙: 첫 화면에서 알림 권한 팝업을 절대 띄우지 않는다. 권한 요청(Notification.requestPermission)은
+         사용자가 첫 화면 '오늘의 변동' 줄 오른쪽 끝 알약(#v2aPushPill) 또는 '오늘의 변동' 화면의
+         [변동 알림 받기](#v2aPushBtn)를 누른 그 제스처 안에서만 호출한다.
+   조용히 실패하지 않는다 — 상태가 바뀌면 색·문구가 바로 바뀌고, 실패는 정확한 원인을 1줄로 보여 준다:
+   - 대기: 테두리 알약 ([알림] / [변동 알림 받기])
+   - 처리 중: 비활성 + '설정 중...' + 회전 스피너
+   - 켜짐: 테라코타 채움 + 흰 글자 [알림 켜짐] ('오늘의 변동' 화면은 [알림 켜짐 · 끄기]) + 토스트 '오늘의 변동 알림을 켰어요'
+   - 실패·권한 거부·미지원: 1줄 안내(빨강/주황) + 홈은 같은 문구를 토스트로
+     · 알림 권한이 차단돼 있어요 · 브라우저 사이트 설정에서 알림을 허용해 주세요
+     · 알림 권한 허용을 눌러야 켤 수 있어요  (권한 팝업을 닫았을 때)
+     · 서버 저장에 실패했어요 (503)  ·  알림 구독에 실패했어요 (AbortError)  ·  알림 서비스를 불러오지 못했어요
+     · 홈 화면에 앱 추가 후 켤 수 있어요 (iOS Safari 미설치) · 홈 화면에 앱을 추가한 브라우저에서 알림을 켤 수 있어요 */
 var V2A_PUSH = {
   ready: false, loading: false, busy: false,
-  mode: "checking", // checking | supported | unsupported | unconfigured | denied
-  subscribed: false, configured: false, publicKey: "", note: "", reg: null, sub: null
+  mode: "checking", // checking | supported | unsupported | unconfigured | denied | sw_error
+  subscribed: false, configured: false, publicKey: "", note: "", noteKind: "", reg: null, sub: null
+};
+var V2A_PUSH_NOTE = {
+  denied: "알림 권한이 차단돼 있어요 · 브라우저 사이트 설정에서 알림을 허용해 주세요",
+  ios: "홈 화면에 앱 추가 후 알림을 켤 수 있어요",
+  unsupported: "홈 화면에 앱을 추가한 브라우저에서 알림을 켤 수 있어요",
+  unconfigured: "알림 준비 중이에요",
+  sw_error: "알림 서비스를 불러오지 못했어요 · 잠시 후 다시 시도해 주세요",
+  dismissed: "알림 권한 허용을 눌러야 켤 수 있어요",
+  checking: "알림을 준비하고 있어요 · 잠시 후 다시 눌러 주세요"
 };
 function v2aPushEl(id) { try { return document.getElementById(id); } catch (e) { return null; } }
 function v2aPushIosInstallNeeded() {
@@ -10070,45 +10089,77 @@ function v2aPushSubKeys(sub) {
   } catch (e2) {}
   return null;
 }
+function v2aPushToast(msg, isErr) {
+  try { if (typeof showAppToast === "function") showAppToast(msg, isErr ? "err" : ""); } catch (e) {}
+}
 function v2aPushRender() {
-  var box = v2aPushEl("v2aPushBox");
-  if (!box) return;
-  var btn = v2aPushEl("v2aPushBtn");
-  var hint = v2aPushEl("v2aPushHint");
-  var note = v2aPushEl("v2aPushNote");
   var st = V2A_PUSH;
-  if (st.mode === "checking") { box.hidden = true; return; }
-  box.hidden = false;
   var supported = (st.mode === "supported");
-  if (btn) {
-    btn.hidden = !supported;
-    if (supported) {
-      btn.textContent = st.subscribed ? "알림 켜짐 · 끄기" : "변동 알림 받기";
-      btn.setAttribute("aria-pressed", st.subscribed ? "true" : "false");
-      if (btn.classList) btn.classList.toggle("on", !!st.subscribed);
-      btn.disabled = !!st.busy;
+  // ① '오늘의 변동' 화면 안 토글 (#v2aPushBox)
+  var box = v2aPushEl("v2aPushBox");
+  if (box) {
+    var btn = v2aPushEl("v2aPushBtn");
+    var hint = v2aPushEl("v2aPushHint");
+    var note = v2aPushEl("v2aPushNote");
+    if (st.mode === "checking") {
+      box.hidden = true;
+    } else {
+      box.hidden = false;
+      if (btn) {
+        btn.hidden = !supported;
+        if (supported) {
+          btn.textContent = st.busy ? "설정 중..." : (st.subscribed ? "알림 켜짐 · 끄기" : "변동 알림 받기");
+          btn.setAttribute("aria-pressed", st.subscribed ? "true" : "false");
+          if (btn.classList) {
+            btn.classList.toggle("on", !!st.subscribed && !st.busy);
+            btn.classList.toggle("is-busy", !!st.busy);
+          }
+          btn.disabled = !!st.busy;
+        }
+      }
+      if (hint) hint.hidden = !(supported && !st.note);
+      if (note) {
+        note.textContent = st.note || "";
+        note.hidden = !st.note;
+        if (note.classList) note.classList.toggle("to-ok", st.noteKind === "ok");
+      }
     }
   }
-  if (hint) hint.hidden = !(supported && !st.note);
-  if (note) {
-    note.textContent = st.note || "";
-    note.hidden = !st.note;
+  // ② 첫 화면 '오늘의 변동' 줄 오른쪽 끝 알약 (#v2aPushPill) — 상태가 바뀌면 색·문구가 즉시 바뀐다
+  var pill = v2aPushEl("v2aPushPill");
+  if (pill) {
+    var plb = v2aPushEl("v2aPushPillLb");
+    var busy = !!st.busy;
+    var on = supported && !!st.subscribed && !busy;
+    if (plb) plb.textContent = busy ? "설정 중..." : (on ? "알림 켜짐" : "알림");
+    pill.setAttribute("aria-pressed", on ? "true" : "false");
+    pill.setAttribute("aria-label", busy ? "알림 설정 중" : (on ? "알림 켜짐 · 끄기" : "변동 알림 받기"));
+    if (pill.classList) {
+      pill.classList.toggle("on", on);
+      pill.classList.toggle("is-busy", busy);
+      pill.classList.toggle("is-off", !supported);
+    }
+    pill.disabled = busy;
   }
 }
-function v2aPushInit() {
+function v2aPushInit(force) {
   var st = V2A_PUSH;
+  if (force) { st.ready = false; st.loading = false; }
   if (st.ready || st.loading) { v2aPushRender(); return; }
   if (!v2aPushSupportedEnv()) {
     st.mode = "unsupported";
-    st.note = v2aPushIosInstallNeeded() ? "홈 화면에 앱 추가 후 알림을 켤 수 있어요" : "홈 화면에 앱을 추가한 브라우저에서 알림을 켤 수 있어요";
+    st.subscribed = false;
+    st.note = v2aPushIosInstallNeeded() ? V2A_PUSH_NOTE.ios : V2A_PUSH_NOTE.unsupported;
+    st.noteKind = "err";
     st.ready = true;
     v2aPushRender();
     return;
   }
+  st.mode = "checking";
   st.loading = true;
   v2aPushRender();
   if (typeof fetch !== "function") {
-    st.loading = false; st.ready = true; st.mode = "unconfigured"; st.note = "알림 준비 중이에요"; v2aPushRender(); return;
+    st.loading = false; st.ready = true; st.mode = "unconfigured"; st.note = V2A_PUSH_NOTE.unconfigured; st.noteKind = "err"; v2aPushRender(); return;
   }
   fetch("/api/push/config", { credentials: "same-origin", headers: { accept: "application/json" } })
     .then(function (res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
@@ -10116,34 +10167,51 @@ function v2aPushInit() {
       st.loading = false;
       st.configured = !!(cfg && cfg.enabled && typeof cfg.publicKey === "string" && cfg.publicKey);
       st.publicKey = st.configured ? cfg.publicKey : "";
-      if (!st.configured) { st.mode = "unconfigured"; st.note = "알림 준비 중이에요"; st.ready = true; v2aPushRender(); return null; }
+      if (!st.configured) { st.mode = "unconfigured"; st.note = V2A_PUSH_NOTE.unconfigured; st.noteKind = "err"; st.ready = true; v2aPushRender(); return null; }
+      st.configOk = true;
       var perm = "default";
       try { perm = Notification.permission || "default"; } catch (e) { perm = "default"; }
       if (perm === "denied") {
-        st.mode = "denied"; st.note = "브라우저 설정에서 알림이 막혀 있어요. 사이트 설정에서 알림을 허용해 주세요.";
+        st.mode = "denied"; st.note = V2A_PUSH_NOTE.denied; st.noteKind = "err";
         st.ready = true; v2aPushRender(); return null;
       }
-      return v2aPushTimeout(navigator.serviceWorker.ready, 5000).then(function (reg) {
+      // 서비스 워커가 아직 없으면 한 번 더 등록을 시도하고, 준비를 넉넉히(12초) 기다린다.
+      // 예전엔 5초 타임아웃을 '알림 준비 중(서버 미설정)'으로 잘못 표시하고 그 세션 동안 다시 시도하지 못했다.
+      try { if (navigator.serviceWorker && typeof navigator.serviceWorker.register === "function") { navigator.serviceWorker.register("/sw.js").catch(function () {}); } } catch (eReg) {}
+      if (!navigator.serviceWorker || !navigator.serviceWorker.ready) throw new Error("no_sw_ready");
+      return v2aPushTimeout(navigator.serviceWorker.ready, 12000).then(function (reg) {
         st.reg = reg;
         return reg.pushManager.getSubscription().then(function (sub) { st.sub = sub || null; st.subscribed = !!sub; })
           .catch(function () { st.sub = null; st.subscribed = false; });
       }).then(function () {
-        st.mode = "supported"; st.ready = true; v2aPushRender();
+        st.mode = "supported"; st.ready = true; st.note = ""; st.noteKind = "";
+        v2aPushRender();
       });
     })
-    .catch(function () {
+    .catch(function (err) {
       st.loading = false; st.ready = true;
-      if (st.mode === "checking") { st.mode = "unconfigured"; st.note = "알림 준비 중이에요"; }
+      if (st.mode === "checking") {
+        var isSw = !!st.configOk || !!(err && (err.message === "timeout" || err.message === "no_sw_ready"));
+        st.mode = isSw ? "sw_error" : "unconfigured";
+        st.note = isSw ? V2A_PUSH_NOTE.sw_error : V2A_PUSH_NOTE.unconfigured;
+        st.noteKind = "err";
+      }
       v2aPushRender();
     });
 }
 function v2aPushRefresh() {
   var st = V2A_PUSH;
-  if (!st.ready || st.mode !== "supported" || st.busy) return;
+  if (!st.ready || st.busy) return;
+  // 권한이 막혀 있던 상태에서 사용자가 브라우저 설정에서 알림을 허용하면 다시 초기화한다
+  if (st.mode === "denied") {
+    try { if ((Notification.permission || "default") !== "denied") v2aPushInit(true); } catch (e0) {}
+    return;
+  }
+  if (st.mode !== "supported") return;
   try {
     var perm = Notification.permission || "default";
     if (perm === "denied") {
-      st.mode = "denied"; st.subscribed = false; st.note = "브라우저 설정에서 알림이 막혀 있어요. 사이트 설정에서 알림을 허용해 주세요.";
+      st.mode = "denied"; st.subscribed = false; st.note = V2A_PUSH_NOTE.denied; st.noteKind = "err";
       v2aPushRender(); return;
     }
   } catch (e) { return; }
@@ -10155,26 +10223,49 @@ function v2aPushRefresh() {
     }).catch(function () {});
   } catch (e2) {}
 }
+// 첫 화면 '오늘의 변동' 줄 알약 클릭 — 미지원·차단 상태에서도 조용히 끝내지 않고 정확한 이유를 토스트로 보여 준다.
+function v2aPushPillTap() {
+  var st = V2A_PUSH;
+  if (st.busy) return;
+  if (st.mode === "supported") { v2aPushToggle(); return; }
+  if (st.mode === "sw_error") {
+    v2aPushToast(V2A_PUSH_NOTE.sw_error, true);
+    v2aPushInit(true);
+    return;
+  }
+  if (st.mode === "checking" || st.loading) { v2aPushToast(V2A_PUSH_NOTE.checking, false); return; }
+  v2aPushToast(st.note || V2A_PUSH_NOTE.unsupported, true);
+}
 function v2aPushToggle() {
   var st = V2A_PUSH;
-  if (st.busy || st.mode !== "supported") return;
+  if (st.busy) return;
+  if (st.mode !== "supported") {
+    v2aPushToast(st.note || V2A_PUSH_NOTE.unsupported, true);
+    return;
+  }
   if (st.subscribed) { v2aPushOff(); return; }
-  st.busy = true; st.note = ""; v2aPushRender();
+  st.busy = true; st.note = ""; st.noteKind = ""; v2aPushRender();
   var createdSub = null;
+  var phase = "perm";
   var permReq = null;
   try { permReq = Notification.requestPermission(); } catch (e) { permReq = null; }
   Promise.resolve(permReq).then(function (perm) {
     if (perm !== "granted") {
       st.busy = false;
+      st.subscribed = false;
       if (perm === "denied") {
-        st.mode = "denied"; st.note = "브라우저 설정에서 알림이 막혀 있어요. 사이트 설정에서 알림을 허용해 주세요.";
+        st.mode = "denied"; st.note = V2A_PUSH_NOTE.denied;
       } else {
-        st.note = "알림을 켜려면 브라우저의 알림 허용을 눌러 주세요.";
+        st.note = V2A_PUSH_NOTE.dismissed;
       }
-      v2aPushRender(); return null;
+      st.noteKind = "err";
+      v2aPushRender();
+      v2aPushToast(st.note, true);
+      return null;
     }
     var keyArr = v2aPushUrlB64ToU8(st.publicKey);
     var regP = st.reg ? Promise.resolve(st.reg) : navigator.serviceWorker.ready;
+    phase = "sub";
     return regP.then(function (reg) {
       st.reg = reg;
       return reg.pushManager.getSubscription().then(function (existing) {
@@ -10185,33 +10276,53 @@ function v2aPushToggle() {
       createdSub = sub;
       var keys = v2aPushSubKeys(sub);
       if (!keys) throw new Error("no_keys");
+      phase = "save";
       return fetch("/api/push/subscribe", {
         method: "POST", credentials: "same-origin",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ endpoint: sub.endpoint, keys: keys })
       }).then(function (res) {
-        if (!res || !res.ok) throw new Error("save_failed");
+        if (!res || !res.ok) {
+          var eSave = new Error("save_failed");
+          eSave.pushCode = (res && res.status) ? String(res.status) : "error";
+          throw eSave;
+        }
         st.sub = sub; st.subscribed = true; st.busy = false;
-        st.note = "알림을 켰어요. 새 변동이 생긴 날 아침에 알려드릴게요.";
+        st.note = "오늘의 변동 알림을 켰어요 · 새 변동이 생긴 날 아침에만 보내요";
+        st.noteKind = "ok";
         v2aPushRender();
+        v2aPushToast("오늘의 변동 알림을 켰어요", false);
       });
-    }).catch(function () {
+    }).catch(function (err) {
       st.busy = false; st.sub = null; st.subscribed = false;
-      st.note = "알림을 켜지 못했어요. 잠시 후 다시 시도해 주세요.";
+      var msg;
+      if (err && err.pushCode) msg = "서버 저장에 실패했어요 (" + err.pushCode + ")";
+      else if (phase === "save") msg = "서버 저장에 실패했어요 (네트워크)";
+      else if (err && err.message === "no_keys") msg = "알림 구독 정보를 읽지 못했어요 (no_keys)";
+      else {
+        var nm = (err && (err.name || err.message)) ? String(err.name || err.message) : "error";
+        msg = "알림 구독에 실패했어요 (" + nm + ")";
+      }
+      st.note = msg; st.noteKind = "err";
       v2aPushRender();
+      v2aPushToast(msg, true);
       try { if (createdSub && typeof createdSub.unsubscribe === "function") { Promise.resolve(createdSub.unsubscribe()).catch(function () {}); } } catch (e) {}
     });
   }).catch(function () {
-    st.busy = false; st.note = "알림을 켜지 못했어요. 잠시 후 다시 시도해 주세요."; v2aPushRender();
+    st.busy = false; st.note = "알림을 켜지 못했어요 · 잠시 후 다시 시도해 주세요"; st.noteKind = "err";
+    v2aPushRender();
+    v2aPushToast(st.note, true);
   });
 }
 function v2aPushOff() {
   var st = V2A_PUSH;
-  st.busy = true; st.note = ""; v2aPushRender();
+  st.busy = true; st.note = ""; st.noteKind = ""; v2aPushRender();
   var sub = st.sub;
   var endpoint = (sub && sub.endpoint) || "";
   function done(msg) {
-    st.busy = false; st.sub = null; st.subscribed = false; st.note = msg; v2aPushRender();
+    st.busy = false; st.sub = null; st.subscribed = false; st.note = msg; st.noteKind = "";
+    v2aPushRender();
+    v2aPushToast(msg, false);
   }
   var unsub = Promise.resolve(true);
   try { if (sub && typeof sub.unsubscribe === "function") unsub = Promise.resolve(sub.unsubscribe()).catch(function () { return false; }); } catch (e) {}
@@ -11403,14 +11514,21 @@ def build_v2a_home_html(n_items, t, v2a_seo_links=None):
       <button type="button" class="v2a-upd-x" onclick="v2aDismissUpdateChip()" aria-label="업데이트 안내 닫기">×</button>
     </div>
 
-    <!-- 45행: 오늘의 변동 칩 — 재방문은 저장 스냅샷과 비교한 실제 변동, 첫 방문은 거짓 숫자 없이 안내만 -->
-    <button type="button" class="v2a-tday" id="v2aChgChip" onclick="v2aOpenView('changes')" aria-label="오늘의 변동 보기">
-      <span class="v2a-tday-dot" aria-hidden="true"></span>
-      <span class="v2a-tday-k">오늘의 변동</span>
-      <span class="v2a-tday-t v2a-only-first">매일 08:30 갱신 · 시세 변동 보기</span>
-      <span class="v2a-tday-t v2a-only-return" id="v2aChgRetTxt">어제 대비 변동 확인</span>
-      <span class="v2a-tday-ar" aria-hidden="true">→</span>
-    </button>
+    <!-- 45행: 오늘의 변동 칩 + 47행: 알림 알약 — 히어로 위 한 줄(32px 그대로) · 알림은 줄 오른쪽 끝. 재방문은 저장 스냅샷과 비교한 실제 변동, 첫 방문은 거짓 숫자 없이 안내만 -->
+    <div class="v2a-tdayrow" id="v2aTdayRow">
+      <button type="button" class="v2a-tday" id="v2aChgChip" onclick="v2aOpenView('changes')" aria-label="오늘의 변동 보기">
+        <span class="v2a-tday-dot" aria-hidden="true"></span>
+        <span class="v2a-tday-k">오늘의 변동</span>
+        <span class="v2a-tday-t v2a-only-first">매일 08:30 시세 갱신</span>
+        <span class="v2a-tday-t v2a-only-return" id="v2aChgRetTxt">어제 대비 변동 확인</span>
+        <span class="v2a-tday-ar" aria-hidden="true">→</span>
+      </button>
+      <!-- 47행: 웹 푸시 알림 알약(줄 오른쪽 끝) — 첫 화면에서 권한 팝업 없음. 누를 때만 requestPermission, 켜지면 테라코타 채움 + '알림 켜짐' -->
+      <button type="button" class="v2a-tpush" id="v2aPushPill" onclick="v2aPushPillTap()" aria-pressed="false" aria-label="변동 알림 받기">
+        <svg class="v2a-tpush-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.2 9.6a5.8 5.8 0 0 1 11.6 0c0 4.1 1.6 5.4 2.2 6H4c.6-.6 2.2-1.9 2.2-6Z"/><path d="M10 19a2.2 2.2 0 0 0 4 0"/></svg>
+        <span class="v2a-tpush-lb" id="v2aPushPillLb">알림</span>
+      </button>
+    </div>
 
     <!-- ① 처음 방문(저장 조건 없음): 예시 판정 티저 + 테라코타 CTA 1방 -->
     <section class="v2a-hero v2a-hero-first" aria-label="처음 방문 판정 맛보기">
@@ -11769,8 +11887,9 @@ V2A_CSS = r'''
   .v2a-upd-txt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .v2a-upd-go i { font-style: normal; color: #C65D3B; font-weight: 900; flex: 0 0 auto; }
   .v2a-upd-x { width: 30px; height: 30px; flex: 0 0 auto; border: none; border-radius: 50%; background: transparent; color: #8A7A5E; font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1; cursor: pointer; padding: 0; }
-  /* 45행: 오늘의 변동 칩 — 히어로 위 한 줄, 높이 32px 컴팩트 */
-  .v2a-tday { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 4px; padding: 0 11px;
+  /* 45행: 오늘의 변동 칩 + 47행: 알림 알약 — 히어로 위 한 줄(높이 32px 그대로 · 0px 증가), 칩이 남는 폭을 채우고 [알림] 알약은 줄 오른쪽 끝 고정 */
+  .v2a-tdayrow { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 4px; }
+  .v2a-tday { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px;
     border-radius: 999px; border: 1px solid rgba(15, 27, 45, .12); background: linear-gradient(180deg, #FFFDF8 0%, #FBF5E9 100%);
     font-family: inherit; color: #0F1B2D; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
     box-shadow: 0 6px 14px -12px rgba(15, 27, 45, .35), inset 0 1px 0 rgba(255, 255, 255, .85); }
@@ -11779,6 +11898,24 @@ V2A_CSS = r'''
   .v2a-tday-k { flex: 0 0 auto; font-size: 11px; font-weight: 900; letter-spacing: -0.2px; color: #9A3E24; white-space: nowrap; }
   .v2a-tday-t { flex: 1 1 auto; min-width: 0; font-size: 11px; font-weight: 700; letter-spacing: -0.2px; color: #5B6576; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .v2a-tday-ar { flex: 0 0 auto; font-size: 12px; font-weight: 900; color: #9C7B3C; }
+  /* 47행: 알림 알약 — 대기: 테두리 알약 [알림] · 처리 중: 비활성 + 설정 중... + 스피너 · 켜짐: 테라코타 채움 + 흰 글자 [알림 켜짐] */
+  .v2a-tpush { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 32px; padding: 0 9px; border-radius: 999px;
+    border: 1px solid rgba(15, 27, 45, .18); background: linear-gradient(180deg, #FFFDF8 0%, #FBF5E9 100%); color: #1B2940;
+    font-family: inherit; font-size: 11px; font-weight: 800; letter-spacing: -0.2px; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    box-shadow: 0 6px 14px -12px rgba(15, 27, 45, .35), inset 0 1px 0 rgba(255, 255, 255, .85); }
+  .v2a-tpush:active { transform: scale(0.97); }
+  .v2a-tpush:disabled { opacity: .72; cursor: default; }
+  .v2a-tpush-ic { width: 12px; height: 12px; flex: 0 0 auto; display: block; color: #8A94A6; }
+  /* 한글 윗부분 안 잘리게 line-height 1 대신 1.3 + 미세 상단 패딩 */
+  .v2a-tpush-lb { display: block; line-height: 1.3; padding-top: 1px; }
+  .v2a-tpush.on { border-color: #A4452A; background: linear-gradient(180deg, #D0693F 0%, #B4502F 100%); color: #FFFFFF;
+    box-shadow: 0 8px 16px -10px rgba(180, 80, 47, .85), inset 0 1px 0 rgba(255, 255, 255, .28); }
+  .v2a-tpush.on .v2a-tpush-ic { color: #FFFFFF; }
+  .v2a-tpush.is-off { color: #6B7684; }
+  .v2a-tpush.is-off .v2a-tpush-ic { color: #A3ADBB; }
+  .v2a-tpush.is-busy .v2a-tpush-ic { display: none; }
+  .v2a-tpush.is-busy::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2px solid rgba(15, 27, 45, .22); border-top-color: #C65D3B; animation: v2aPushSpin .7s linear infinite; }
+  @keyframes v2aPushSpin { to { transform: rotate(360deg); } }
   .v2a-brand { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; overflow: hidden; }
   .v2a-mark { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex: 0 0 auto;
     background: linear-gradient(158deg, #1A2C45 0%, #0F1B2D 58%, #0B1422 100%);
@@ -12004,7 +12141,7 @@ V2A_CSS = r'''
     /* 45행: 오늘의 변동 칩이 한 줄 늘어도 작은 화면(360×800) 한 화면 유지 · 앵커링 대비 블록까지 한 화면에 들어오게 조인다 */
     .v2a-in { padding-top: calc(8px + env(safe-area-inset-top, 0px)); }
     .v2a-upd { margin-top: 3px; }
-    .v2a-tday { margin-top: 3px; }
+    .v2a-tdayrow { margin-top: 3px; }
     .v2a-hero { margin-top: 6px; padding: 14px 14px 6px; }
     .v2a-cta-wrap { padding-top: 4px; }
     .v2a-dock { margin-top: 4px; }
@@ -12349,14 +12486,18 @@ V2A_CSS = r'''
   .v2a-chg-nation .v2a-detmeta { margin-top: 12px; }
   /* 47행: '오늘의 변동' 웹 푸시 알림 토글 — 조용한 알약 버튼 1개 + 1줄 안내 */
   .v2a-push { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin: 0 2px 10px; }
-  .v2a-push-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(15, 27, 45, .18); background: #FFFDF8; color: #1B2940; font-family: inherit; font-size: 12px; font-weight: 800; letter-spacing: -0.2px; cursor: pointer; box-shadow: 0 6px 14px -12px rgba(15, 27, 45, .5); -webkit-tap-highlight-color: transparent; }
+  .v2a-push-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 112px; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(15, 27, 45, .18); background: #FFFDF8; color: #1B2940; font-family: inherit; font-size: 12px; font-weight: 800; letter-spacing: -0.2px; cursor: pointer; box-shadow: 0 6px 14px -12px rgba(15, 27, 45, .5); -webkit-tap-highlight-color: transparent; }
   .v2a-push-btn:active { transform: scale(0.97); }
-  .v2a-push-btn:disabled { opacity: .55; cursor: default; }
-  .v2a-push-btn::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #B9C4D3; }
-  .v2a-push-btn.on { border-color: rgba(216, 184, 120, .85); background: linear-gradient(180deg, #1B2E48 0%, #101D32 100%); color: #F0D9A8; }
-  .v2a-push-btn.on::before { background: #8BD8AC; box-shadow: 0 0 0 3px rgba(139, 216, 172, .2); }
+  .v2a-push-btn:disabled { opacity: .62; cursor: default; }
+  .v2a-push-btn::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #B9C4D3; flex: 0 0 auto; }
+  /* 처리 중: 회전 스피너 + '설정 중...' (점 대신 스피너) */
+  .v2a-push-btn.is-busy::before { width: 10px; height: 10px; border-radius: 50%; background: transparent; border: 2px solid rgba(15, 27, 45, .22); border-top-color: #C65D3B; animation: v2aPushSpin .7s linear infinite; }
+  /* 켜짐: 테라코타 채움 + 흰 글자 + 흰 점 + 토스트 — 한눈에 바뀐 게 보인다 */
+  .v2a-push-btn.on { border-color: #A4452A; background: linear-gradient(180deg, #D0693F 0%, #B4502F 100%); color: #FFFFFF; box-shadow: 0 8px 16px -10px rgba(180, 80, 47, .85), inset 0 1px 0 rgba(255, 255, 255, .28); }
+  .v2a-push-btn.on::before { background: #FFFFFF; box-shadow: 0 0 0 3px rgba(255, 255, 255, .22); }
   .v2a-push-hint, .v2a-push-note { margin: 0; font-size: 10.5px; font-weight: 600; letter-spacing: -0.1px; line-height: 1.4; color: #7A8494; text-align: right; word-break: keep-all; }
   .v2a-push-note { color: #9A3E24; font-weight: 700; }
+  .v2a-push-note.to-ok { color: #2F7A52; }
 
   /* ── 46행: 부동산 뉴스 전용 화면 (dist/news.json · 매일 08:20 KST 자동 수집) ── */
   body.v2a-on[data-v2a-view="news"] #v2aSub { display: block; }
@@ -14015,6 +14156,8 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
   .fs-share-btn{{flex:0 0 auto;border:1px solid rgba(56,189,248,0.5);background:rgba(56,189,248,0.14);color:#38BDF8;font-size:12px;font-weight:900;padding:6px 9px;border-radius:9px;cursor:pointer;white-space:nowrap;}}
   .app-toast{{position:fixed;left:50%;bottom:74px;transform:translate(-50%,16px);max-width:min(420px,calc(100vw - 28px));background:#0B101E;color:#F8FAFC;border:1px solid rgba(251,191,36,0.6);border-radius:14px;padding:12px 16px;font-size:13.5px;font-weight:800;line-height:1.45;box-shadow:0 10px 30px rgba(0,0,0,0.5);z-index:95;opacity:0;pointer-events:none;transition:opacity .22s ease,transform .22s ease;text-align:center;word-break:keep-all;}}
   .app-toast.show{{opacity:1;transform:translate(-50%,0);}}
+  /* 47행: 알림 실패 안내 토스트 — 빨강/주황 테두리(성공 토스트는 기본 골드 테두리 그대로) */
+  .app-toast.is-err{{border-color:rgba(224,122,84,0.85);color:#FFE4D6;}}
 
   /* 건의하기 모달 (딥 네이비 바텀시트) */
   .b-tab-fb {{ color:#94A3B8; }}
