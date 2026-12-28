@@ -5814,9 +5814,11 @@ function v2aRenderChanges() {
      · 알림 권한이 차단돼 있어요 · 브라우저 사이트 설정에서 알림을 허용해 주세요
      · 알림 권한 허용을 눌러야 켤 수 있어요  (권한 팝업을 닫았을 때)
      · 서버 저장에 실패했어요 (503)  ·  알림 구독에 실패했어요 (AbortError)  ·  알림 서비스를 불러오지 못했어요
-     · 홈 화면에 앱 추가 후 켤 수 있어요 (iOS Safari 미설치) · 홈 화면에 앱을 추가한 브라우저에서 알림을 켤 수 있어요 */
+     · 홈 화면에 앱 추가 후 켤 수 있어요 (iOS Safari 미설치) · 홈 화면에 앱을 추가한 브라우저에서 알림을 켤 수 있어요
+   · 응답 지연: 단계별 타임아웃(sw 8초 · getsub 5초 · subscribe 10초 · 서버 저장 10초) + 20초 강제 워치독이
+     어느 단계에서 멈춰도 '설정 중...' 잠김을 반드시 풀고 지금 단계(phase)를 1줄로 알린다 */
 var V2A_PUSH = {
-  ready: false, loading: false, busy: false,
+  ready: false, loading: false, busy: false, runId: 0,
   mode: "checking", // checking | supported | unsupported | unconfigured | denied | sw_error
   subscribed: false, configured: false, publicKey: "", note: "", noteKind: "", reg: null, sub: null
 };
@@ -5827,7 +5829,11 @@ var V2A_PUSH_NOTE = {
   unconfigured: "알림 준비 중이에요",
   sw_error: "알림 서비스를 불러오지 못했어요 · 잠시 후 다시 시도해 주세요",
   dismissed: "알림 권한 허용을 눌러야 켤 수 있어요",
-  checking: "알림을 준비하고 있어요 · 잠시 후 다시 눌러 주세요"
+  checking: "알림을 준비하고 있어요 · 잠시 후 다시 눌러 주세요",
+  sw_timeout: "서비스워커 준비가 늦어졌어요 · 새로고침 후 다시 눌러 주세요",
+  sub_timeout: "브라우저 알림 서버 응답이 지연돼요 (push) · 다시 눌러 주세요",
+  api_timeout: "서버 저장 응답이 늦어졌어요 · 다시 눌러 주세요",
+  perm_watchdog: "알림 권한 응답을 기다리다 멈췄어요 (perm) · 다시 눌러 주세요"
 };
 function v2aPushEl(id) { try { return document.getElementById(id); } catch (e) { return null; } }
 function v2aPushIosInstallNeeded() {
@@ -5840,13 +5846,45 @@ function v2aPushSupportedEnv() {
   try { if (typeof isInAppBrowser === "function" && isInAppBrowser()) return false; } catch (e) {}
   return true;
 }
-function v2aPushTimeout(promise, ms) {
+function v2aPushTimeout(promise, ms, code) {
   return new Promise(function (resolve, reject) {
     var done = false;
-    var t = setTimeout(function () { if (!done) { done = true; reject(new Error("timeout")); } }, ms);
+    var t = setTimeout(function () {
+      if (!done) {
+        done = true;
+        var e = new Error(code || "timeout");
+        e.code = code || "timeout";
+        reject(e);
+      }
+    }, ms);
     Promise.resolve(promise).then(function (v) { if (!done) { done = true; clearTimeout(t); resolve(v); } },
       function (e) { if (!done) { done = true; clearTimeout(t); reject(e); } });
   });
+}
+function v2aPushAbort() {
+  try { if (typeof AbortController === "function") return new AbortController(); } catch (e) {}
+  return null;
+}
+function v2aPushErrName(err) {
+  if (!err) return "error";
+  if (err.code) return String(err.code);
+  var nm = err.name ? String(err.name) : "";
+  if (nm && nm !== "Error") return nm;
+  if (err.message) return String(err.message);
+  return nm || "error";
+}
+function v2aPushErrMsg(phase, err) {
+  var code = (err && err.code) ? String(err.code) : "";
+  if (code === "sw_timeout") return V2A_PUSH_NOTE.sw_timeout;
+  if (code === "sub_timeout") return V2A_PUSH_NOTE.sub_timeout;
+  if (code === "api_timeout") return V2A_PUSH_NOTE.api_timeout;
+  if (err && err.pushCode) return "서버 저장에 실패했어요 (" + err.pushCode + ")";
+  if (err && err.message === "no_keys") return "알림 구독 정보를 읽지 못했어요 (no_keys)";
+  var nm = v2aPushErrName(err);
+  if (phase === "save") return "서버 저장에 실패했어요 (save / " + nm + ")";
+  if (phase === "sw") return "서비스워커 준비에 실패했어요 (sw / " + nm + ")";
+  if (phase === "perm") return "알림 설정을 준비하지 못했어요 (perm / " + nm + ")";
+  return "알림 구독에 실패했어요 (sub / " + nm + ")";
 }
 function v2aPushUrlB64ToU8(b64) {
   var s = String(b64 || "").replace(/-/g, "+").replace(/_/g, "/");
@@ -6033,73 +6071,103 @@ function v2aPushToggle() {
   }
   if (st.subscribed) { v2aPushOff(); return; }
   st.busy = true; st.note = ""; st.noteKind = ""; v2aPushRender();
+  var runId = (st.runId = (st.runId || 0) + 1);
   var createdSub = null;
   var phase = "perm";
+  var finished = false;
+  function isStale() { return finished || st.runId !== runId; }
+  function finish(msg, kind, toastMsg) {
+    if (finished) return false;
+    finished = true;
+    try { clearTimeout(hardT); } catch (e0) {}
+    st.busy = false;
+    if (msg !== undefined && msg !== null) { st.note = msg; st.noteKind = kind || ""; }
+    v2aPushRender();
+    if (toastMsg) v2aPushToast(toastMsg, kind === "err");
+    return true;
+  }
+  function watchdogMsg() {
+    if (phase === "sw") return V2A_PUSH_NOTE.sw_timeout;
+    if (phase === "sub") return V2A_PUSH_NOTE.sub_timeout;
+    if (phase === "save") return V2A_PUSH_NOTE.api_timeout;
+    return V2A_PUSH_NOTE.perm_watchdog;
+  }
+  // 20초 강제 안전망 — 어느 단계에서든 응답이 없으면 '설정 중...' 잠김을 반드시 풀고 현재 phase를 알린다.
+  var hardT = setTimeout(function () {
+    if (isStale()) return;
+    var wmsg = watchdogMsg();
+    st.sub = null; st.subscribed = false;
+    finish(wmsg, "err", wmsg);
+    try { if (createdSub && typeof createdSub.unsubscribe === "function") { Promise.resolve(createdSub.unsubscribe()).catch(function () {}); } } catch (e1) {}
+  }, 20000);
   var permReq = null;
   try { permReq = Notification.requestPermission(); } catch (e) { permReq = null; }
   Promise.resolve(permReq).then(function (perm) {
+    if (isStale()) return null;
     if (perm !== "granted") {
-      st.busy = false;
       st.subscribed = false;
       if (perm === "denied") {
-        st.mode = "denied"; st.note = V2A_PUSH_NOTE.denied;
+        st.mode = "denied";
+        finish(V2A_PUSH_NOTE.denied, "err", V2A_PUSH_NOTE.denied);
       } else {
-        st.note = V2A_PUSH_NOTE.dismissed;
+        finish(V2A_PUSH_NOTE.dismissed, "err", V2A_PUSH_NOTE.dismissed);
       }
-      st.noteKind = "err";
-      v2aPushRender();
-      v2aPushToast(st.note, true);
       return null;
     }
     var keyArr = v2aPushUrlB64ToU8(st.publicKey);
     var regP = st.reg ? Promise.resolve(st.reg) : navigator.serviceWorker.ready;
-    phase = "sub";
-    return regP.then(function (reg) {
+    phase = "sw";
+    return v2aPushTimeout(regP, 8000, "sw_timeout").then(function (reg) {
+      if (isStale()) return null;
       st.reg = reg;
-      return reg.pushManager.getSubscription().then(function (existing) {
+      phase = "sub";
+      var getP;
+      try { getP = reg.pushManager.getSubscription(); } catch (eGet) { getP = Promise.reject(eGet); }
+      return v2aPushTimeout(getP, 5000, "getsub_timeout").then(function (existing) {
+        if (isStale()) return null;
         if (existing) return existing;
-        return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyArr });
+        var subP;
+        try { subP = reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyArr }); } catch (eSub) { subP = Promise.reject(eSub); }
+        return v2aPushTimeout(subP, 10000, "sub_timeout");
       });
     }).then(function (sub) {
+      if (isStale() || !sub) return null;
       createdSub = sub;
       var keys = v2aPushSubKeys(sub);
       if (!keys) throw new Error("no_keys");
       phase = "save";
-      return fetch("/api/push/subscribe", {
+      var ctrl = v2aPushAbort();
+      var opts = {
         method: "POST", credentials: "same-origin",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ endpoint: sub.endpoint, keys: keys })
-      }).then(function (res) {
+      };
+      if (ctrl) opts.signal = ctrl.signal;
+      return v2aPushTimeout(fetch("/api/push/subscribe", opts), 10000, "api_timeout").then(function (res) {
+        if (isStale()) return null;
         if (!res || !res.ok) {
           var eSave = new Error("save_failed");
           eSave.pushCode = (res && res.status) ? String(res.status) : "error";
           throw eSave;
         }
-        st.sub = sub; st.subscribed = true; st.busy = false;
-        st.note = "오늘의 변동 알림을 켰어요 · 새 변동이 생긴 날 아침에만 보내요";
-        st.noteKind = "ok";
-        v2aPushRender();
+        st.sub = sub; st.subscribed = true;
+        finish("오늘의 변동 알림을 켰어요 · 새 변동이 생긴 날 아침에만 보내요", "ok", null);
         v2aPushToast("오늘의 변동 알림을 켰어요", false);
+      }).catch(function (eSaveErr) {
+        try { if (ctrl) ctrl.abort(); } catch (eAbort) {}
+        throw eSaveErr;
       });
     }).catch(function (err) {
-      st.busy = false; st.sub = null; st.subscribed = false;
-      var msg;
-      if (err && err.pushCode) msg = "서버 저장에 실패했어요 (" + err.pushCode + ")";
-      else if (phase === "save") msg = "서버 저장에 실패했어요 (네트워크)";
-      else if (err && err.message === "no_keys") msg = "알림 구독 정보를 읽지 못했어요 (no_keys)";
-      else {
-        var nm = (err && (err.name || err.message)) ? String(err.name || err.message) : "error";
-        msg = "알림 구독에 실패했어요 (" + nm + ")";
-      }
-      st.note = msg; st.noteKind = "err";
-      v2aPushRender();
-      v2aPushToast(msg, true);
+      if (isStale()) return;
+      st.sub = null; st.subscribed = false;
+      var emsg = v2aPushErrMsg(phase, err);
+      finish(emsg, "err", emsg);
       try { if (createdSub && typeof createdSub.unsubscribe === "function") { Promise.resolve(createdSub.unsubscribe()).catch(function () {}); } } catch (e) {}
     });
-  }).catch(function () {
-    st.busy = false; st.note = "알림을 켜지 못했어요 · 잠시 후 다시 시도해 주세요"; st.noteKind = "err";
-    v2aPushRender();
-    v2aPushToast(st.note, true);
+  }).catch(function (err) {
+    if (isStale()) return;
+    var emsg2 = v2aPushErrMsg(phase, err);
+    finish(emsg2, "err", emsg2);
   });
 }
 function v2aPushOff() {
@@ -6114,14 +6182,19 @@ function v2aPushOff() {
   }
   var unsub = Promise.resolve(true);
   try { if (sub && typeof sub.unsubscribe === "function") unsub = Promise.resolve(sub.unsubscribe()).catch(function () { return false; }); } catch (e) {}
-  unsub.then(function () {
+  v2aPushTimeout(unsub, 5000, "unsub_timeout").catch(function () { return false; }).then(function () {
     if (!endpoint || typeof fetch !== "function") { done("변동 알림을 껐어요."); return null; }
-    return fetch("/api/push/subscribe", {
+    var ctrl = v2aPushAbort();
+    var opts = {
       method: "DELETE", credentials: "same-origin",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ endpoint: endpoint })
-    }).then(function () { done("변동 알림을 껐어요."); })
-      .catch(function () { done("변동 알림을 껐어요."); });
+    };
+    if (ctrl) opts.signal = ctrl.signal;
+    var fp;
+    try { fp = fetch("/api/push/subscribe", opts); } catch (eF) { done("변동 알림을 껐어요."); return null; }
+    return v2aPushTimeout(fp, 10000, "api_timeout").then(function () { done("변동 알림을 껐어요."); })
+      .catch(function () { try { if (ctrl) ctrl.abort(); } catch (eA) {} done("변동 알림을 껐어요."); });
   });
 }
 

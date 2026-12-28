@@ -1368,8 +1368,20 @@ var __out = { fetch: [], permCalls: 0, unsubCalls: 0, subCalls: 0, regCalls: 0, 
 var window = {};
 var navigator = {};
 function showAppToast(msg, kind) { __out.toasts.push({ msg: String(msg || ""), kind: kind || "" }); }
-function setTimeout(fn, ms) { return 0; }
-function clearTimeout(t) {}
+var __aborts = [];
+function AbortController() { this.aborted = false; this.signal = { aborted: false }; __aborts.push(this); }
+AbortController.prototype.abort = function () { if (!this.aborted) { this.aborted = true; this.signal.aborted = true; __out.abortCalls = (__out.abortCalls || 0) + 1; } };
+var __timers = [], __timerSeq = 1;
+function setTimeout(fn, ms) { var id = __timerSeq++; __timers.push({ id: id, fn: fn, ms: ms, cleared: false, fired: false }); return id; }
+function clearTimeout(t) { for (var i = 0; i < __timers.length; i++) { if (__timers[i].id === t) __timers[i].cleared = true; } }
+function __pendingTimerMs() { var a = []; for (var i = 0; i < __timers.length; i++) { var x = __timers[i]; if (!x.cleared && !x.fired) a.push(x.ms); } return a; }
+function __fireTimerMs(ms) {
+  var due = [];
+  for (var i = 0; i < __timers.length; i++) { var x = __timers[i]; if (!x.cleared && !x.fired && x.ms === ms) due.push(x); }
+  for (var j = 0; j < due.length; j++) due[j].fired = true;
+  for (var k = 0; k < due.length; k++) due[k].fn();
+  return due.length;
+}
 var __B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 function btoa(bin) {
   bin = String(bin);
@@ -1408,8 +1420,9 @@ function isStandaloneApp() { return !!__cfg.standalone; }
 function isInAppBrowser() { return !!__cfg.inApp; }
 var __fetchResponses = {};
 function fetch(url, init) {
-  __out.fetch.push({ url: url, method: (init && init.method) || "GET", body: (init && init.body) || "" });
+  __out.fetch.push({ url: url, method: (init && init.method) || "GET", body: (init && init.body) || "", hasSignal: !!(init && init.signal) });
   var r = __fetchResponses[url] || { status: 200, body: {} };
+  if (r && r.hang) return new Promise(function () {});
   var st = r.status || 200, bd = r.body || {};
   return Promise.resolve({ ok: st >= 200 && st < 300, status: st, json: function () { return Promise.resolve(bd); } });
 }
@@ -1443,7 +1456,12 @@ if (__cfg.hasSW) {
       subscribe: function (opts) {
         __out.subCalls++;
         __out.subscribeOpts = { userVisibleOnly: opts.userVisibleOnly, keyLen: opts.applicationServerKey && opts.applicationServerKey.length };
-        if (__cfg.subscribeThrows) return Promise.reject(new Error("denied"));
+        if (__cfg.subscribeHang) return new Promise(function () {});
+        if (__cfg.subscribeThrows) {
+          var eSub = new Error(__cfg.subscribeErrorMessage || "denied");
+          if (__cfg.subscribeErrorName) eSub.name = __cfg.subscribeErrorName;
+          return Promise.reject(eSub);
+        }
         __sub = __makeSub();
         return Promise.resolve(__sub);
       }
@@ -1477,7 +1495,7 @@ def run_push_ui(cfg, responses, body_js):
         for _ in range(3000):
             if not ctx.execute_pending_job():
                 break
-    out = ctx.eval("JSON.stringify({ out: __out, state: { mode: V2A_PUSH.mode, subscribed: V2A_PUSH.subscribed, note: V2A_PUSH.note, noteKind: V2A_PUSH.noteKind, busy: V2A_PUSH.busy }, box: __els['v2aPushBox'] || null, btn: __els['v2aPushBtn'] ? { hidden: __els['v2aPushBtn'].hidden, text: __els['v2aPushBtn'].textContent, disabled: __els['v2aPushBtn'].disabled, attrs: __els['v2aPushBtn'].attrs, cls: __els['v2aPushBtn'].classList.contains('on'), busyCls: __els['v2aPushBtn'].classList.contains('is-busy') } : null, pill: __els['v2aPushPill'] ? { text: (__els['v2aPushPillLb'] || {}).textContent, attrs: __els['v2aPushPill'].attrs, disabled: __els['v2aPushPill'].disabled, on: __els['v2aPushPill'].classList.contains('on'), busyCls: __els['v2aPushPill'].classList.contains('is-busy'), offCls: __els['v2aPushPill'].classList.contains('is-off') } : null, hint: __els['v2aPushHint'] ? { hidden: __els['v2aPushHint'].hidden } : null, noteEl: __els['v2aPushNote'] ? { hidden: __els['v2aPushNote'].hidden, text: __els['v2aPushNote'].textContent, okCls: __els['v2aPushNote'].classList.contains('to-ok') } : null })")
+    out = ctx.eval("JSON.stringify({ out: __out, state: { mode: V2A_PUSH.mode, subscribed: V2A_PUSH.subscribed, note: V2A_PUSH.note, noteKind: V2A_PUSH.noteKind, busy: V2A_PUSH.busy }, box: __els['v2aPushBox'] || null, btn: __els['v2aPushBtn'] ? { hidden: __els['v2aPushBtn'].hidden, text: __els['v2aPushBtn'].textContent, disabled: __els['v2aPushBtn'].disabled, attrs: __els['v2aPushBtn'].attrs, cls: __els['v2aPushBtn'].classList.contains('on'), busyCls: __els['v2aPushBtn'].classList.contains('is-busy') } : null, pill: __els['v2aPushPill'] ? { text: (__els['v2aPushPillLb'] || {}).textContent, attrs: __els['v2aPushPill'].attrs, disabled: __els['v2aPushPill'].disabled, on: __els['v2aPushPill'].classList.contains('on'), busyCls: __els['v2aPushPill'].classList.contains('is-busy'), offCls: __els['v2aPushPill'].classList.contains('is-off') } : null, hint: __els['v2aPushHint'] ? { hidden: __els['v2aPushHint'].hidden } : null, noteEl: __els['v2aPushNote'] ? { hidden: __els['v2aPushNote'].hidden, text: __els['v2aPushNote'].textContent, okCls: __els['v2aPushNote'].classList.contains('to-ok') } : null, pendingTimers: __pendingTimerMs() })")
     return json.loads(out)
 
 
@@ -1757,6 +1775,150 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertFalse(res["btn"]["hidden"])
         self.assertEqual(res["btn"]["text"], "변동 알림 받기")
         self.assertEqual(res["out"]["permCalls"], 0)  # 재초기화만 — 권한 요청은 클릭 때만
+
+    # ── 타임아웃 워치독: 어느 단계가 멈춰도 '설정 중...' 잠김 0 · 정확한 이유 표시 ──────
+    MSG_SW_TIMEOUT = "서비스워커 준비가 늦어졌어요 · 새로고침 후 다시 눌러 주세요"
+    MSG_SUB_TIMEOUT = "브라우저 알림 서버 응답이 지연돼요 (push) · 다시 눌러 주세요"
+    MSG_API_TIMEOUT = "서버 저장 응답이 늦어졌어요 · 다시 눌러 주세요"
+    MSG_PERM_WATCHDOG = "알림 권한 응답을 기다리다 멈췄어요 (perm) · 다시 눌러 주세요"
+
+    def test_subscribe_timeout_releases_busy_and_shows_exact_message(self):
+        cfg = self._cfg(subscribeHang=True)
+        res = run_push_ui(cfg, self._responses(), ["v2aPushInit();", "v2aPushToggle();"])
+        self.assertTrue(res["state"]["busy"])
+        self.assertEqual(res["out"]["subCalls"], 1)
+        # subscribe 대기(10초) + 강제 안전망(20초) 타이머가 걸려 있다
+        self.assertEqual(sorted(res["pendingTimers"]), [10000, 20000])
+        res2 = run_push_ui(cfg, self._responses(), ["v2aPushInit();", "v2aPushToggle();", "__fireTimerMs(10000);"])
+        self.assertFalse(res2["state"]["busy"])
+        self.assertEqual(res2["state"]["note"], self.MSG_SUB_TIMEOUT)
+        self.assertEqual(res2["state"]["noteKind"], "err")
+        self.assertEqual(res2["noteEl"]["text"], self.MSG_SUB_TIMEOUT)
+        self.assertEqual(res2["out"]["toasts"][-1], {"msg": self.MSG_SUB_TIMEOUT, "kind": "err"})
+        self.assertFalse(res2["state"]["subscribed"])
+        self.assertEqual(res2["btn"]["text"], "변동 알림 받기")
+        self.assertFalse(res2["btn"]["disabled"])
+        self.assertFalse(res2["btn"]["busyCls"])
+        self.assertEqual(res2["pill"]["text"], "알림")
+        self.assertFalse(res2["pill"]["busyCls"])
+        self.assertFalse(res2["pill"]["disabled"])
+        self.assertEqual(res2["pendingTimers"], [])  # 워치독까지 정리됨
+
+    def test_api_timeout_aborts_rolls_back_and_releases_busy(self):
+        cfg = self._cfg()
+        responses = self._responses()
+        responses["/api/push/subscribe"] = {"hang": True}
+        res = run_push_ui(cfg, responses, ["v2aPushInit();", "v2aPushToggle();"])
+        self.assertTrue(res["state"]["busy"])
+        self.assertEqual(sorted(res["pendingTimers"]), [10000, 20000])
+        res2 = run_push_ui(cfg, responses, ["v2aPushInit();", "v2aPushToggle();", "__fireTimerMs(10000);"])
+        self.assertFalse(res2["state"]["busy"])
+        self.assertEqual(res2["state"]["note"], self.MSG_API_TIMEOUT)
+        self.assertEqual(res2["state"]["noteKind"], "err")
+        self.assertEqual(res2["noteEl"]["text"], self.MSG_API_TIMEOUT)
+        self.assertEqual(res2["out"]["toasts"][-1], {"msg": self.MSG_API_TIMEOUT, "kind": "err"})
+        self.assertFalse(res2["state"]["subscribed"])
+        self.assertEqual(res2["out"]["unsubCalls"], 1)  # 방금 만든 구독 롤백
+        posts = [f for f in res2["out"]["fetch"] if f["url"] == "/api/push/subscribe" and f["method"] == "POST"]
+        self.assertEqual(len(posts), 1)
+        self.assertTrue(posts[0]["hasSignal"])  # AbortController signal을 넘긴다
+        self.assertGreaterEqual(res2["out"].get("abortCalls", 0), 1)  # 타임아웃 시 요청 중단
+        self.assertEqual(res2["pill"]["text"], "알림")
+        self.assertFalse(res2["pill"]["busyCls"])
+        self.assertEqual(res2["pendingTimers"], [])
+
+    def test_sw_timeout_releases_busy_and_shows_exact_message(self):
+        cfg = self._cfg()
+        res = run_push_ui(cfg, self._responses(), [
+            "v2aPushInit();",
+            "V2A_PUSH.reg = null; navigator.serviceWorker.ready = new Promise(function () {}); v2aPushToggle();",
+            "__fireTimerMs(8000);",
+        ])
+        self.assertFalse(res["state"]["busy"])
+        self.assertEqual(res["state"]["note"], self.MSG_SW_TIMEOUT)
+        self.assertEqual(res["state"]["noteKind"], "err")
+        self.assertEqual(res["noteEl"]["text"], self.MSG_SW_TIMEOUT)
+        self.assertEqual(res["out"]["toasts"][-1], {"msg": self.MSG_SW_TIMEOUT, "kind": "err"})
+        self.assertEqual(res["out"]["subCalls"], 0)
+        self.assertEqual(res["pill"]["text"], "알림")
+        self.assertFalse(res["pill"]["busyCls"])
+        self.assertEqual(res["pendingTimers"], [])
+
+    def test_hard_watchdog_20s_releases_busy_during_permission_popup(self):
+        cfg = self._cfg(permPending=True)
+        res = run_push_ui(cfg, self._responses(), ["v2aPushInit();", "v2aPushToggle();"])
+        self.assertTrue(res["state"]["busy"])
+        self.assertEqual(res["pendingTimers"], [20000])  # 20초 강제 안전망
+        res2 = run_push_ui(cfg, self._responses(), ["v2aPushInit();", "v2aPushToggle();", "__fireTimerMs(20000);"])
+        self.assertFalse(res2["state"]["busy"])
+        self.assertEqual(res2["state"]["note"], self.MSG_PERM_WATCHDOG)
+        self.assertEqual(res2["state"]["noteKind"], "err")
+        self.assertEqual(res2["noteEl"]["text"], self.MSG_PERM_WATCHDOG)
+        self.assertEqual(res2["out"]["toasts"][-1], {"msg": self.MSG_PERM_WATCHDOG, "kind": "err"})
+        self.assertEqual(res2["btn"]["text"], "변동 알림 받기")
+        self.assertFalse(res2["btn"]["disabled"])
+        self.assertEqual(res2["pill"]["text"], "알림")
+        self.assertFalse(res2["pill"]["disabled"])
+        self.assertEqual(res2["pendingTimers"], [])
+        # 워치독으로 풀린 뒤 다시 누르면 정상 진행(영구 잠김 0)
+        res3 = run_push_ui(cfg, self._responses(), [
+            "v2aPushInit();",
+            "v2aPushToggle();",
+            "__fireTimerMs(20000);",
+            "Notification.requestPermission = function () { __out.permCalls++; Notification.permission = 'granted'; return Promise.resolve('granted'); };",
+            "v2aPushToggle();",
+        ])
+        self.assertTrue(res3["state"]["subscribed"])
+        self.assertFalse(res3["state"]["busy"])
+        self.assertEqual(res3["pill"]["text"], "알림 켜짐")
+        self.assertEqual(res3["out"]["toasts"][-1], {"msg": "오늘의 변동 알림을 켰어요", "kind": ""})
+        self.assertEqual(res3["pendingTimers"], [])
+
+    def test_getsub_timeout_shows_phase_and_code(self):
+        cfg = self._cfg()
+        res = run_push_ui(cfg, self._responses(), [
+            "v2aPushInit();",
+            "V2A_PUSH.reg.pushManager.getSubscription = function () { return new Promise(function () {}); }; v2aPushToggle();",
+            "__fireTimerMs(5000);",
+        ])
+        self.assertFalse(res["state"]["busy"])
+        self.assertEqual(res["state"]["note"], "알림 구독에 실패했어요 (sub / getsub_timeout)")
+        self.assertEqual(res["out"]["toasts"][-1], {"msg": "알림 구독에 실패했어요 (sub / getsub_timeout)", "kind": "err"})
+        self.assertEqual(res["out"]["subCalls"], 0)
+        self.assertEqual(res["pendingTimers"], [])
+
+    def test_generic_error_includes_phase_and_error_name(self):
+        cfg = self._cfg(subscribeThrows=True, subscribeErrorName="AbortError")
+        res = run_push_ui(cfg, self._responses(), ["v2aPushInit();", "v2aPushToggle();"])
+        self.assertFalse(res["state"]["busy"])
+        self.assertEqual(res["state"]["note"], "알림 구독에 실패했어요 (sub / AbortError)")
+        self.assertEqual(res["out"]["toasts"][-1], {"msg": "알림 구독에 실패했어요 (sub / AbortError)", "kind": "err"})
+        self.assertEqual(res["pill"]["text"], "알림")
+        self.assertEqual(res["pendingTimers"], [])
+
+    def test_toggle_off_delete_timeout_releases_busy(self):
+        cfg = self._cfg(existingSub=True)
+        responses = self._responses()
+        responses["/api/push/subscribe"] = {"hang": True}
+        res = run_push_ui(cfg, responses, ["v2aPushInit();", "v2aPushToggle();"])
+        self.assertTrue(res["state"]["busy"])
+        self.assertEqual(res["pendingTimers"], [10000])
+        res2 = run_push_ui(cfg, responses, ["v2aPushInit();", "v2aPushToggle();", "__fireTimerMs(10000);"])
+        self.assertFalse(res2["state"]["busy"])
+        self.assertFalse(res2["state"]["subscribed"])
+        self.assertEqual(res2["noteEl"]["text"], "변동 알림을 껐어요.")
+        self.assertGreaterEqual(res2["out"].get("abortCalls", 0), 1)
+        self.assertEqual(res2["pill"]["text"], "알림")
+        self.assertEqual(res2["pendingTimers"], [])
+
+    def test_successful_toggle_clears_watchdog_and_timeout_timers(self):
+        cfg = self._cfg()
+        res = run_push_ui(cfg, self._responses(), ["v2aPushInit();", "v2aPushToggle();"])
+        self.assertTrue(res["state"]["subscribed"])
+        self.assertFalse(res["state"]["busy"])
+        self.assertEqual(res["pendingTimers"], [])
+        posts = [f for f in res["out"]["fetch"] if f["url"] == "/api/push/subscribe" and f["method"] == "POST"]
+        self.assertTrue(posts[0]["hasSignal"])
 
 
 # ── Python 스크립트: send_daily_push.py · generate_vapid_keys.py ─────────────
