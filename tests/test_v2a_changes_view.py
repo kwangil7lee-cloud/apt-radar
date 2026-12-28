@@ -4,7 +4,7 @@
 
 - 정적: dist/index.html · dist/app.js · build_site.py
   * #v2aHome 안에 작은 '오늘의 변동' 칩(#v2aChgChip, 높이 32px) — 1회성 업데이트 칩과 다른 줄, 히어로 위
-  * 첫 방문 문구 '매일 08:30 갱신 · 시세 변동 보기' / 재방문 문구는 JS가 저장 스냅샷 비교 결과로 채운다
+  * 첫 방문 문구 '매일 08:30 시세 갱신' / 재방문 문구는 JS가 저장 스냅샷 비교 결과로 채운다
   * 전용 화면 #v2aViewChanges + body[data-v2a-view="changes"] 상태 머신 CSS · 공통 ← 홈 상단 바(#v2aSubBar) 재사용
   * 새 CSS 클래스 충돌 없음 · 새 코드에 이모지/별표 없음
 - 런타임(quickjs): 실제 V2A 코드 + 실제 fmtDeltaMan/reasonForChange 로
@@ -87,11 +87,13 @@ class V2AChangesStaticTest(unittest.TestCase):
         self.assertLess(home.index('id="v2aChgChip"'), home.index('class="v2a-hero v2a-hero-first"'))
         self.assertLess(home.index('id="v2aChgChip"'), home.index('class="v2a-hero v2a-hero-return"'))
         # 첫 방문은 정직한 안내 문구(거짓 숫자 없음), 재방문 문구는 JS 가 실제 변동으로 채운다
-        self.assertIn('class="v2a-tday-t v2a-only-first">매일 08:30 갱신 · 시세 변동 보기</span>', home)
+        self.assertIn('class="v2a-tday-t v2a-only-first">매일 08:30 시세 갱신</span>', home)
         self.assertIn('class="v2a-tday-t v2a-only-return" id="v2aChgRetTxt"', home)
         self.assertIn('<span class="v2a-tday-k">오늘의 변동</span>', home)
-        # 컴팩트 32px 칩
-        self.assertIn(".v2a-tday { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px;", self.html)
+        # 컴팩트 32px 한 줄 칩 — 줄(.v2a-tdayrow) 안에서 칩은 남는 폭, 오른쪽 끝 [알림] 알약은 32px 고정(높이 증가 0)
+        self.assertIn(".v2a-tdayrow { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 4px; }", self.html)
+        self.assertIn(".v2a-tday { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; height: 32px;", self.html)
+        self.assertIn(".v2a-tpush { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 32px;", self.html)
         self.assertIn(".v2a-tday-t { flex: 1 1 auto; min-width: 0; font-size: 11px; font-weight: 700;", self.html)
 
     def test_changes_view_section_and_state_machine_css(self):
@@ -171,7 +173,7 @@ class V2AChangesStaticTest(unittest.TestCase):
              "mgmt": 60, "remain": 261, "pct": 38, "note": "x"}
         home = bs.build_v2a_home_html(12345, t)
         self.assertIn('id="v2aChgChip"', home)
-        self.assertIn("매일 08:30 갱신 · 시세 변동 보기", home)
+        self.assertIn("매일 08:30 시세 갱신", home)
         views = bs.build_v2a_views_html(12345)
         self.assertIn('id="v2aViewChanges"', views)
         self.assertIn('id="v2aChangesBody"', views)

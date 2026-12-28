@@ -31,6 +31,7 @@ import { buildPushRequest, isValidVapidPublicKey, isValidVapidPrivateKey } from 
 
 const PREFIX = "push:sub:";
 const LAST_KEY = "push:last";
+const COUNT_KEY = "push:count";
 const SITE_ORIGIN = "https://apt-radar-5gh.pages.dev";
 const MAX_PAGES = 10;
 const PAGE_SIZE = 1000;
@@ -264,6 +265,13 @@ export async function onRequestPost({ request, env }) {
     try {
       await kv.delete(delKeys[i]);
     } catch (e) { /* 삭제 실패한 만료 구독은 다음 발송에서 다시 시도한다 */ }
+  }
+  // 만료 구독을 지운 만큼 즉시 카운터(push:count, subscribe.js 가 함께 갱신)도 줄인다.
+  if (delKeys.length > 0) {
+    try {
+      const curCount = parseInt((await kv.get(COUNT_KEY)) || "0", 10) || 0;
+      await kv.put(COUNT_KEY, String(Math.max(0, curCount - delKeys.length)));
+    } catch (e) { /* 카운터 실패는 발송 결과에 영향을 주지 않는다 */ }
   }
 
   summary.nextSkip = skip + batch.length - summary.removed;
