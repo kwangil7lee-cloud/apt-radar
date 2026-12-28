@@ -252,15 +252,15 @@ class WebPushStaticTest(unittest.TestCase):
         # 같은 줄 안에서 칩 오른쪽(뒤)에 알약이 온다
         self.assertLess(row.index('id="v2aChgChip"'), row.index('id="v2aPushPill"'))
         self.assertIn('id="v2aPushPillLb">알림</span>', row)
-        # 실제 권한 요청 호출은 버튼 클릭(v2aPushToggle) 안 한 곳뿐 — 자동 팝업 없음
-        self.assertEqual(self.app.count("Notification.requestPermission()"), 1)
+        # 실제 권한 요청 호출은 버튼 클릭(v2aPushToggle) 안 한 곳뿐 — 자동 팝업 없음 (콜백 인자를 받는 한 번의 호출)
+        self.assertEqual(self.app.count("Notification.requestPermission("), 1)
 
     def test_request_permission_only_inside_toggle_click(self):
         js = self.app
         push_js = js[js.index(V2A_PUSH_START):js.index(V2A_NEWS_START)]
-        self.assertEqual(push_js.count("Notification.requestPermission()"), 1)
+        self.assertEqual(push_js.count("Notification.requestPermission("), 1)
         idx_toggle = push_js.index("function v2aPushToggle()")
-        idx_perm = push_js.index("Notification.requestPermission()")
+        idx_perm = push_js.index("Notification.requestPermission(")
         self.assertGreater(idx_perm, idx_toggle)
         # init 함수에는 권한 요청이 없다(읽기만)
         init_src = push_js[push_js.index("function v2aPushInit("):push_js.index("function v2aPushRefresh()")]
@@ -1710,6 +1710,37 @@ class PushUiRuntimeTest(unittest.TestCase):
         self.assertEqual(res["btn"]["text"], "변동 알림 받기")
         self.assertIn("알림 권한 허용", res["noteEl"]["text"])
         self.assertEqual(res["out"]["toasts"][-1]["msg"], "알림 권한 허용을 눌러야 켤 수 있어요")
+
+    def test_permission_already_granted_skips_request_permission_and_subscribes(self):
+        # 안드로이드 WebAPK·삼성인터넷: 이미 허용(granted)인데 requestPermission 이 멈추는 환경.
+        # granted 면 requestPermission 을 아예 부르지 않고(0회) 바로 구독으로 통과해야 한다.
+        cfg = self._cfg(permission="granted", permPending=True)
+        res = run_push_ui(cfg, self._responses(), ["v2aPushInit();", "v2aPushToggle();"])
+        self.assertEqual(res["out"]["permCalls"], 0)
+        self.assertEqual(res["out"]["subCalls"], 1)
+        self.assertTrue(res["state"]["subscribed"])
+        self.assertFalse(res["state"]["busy"])
+        self.assertEqual(res["btn"]["text"], "알림 켜짐 · 끄기")
+        self.assertEqual(res["pill"]["text"], "알림 켜짐")
+        posts = [f for f in res["out"]["fetch"] if f["url"] == "/api/push/subscribe" and f["method"] == "POST"]
+        self.assertEqual(len(posts), 1)
+        self.assertEqual(res["pendingTimers"], [])
+
+    def test_permission_callback_only_browser_still_subscribes(self):
+        # 구형/특수 브라우저: requestPermission(cb) 콜백만 부르고 Promise 를 돌려주지 않는다.
+        cfg = self._cfg(permission="default")
+        res = run_push_ui(cfg, self._responses(), [
+            "v2aPushInit();",
+            "Notification.requestPermission = function (cb) { __out.permCalls++; Notification.permission = 'granted'; if (typeof cb === 'function') cb('granted'); };",
+            "v2aPushToggle();",
+        ])
+        self.assertEqual(res["out"]["permCalls"], 1)
+        self.assertEqual(res["out"]["subCalls"], 1)
+        self.assertTrue(res["state"]["subscribed"])
+        self.assertFalse(res["state"]["busy"])
+        self.assertEqual(res["btn"]["text"], "알림 켜짐 · 끄기")
+        self.assertEqual(res["out"]["toasts"][-1], {"msg": "오늘의 변동 알림을 켰어요", "kind": ""})
+        self.assertEqual(res["pendingTimers"], [])
 
     def test_save_failure_rolls_back_subscription(self):
         cfg = self._cfg()

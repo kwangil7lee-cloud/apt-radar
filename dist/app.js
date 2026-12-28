@@ -6100,9 +6100,31 @@ function v2aPushToggle() {
     finish(wmsg, "err", wmsg);
     try { if (createdSub && typeof createdSub.unsubscribe === "function") { Promise.resolve(createdSub.unsubscribe()).catch(function () {}); } } catch (e1) {}
   }, 20000);
-  var permReq = null;
-  try { permReq = Notification.requestPermission(); } catch (e) { permReq = null; }
-  Promise.resolve(permReq).then(function (perm) {
+  // 이미 허용(granted)된 상태면 requestPermission 을 부르지 않고 바로 통과한다.
+  // 일부 안드로이드 WebAPK·삼성인터넷은 이미 허용돼 있어도 requestPermission 프러미스가 resolve 되지 않고 멈춘다.
+  var curPerm = "default";
+  try { curPerm = (typeof Notification !== "undefined" && Notification.permission) ? Notification.permission : "default"; } catch (eCur) { curPerm = "default"; }
+  if (curPerm === "denied") {
+    st.mode = "denied"; st.subscribed = false;
+    finish(V2A_PUSH_NOTE.denied, "err", V2A_PUSH_NOTE.denied);
+    return;
+  }
+  var permP;
+  if (curPerm === "granted") {
+    permP = Promise.resolve("granted");
+  } else {
+    // 구형/특수 브라우저는 requestPermission(cb) 콜백만 부르고 Promise 를 돌려주지 않는다 → 콜백·Promise 둘 다 받되 한 번만 처리
+    permP = new Promise(function (resolve) {
+      var settled = false;
+      function done(p) { if (settled) return; settled = true; resolve(p || "default"); }
+      try {
+        var ret = Notification.requestPermission(function (p) { done(p); });
+        if (ret && typeof ret.then === "function") ret.then(done, function () { done("default"); });
+        else if (typeof ret === "string") done(ret);
+      } catch (eReq) { done("default"); }
+    });
+  }
+  permP.then(function (perm) {
     if (isStale()) return null;
     if (perm !== "granted") {
       st.subscribed = false;
