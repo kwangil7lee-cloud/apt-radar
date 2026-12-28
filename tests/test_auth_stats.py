@@ -34,7 +34,10 @@ PRIMARY = "https://apt-radar-5gh.pages.dev"
 ADMIN_TOKEN = "admin-secret-stats-token"
 BASE_URL = PRIMARY + "/api/auth/stats"
 
-BASE_KEYS = {"total", "kakao", "google", "other", "truncated", "pages", "generatedAt"}
+BASE_KEYS = {
+    "total", "kakao", "google", "other", "linked", "linkedKakao", "linkedGoogle",
+    "accounts", "emailIndexed", "truncated", "pages", "generatedAt",
+}
 DETAIL_KEYS = {
     "limit", "capped", "scanned", "nicknameSet", "customNicknameSet",
     "hasSavedCondition", "hasSavedSnapshot", "watchlistCount", "watchlistUsers", "hasImjang",
@@ -274,16 +277,48 @@ class AuthStatsAggregateTest(unittest.TestCase):
         self.assertEqual(body["google"], 2)
         self.assertEqual(body["other"], 1)
         self.assertEqual(body["truncated"], False)
-        self.assertEqual(body["pages"], 1)
+        self.assertEqual(body["pages"], 3)
         self.assertEqual(set(body.keys()), BASE_KEYS)
-        # 목록은 user: 접두사만 본다
-        self.assertEqual(res["calls"]["prefixes"], ["user:"])
+        self.assertEqual(body["linked"], 0)
+        self.assertEqual(body["linkedKakao"], 0)
+        self.assertEqual(body["linkedGoogle"], 0)
+        self.assertEqual(body["accounts"], {"kakao": 3, "google": 2, "other": 1})
+        self.assertEqual(body["emailIndexed"], 0)
+        # 목록은 user: + 계정 통합 키 접두사(auth:link:, auth:email:)만 본다
+        self.assertEqual(res["calls"]["prefixes"], ["user:", "auth:link:", "auth:email:"])
+        self.assertEqual(body["pages"], 3)
+
+    def test_counts_linked_accounts_and_email_index(self):
+        kh = hx(70)
+        gh = hx(71)
+        eh = "ab" * 32
+        seed = {
+            "user:kakao:" + kh: rec(provider="kakao", nickname="카카오닉"),
+            "auth:link:google:" + gh: json.dumps({"v": 1, "userId": "kakao:" + kh, "linkedAt": "2026-12-28T00:00:00.000Z"}),
+            "auth:email:" + eh: json.dumps({"v": 1, "userId": "kakao:" + kh, "linkedProviders": ["kakao", "google"], "accounts": {"kakao": kh, "google": gh}}),
+        }
+        res = run_stats(headers=VALID_HEADERS, seed=seed)
+        self.assertEqual(res["status"], 200)
+        body = res["body"]
+        # 통합된 1명: canonical 레코드는 user:kakao 하나, 제공자 계정은 kakao 1 + google 1
+        self.assertEqual(body["total"], 1)
+        self.assertEqual(body["kakao"], 1)
+        self.assertEqual(body["google"], 0)
+        self.assertEqual(body["linked"], 1)
+        self.assertEqual(body["linkedKakao"], 0)
+        self.assertEqual(body["linkedGoogle"], 1)
+        self.assertEqual(body["accounts"], {"kakao": 1, "google": 1, "other": 0})
+        self.assertEqual(body["emailIndexed"], 1)
+        self.assertEqual(res["calls"]["get"], 0)
+        # 응답 어디에도 hashId·이메일 해시가 없다
+        for needle in [kh, gh, eh]:
+            self.assertNotIn(needle, res["raw"])
 
     def test_default_call_uses_list_only_no_value_get(self):
         res = run_stats(headers=VALID_HEADERS, seed=seed_basic())
         self.assertEqual(res["calls"]["get"], 0)
         self.assertEqual(res["calls"]["put"], 0)
-        self.assertEqual(res["calls"]["list"], 1)
+        self.assertEqual(res["calls"]["list"], 3)  # user: + auth:link: + auth:email:
 
     def test_empty_kv_returns_zero_counts(self):
         res = run_stats(headers=VALID_HEADERS, seed={})
@@ -292,6 +327,9 @@ class AuthStatsAggregateTest(unittest.TestCase):
         self.assertEqual(res["body"]["kakao"], 0)
         self.assertEqual(res["body"]["google"], 0)
         self.assertEqual(res["body"]["other"], 0)
+        self.assertEqual(res["body"]["linked"], 0)
+        self.assertEqual(res["body"]["emailIndexed"], 0)
+        self.assertEqual(res["body"]["accounts"], {"kakao": 0, "google": 0, "other": 0})
         self.assertFalse(res["body"]["truncated"])
 
     def test_list_pagination_follows_cursor_to_the_end(self):
@@ -307,9 +345,9 @@ class AuthStatsAggregateTest(unittest.TestCase):
         self.assertEqual(body["google"], 3)
         self.assertEqual(body["other"], 0)
         self.assertEqual(body["truncated"], False)
-        self.assertEqual(body["pages"], 3)
-        self.assertEqual(res["calls"]["list"], 3)
-        self.assertEqual(res["calls"]["cursors"], [0, 3, 6])
+        self.assertEqual(body["pages"], 5)  # user: 3페이지 + auth:link: 1 + auth:email: 1
+        self.assertEqual(res["calls"]["list"], 5)
+        self.assertEqual(res["calls"]["cursors"], [0, 3, 6, 0, 0])
         self.assertEqual(res["calls"]["get"], 0)
 
     def test_page_cap_sets_truncated_true(self):
@@ -319,8 +357,8 @@ class AuthStatsAggregateTest(unittest.TestCase):
         res = run_stats(headers=VALID_HEADERS, seed=seed, cfg={"kvOpts": {"pageSize": 3}})
         self.assertEqual(res["status"], 200)
         body = res["body"]
-        self.assertEqual(res["calls"]["list"], 10)  # 상한 10페이지에서 멈춘다
-        self.assertEqual(body["pages"], 10)
+        self.assertEqual(res["calls"]["list"], 12)  # user: 상한 10페이지 + auth:link: 1 + auth:email: 1
+        self.assertEqual(body["pages"], 12)
         self.assertEqual(body["total"], 30)
         self.assertEqual(body["kakao"], 30)
         self.assertTrue(body["truncated"])
@@ -331,7 +369,7 @@ class AuthStatsAggregateTest(unittest.TestCase):
             seed["user:google:" + hx(2000 + i)] = rec(provider="google")
         res = run_stats(headers=VALID_HEADERS, seed=seed, cfg={"kvOpts": {"pageSize": 3}})
         self.assertEqual(res["status"], 200)
-        self.assertEqual(res["calls"]["list"], 10)
+        self.assertEqual(res["calls"]["list"], 12)  # user: 10페이지(딱 맞음) + auth:link: 1 + auth:email: 1
         self.assertEqual(res["body"]["total"], 30)
         self.assertFalse(res["body"]["truncated"])
 
@@ -359,12 +397,14 @@ class AuthStatsPrivacyTest(unittest.TestCase):
             "user:google:" + hx(0x11112222333344445555666677778888): rec(
                 provider="google", nickname="구글비밀닉", condition={"inc": 12345678},
             ),
+            "auth:email:" + ("cd" * 32): json.dumps({"v": 1, "userId": "kakao:" + hx(0xABCDEF1234567890ABCDEF1234567890)}),
+            "auth:link:google:" + hx(0x11112222333344445555666677778888): json.dumps({"v": 1, "userId": "kakao:" + hx(0xABCDEF1234567890ABCDEF1234567890)}),
         }
         res = run_stats(headers=VALID_HEADERS, seed=seed)
         raw = res["raw"]
         for needle in [
             hx(0xABCDEF1234567890ABCDEF1234567890), hx(0x11112222333344445555666677778888),
-            "ABCDEF1234567890", "1111222233334444",
+            "ABCDEF1234567890", "1111222233334444", "cd" * 32,
             "비밀닉네임광일", "광일커스텀", "구글비밀닉", "비밀지역", "비밀단지",
             "987654321", "12345678",
         ]:
@@ -504,7 +544,9 @@ class AuthStatsStaticTest(unittest.TestCase):
         self.assertIn("no-store", src)
         self.assertIn("RADAR_ADMIN_TOKEN", src)
         self.assertIn('"x-radar-admin"', src)  # 큰따옴표든 소문자든 헤더 이름이 그대로 있어야 한다
-        self.assertIn('prefix: "user:"', src)
+        self.assertIn('listPrefix(kv, "user:"', src)
+        self.assertIn('"auth:link:"', src)
+        self.assertIn('"auth:email:"', src)
         self.assertNotIn("console.log", src)
 
     def test_docs_describe_stats_endpoint_and_privacy_rule(self):

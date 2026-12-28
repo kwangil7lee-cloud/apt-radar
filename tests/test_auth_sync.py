@@ -12,7 +12,7 @@
 - 정적: dist/index.html · dist/app.js · dist/privacy.html · build_site.py
   * 첫 화면(#v2aHome) 상단 헤더 우측에 작은 계정 아이콘(#v2aAuthTop) 하나만 hidden으로 — configured:true 일 때만 노출 · 클릭 시 #v2aAuthModal
   * input 하단/ changes·watch 상단 얇은 바 · 모두 hidden(미설정 시 비노출)
-  * 바텀시트: 카카오 #FEE500 · Google 화이트 · 이메일·전화번호 미수집 1줄 안내 · /privacy.html 링크
+  * 바텀시트: 카카오 #FEE500 · Google 화이트 · 인증 이메일 계정 연결 1줄 안내 · /privacy.html 링크
   * 프런트 feature-flag: providers configured:false면 끝까지 숨김, true일 때만 노출 · 로그인 시 api 경로
   * 개인정보처리방침 초안(최소 수집·탈퇴 즉시 삭제·운영자 직노20퍼센트)
 - 런타임(quickjs): 프런트 feature-flag 숨김/노출 · 상단 계정 아이콘(configured 노출·클릭 시 모달·로그인 시 카카오/구글 점) · 모달 열기·닫기 · 로그인 후 병합·자동 업로드 · 탈퇴 호출
@@ -404,10 +404,10 @@ class AuthStaticContractTest(unittest.TestCase):
         self.assertNotIn("console.log", lib)
         self.assertNotIn("console.error", lib)
         self.assertNotIn("console.warn", lib)
-        # scope 에 이메일이 없다
-        self.assertIn('const KAKAO_SCOPE = "profile_nickname";', lib)
-        self.assertIn('const GOOGLE_SCOPE = "openid";', lib)
-        self.assertNotIn("account_email", lib)
+        # scope: 닉네임 + 인증된 이메일(계정 통합 대조용, 원문 이메일은 저장하지 않음)만 요청한다
+        self.assertIn('const KAKAO_SCOPE = "profile_nickname,account_email";', lib)
+        self.assertIn('const GOOGLE_SCOPE = "openid email";', lib)
+        self.assertNotIn("phone_number", lib)
         self.assertNotIn("user/me?property_keys", lib)
         self.assertIn("httponly", lib.lower())
         self.assertIn("SameSite=Lax", lib)
@@ -504,7 +504,7 @@ class AuthStaticContractTest(unittest.TestCase):
         self.assertIn('<div id="v2aAuthModal" class="v2a-authm" hidden role="dialog" aria-modal="true" aria-labelledby="v2aAuthTitle">', sub)
         self.assertIn('id="v2aAuthKakao" onclick="v2aAuthGo(\'kakao\')">카카오로 1초 시작</button>', sub)
         self.assertIn('id="v2aAuthGoogle" onclick="v2aAuthGo(\'google\')">Google로 계속하기</button>', sub)
-        self.assertIn("이메일·전화번호는 받지 않고 내 조건·관심 단지만 백업해요", sub)
+        self.assertIn("같은 이메일이면 카카오·구글을 하나로 연결해요 · 이메일 원문은 저장하지 않고 조건·관심 단지만 백업", sub)
         self.assertEqual(sub.count('href="/privacy.html"'), 2)  # 로그인 전·후 두 패널
         for needle in ["지금 백업", "불러오기", "로그아웃", "연결 해제(탈퇴)", "지우고 연결 해제", "서버에 백업된 내 조건", "이 기기에 저장된 조건은 그대로 남아요"]:
             self.assertIn(needle, sub, needle)
@@ -567,7 +567,7 @@ class AuthStaticContractTest(unittest.TestCase):
             "다른 기기에서 이어서 불러왔어요",
             "이 기기 조건을 백업했어요",
             "로그인에 실패했어요. 잠시 후 다시 시도해 주세요",
-            "이메일·전화번호는 받지 않고 내 조건·관심 단지만 백업해요",  # v2aAuthBox innerHTML 안내
+            "같은 이메일이면 카카오·구글을 하나로 연결해요 · 조건·관심 단지만 백업",  # v2aAuthBox innerHTML 안내
             # 닉네임(최대 7자): 저장 API · textContent 로만 표시 · 상단 알약/재방문 홈 아이브로우
             'fetch("/api/auth/nickname", {',
             'function v2aAuthNicknameSave() {',
@@ -598,8 +598,9 @@ class AuthStaticContractTest(unittest.TestCase):
         self.assertEqual(pv, bs.build_privacy_html())
         for needle in [
             "개인정보처리방침",
-            "이메일·전화번호는 받지 않습니다",
-            "이메일, 전화번호, 이름, 위치, 연락처, 결제 정보, 광고 식별자",
+            "이메일은 계정 연결에만, 원문은 저장하지 않습니다",
+            "이메일 원문, 전화번호, 이름, 위치, 연락처, 결제 정보, 광고 식별자",
+            "SHA-256 해시",
             "HMAC 해시",
             "직노20퍼센트",
             "연결 해제(탈퇴)",
@@ -671,8 +672,8 @@ class OAuthStartTest(unittest.TestCase):
         self.assertEqual(qs["response_type"], ["code"])
         self.assertEqual(qs["client_id"], [KAKAO_ID])
         self.assertEqual(qs["redirect_uri"], [PRIMARY + "/api/auth/kakao/callback"])
-        self.assertEqual(qs["scope"], ["profile_nickname"])
-        self.assertNotIn("account_email", loc)
+        self.assertEqual(qs["scope"], ["profile_nickname,account_email"])
+        self.assertIn("account_email", loc)
         self.assertRegex(qs["state"][0], r"^[0-9a-f]{32}$")
         val, line = parse_cookie(res["setCookie"], "naejipcut_oauth_state")
         self.assertEqual(val, "kakao." + qs["state"][0])
@@ -692,12 +693,11 @@ class OAuthStartTest(unittest.TestCase):
         loc = res["location"]
         self.assertTrue(loc.startswith("https://accounts.google.com/o/oauth2/v2/auth?"), loc)
         qs = urllib.parse.parse_qs(urllib.parse.urlparse(loc).query)
-        self.assertEqual(qs["scope"], ["openid"])
+        self.assertEqual(qs["scope"], ["openid email"])
         self.assertEqual(qs["redirect_uri"], [PRIMARY + "/api/auth/google/callback"])
         self.assertEqual(qs["response_type"], ["code"])
         self.assertEqual(qs["client_id"], [GOOGLE_ID])
         self.assertEqual(qs["prompt"], ["select_account"])
-        self.assertNotIn("email", qs["scope"][0])
         self.assertNotIn("profile", qs["scope"][0])
         self.assertRegex(qs["state"][0], r"^[0-9a-f]{32}$")
         val, _ = parse_cookie(res["setCookie"], "naejipcut_oauth_state")
@@ -864,7 +864,7 @@ class OAuthCallbackTest(unittest.TestCase):
         token, cb, hash_id, _ = do_login("kakao")
         me = run_auth("handleMe(request, env)", env=FULL_ENV, url=PRIMARY + "/api/auth/me", headers={"cookie": "naejipcut_session=" + token})
         self.assertEqual(me["status"], 200)
-        self.assertEqual(me["body"], {"loggedIn": True, "provider": "kakao", "userKey": "kakao:" + hash_id, "nickname": "광일이", "customNickname": ""})
+        self.assertEqual(me["body"], {"loggedIn": True, "provider": "kakao", "userKey": "kakao:" + hash_id, "nickname": "광일이", "customNickname": "", "linkedProviders": ["kakao"]})
         anon = run_auth("handleMe(request, env)", env=FULL_ENV, url=PRIMARY + "/api/auth/me")
         self.assertEqual(anon["body"], {"loggedIn": False})
         out = run_auth("handleLogout(request, env)", method="POST", env=FULL_ENV, url=PRIMARY + "/api/auth/logout", headers={"origin": PRIMARY})
@@ -1504,7 +1504,7 @@ class FrontAuthRuntimeTest(unittest.TestCase):
         # 설정 직후 모달은 아직 닫혀 있고(첫 화면 강요 없음), 열린 뒤에 로그인 패널
         self.assertTrue(out["modalHidden"])
         self.assertIn("다른 기기에서도 이어보기 · 백업", out["boxHtml"])
-        self.assertIn("이메일·전화번호는 받지 않고 내 조건·관심 단지만 백업해요", out["boxHtml"])
+        self.assertIn("같은 이메일이면 카카오·구글을 하나로 연결해요 · 조건·관심 단지만 백업", out["boxHtml"])
         self.assertIn("선택형 로그인으로 백업하기", out["boxHtml"])
         # 설정된 제공자만 노출: 카카오만 true → 구글 버튼 숨김
         out_open = run_front("v2aAuthInit(); return __waitFor(function () { return V2A_AUTH.shown; }).then(function () { v2aAuthOpen(); });", routes=routes)

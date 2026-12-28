@@ -10,12 +10,16 @@
 //   - KV 바인딩 없음 → 503 { error: "kv_not_bound" }
 //   응답 헤더는 항상 cache-control: no-store.
 //
-// 집계 대상: KV RADAR_EVENTS 의 user:* 키 (functions/_lib/auth.js 의 user:{provider}:{hashId}).
-//   - total:   전체 user:* 키 수
+// 집계 대상: KV RADAR_EVENTS 의 user:* 키 + 계정 통합 키(값 get 없이 키 이름만 센다).
+//   - total:   전체 user:* 키 수(계정 통합 후에는 canonical 계정 레코드 수 = 사람 수)
 //   - kakao:   user:kakao:* 키 수
 //   - google:  user:google:* 키 수
 //   - other:   그 외 user:* 키 수
+//   - linked / linkedKakao / linkedGoogle: 다른 계정에 통합된 추가 제공자 계정 수(auth:link:<provider>:*)
+//   - accounts: { kakao, google, other } — 제공자별 로그인 계정 수 = user:* + auth:link:*
+//   - emailIndexed: 인증된 이메일 해시 인덱스 수(auth:email:*)
 //   - truncated: KV list 페이지 상한(MAX_PAGES)에 걸려 일부만 셌는지 여부
+//   - pages: 실제 kv.list 호출 횟수
 //
 // 개인정보 0개 원칙: userId·hashId·nickname 값·조건 값 등 개별 사용자 식별 정보는
 // 어떤 형태로도 반환하지 않는다. 돌려주는 것은 집계 숫자뿐이다.
@@ -116,6 +120,30 @@ async function collectDetails(kv, keys) {
   return acc;
 }
 
+async function listPrefix(kv, prefix, onKey) {
+  let pages = 0;
+  let truncated = false;
+  let cursor = "";
+  while (true) {
+    if (pages >= MAX_PAGES) {
+      truncated = true;
+      break;
+    }
+    const opts = { prefix, limit: PAGE_SIZE };
+    if (cursor) opts.cursor = cursor;
+    const page = await kv.list(opts);
+    pages++;
+    const keys = (page && page.keys) || [];
+    for (let i = 0; i < keys.length; i++) {
+      const name = keys[i] && keys[i].name ? String(keys[i].name) : "";
+      if (name) onKey(name);
+    }
+    if (!page || page.list_complete || !page.cursor) break;
+    cursor = page.cursor;
+  }
+  return { pages, truncated };
+}
+
 export async function onRequestGet({ request, env }) {
   const token = env && env.RADAR_ADMIN_TOKEN;
   if (!token) return json({ error: "admin_not_configured" }, 503);
@@ -135,34 +163,34 @@ export async function onRequestGet({ request, env }) {
   }
 
   const counts = { total: 0, kakao: 0, google: 0, other: 0 };
+  const linkedCounts = { kakao: 0, google: 0, other: 0 };
+  let emailIndexed = 0;
   const detailKeys = [];
   let pages = 0;
   let truncated = false;
-  let cursor = "";
 
   try {
-    while (true) {
-      if (pages >= MAX_PAGES) {
-        truncated = true;
-        break;
-      }
-      const opts = { prefix: "user:", limit: PAGE_SIZE };
-      if (cursor) opts.cursor = cursor;
-      const page = await kv.list(opts);
-      pages++;
-      const keys = (page && page.keys) || [];
-      for (let i = 0; i < keys.length; i++) {
-        const name = keys[i] && keys[i].name ? String(keys[i].name) : "";
-        if (!name) continue;
-        counts.total++;
-        if (name.indexOf("user:kakao:") === 0) counts.kakao++;
-        else if (name.indexOf("user:google:") === 0) counts.google++;
-        else counts.other++;
-        if (includeDetails && detailKeys.length < DETAIL_MAX_RECORDS) detailKeys.push(name);
-      }
-      if (!page || page.list_complete || !page.cursor) break;
-      cursor = page.cursor;
-    }
+    const userRes = await listPrefix(kv, "user:", (name) => {
+      counts.total++;
+      if (name.indexOf("user:kakao:") === 0) counts.kakao++;
+      else if (name.indexOf("user:google:") === 0) counts.google++;
+      else counts.other++;
+      if (includeDetails && detailKeys.length < DETAIL_MAX_RECORDS) detailKeys.push(name);
+    });
+    pages += userRes.pages;
+    if (userRes.truncated) truncated = true;
+    const linkRes = await listPrefix(kv, "auth:link:", (name) => {
+      if (name.indexOf("auth:link:kakao:") === 0) linkedCounts.kakao++;
+      else if (name.indexOf("auth:link:google:") === 0) linkedCounts.google++;
+      else linkedCounts.other++;
+    });
+    pages += linkRes.pages;
+    if (linkRes.truncated) truncated = true;
+    const emailRes = await listPrefix(kv, "auth:email:", () => {
+      emailIndexed++;
+    });
+    pages += emailRes.pages;
+    if (emailRes.truncated) truncated = true;
   } catch (e) {
     return json({ error: "kv_error" }, 503);
   }
@@ -172,6 +200,15 @@ export async function onRequestGet({ request, env }) {
     kakao: counts.kakao,
     google: counts.google,
     other: counts.other,
+    linked: linkedCounts.kakao + linkedCounts.google + linkedCounts.other,
+    linkedKakao: linkedCounts.kakao,
+    linkedGoogle: linkedCounts.google,
+    accounts: {
+      kakao: counts.kakao + linkedCounts.kakao,
+      google: counts.google + linkedCounts.google,
+      other: counts.other + linkedCounts.other,
+    },
+    emailIndexed,
     truncated,
     pages,
     generatedAt: new Date().toISOString(),

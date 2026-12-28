@@ -6773,7 +6773,7 @@ function v2aAuthRender() {
       box.innerHTML = '<div class="v2a-authbox-hd"><b>' + v2aAuthEsc(v2aAuthLabel(V2A_AUTH.provider)) + ' 연결됨</b><span>조건·관심 단지·임장 기록을 이 계정에 백업했어요</span></div>' +
         '<button type="button" class="v2a-authbox-btn" onclick="v2aAuthOpen()">지금 백업 · 불러오기 · 관리</button>';
     } else {
-      box.innerHTML = '<div class="v2a-authbox-hd"><b>다른 기기에서도 이어보기 · 백업</b><span>이메일·전화번호는 받지 않고 내 조건·관심 단지만 백업해요</span></div>' +
+      box.innerHTML = '<div class="v2a-authbox-hd"><b>다른 기기에서도 이어보기 · 백업</b><span>같은 이메일이면 카카오·구글을 하나로 연결해요 · 조건·관심 단지만 백업</span></div>' +
         '<button type="button" class="v2a-authbox-btn" onclick="v2aAuthOpen()">선택형 로그인으로 백업하기</button>';
     }
   }
