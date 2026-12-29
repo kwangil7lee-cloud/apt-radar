@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-29T08:20:24+09:00",
-  "updatedAtLabel": "2026-12-29 08:20 KST",
+  "updatedAt": "2026-12-30T08:20:36+09:00",
+  "updatedAtLabel": "2026-12-30 08:20 KST",
   "newsSource": "google_news_rss",
   "categories": [
     {
@@ -27,11 +27,11 @@
   ],
   "items": [
     {
-      "id": "c0b012e0ff",
-      "title": "서울 월세 매물 증가 속도 ‘전세의 2배’",
-      "url": "https://news.google.com/rss/articles/CBMiWEFVX3lxTFBoSVcxakRtYUdQbFZtcFQwb1RSWE1jTng2bmYtclhaYjZpRDNwaDd1SmNISUNIVTN1QURYa0phUEVzdDFTMXJTRmRkaEswZ3NvWHNzTC01YWI?oc=5",
-      "source": "세계일보",
-      "publishedAt": "2026-12-29T06:00:00+09:00",
+      "id": "eebf11dcf4",
+      "title": "[전세 실종]②'4년'은 좋았는데…따라온 폭등",
+      "url": "https://news.google.com/rss/articles/CBMicEFVX3lxTE5qbHNKUVR3bUF0VFExYTRnNG92M0lzNVFlRm5XY2tKWmVpUUFOVUZzUzRTSnNrRnV0UWg3NElXUFQ0MGtzekp0TXdYTXRETm9YS3lrQjNVc1BqUml4YkJRclY3WUF5RWFjY2lPT0Nkc1U?oc=5",
+      "source": "비즈워치",
+      "publishedAt": "2026-12-30T06:26:02+09:00",
       "category": "price",
       "categoryLabel": "시세·전세",
       "check": "전세가율·갭 변화가 실부담에 바로 반영됩니다",
@@ -39,71 +39,11 @@
       "actionView": "buy"
     },
     {
-      "id": "16f7f74a5d",
-      "title": "['26 부동산 10대 화두] 공급은 속도전, 규제는 고강도",
-      "url": "https://news.google.com/rss/articles/CBMiWkFVX3lxTE1fSmVKc3JrdVR1VVkyWS1QZ01GaXJQeFNXZFlHVWxUWjFjTXh1M2YxdVBRWmpaUjN5UnlVNDVqcWw0dURPY2N2YmQ4VmFzamp0NkFKdGRrYUM4Z9IBVEFVX3lxTE5lMUY1QVBYYUtNYWdhVlRLMmliZ3VXamdjZkV6VkFnOWs0U09WZm5FWG5sbVR2dmhod2R2c1BkNFdKa3YwbUJMejN4RE1HTVNBUkJqbA?oc=5",
-      "source": "더팩트",
-      "publishedAt": "2026-12-29T00:00:03+09:00",
-      "category": "policy",
-      "categoryLabel": "정책·규제",
-      "check": "LTV·DSR·취득세 적용 시점을 원문에서 확인하세요",
-      "actionLabel": "내 조건 다시 판정하기 →",
-      "actionView": "input"
-    },
-    {
-      "id": "39a3cc3fc1",
-      "title": "새해 첫 아파트 분양시장 ‘큰 장’…1월 전국 1만5878가구 공급",
-      "url": "https://news.google.com/rss/articles/CBMia0FVX3lxTE5EWm0zOGxES0prRUFlVnpQbGM4NjVTRW1uVzRsR0Z2NUNnX0hhVnRlVi1SZ2xpTC1OSk1XTFVwTjZRSTgzR0hBSWd0TUxFQ3NhUllidU52c0ttdGdsbVBXam95OTFhdlVHSzhj?oc=5",
-      "source": "현대경제",
-      "publishedAt": "2026-12-28T17:34:17+09:00",
-      "category": "supply",
-      "categoryLabel": "청약·공급",
-      "check": "자금 계획·중도금 이자 조건을 먼저 체크해 보세요",
-      "actionLabel": "내 집 마련 자금 계획 보기 →",
-      "actionView": "input"
-    },
-    {
-      "id": "c8cba49fa0",
-      "title": "서울 아파트 청약, 높은 경쟁률에도 '미계약'···실계약 연결 '고민'",
-      "url": "https://news.google.com/rss/articles/CBMiaEFVX3lxTE1TTkhNWS1jcmI5U1A5Y1hpY3l0Z01GWTBpQlg4c2tHSmZmWUE4dmZlVjhrNDJoQjA1enVLQ2xfNFgzbl90bUVxbTdZV1FSeFhFaVc0UkJxOTFrM3dSazY1UjRfSVFrM2dE0gFrQVVfeXFMTl91N25VSEZoRGNBbnA4aXdzQVdxVjFNbmRjVGpiX05FVGJfeUZ6a0FoNlpHU2wxQzZ4VUg4UndXNG1MdkJaLVVwS0JfU3ZfSnJXbnRDQmoxM3FmODBaQ3FiTFEtdXIyMnJyZjA?oc=5",
-      "source": "현대경제신문",
-      "publishedAt": "2026-12-28T17:17:21+09:00",
-      "category": "supply",
-      "categoryLabel": "청약·공급",
-      "check": "자금 계획·중도금 이자 조건을 먼저 체크해 보세요",
-      "actionLabel": "내 집 마련 자금 계획 보기 →",
-      "actionView": "input"
-    },
-    {
-      "id": "a60adb9ecb",
-      "title": "‘월세 20%↑ vs 전세 9.6%↑’…보유세 부담에 서울 아파트 ‘월세 쏠림’ 왜?",
-      "url": "https://news.google.com/rss/articles/CBMiU0FVX3lxTE5tUldWemVVNkYwTkJFUVVSeW5zZGUwUXVPY1h3QlVkLWtzWFl4amRFOUhFQjNSSHljYUg0UWxnOWdrbGdBalF3OEZ5Wm80TjV4TU5V?oc=5",
-      "source": "유스연합",
-      "publishedAt": "2026-12-28T16:20:06+09:00",
-      "category": "price",
-      "categoryLabel": "시세·전세",
-      "check": "전세가율·갭 변화가 실부담에 바로 반영됩니다",
-      "actionLabel": "내 예산에 드는 집 보기 →",
-      "actionView": "buy"
-    },
-    {
-      "id": "db8f3cc5cd",
-      "title": "대우건설 ‘괴정역 푸르지오 더 센트럴’, 오늘 특별공급… 내일(29일) 1순위 청약",
-      "url": "https://news.google.com/rss/articles/CBMiaEFVX3lxTFBaaTBjTDA4OWdHODBFa1Y0d1RvcnI4UGMtekZNZ3NTenU1T0FtbmpvZU5ZRm44LXZUOU9PWHVMeXVZZWRLU1ROUHZvOXItSmhPTEkwZ19xY2lSTFFUajVPQnhBZWF1MlFT0gFsQVVfeXFMTlJjTXdMcUo2VjVVMnZOYUlwQXFKSHNWUXNXbHNyOGpPcUlRVnJLcFFXdi1pa2FGd0xtYm1yOVRWNmdySkQ1c3EzQTBZU0cxMEl3eDhRYll2SUZYeFZGRWxQWmJoUFdrbUs4QkVS?oc=5",
-      "source": "리얼캐스트",
-      "publishedAt": "2026-12-28T15:34:39+09:00",
-      "category": "supply",
-      "categoryLabel": "청약·공급",
-      "check": "자금 계획·중도금 이자 조건을 먼저 체크해 보세요",
-      "actionLabel": "내 집 마련 자금 계획 보기 →",
-      "actionView": "input"
-    },
-    {
-      "id": "9d32b162c0",
-      "title": "[지역의 착시⑥] iM뱅크 가계대출 금리 1%p↓…신용대출은 되레 올랐다",
-      "url": "https://news.google.com/rss/articles/CBMia0FVX3lxTE9Fd2h4N0t5Tm15ZFBPUTVMT24zR2JMd1p6V1JtZUItZkVLYlVzTkpoaHR2ZzMzS0l0dWdlUGkxTmkyWFp6bXFhc1ZVQmpRdjZuVzFnYUNQZGUzVnQ1ZmxiUlFvX2ZqdTZ2WWxB0gFvQVVfeXFMT1V6SUtrTkx0VENvSUV1TFZZTzh2UzFhVFZ6QTVDWGl4dzJEamRVWDRYX2tmTkRvdFVkTHVfOGc2S2lHckpBcXFFSmkzTTBEbjQxanNQRVFLa2dERjNHNlVpNnNYZjRZcTJzajhnYk1B?oc=5",
-      "source": "한스경제",
-      "publishedAt": "2026-12-28T13:55:32+09:00",
+      "id": "df5252adda",
+      "title": "5년 전 고정금리 끝나자 '이자 폭탄'…영끌족 경매행 늘어난다",
+      "url": "https://news.google.com/rss/articles/CBMiYEFVX3lxTE0yVlR3b3p1dUJmeVNnQ1VBdG01N0N0LUFDY3BUY0QyYjJrNmdyV1NuRlQ0LV90b2Zpc3gtNkJFcF9yaTVsZUJrQURDemlaNlQxOTFpWGsxek9mQ1JIVGhVX9IBeEFVX3lxTE9qWmxXSERYUy1wM1RTQllMS1gzaHJtX25mRlRGel9LWFRpN0FxbU45bTlESDFDUGRES1d4ZWN5SUdHT1dYUUlGUDVNeVVQazFva0oxRGdrZ1JEaXFqR1c2V1JESjlqbDdKWDUtN3FKQUtiWDQxcE5SMg?oc=5",
+      "source": "뉴시스",
+      "publishedAt": "2026-12-30T06:00:00+09:00",
       "category": "rate",
       "categoryLabel": "금리·대출",
       "check": "대출 한도·월 원리금 변화 여부를 내 조건에서 다시 확인해 보세요",
@@ -111,11 +51,35 @@
       "actionView": "survive"
     },
     {
-      "id": "b87edb7cb0",
-      "title": "서울 아파트 전월세 매물 14% 증가… 임대차 물량 늘었다",
-      "url": "https://news.google.com/rss/articles/CBMickFVX3lxTE5xbGMyeEhQTEJIRG9hM3FDMXRNdThjTGlYLUlWN0JTY3JEcVRJV2s1LXlvQ1BleVYwbTkwY3VXdmkzbmdoSVAwRi03VllhVFlKTndrMXNxNk53d2FObndBWUlEOW0tY3lheW5lSnpINmVKZw?oc=5",
-      "source": "중앙이코노미뉴스",
-      "publishedAt": "2026-12-28T10:45:58+09:00",
+      "id": "4d2b0a7d9c",
+      "title": "내년 수도권 전셋값 3~4% 상승 전망⋯고금리·공급 감소 ‘이중고’",
+      "url": "https://news.google.com/rss/articles/CBMiVEFVX3lxTE8yWTJXVFlTZGNKN3pVTzE0YW5GSVJQNi1FRUs0X1FzMVNEQkRPdTg4eDVfNzhQZ1ZQYlpQbGJyZGhPbUd5ejNaSy11aVdKc1dFb1NZNw?oc=5",
+      "source": "이투데이",
+      "publishedAt": "2026-12-30T06:00:00+09:00",
+      "category": "supply",
+      "categoryLabel": "청약·공급",
+      "check": "자금 계획·중도금 이자 조건을 먼저 체크해 보세요",
+      "actionLabel": "내 집 마련 자금 계획 보기 →",
+      "actionView": "input"
+    },
+    {
+      "id": "22fb5bd866",
+      "title": "[2026 부동산 리포트]③ 입주난에 내년 전셋값 최대 10% 뛴다…시장불안 지속",
+      "url": "https://news.google.com/rss/articles/CBMiXEFVX3lxTE1XanJQVnJVcGZ4M3FidHY4aXhPUTBHOTdJR2ZmemRQME5wNGVwai1Wc09SMU1lbEFrSmMtc2tlWTViQUd5Y1VoekFDMmNVc2lRREdMd01uc3R1TjZB?oc=5",
+      "source": "뉴스핌",
+      "publishedAt": "2026-12-30T06:00:00+09:00",
+      "category": "supply",
+      "categoryLabel": "청약·공급",
+      "check": "자금 계획·중도금 이자 조건을 먼저 체크해 보세요",
+      "actionLabel": "내 집 마련 자금 계획 보기 →",
+      "actionView": "input"
+    },
+    {
+      "id": "ff1870921e",
+      "title": "서울 원룸 전세·월세 동반 상승…중랑 월세 25% 급등",
+      "url": "https://news.google.com/rss/articles/CBMid0FVX3lxTFBYSHJyYjVGd3pTTHliSWRtZ0tnN1YzVGN2TkY5SnNwYVpSU1luRC1Oa3k2Um00QUFLV2pWeXB6MGNuT3RNV2FZUTQ3Y0hscDdRS3lCdHlmdDJINU0zbnAwdkRsWlJWZzN2X0tzNHdPYlVlREJwa2tj?oc=5",
+      "source": "AMEET MEDIA",
+      "publishedAt": "2026-12-29T23:45:06+09:00",
       "category": "price",
       "categoryLabel": "시세·전세",
       "check": "전세가율·갭 변화가 실부담에 바로 반영됩니다",
@@ -123,11 +87,23 @@
       "actionView": "buy"
     },
     {
-      "id": "c38ccf93b6",
-      "title": "3년 6개월 만에 금리 인상…\"긴축 장기화시 집값 하락 전망\"",
-      "url": "https://news.google.com/rss/articles/CBMiUkFVX3lxTE51X2NSeHVhQ2pzd1FRZlZ1NDNsR3RqRWtfajBTN1hsY0l6dkdfazJwSEJCanVqUkE0amw0TXUxMW5RcjR3UVpGeGpWQ1R5ZUJJb0E?oc=5",
-      "source": "매일경제 마켓",
-      "publishedAt": "2026-12-28T10:14:55+09:00",
+      "id": "614a2078fd",
+      "title": "\"여기가 강남보다 비싸다고?\"…원룸 월세 87만원 찍은 이 동네",
+      "url": "https://news.google.com/rss/articles/CBMic0FVX3lxTE9rSE5fQ0Z4THI2QXBDVWhjazJEdUpjcGJnQ1AzZ003ZmRhLXVqaW1sTDAyMTJtM3hwNEZwZENpNFZLX19qM3hfVTlMODRHX2k2N00yQ1JscG8zU2QtYVhWUmtvTVdLNmxNUkg3emFsSnVzWEU?oc=5",
+      "source": "마켓인",
+      "publishedAt": "2026-12-29T21:05:35+09:00",
+      "category": "price",
+      "categoryLabel": "시세·전세",
+      "check": "전세가율·갭 변화가 실부담에 바로 반영됩니다",
+      "actionLabel": "내 예산에 드는 집 보기 →",
+      "actionView": "buy"
+    },
+    {
+      "id": "f304dfa2aa",
+      "title": "5년 전 5억 주담대, 월 최대 72만원 더 낸다…갈아타기 막힌 이유",
+      "url": "https://news.google.com/rss/articles/CBMia0FVX3lxTE8wVWJtSS15VzRiSHhhN1h5djZ5NUFJc3BPeG5xY3BYWjJWWHFhb3VvVDZiM3RHUldpUGFlSExWUkRpM21KYmdFYXpTS0NEUW10SU5fT1RGSG5NX241MEpDeG9BUjhfcWJmbUNV?oc=5",
+      "source": "다이어리포인트",
+      "publishedAt": "2026-12-29T20:00:00+09:00",
       "category": "rate",
       "categoryLabel": "금리·대출",
       "check": "대출 한도·월 원리금 변화 여부를 내 조건에서 다시 확인해 보세요",
@@ -135,11 +111,11 @@
       "actionView": "survive"
     },
     {
-      "id": "3be4c4e331",
-      "title": "[주택공급 점검] PF 애로 해소하지만…공사비·규제 부담 '여전'",
-      "url": "https://news.google.com/rss/articles/CBMickFVX3lxTFBBN3I2Mzg1VG85OFA2X2l5RXVKOXdibnRfOTVyaHJTM1hCb0Mzbnd0akRUVzBGLUpCSGd4Wl82aEl1SGNudjlFaUladXRUdjhiM1Zwd3VwZmdHa3pWUVVvSTBGd1lnVlYwUXJraVg4Q0MyZw?oc=5",
-      "source": "KB Think",
-      "publishedAt": "2026-12-28T10:05:02+09:00",
+      "id": "1b6889d435",
+      "title": "[부동산 연말정산②] 강남 집값 잡은 李 정부…대출·세금·금리 ′3단 압박′",
+      "url": "https://news.google.com/rss/articles/CBMiV0FVX3lxTE1KZnFCZHY4MzFtNFJTY051eXo2WTFmZmVxUkVsbENZUU1CUElZSTk5bTlETmpNcDRueF9EV2h2MVRUcUN2eHVydDdqd3NTcmZxUF84cEZ2ONIBU0FVX3lxTFBPRzZzNU1rclZST0RiMHVPaW9pZW5taDEzQl9rLVhNSEZxc3RBbHJCTXlLVUR3RktodzUyWmE4MFh4MTNWenRPb0IzcUJUYjk3eHNz?oc=5",
+      "source": "KPI뉴스",
+      "publishedAt": "2026-12-29T17:47:40+09:00",
       "category": "policy",
       "categoryLabel": "정책·규제",
       "check": "LTV·DSR·취득세 적용 시점을 원문에서 확인하세요",
@@ -147,11 +123,23 @@
       "actionView": "input"
     },
     {
-      "id": "e02277ea5b",
-      "title": "대출 규제 뚫고 청약 흥행할까…새해 첫 달 아파트 1만6000가구 쏟아진다",
-      "url": "https://news.google.com/rss/articles/CBMiWEFVX3lxTE4tQ25nN2lnb3REVHhTOGh1Z1NJUWNNMlFZb0JzZGNqRE5qVERWNzdzSWtaSUtCamhjUW04WmZZaVdPcUFZalc3bjFNVHZnN256d0ZmMVEzTk0?oc=5",
+      "id": "b952ab8146",
+      "title": "AI가 청약홈 열고 '서초 로또' 신청 … 당첨 확인까지",
+      "url": "https://news.google.com/rss/articles/CBMiWEFVX3lxTE9LOUtjbDlta2tEcU9HdFlvTC15ZGxqMl93OVlYZmlpY0xoOEw2V0xEY2JmSnlTT2lyNy05bUJrWjZORmRTa1g3V2RoTEN0THU1LW5pVFIzWng?oc=5",
       "source": "매일경제",
-      "publishedAt": "2026-12-28T09:29:40+09:00",
+      "publishedAt": "2026-12-29T17:35:28+09:00",
+      "category": "supply",
+      "categoryLabel": "청약·공급",
+      "check": "자금 계획·중도금 이자 조건을 먼저 체크해 보세요",
+      "actionLabel": "내 집 마련 자금 계획 보기 →",
+      "actionView": "input"
+    },
+    {
+      "id": "fdcc40d1d9",
+      "title": "대출·청약 규제에 비규제지역으로 몰리는 수요",
+      "url": "https://news.google.com/rss/articles/CBMia0FVX3lxTE9lVzQ1ZnRlNTJZU0RxVURnbVNiUHFjWU9TRkVKU3RSeUp2Ung2RXNkam9SREpaQ0V0SGdiRHA3SlBKa2hIbkZhVmN5dUJxUlJLdDkxOFVjSFBmUGVsRndHTXFZelZGZHcya2dz0gFvQVVfeXFMTTE5bTh5TnlvaExIOUkzWEd0N1NHY0VOMGRGd056VVBPbGZyaXRybDAyaFBQdS1CZGZkZmxaNkhGckg0SHE0ZVRPdV9hUUYwdGpzMGkxRWctTFRnR2JNRDl5VDF6S21keThmZmJBeEpj?oc=5",
+      "source": "한스경제",
+      "publishedAt": "2026-12-29T16:57:24+09:00",
       "category": "policy",
       "categoryLabel": "정책·규제",
       "check": "LTV·DSR·취득세 적용 시점을 원문에서 확인하세요",
@@ -159,29 +147,41 @@
       "actionView": "input"
     },
     {
-      "id": "2213704e3e",
-      "title": "[금융 직썰] 세 차례 금리 인상에도 가계빚 48조 늘었다…내년 ‘대출 한파’ 오나",
-      "url": "https://news.google.com/rss/articles/CBMiaEFVX3lxTE5sYnFZc2FZbnE2VFZmanp5ZEFoNXhUOWgtSjdLcUlGSTFwbzFJNDdwTFkwck01b2RMZmZsNlRPUGkwc1IyaGg4SVNyNWhIcmtXSFduMkVXMXFEdnp6X01VUDV5VjUxbzdO0gFsQVVfeXFMTTJBOVZ3bk1OWkNWY1pTQnA0cTlSOFpwajRLQmVlWDAxM285dGJ5dmhUVy1WdFdCaHVwOXk4QjZYRlZaN0VqVGtGbGhyQkNWMnM3bzhFZHJ5SWViNTA2Q09jUHhybUhCOGpaTlJv?oc=5",
-      "source": "직썰",
-      "publishedAt": "2026-12-28T06:00:00+09:00",
+      "id": "d2cddacc18",
+      "title": "지난달 은행 주담대 금리 7개월 만에 하락…고정형 비중 45.1%로 확대",
+      "url": "https://news.google.com/rss/articles/CBMibkFVX3lxTE9ROTExOGpsaGRiSGdPTDJUbTRpdE5POUY2TVBCeFo4MVowQ2xSRzlleGRLLTVBSEhCcENOSHFZaTdBcGhJZVBTS2toSmRkYzdlMnNqdnhHcHJiMGVWVWpzS0g2ZWdsbTg2ZUdYUjFR?oc=5",
+      "source": "알파경제",
+      "publishedAt": "2026-12-29T15:40:00+09:00",
       "category": "rate",
       "categoryLabel": "금리·대출",
       "check": "대출 한도·월 원리금 변화 여부를 내 조건에서 다시 확인해 보세요",
       "actionLabel": "내 조건으로 버틸 수 있는 집 보기 →",
       "actionView": "survive"
+    },
+    {
+      "id": "d425ae8315",
+      "title": "규제지역 확대에 수도권 주택시장 풍선효과",
+      "url": "https://news.google.com/rss/articles/CBMiWEFVX3lxTE5tNDRuTHZsOEFyZWZsV0VKemhjM1M4T210TjQwQlFPby05dUpHMWsybS1SYVBpd1k0TDI1SW1kbWo1THlXaGVJYkNYSEZBUkp4WmZJTndBRVA?oc=5",
+      "source": "뷰어스",
+      "publishedAt": "2026-12-29T15:35:17+09:00",
+      "category": "policy",
+      "categoryLabel": "정책·규제",
+      "check": "LTV·DSR·취득세 적용 시점을 원문에서 확인하세요",
+      "actionLabel": "내 조건 다시 판정하기 →",
+      "actionView": "input"
     }
   ],
   "blog": [
     {
-      "title": "천안 불당 아파트 현금 3억·실부담 9,936만원, 급매 88점 계산법",
-      "url": "https://blog.naver.com/pois85/224534477285",
-      "publishedAt": "2026-12-28T22:27:07+09:00",
+      "title": "현금 7억·연봉 1억이면 전국 상위 8% 가격대, 내집컷 A등급",
+      "url": "https://blog.naver.com/pois85/224535917229",
+      "publishedAt": "2026-12-29T22:59:52+09:00",
       "category": "내집컷 단지 분석"
     },
     {
-      "title": "현금 2억으로 전세 끼고 갭투자, 어디까지 가능할까? 전국 7,135단지",
-      "url": "https://blog.naver.com/pois85/224534442378",
-      "publishedAt": "2026-12-28T21:57:27+09:00",
+      "title": "수원 아파트 현금 2억, 전세가율 73.4%·실부담 1억 93만원 계산법",
+      "url": "https://blog.naver.com/pois85/224535753008",
+      "publishedAt": "2026-12-29T20:20:35+09:00",
       "category": "내집컷 단지 분석"
     }
   ]
