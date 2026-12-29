@@ -4264,6 +4264,12 @@ function toggleSheetImjang() {
   if (Core && typeof Core.syncMainEntry === "function") Core.syncMainEntry();
   if (window.radarTrack) window.radarTrack("imjang_save", { action: nowSaved ? "add" : "remove", from: "main" });
 }
+// 생활 제휴 1칸(모두이사 무료 견적) 클릭 기록 — 업체·자리·캠페인 태그만 보낸다(연봉·현금·지역·단지명 금지)
+function trackCpaClick() {
+  try {
+    if (window.radarTrack) window.radarTrack("cpa_click", { partner: "modooisa", slot: "imjang_below", campaign: "naejipcut_cpa_2wk" });
+  } catch (e) {}
+}
 
 // ===== 2개 단지 VS 비교 모드 =====
 function getCompareEntry(cid) {
