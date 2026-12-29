@@ -105,11 +105,16 @@ class CpaSlotStaticTest(unittest.TestCase):
             "모두이사",
             "이사 예정이라면, 무료 방문견적 비교",
             "무료 견적 비교하기 →",
-            "제휴 안내: 이 링크로 상담을 신청하면 내집컷이 수수료를 받아요. (마케팅이즈 이벤트 참여)",
+            "광고 · 제휴 링크: 이 링크로 상담을 신청하면 내집컷이 수수료를 받아요. (마케팅이즈 이벤트 참여)",
             "내집컷에 입력한 연봉·현금·지역·단지명은 전달되지 않고",
             "이름·연락처는 모두이사 화면에서 직접 입력하고 동의해요",
         ):
             self.assertIn(needle, card, needle)
+        # 광고 표시는 문구 첫머리에 눈에 띄게(2026-12-30 직노님 결정)
+        disc = re.search(r'<p class="sh-cpa-disc">([^<]*)</p>', card)
+        self.assertTrue(disc)
+        self.assertTrue(disc.group(1).startswith("광고 · 제휴 링크:"), disc.group(1))
+        self.assertNotIn("제휴 안내:", card)
         # 금지 표기(AD·PR)·숨김 처리 없음
         self.assertIsNone(re.search(r">\s*(AD|PR)\s*<", card))
         for bad in ("display:none", "display: none", "visibility:hidden", "opacity:0", "sr-only", "aria-hidden=\"true\">제휴"):
