@@ -14,6 +14,7 @@ const EVENTS = new Set([
   "flex_save", "flex_share", "flex_copy",
   "imjang_open", "imjang_check", "imjang_copy_msg",
   "imjang_save", "imjang_compare_open", "imjang_judge_copy",
+  "cpa_click",
 ]);
 
 function json(obj, status) {

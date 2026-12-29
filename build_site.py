@@ -8434,6 +8434,12 @@ function toggleSheetImjang() {
   if (Core && typeof Core.syncMainEntry === "function") Core.syncMainEntry();
   if (window.radarTrack) window.radarTrack("imjang_save", { action: nowSaved ? "add" : "remove", from: "main" });
 }
+// 생활 제휴 1칸(모두이사 무료 견적) 클릭 기록 — 업체·자리·캠페인 태그만 보낸다(연봉·현금·지역·단지명 금지)
+function trackCpaClick() {
+  try {
+    if (window.radarTrack) window.radarTrack("cpa_click", { partner: "modooisa", slot: "imjang_below", campaign: "naejipcut_cpa_2wk" });
+  } catch (e) {}
+}
 
 // ===== 2개 단지 VS 비교 모드 =====
 function getCompareEntry(cid) {
@@ -14110,6 +14116,15 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
   .sh-imjang-arrow {{ color: #FBBF24; font-weight: 900; }}
   .sh-imjang-save {{ display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 42px; margin-top: 8px; border-radius: 11px; border: 1px solid rgba(251,191,36,0.45); background: rgba(251,191,36,0.10); color: #FDE68A; font-family: inherit; font-size: 12.5px; font-weight: 900; letter-spacing: -0.2px; cursor: pointer; -webkit-tap-highlight-color: transparent; }}
   .sh-imjang-save.is-saved {{ background: linear-gradient(135deg, #F8E8BC 0%, #E8CA7C 48%, #D0A651 100%); color: #101A2E; border-color: rgba(255,240,205,0.85); box-shadow: inset 0 1px 0 rgba(255,255,255,0.55); }}
+  /* 생활 제휴 1칸(모두이사 무료 견적 · 2주 테스트): 웜 크림 종이 카드 + 딥 네이비 글자 + 테라코타 버튼. 애니메이션·팝업·깜빡임 없음 */
+  .sec-box.sh-cpa-box {{ background: linear-gradient(180deg, #FFFDF8 0%, #FBF7EE 100%); border: 1px solid rgba(216, 184, 120, 0.62); color: #0F1B2D; padding: 14px 15px 13px; box-shadow: 0 10px 22px -18px rgba(0, 0, 0, 0.55); }}
+  .sh-cpa-eyebrow {{ font-size: 11px; font-weight: 800; letter-spacing: 0.2px; color: #9C7B3C; margin-bottom: 4px; line-height: 1.3; }}
+  .sec-box.sh-cpa-box h4.sh-cpa-title {{ font-size: 15.5px; font-weight: 900; letter-spacing: -0.35px; line-height: 1.3; color: #0F1B2D; margin: 0 0 5px; word-break: keep-all; }}
+  .sh-cpa-lead {{ font-size: 13px; font-weight: 600; color: #33415A; line-height: 1.55; word-break: keep-all; }}
+  .sh-cpa-btn {{ display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 48px; margin-top: 11px; padding: 11px 12px; border-radius: 13px; background: linear-gradient(180deg, #DB6E46 0%, #C65D3B 52%, #A9472A 100%); color: #FFF8F2; font-size: 15px; font-weight: 900; letter-spacing: -0.3px; line-height: 1.25; text-decoration: none; box-shadow: 0 10px 18px -12px rgba(169, 71, 42, 0.7), inset 0 1px 0 rgba(255, 226, 208, 0.45); -webkit-tap-highlight-color: transparent; word-break: keep-all; }}
+  .sh-cpa-btn:active {{ filter: brightness(1.06); }}
+  .sh-cpa-note {{ margin-top: 9px; font-size: 11.5px; font-weight: 600; color: #5B6B82; line-height: 1.5; word-break: keep-all; }}
+  .sh-cpa-disc {{ margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(15, 27, 45, 0.2); font-size: 12.5px; font-weight: 800; color: #1B2A44; line-height: 1.5; word-break: keep-all; }}
   .sheet-save-btn.saved {{ background: #10B981; color: #FFFFFF; }}
 
 .sub-filter-bar{{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap;}}
@@ -14846,6 +14861,15 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
       <button type="button" class="sh-imjang-save" id="shImjangSaveBtn" onclick="toggleSheetImjang()" aria-pressed="false"><span id="shImjangSaveTxt">임장 대상으로 담기</span></button>
     </div>
 
+    <div class="sec-box sh-cpa-box" id="shCpaBox">
+      <div class="sh-cpa-eyebrow">생활 제휴 · 모두이사</div>
+      <h4 class="sh-cpa-title">이사 예정이라면, 무료 방문견적 비교</h4>
+      <p class="sh-cpa-lead">가정·사무실 이사는 방문견적, 소형 원룸이사는 전화 견적으로 최우수 1~3곳 업체 견적을 무료로 비교해요. 이사 예정일이 60일 안쪽이면 신청할 수 있어요.</p>
+      <a class="sh-cpa-btn" id="shCpaLink" href="https://dbdbdeep.com/ma/link.php?lncd=S00280362TC06187025T" target="_blank" rel="noopener noreferrer sponsored" onclick="trackCpaClick()">무료 견적 비교하기 →</a>
+      <p class="sh-cpa-note">버튼을 누르면 모두이사 화면으로 이동해요. 내집컷에 입력한 연봉·현금·지역·단지명은 전달되지 않고, 이름·연락처는 모두이사 화면에서 직접 입력하고 동의해요.</p>
+      <p class="sh-cpa-disc">제휴 안내: 이 링크로 상담을 신청하면 내집컷이 수수료를 받아요. (마케팅이즈 이벤트 참여)</p>
+    </div>
+
     <div style="display:grid;grid-template-columns:1fr 1.25fr;gap:8px;margin-top:8px;">
       <button class="sheet-save-btn" style="margin-top:0;background:#1E293B;color:#F8FAFC;border:1px solid #334155;" id="shSaveBtn" onclick="toggleSheetFav()">관심 단지 저장</button>
       <button class="sheet-save-btn" style="margin-top:0;background:linear-gradient(135deg,#FBBF24,#38BDF8);color:#070B14;" onclick="downloadCardImage()">리서치 카드 저장</button>
@@ -15307,7 +15331,7 @@ def build_privacy_html():
     <div class="pv-kick">내집컷 개인정보처리방침</div>
     <h1>이메일은 계정 연결에만, 원문은 저장하지 않습니다</h1>
     <p>로그인은 선택이에요. 카카오 또는 구글로 연결하면 내 조건·관심 단지·임장 기록만 이 계정에 백업해 다른 기기에서 이어 볼 수 있어요. 같은 인증 이메일이면 카카오·구글 로그인을 하나의 계정으로 연결합니다.</p>
-    <span class="pv-upd">2단계 계정 통합 반영 · 최종 업데이트 2026-12-28</span>
+    <span class="pv-upd">2단계 계정 통합·제휴 링크 안내 반영 · 최종 업데이트 2026-12-29</span>
   </section>
 
   <section class="pv-card">
@@ -15349,6 +15373,7 @@ def build_privacy_html():
   <section class="pv-card">
     <h2><span>5</span>제3자 제공·처리 위탁</h2>
     <p>이용자의 동의 없이 개인정보를 제3자에게 제공·판매하지 않습니다. 로그인 화면은 카카오·구글이 각자의 약관에 따라 처리하고, 백업 데이터는 서비스 운영에 쓰는 Cloudflare Pages·KV 인프라에 저장됩니다.</p>
+    <p><b>제휴 링크</b> — 화면에 보이는 제휴 링크(모두이사 무료 견적)를 누르면 제휴사 사이트로 이동합니다. 내집컷에 입력한 연봉·현금·지역·단지명은 제휴사에 전달되지 않으며, 견적 신청에 필요한 이름·연락처·주소는 제휴사 화면에서 직접 동의하고 입력합니다. 내집컷은 링크 클릭 수만 익명으로 기록합니다.</p>
   </section>
 
   <section class="pv-card">
@@ -15356,7 +15381,7 @@ def build_privacy_html():
     <ul>
       <li><b>naejipcut_session</b> — 로그인 상태 유지(90일, HttpOnly·Secure·SameSite=Lax). 세션에는 제공자 고유 ID의 HMAC 해시와 (인증된 경우) 이메일의 SHA-256 해시만 담깁니다.</li>
       <li><b>naejipcut_oauth_state</b> — 로그인 요청 위조(CSRF)를 막는 1회용 값(10분, HttpOnly·Secure·SameSite=Lax).</li>
-      <li>광고·추적 쿠키는 쓰지 않습니다. 익명 방문 통계(방문·입력 완료 구간)는 로그인 정보·금액·단지명과 연결하지 않습니다.</li>
+      <li>광고·추적 쿠키는 쓰지 않습니다. 익명 방문 통계(방문·입력 완료 구간)는 로그인 정보·금액·단지명과 연결하지 않습니다. 제휴 링크로 이동한 제휴사 사이트의 쿠키는 그 사이트의 방침을 따릅니다.</li>
     </ul>
   </section>
 
