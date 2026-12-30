@@ -8434,10 +8434,11 @@ function toggleSheetImjang() {
   if (Core && typeof Core.syncMainEntry === "function") Core.syncMainEntry();
   if (window.radarTrack) window.radarTrack("imjang_save", { action: nowSaved ? "add" : "remove", from: "main" });
 }
-// 생활 제휴 1칸(모두이사 무료 견적) 클릭 기록 — 업체·자리·캠페인 태그만 보낸다(연봉·현금·지역·단지명 금지)
+// 생활 제휴 컴팩트 배너(모두이사 무료 견적 · 01 실부담금 바로 아래) 클릭 기록 — 업체·자리·캠페인 태그만 보낸다(연봉·현금·지역·단지명 금지)
+// 2026-12-29~2027-01-03 2주 테스트 때의 자리(07 임장 준비팩 아래)는 slot="imjang_below", 2026-12-30 하이브리드 개편 뒤 자리는 slot="top_banner"로 구분해 집계한다
 function trackCpaClick() {
   try {
-    if (window.radarTrack) window.radarTrack("cpa_click", { partner: "modooisa", slot: "imjang_below", campaign: "naejipcut_cpa_2wk" });
+    if (window.radarTrack) window.radarTrack("cpa_click", { partner: "modooisa", slot: "top_banner", campaign: "naejipcut_cpa_2wk" });
   } catch (e) {}
 }
 
@@ -14116,15 +14117,24 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
   .sh-imjang-arrow {{ color: #FBBF24; font-weight: 900; }}
   .sh-imjang-save {{ display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 42px; margin-top: 8px; border-radius: 11px; border: 1px solid rgba(251,191,36,0.45); background: rgba(251,191,36,0.10); color: #FDE68A; font-family: inherit; font-size: 12.5px; font-weight: 900; letter-spacing: -0.2px; cursor: pointer; -webkit-tap-highlight-color: transparent; }}
   .sh-imjang-save.is-saved {{ background: linear-gradient(135deg, #F8E8BC 0%, #E8CA7C 48%, #D0A651 100%); color: #101A2E; border-color: rgba(255,240,205,0.85); box-shadow: inset 0 1px 0 rgba(255,255,255,0.55); }}
-  /* 생활 제휴 1칸(모두이사 무료 견적 · 2주 테스트): 웜 크림 종이 카드 + 딥 네이비 글자 + 테라코타 버튼. 애니메이션·팝업·깜빡임 없음 */
-  .sec-box.sh-cpa-box {{ background: linear-gradient(180deg, #FFFDF8 0%, #FBF7EE 100%); border: 1px solid rgba(216, 184, 120, 0.62); color: #0F1B2D; padding: 14px 15px 13px; box-shadow: 0 10px 22px -18px rgba(0, 0, 0, 0.55); }}
-  .sh-cpa-eyebrow {{ font-size: 11px; font-weight: 800; letter-spacing: 0.2px; color: #9C7B3C; margin-bottom: 4px; line-height: 1.3; }}
-  .sec-box.sh-cpa-box h4.sh-cpa-title {{ font-size: 15.5px; font-weight: 900; letter-spacing: -0.35px; line-height: 1.3; color: #0F1B2D; margin: 0 0 5px; word-break: keep-all; }}
-  .sh-cpa-lead {{ font-size: 13px; font-weight: 600; color: #33415A; line-height: 1.55; word-break: keep-all; }}
-  .sh-cpa-btn {{ display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 48px; margin-top: 11px; padding: 11px 12px; border-radius: 13px; background: linear-gradient(180deg, #DB6E46 0%, #C65D3B 52%, #A9472A 100%); color: #FFF8F2; font-size: 15px; font-weight: 900; letter-spacing: -0.3px; line-height: 1.25; text-decoration: none; box-shadow: 0 10px 18px -12px rgba(169, 71, 42, 0.7), inset 0 1px 0 rgba(255, 226, 208, 0.45); -webkit-tap-highlight-color: transparent; word-break: keep-all; }}
-  .sh-cpa-btn:active {{ filter: brightness(1.06); }}
-  .sh-cpa-note {{ margin-top: 9px; font-size: 11.5px; font-weight: 600; color: #5B6B82; line-height: 1.5; word-break: keep-all; }}
-  .sh-cpa-disc {{ margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(15, 27, 45, 0.2); font-size: 12.5px; font-weight: 800; color: #1B2A44; line-height: 1.5; word-break: keep-all; }}
+  /* 결과 시트 하이브리드(2026-12-30 직노님 선택): 01 실부담금 바로 아래 [리서치 카드 저장·공유] 슬림 2버튼 바(44px) + 모두이사 웜 크림 컴팩트 제휴 배너. 애니메이션·팝업·깜빡임 없음 */
+  .sh-top-actions {{ display: grid; grid-template-columns: 1fr 100px; gap: 8px; margin: -1px 0 0; }}
+  .sh-top-btn {{ height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; font-family: inherit; font-size: 13.5px; font-weight: 900; letter-spacing: -0.3px; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }}
+  .sh-top-btn svg {{ width: 16px; height: 16px; flex: 0 0 auto; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }}
+  .sh-top-save {{ border: none; background: linear-gradient(135deg, #FBBF24, #38BDF8); color: #070B14; box-shadow: 0 8px 16px -12px rgba(56, 189, 248, 0.55); }}
+  .sh-top-share {{ border: 1px solid rgba(255, 255, 255, 0.22); background: #1E293B; color: #F8FAFC; }}
+  .sh-top-btn:active {{ filter: brightness(1.08); }}
+  /* 모두이사 컴팩트 배너: 웜 크림 종이 카드 + 딥 네이비 글자 + 테라코타 화살표. 광고·제휴 링크 라벨·공정위 문구를 같은 카드 안에 표시 */
+  .sh-cpa-wrap {{ margin: 7px 0 10px; }}
+  .sh-cpa-banner {{ display: flex; align-items: center; gap: 10px; padding: 8px 9px 8px 12px; border-radius: 14px; background: linear-gradient(180deg, #FFFDF8 0%, #FBF7EE 100%); border: 1px solid rgba(216, 184, 120, 0.62); box-shadow: 0 10px 22px -18px rgba(0, 0, 0, 0.55); text-decoration: none; color: #0F1B2D; -webkit-tap-highlight-color: transparent; }}
+  .sh-cpa-banner:active {{ filter: brightness(0.98); }}
+  .sh-cpa-btxt {{ flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }}
+  .sh-cpa-tag {{ display: inline-block; font-size: 10.5px; font-weight: 900; color: #87621F; border: 1px solid rgba(135, 98, 31, 0.45); border-radius: 5px; padding: 1px 5px; letter-spacing: -0.1px; line-height: 1.35; white-space: nowrap; }}
+  .sh-cpa-btitle {{ display: block; margin-top: 2px; font-size: 14px; font-weight: 900; color: #0F1B2D; letter-spacing: -0.35px; line-height: 1.3; word-break: keep-all; }}
+  .sh-cpa-disc {{ display: block; margin-top: 1px; font-size: 12px; font-weight: 600; color: #5B6B82; line-height: 1.4; letter-spacing: -0.15px; word-break: keep-all; }}
+  .sh-cpa-go {{ flex: 0 0 auto; width: 32px; height: 32px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: linear-gradient(180deg, #DB6E46 0%, #C65D3B 52%, #A9472A 100%); color: #FFF8F2; box-shadow: 0 8px 14px -10px rgba(169, 71, 42, 0.7), inset 0 1px 0 rgba(255, 226, 208, 0.45); }}
+  .sh-cpa-go svg {{ width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }}
+  .sh-cpa-note {{ margin-top: 5px; text-align: center; font-size: 11px; font-weight: 600; color: #7C8BA1; line-height: 1.4; letter-spacing: -0.15px; word-break: keep-all; }}
   .sheet-save-btn.saved {{ background: #10B981; color: #FFFFFF; }}
 
 .sub-filter-bar{{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap;}}
@@ -14810,6 +14820,22 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
       </div>
     </div>
 
+    <div class="sh-top-actions" id="shTopActions">
+      <button type="button" class="sh-top-btn sh-top-save" id="shTopSaveBtn" onclick="downloadCardImage()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 15.5l4.6-4.2 3.4 3 3.2-2.8L21 16.5"/><circle cx="8" cy="9.2" r="1.3"/></svg>리서치 카드 저장</button>
+      <button type="button" class="sh-top-btn sh-top-share" id="shTopShareBtn" onclick="shareSheetLink()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="m7.5 8.2 4.5-4.4 4.5 4.4"/><path d="M5 13.5v4.6A1.9 1.9 0 0 0 6.9 20h10.2a1.9 1.9 0 0 0 1.9-1.9v-4.6"/></svg>공유</button>
+    </div>
+    <div class="sh-cpa-wrap" id="shCpaBox">
+      <a class="sh-cpa-banner" id="shCpaLink" href="https://dbdbdeep.com/ma/link.php?lncd=S00280362TC06187025T" target="_blank" rel="noopener noreferrer sponsored" onclick="trackCpaClick()">
+        <span class="sh-cpa-btxt">
+          <span class="sh-cpa-tag">광고 · 제휴 링크</span>
+          <strong class="sh-cpa-btitle">모두이사 무료 견적 →</strong>
+          <span class="sh-cpa-disc">이 링크로 상담을 신청하면 내집컷이 수수료를 받아요. (마케팅이즈 이벤트 참여)</span>
+        </span>
+        <span class="sh-cpa-go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h13"/><path d="m12.5 6 6 6-6 6"/></svg></span>
+      </a>
+      <p class="sh-cpa-note">연봉·현금·지역·단지명 전달 없음 · 이름·연락처는 모두이사에서 직접 입력</p>
+    </div>
+
     <div class="sec-box">
       <h4>02. 급매 점수 (<span id="shScore">-</span>점 / 100점)</h4>
       <div class="kv"><span>시세 대비 할인·낙폭 (50점)</span><strong id="shPtsDisc">-</strong></div>
@@ -14859,15 +14885,6 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
         </span>
       </a>
       <button type="button" class="sh-imjang-save" id="shImjangSaveBtn" onclick="toggleSheetImjang()" aria-pressed="false"><span id="shImjangSaveTxt">임장 대상으로 담기</span></button>
-    </div>
-
-    <div class="sec-box sh-cpa-box" id="shCpaBox">
-      <div class="sh-cpa-eyebrow">생활 제휴 · 모두이사</div>
-      <h4 class="sh-cpa-title">이사 예정이라면, 무료 방문견적 비교</h4>
-      <p class="sh-cpa-lead">가정·사무실 이사는 방문견적, 소형 원룸이사는 전화 견적으로 최우수 1~3곳 업체 견적을 무료로 비교해요. 이사 예정일이 60일 안쪽이면 신청할 수 있어요.</p>
-      <a class="sh-cpa-btn" id="shCpaLink" href="https://dbdbdeep.com/ma/link.php?lncd=S00280362TC06187025T" target="_blank" rel="noopener noreferrer sponsored" onclick="trackCpaClick()">무료 견적 비교하기 →</a>
-      <p class="sh-cpa-note">버튼을 누르면 모두이사 화면으로 이동해요. 내집컷에 입력한 연봉·현금·지역·단지명은 전달되지 않고, 이름·연락처는 모두이사 화면에서 직접 입력하고 동의해요.</p>
-      <p class="sh-cpa-disc">광고 · 제휴 링크: 이 링크로 상담을 신청하면 내집컷이 수수료를 받아요. (마케팅이즈 이벤트 참여)</p>
     </div>
 
     <div style="display:grid;grid-template-columns:1fr 1.25fr;gap:8px;margin-top:8px;">
