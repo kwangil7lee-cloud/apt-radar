@@ -14867,7 +14867,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
       <p class="sh-cpa-lead">가정·사무실 이사는 방문견적, 소형 원룸이사는 전화 견적으로 최우수 1~3곳 업체 견적을 무료로 비교해요. 이사 예정일이 60일 안쪽이면 신청할 수 있어요.</p>
       <a class="sh-cpa-btn" id="shCpaLink" href="https://dbdbdeep.com/ma/link.php?lncd=S00280362TC06187025T" target="_blank" rel="noopener noreferrer sponsored" onclick="trackCpaClick()">무료 견적 비교하기 →</a>
       <p class="sh-cpa-note">버튼을 누르면 모두이사 화면으로 이동해요. 내집컷에 입력한 연봉·현금·지역·단지명은 전달되지 않고, 이름·연락처는 모두이사 화면에서 직접 입력하고 동의해요.</p>
-      <p class="sh-cpa-disc">제휴 안내: 이 링크로 상담을 신청하면 내집컷이 수수료를 받아요. (마케팅이즈 이벤트 참여)</p>
+      <p class="sh-cpa-disc">광고 · 제휴 링크: 이 링크로 상담을 신청하면 내집컷이 수수료를 받아요. (마케팅이즈 이벤트 참여)</p>
     </div>
 
     <div style="display:grid;grid-template-columns:1fr 1.25fr;gap:8px;margin-top:8px;">
