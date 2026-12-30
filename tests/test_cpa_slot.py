@@ -177,7 +177,7 @@ class CpaSlotStaticTest(unittest.TestCase):
         m = re.search(r"const EVENTS = new Set\(\[(.*?)\]\);", self.event_js, re.S)
         events = re.findall(r'"([a-z0-9_]+)"', m.group(1))
         self.assertIn("cpa_click", events)
-        self.assertIn("이벤트 22개", self.doc)
+        self.assertIn("이벤트 24개", self.doc)
         self.assertIn("`cpa_click`", self.doc)
         self.assertIn("modooisa", self.doc)
         self.assertIn("`top_banner`", self.doc)

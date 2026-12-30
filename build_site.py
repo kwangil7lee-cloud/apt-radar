@@ -8955,7 +8955,7 @@ var V2A_ON = false;
 var V2A_MGMT_MAN = 60; // 관리비 월 가정(만 원) — build_site.py V2A_MGMT_MAN과 같은 값
 var __v2aCache = { rowsRef: null, key: "", data: null };
 var V2A_VIEW = "home"; // home | buy | survive | input | card | search | watch | feedback — body[data-v2a-view] 단일 뷰 상태 머신
-var V2A_VIEW_TITLES = { buy: "살 수 있는 집", survive: "버틸 수 있는 집", input: "내 정보 입력", card: "성적표 카드", search: "단지 검색", watch: "관심 단지", feedback: "건의하기", changes: "오늘의 변동", news: "부동산 뉴스" };
+var V2A_VIEW_TITLES = { buy: "살 수 있는 집", survive: "버틸 수 있는 집", input: "내 정보 입력", card: "성적표 카드", search: "단지 검색", watch: "관심 단지", feedback: "건의하기", changes: "오늘의 변동", news: "부동산 뉴스", signal: "전국 시·도 신호등 지도" };
 var V2A_SEARCH_LIMIT = 20;
 var __v2aSearchCache = { rowsRef: null, q: null, data: null };
 var V2A_FB_CAT = "feature";
@@ -9486,6 +9486,7 @@ function v2aRenderView(view) {
   else if (view === "feedback") v2aRenderFeedback();
   else if (view === "changes") v2aRenderChanges();
   else if (view === "news") v2aRenderNews();
+  else if (view === "signal") v2aRenderSignal();
   else if (view === "card") { try { if (typeof renderFlexCard === "function") renderFlexCard(); } catch (e) {} }
 }
 
@@ -10691,7 +10692,8 @@ function v2aSetView(view, opts) {
 function v2aOpenView(view, opts) {
   opts = opts || {};
   if (!V2A_ON) return;
-  if (view !== "news" && ["buy", "survive", "input", "card", "search", "watch", "feedback"].indexOf(view) === -1 && view !== "changes") view = "home";
+  if (view === "signal") { /* 66행: 전국 시·도 신호등 지도 */ }
+  else if (view !== "news" && ["buy", "survive", "input", "card", "search", "watch", "feedback"].indexOf(view) === -1 && view !== "changes") view = "home";
   if (view === "home") { v2aGoHome(); return; }
   if (!opts.fromPop) v2aHistoryEnter(view);
   v2aSetView(view, opts);
@@ -10776,6 +10778,8 @@ function v2aHomeBoot() {
   v2aResetScroll();
   v2aInitUpdateChip();
   v2aRender();
+  // 66행: 홈 1줄 신호등 바 — 빌드 스냅샷으로 먼저 그리고, 19호기 공개 JSON을 실시간으로 다시 받아 덮어쓴다
+  try { v2aSignalBoot(); } catch (e) {}
   // 선택형 로그인 UI 확인은 부트 뒤 다음 틱에 — 첫 화면 그리기를 막지 않고, /api/auth/providers 가 configured일 때만 노출된다
   try { setTimeout(function() { try { v2aAuthInit(); } catch (e) {} }, 0); } catch (e) {}
 }
@@ -11258,6 +11262,409 @@ function v2aAuthDeleteYes() {
     }
   } catch (e) {}
 })();
+
+/* ── 66행: 홈 1줄 신호등 바 · 전국 16개 시·도 신호등 지도 (19호기 housing_signal.v1) ──
+   홈의 1줄 바는 집계(유리·관망·주의·주의 지역)만 보여 주고, 누르면 전용 지도 화면(body[data-v2a-view="signal"])을 연다.
+   데이터는 threads-cards 공개 housing_signal.json(전국 16개 시·도 · 17개 시·도 전체)을 클라이언트가 직접 fetch(cache:no-store)한다.
+   빌드 시점 스냅샷(#v2aSigSnap)은 첫 페인트·오프라인 폴백으로만 쓰고, 불러오지 못하면 숫자를 지어내지 않고 오류를 그대로 보여 준다. */
+var V2A_SIGNAL_URL = "https://raw.githubusercontent.com/kwangil7lee-cloud/threads-cards/main/data/housing_signal.json";
+var V2A_SIGNAL_SCHEMA = "housing_signal.v1";
+var V2A_SIGNAL_MAX_AGE_DAYS = 45;
+var V2A_SIGNAL_ORDER = ["서울", "부산", "대구", "인천", "대전", "울산", "세종", "경기", "강원", "충북", "충남", "전북", "전남광주", "경북", "경남", "제주"];
+var V2A_SIGNAL_METRO = ["서울", "인천", "경기"];
+var V2A_SIGNAL_KEYS = { "서울": "seoul", "부산": "busan", "대구": "daegu", "인천": "incheon", "대전": "daejeon", "울산": "ulsan", "세종": "sejong", "경기": "gyeonggi", "강원": "gangwon", "충북": "chungbuk", "충남": "chungnam", "전북": "jeonbuk", "전남광주": "jeonnam_gwangju", "경북": "gyeongbuk", "경남": "gyeongnam", "제주": "jeju" };
+var V2A_SIGNAL_GRADE = { g: "유리", y: "관망", r: "주의" };
+var V2A_SIGNAL_COLOR = { g: "#059669", y: "#D97706", r: "#E11D48" };
+var V2A_SIGNAL_TEXTCOLOR = { g: "#046C4E", y: "#92560B", r: "#A1103A" };
+// 대한민국 실루엣(19호기 카드 2와 같은 Natural Earth 50m 공개 경계 단순화) · 지도 viewBox 0 0 358 336 (1단위 ≈ 1 CSS px)
+var V2A_SIGNAL_KOREA = "M149.3,33.5 L150.2,29.1 L161.4,17.0 L186.6,16.2 L190.1,14.6 L195.5,5.9 L202.0,20.6 L221.0,50.2 L224.7,67.7 L222.6,81.4 L222.9,90.3 L224.3,91.8 L227.4,90.4 L223.3,108.5 L217.8,118.9 L211.6,121.6 L199.1,121.6 L196.7,124.4 L197.4,129.1 L188.1,127.1 L186.5,124.2 L178.0,126.4 L176.0,128.5 L178.7,132.0 L178.0,134.0 L175.8,135.1 L172.9,130.1 L169.7,130.7 L169.4,133.3 L171.7,137.2 L167.6,142.5 L163.6,139.8 L165.9,136.0 L165.6,132.9 L159.8,137.8 L156.3,143.3 L152.5,140.9 L148.7,144.5 L148.0,147.3 L146.6,147.4 L145.2,141.5 L139.5,135.6 L140.4,134.1 L146.4,134.8 L145.0,132.9 L148.2,130.7 L143.6,130.7 L140.2,119.8 L145.5,108.4 L148.8,106.1 L145.4,105.0 L145.4,103.6 L151.5,99.6 L152.4,96.2 L149.6,94.6 L150.9,91.6 L146.8,86.6 L147.0,76.4 L145.4,69.3 L142.8,70.7 L137.2,69.3 L136.7,66.7 L138.2,63.4 L145.4,59.0 L147.8,58.6 L153.3,60.9 L155.6,65.0 L158.4,61.2 L155.5,60.0 L152.3,52.8 L153.4,49.5 L149.7,44.5 L149.9,41.1 L147.4,35.7 L149.3,33.5 Z M205.3,131.5 L202.8,133.5 L198.6,129.3 L203.3,124.6 L204.8,124.4 L205.3,131.5 Z M187.3,131.3 L187.0,134.5 L185.1,134.6 L184.0,132.6 L182.2,133.6 L181.1,129.0 L183.3,127.5 L186.6,128.9 L187.3,131.3 Z M138.6,145.6 L136.9,146.1 L135.3,144.6 L135.7,143.1 L139.0,139.2 L141.6,139.8 L142.5,141.4 L141.3,143.7 L138.6,145.6 Z M146.3,35.0 L146.1,39.3 L143.7,38.7 L142.2,33.8 L143.4,32.2 L146.3,35.0 Z M152.4,146.4 L152.9,148.0 L150.7,147.7 L149.8,144.9 L152.4,146.4 Z M180.2,137.5 L179.9,138.5 L178.6,137.0 L179.9,135.3 L180.2,137.5 Z M143.5,75.9 L143.2,78.0 L141.4,76.6 L140.9,71.9 L143.5,75.9 Z M137.0,133.7 L135.5,134.3 L132.6,129.2 L134.5,127.7 L136.9,130.5 L137.0,133.7 Z M141.1,183.2 L138.8,183.5 L136.8,180.3 L141.4,175.4 L150.9,172.5 L156.4,173.7 L157.2,176.0 L155.6,179.4 L147.9,182.7 L141.1,183.2 Z";
+// 16개 시·도 대표점(지도 화면 좌표) · 수도권 3곳은 확대 박스에서 탭하고 지도 위에는 작은 점만 찍는다
+var V2A_SIGNAL_PINS = { "강원": [196.3, 68.0], "충북": [172.4, 118.4], "충남": [138.5, 127.4], "세종": [152.4, 133.8], "대전": [163.6, 143.9], "경북": [213.2, 133.3], "전북": [148.3, 173.6], "대구": [218.1, 170.7], "울산": [252.3, 190.4], "경남": [203.7, 204.4], "부산": [240.8, 211.6], "전남광주": [133.9, 216.3], "제주": [119.1, 318.7] };
+var V2A_SIGNAL_METRO_PINS = { "서울": [140.5, 70.5], "인천": [126.5, 77.0], "경기": [141.1, 88.3] };
+var V2A_SIGNAL_LABELS = { "강원": [204.4, 72.6, "start"], "충북": [180.5, 123.0, "start"], "충남": [128.5, 131.5, "end"], "세종": [143.5, 152.0, "end"], "대전": [171.7, 148.6, "start"], "경북": [221.3, 138.0, "start"], "전북": [140.2, 178.3, "end"], "대구": [226.2, 175.4, "start"], "울산": [260.4, 195.0, "start"], "경남": [195.6, 209.1, "end"], "부산": [248.9, 216.3, "start"], "전남광주": [133.9, 236.0, "middle"], "제주": [127.2, 323.4, "start"] };
+var __v2aSignal = { state: "idle", data: null, sel: "", live: false, loading: false, done: false };
+
+function v2aSignalInt(n) {
+  var v = Math.round(Number(n) || 0);
+  return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+function v2aSignalSigned(v, digits, suffix) {
+  v = Number(v);
+  if (!isFinite(v)) return "-";
+  var d = digits == null ? 1 : digits;
+  if (Math.abs(v) < 0.5 * Math.pow(10, -d)) return (0).toFixed(d) + (suffix || "");
+  return (v > 0 ? "+" : "\u2212") + Math.abs(v).toFixed(d) + (suffix || "");
+}
+function v2aSignalNum(v) {
+  var x = Number(v);
+  if (!isFinite(x)) return "";
+  var s = (Math.round(x * 10) / 10).toFixed(1).replace(/\.0$/, "");
+  return x < 0 ? "\u2212" + s.replace("-", "") : s;
+}
+function v2aSignalAgeDays(d) {
+  var t = NaN;
+  try { t = Date.parse(String((d && d.generated_at) || "")); } catch (e) { t = NaN; }
+  if (!isFinite(t)) {
+    var m = String((d && d.published_date) || "").match(/^(\d{4})\.(\d{1,2})\.(\d{1,2})$/);
+    if (m) t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  }
+  if (!isFinite(t)) return 0;
+  return (Date.now() - t) / 86400000;
+}
+function v2aSignalFresh(d) { return v2aSignalAgeDays(d) <= V2A_SIGNAL_MAX_AGE_DAYS; }
+function v2aSignalValid(d) {
+  if (!d || typeof d !== "object" || d.schema !== V2A_SIGNAL_SCHEMA) return false;
+  var p = d.provinces;
+  if (!p || typeof p !== "object") return false;
+  if (!d.basis || !d.basis.molit_label || !d.basis.rone_label) return false;
+  if (!Array.isArray(d.provinces_order) || d.provinces_order.length !== 16) return false;
+  for (var i = 0; i < d.provinces_order.length; i++) { if (!p[d.provinces_order[i]]) return false; }
+  for (var j = 0; j < V2A_SIGNAL_ORDER.length; j++) {
+    var r = p[V2A_SIGNAL_ORDER[j]];
+    if (!r || !r.unsold || !r.txn || !r.ratio) return false;
+    if (r.final_level !== "g" && r.final_level !== "y" && r.final_level !== "r") return false;
+    if (!isFinite(Number(r.unsold.pct)) || !isFinite(Number(r.txn.mom_pct)) || !isFinite(Number(r.txn.yoy_pct)) || !isFinite(Number(r.ratio.cur))) return false;
+  }
+  return true;
+}
+function v2aSignalSnapshotLoad() {
+  var el = document.getElementById("v2aSigSnap");
+  if (!el) return null;
+  var raw = el.textContent || el.innerHTML || "";
+  if (!raw) return null;
+  var d = JSON.parse(raw);
+  if (!v2aSignalValid(d) || !v2aSignalFresh(d)) return null;
+  return d;
+}
+function v2aSignalCounts(d) {
+  var c = { g: 0, y: 0, r: 0 };
+  var order = (d && d.provinces_order) || [];
+  for (var i = 0; i < order.length; i++) {
+    var r = d.provinces[order[i]];
+    if (r && c[r.final_level] != null) c[r.final_level]++;
+  }
+  return c;
+}
+function v2aSignalRedNames(d) {
+  var out = [];
+  var order = (d && d.provinces_order) || [];
+  for (var i = 0; i < order.length; i++) {
+    var r = d.provinces[order[i]];
+    if (r && r.final_level === "r") out.push(order[i]);
+  }
+  return out;
+}
+function v2aSignalDefaultSel(d) {
+  var order = (d && d.provinces_order) || [];
+  for (var i = 0; i < order.length; i++) { if (d.provinces[order[i]].final_level === "r") return order[i]; }
+  return order[0] || "";
+}
+function v2aSignalBarHtml() {
+  var st = __v2aSignal;
+  if (!st.data) {
+    if (st.state === "error") return '<span class="v2a-sigbar-msg is-err">최신 신호등을 불러오지 못했어요</span>';
+    return '<span class="v2a-sigbar-msg">불러오는 중…</span>';
+  }
+  var c = v2aSignalCounts(st.data);
+  var red = v2aSignalRedNames(st.data);
+  var rn = "";
+  if (c.r > 0 && red.length) rn = "(" + red.slice(0, 2).join("·") + (red.length > 2 ? " 외" : "") + ")";
+  return '<span class="v2a-sigbar-i is-g">유리 <b>' + c.g + '</b></span>' +
+    '<span class="v2a-sigbar-sep" aria-hidden="true">·</span>' +
+    '<span class="v2a-sigbar-i is-y">관망 <b>' + c.y + '</b></span>' +
+    '<span class="v2a-sigbar-sep" aria-hidden="true">·</span>' +
+    '<span class="v2a-sigbar-i is-r">주의 <b>' + c.r + '</b>' + (rn ? '<span class="v2a-sigbar-rn">' + v2aEsc(rn) + '</span>' : '') + '</span>';
+}
+function v2aSignalRenderBar() {
+  var st = __v2aSignal;
+  var vals = document.getElementById("v2aSigBarVals");
+  var bar = document.getElementById("v2aSigBar");
+  var goT = document.getElementById("v2aSigBarGoT");
+  var hasData = !!st.data;
+  var isErr = !hasData && st.state === "error";
+  if (vals) {
+    vals.innerHTML = v2aSignalBarHtml();
+    vals.className = "v2a-sigbar-v" + (isErr ? " is-err" : (hasData ? "" : " is-loading"));
+  }
+  if (goT) goT.textContent = isErr ? "다시 시도" : "지도 보기";
+  if (bar) {
+    var lbl = "전국 시·도 신호등 지도 보기";
+    if (hasData) {
+      var c = v2aSignalCounts(st.data);
+      var red = v2aSignalRedNames(st.data);
+      lbl = "오늘의 신호등 · 유리 " + c.g + " · 관망 " + c.y + " · 주의 " + c.r + (red.length ? "(" + red.join("·") + ")" : "") + " · " + lbl;
+    } else if (isErr) lbl = "최신 신호등을 불러오지 못했어요 · 다시 시도";
+    try { bar.setAttribute("aria-label", lbl); } catch (e) {}
+  }
+}
+function v2aSignalBoot() {
+  var st = __v2aSignal;
+  if (st.state !== "idle") return;
+  var snap = null;
+  try { snap = v2aSignalSnapshotLoad(); } catch (e) { snap = null; }
+  if (snap) { st.data = snap; st.state = "ready"; st.sel = v2aSignalDefaultSel(snap); }
+  else st.state = "loading";
+  v2aSignalRenderBar();
+  // 실시간 fetch는 부트 다음 틱에 — 첫 화면 그리기를 막지 않고, 폰 물리 뒤로가기·다른 화면 전환과도 겹치지 않는다
+  try { setTimeout(function() { try { v2aSignalFetch(false); } catch (e1) {} }, 0); } catch (e2) { v2aSignalFetch(false); }
+}
+function v2aSignalFetch(force) {
+  var st = __v2aSignal;
+  if (st.loading) return;
+  if (st.state === "ready" && st.live && !force) { if (V2A_VIEW === "signal") v2aRenderSignal(); return; }
+  st.loading = true;
+  st.done = false;
+  if (!st.data) { st.state = "loading"; v2aSignalRenderBar(); if (V2A_VIEW === "signal") v2aRenderSignal(); }
+  var done = false;
+  function finish(data, ok) {
+    if (done) return;
+    done = true;
+    st.loading = false;
+    st.done = true;
+    if (ok && data) {
+      st.data = data; st.live = true; st.state = "ready";
+      if (!st.sel || V2A_SIGNAL_ORDER.indexOf(st.sel) === -1) st.sel = v2aSignalDefaultSel(data);
+      v2aSignalRenderBar();
+      if (V2A_VIEW === "signal") v2aRenderSignal();
+    } else if (!st.data) {
+      st.state = "error";
+      v2aSignalRenderBar();
+      if (V2A_VIEW === "signal") v2aRenderSignal();
+    } else if (V2A_VIEW === "signal") {
+      v2aRenderSignal();
+    }
+  }
+  try {
+    if (typeof fetch !== "function") throw new Error("no_fetch");
+    fetch(V2A_SIGNAL_URL, { cache: "no-store" })
+      .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
+      .then(function(data) { if (!v2aSignalValid(data) || !v2aSignalFresh(data)) throw new Error("bad_data"); finish(data, true); })
+      .catch(function() { finish(null, false); });
+  } catch (e) { finish(null, false); }
+  try { setTimeout(function() { if (!done) finish(null, false); }, 8000); } catch (e2) {}
+}
+function v2aSignalRetry() {
+  var st = __v2aSignal;
+  if (st.loading) return;
+  if (!st.data) st.state = "loading";
+  v2aSignalRenderBar();
+  if (V2A_VIEW === "signal") v2aRenderSignal();
+  v2aSignalFetch(true);
+}
+function v2aOpenSignal() {
+  try { if (window.radarTrack) window.radarTrack("signal_bar_click", {}); } catch (e) {}
+  if (__v2aSignal.state === "idle") { try { v2aSignalBoot(); } catch (e0) {} }
+  if (__v2aSignal.state === "error") { try { v2aSignalFetch(true); } catch (e1) {} }
+  v2aOpenView("signal");
+}
+function v2aSignalSelect(name, from) {
+  var d = __v2aSignal.data;
+  if (!d || !d.provinces || !d.provinces[name]) return;
+  __v2aSignal.sel = name;
+  v2aSignalSyncSel();
+  var src = (from === "list" || from === "metro") ? from : "map";
+  try { if (window.radarTrack) window.radarTrack("signal_province_select", { region: V2A_SIGNAL_KEYS[name] || "etc", from: src }); } catch (e) {}
+}
+function v2aSignalSyncSel() {
+  var d = __v2aSignal.data;
+  if (!d) return;
+  var sel = __v2aSignal.sel;
+  var nodes = document.querySelectorAll("[data-sig-region]");
+  for (var i = 0; i < nodes.length; i++) {
+    var el = nodes[i];
+    var on = el.getAttribute("data-sig-region") === sel;
+    if (el.classList && el.classList.toggle) el.classList.toggle("is-sel", on);
+    try { el.setAttribute("aria-pressed", on ? "true" : "false"); } catch (e) {}
+  }
+  var box = document.getElementById("v2aSigDetail");
+  if (box) box.innerHTML = v2aSignalDetailHtml(d, sel);
+}
+function v2aSignalMetroCellHtml(d, name, sel) {
+  var r = d.provinces[name];
+  if (!r) return "";
+  var lv = r.final_level;
+  var g = V2A_SIGNAL_GRADE[lv];
+  var u = r.unsold, t = r.txn, q = r.ratio;
+  var aria = name + " " + g + " · 미분양 " + v2aSignalSigned(u.pct, 1, "%") + " · 매매 " + v2aSignalSigned(t.mom_pct, 1, "%") + " · 전세가율 " + Number(q.cur).toFixed(1) + "%";
+  return '<button type="button" class="v2a-sig-mc' + (name === sel ? ' is-sel' : '') + '" data-sig-region="' + v2aEsc(name) + '" data-sig-from="metro" aria-pressed="' + (name === sel ? 'true' : 'false') + '" aria-label="' + v2aEsc(aria) + '">' +
+    '<span class="v2a-sig-mc-top"><i class="v2a-sig-dot is-' + lv + '"></i><span class="v2a-sig-mc-name">' + v2aEsc(name) + '</span><span class="v2a-sig-mc-grade is-' + lv + '">' + g + '</span></span>' +
+    '<span class="v2a-sig-mc-n">미분양 <b class="is-' + u.level + '">' + v2aSignalSigned(u.pct, 1, "%") + '</b></span>' +
+    '<span class="v2a-sig-mc-n">매매 <b class="is-' + t.level + '">' + v2aSignalSigned(t.mom_pct, 1, "%") + '</b></span>' +
+    '<span class="v2a-sig-mc-n">전세 <b class="is-' + q.level + '">' + Number(q.cur).toFixed(1) + '%</b></span>' +
+  '</button>';
+}
+function v2aSignalDetailRow(k, cls, val, delta, grade, deltaK, sub, delta2) {
+  return '<li class="v2a-sig-drow">' +
+    '<div class="v2a-sig-dr1"><i class="v2a-sig-dot ' + cls + '"></i><span class="v2a-sig-dk">' + k + '</span>' +
+      '<span class="v2a-sig-dv"><b>' + val + '</b><em class="' + cls + '">' + delta + '</em>' + (delta2 ? '<em class="' + cls + '">' + delta2 + '</em>' : '') + '</span>' +
+      '<span class="v2a-sig-dg ' + cls + '">' + grade + '</span></div>' +
+    '<div class="v2a-sig-dr2">' + deltaK + ' · ' + sub + '</div>' +
+  '</li>';
+}
+function v2aSignalDetailHtml(d, name) {
+  var r = d.provinces[name];
+  if (!r) return "";
+  var lv = r.final_level;
+  var g = V2A_SIGNAL_GRADE[lv];
+  var u = r.unsold, t = r.txn, q = r.ratio;
+  var basis = d.basis || {};
+  var uym = basis.molit_label || "", qym = basis.rone_label || "";
+  var chgAbs = Number(u.chg);
+  var uSub = "전월 " + v2aSignalInt(u.prev) + "호 → " + v2aSignalInt(u.cur) + "호" + (chgAbs ? " (" + (chgAbs > 0 ? "+" : "\u2212") + v2aSignalInt(Math.abs(chgAbs)) + "호)" : " (변동 없음)") + (uym ? " · 기준 " + uym : "");
+  var tSub = "전년 동월 " + v2aSignalInt(t.prev_year) + "건 → " + v2aSignalInt(t.cur) + "건" + (uym ? " · 기준 " + uym : "");
+  var qSub = "전월 " + Number(q.prev).toFixed(1) + "%" + (qym ? " · 기준 " + qym : "");
+  return '<div class="v2a-sig-dtop"><span class="v2a-sig-dname"><i class="v2a-sig-dot is-' + lv + '"></i>' + v2aEsc(name) + '</span><span class="v2a-sig-pill is-' + lv + '">종합 ' + g + '</span></div>' +
+    '<div class="v2a-sig-dscore">합산 점수 <b>' + v2aSignalSigned(r.score, 0, "") + '</b><span>유리 +1 · 관망 0 · 주의 −1 · 3개 합산</span></div>' +
+    '<ul class="v2a-sig-drows">' +
+      v2aSignalDetailRow("미분양", "is-" + u.level, v2aSignalInt(u.cur) + "호", v2aSignalSigned(u.pct, 1, "%"), u.grade, "전월비", uSub) +
+      v2aSignalDetailRow("매매거래량", "is-" + t.level, v2aSignalInt(t.cur) + "건", v2aSignalSigned(t.mom_pct, 1, "%"), t.grade, "전월비", tSub, "전년 " + v2aSignalSigned(t.yoy_pct, 1, "%")) +
+      v2aSignalDetailRow("아파트 전세가율", "is-" + q.level, Number(q.cur).toFixed(1) + "%", v2aSignalSigned(q.chg, 1, "%p"), q.grade, "전월 대비", qSub) +
+    '</ul>';
+}
+function v2aSignalRowHtml(d, name, sel) {
+  var r = d.provinces[name];
+  if (!r) return "";
+  var lv = r.final_level;
+  var g = V2A_SIGNAL_GRADE[lv];
+  var u = r.unsold, t = r.txn, q = r.ratio;
+  var aria = name + " " + g + " · 미분양 " + v2aSignalSigned(u.pct, 1, "%") + " · 매매 " + v2aSignalSigned(t.mom_pct, 1, "%") + " (전년 " + v2aSignalSigned(t.yoy_pct, 1, "%") + ") · 전세가율 " + Number(q.cur).toFixed(1) + "% · 합산 " + v2aSignalSigned(r.score, 0, "");
+  return '<button type="button" class="v2a-sig-row' + (name === sel ? ' is-sel' : '') + '" data-sig-region="' + v2aEsc(name) + '" data-sig-from="list" aria-pressed="' + (name === sel ? 'true' : 'false') + '" aria-label="' + v2aEsc(aria) + '">' +
+    '<span class="v2a-sig-rn"><span class="v2a-sig-rn-top"><i class="v2a-sig-dot is-' + lv + '"></i><b>' + v2aEsc(name) + '</b></span><em>합산 ' + v2aSignalSigned(r.score, 0, "") + '</em></span>' +
+    '<span class="v2a-sig-rv"><b class="is-' + u.level + '">' + v2aSignalSigned(u.pct, 1, "%") + '</b><em>' + v2aSignalInt(u.cur) + '호</em></span>' +
+    '<span class="v2a-sig-rv"><b class="is-' + t.level + '">' + v2aSignalSigned(t.mom_pct, 1, "%") + '</b><em>전년 ' + v2aSignalSigned(t.yoy_pct, 1, "%") + '</em></span>' +
+    '<span class="v2a-sig-rv"><b class="is-' + q.level + '">' + Number(q.cur).toFixed(1) + '%</b><em>전월 ' + v2aSignalSigned(q.chg, 1, "%p") + '</em></span>' +
+    '<span class="v2a-sig-rf"><span class="v2a-sig-pill is-' + lv + '">' + g + '</span></span>' +
+  '</button>';
+}
+function v2aSignalFootHtml(d) {
+  var ru = d.rules || {};
+  var u = ru.unsold || {}, tx = ru.txn || {}, ra = ru.ratio || {}, cb = ru.combine || {};
+  var note = (d.summary && d.summary.note) ? d.summary.note : "’26.7월 행정구역 개편으로 광주·전남은 「전남광주」 합산 공표(17개 시·도 전체 반영)";
+  var basis = d.basis || {};
+  var src = "출처 · 국토교통부 " + (basis.molit_title ? basis.molit_title + (basis.molit_posted ? "(" + basis.molit_posted + " 발표)" : "") : "국토교통부 주택통계") + " · 한국부동산원 R-ONE " + (basis.rone_label ? basis.rone_label + " 전세가율" : "전세가율");
+  var disc = d.disclaimer || "공개 통계를 규칙으로 해석한 참고 지표이며 투자 권유가 아니다.";
+  return '<div class="v2a-sig-foot">' +
+    '<div class="v2a-sig-foot-h">3신호 판정 규칙</div>' +
+    '<ul class="v2a-sig-rules">' +
+      '<li><b>미분양</b> 전월비 +' + v2aSignalNum(u.up_pct) + '% 이상 유리 · ' + v2aSignalNum(u.down_pct) + '% 이하 주의</li>' +
+      '<li><b>매매거래량</b> 전년 동월비 +' + v2aSignalNum(tx.yoy_hot_pct) + '% 이상 주의 · 전월비 ' + v2aSignalNum(tx.mom_down_pct) + '% 이하 주의 · +' + v2aSignalNum(tx.mom_up_pct) + '% 이상(전년비 0% 미만) 유리 · 그 외 관망</li>' +
+      '<li><b>아파트 전세가율</b> ' + v2aSignalNum(ra.high_pct) + '% 이상 주의 · ' + v2aSignalNum(ra.ok_min_pct) + '~' + v2aSignalNum(ra.high_pct) + '% 유리 · ' + v2aSignalNum(ra.watch_min_pct) + '~' + v2aSignalNum(ra.ok_min_pct) + '% 관망 · ' + v2aSignalNum(ra.watch_min_pct) + '% 미만 주의</li>' +
+      '<li><b>종합</b> 유리 +1 · 관망 0 · 주의 −1 합산 → +' + v2aSignalNum(cb.g_min) + ' 이상 유리 · ' + v2aSignalNum(cb.r_max) + ' 이하 주의 · 그 외 관망</li>' +
+    '</ul>' +
+    '<p class="v2a-sig-note">' + v2aEsc(note) + '</p>' +
+    '<p class="v2a-sig-src">' + v2aEsc(src) + '</p>' +
+    '<p class="v2a-sig-disc">' + v2aEsc(disc) + '</p>' +
+  '</div>';
+}
+function v2aSignalSvg(d, sel) {
+  var out = [];
+  out.push('<svg viewBox="0 0 358 336" role="group" aria-label="대한민국 16개 시·도 신호등 지도" xmlns="http://www.w3.org/2000/svg">');
+  out.push('<defs>' +
+    '<linearGradient id="v2aSigLand" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E9F1FA"/></linearGradient>' +
+    '<filter id="v2aSigShadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="2.2" stdDeviation="2.4" flood-color="#0F172A" flood-opacity="0.14"/></filter>' +
+    '<radialGradient id="v2aSigGlowG"><stop offset="0" stop-color="#34D399" stop-opacity="0.72"/><stop offset="1" stop-color="#34D399" stop-opacity="0"/></radialGradient>' +
+    '<radialGradient id="v2aSigGlowY"><stop offset="0" stop-color="#FBBF24" stop-opacity="0.72"/><stop offset="1" stop-color="#FBBF24" stop-opacity="0"/></radialGradient>' +
+    '<radialGradient id="v2aSigGlowR"><stop offset="0" stop-color="#FB7185" stop-opacity="0.72"/><stop offset="1" stop-color="#FB7185" stop-opacity="0"/></radialGradient>' +
+  '</defs>');
+  out.push('<path d="' + V2A_SIGNAL_KOREA + '" transform="translate(-144.6,-2.6) scale(1.8)" fill="url(#v2aSigLand)" stroke="#9FB3C8" stroke-width="0.62" stroke-linejoin="round" filter="url(#v2aSigShadow)"/>');
+  out.push('<ellipse cx="134" cy="80" rx="25" ry="22" fill="#FFFFFF" fill-opacity="0.55" stroke="#94A3B8" stroke-width="1" stroke-dasharray="3 2.4"/>');
+  out.push('<text x="134" y="48" text-anchor="middle" font-size="11" font-weight="800" fill="#64748B" stroke="#FBF7F0" stroke-width="3" stroke-linejoin="round" paint-order="stroke">수도권</text>');
+  for (var m = 0; m < V2A_SIGNAL_METRO.length; m++) {
+    var mn = V2A_SIGNAL_METRO[m];
+    var mr = d.provinces[mn];
+    var mp = V2A_SIGNAL_METRO_PINS[mn];
+    if (!mr || !mp) continue;
+    out.push('<circle cx="' + mp[0] + '" cy="' + mp[1] + '" r="11" fill="url(#v2aSigGlow' + mr.final_level.toUpperCase() + ')" pointer-events="none"/>' +
+      '<circle cx="' + mp[0] + '" cy="' + mp[1] + '" r="4.4" fill="' + V2A_SIGNAL_COLOR[mr.final_level] + '" stroke="#FFFFFF" stroke-width="1.6" pointer-events="none"/>');
+  }
+  for (var i = 0; i < V2A_SIGNAL_ORDER.length; i++) {
+    var name = V2A_SIGNAL_ORDER[i];
+    if (V2A_SIGNAL_METRO.indexOf(name) !== -1) continue;
+    var r = d.provinces[name];
+    var xy = V2A_SIGNAL_PINS[name];
+    var lb = V2A_SIGNAL_LABELS[name];
+    if (!r || !xy || !lb) continue;
+    var lv = r.final_level;
+    var on = (name === sel);
+    out.push('<g class="v2a-sig-pin' + (on ? ' is-sel' : '') + '" data-sig-region="' + v2aEsc(name) + '" data-sig-from="map" role="button" tabindex="0" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + v2aEsc(name + " " + V2A_SIGNAL_GRADE[lv] + " · 자세히 보기") + '">' +
+      '<circle class="v2a-sig-hit" cx="' + xy[0] + '" cy="' + xy[1] + '" r="15"/>' +
+      '<circle cx="' + xy[0] + '" cy="' + xy[1] + '" r="13" fill="url(#v2aSigGlow' + lv.toUpperCase() + ')" pointer-events="none"/>' +
+      '<circle cx="' + xy[0] + '" cy="' + xy[1] + '" r="5.6" fill="' + V2A_SIGNAL_COLOR[lv] + '" stroke="#FFFFFF" stroke-width="1.7" pointer-events="none"/>' +
+      '<circle class="v2a-sig-ring" cx="' + xy[0] + '" cy="' + xy[1] + '" r="9.8" fill="none" stroke="' + V2A_SIGNAL_COLOR[lv] + '" stroke-width="2" pointer-events="none"/>' +
+      '<text class="v2a-sig-pinlbl" x="' + lb[0] + '" y="' + lb[1] + '" text-anchor="' + lb[2] + '" font-size="11.5" font-weight="800" fill="' + V2A_SIGNAL_TEXTCOLOR[lv] + '" stroke="#FBF7F0" stroke-width="3" stroke-linejoin="round" paint-order="stroke">' + v2aEsc(name) + '</text>' +
+    '</g>');
+  }
+  out.push('</svg>');
+  return out.join("");
+}
+function v2aSignalViewHtml(d) {
+  var sel = __v2aSignal.sel || v2aSignalDefaultSel(d);
+  var c = v2aSignalCounts(d);
+  var basis = d.basis || {};
+  var basisTxt = "국토부 " + (basis.molit_label || "-") + " · 부동산원 " + (basis.rone_label || "-");
+  var pub = d.published_date ? (String(d.published_date) + " 기준") : "";
+  var out = [];
+  out.push('<div class="v2a-sig-head">');
+  out.push('<div class="v2a-sig-basisrow"><span class="v2a-sig-basis">기준 <b>' + v2aEsc(basisTxt) + '</b></span>' + (pub ? '<span class="v2a-sig-pub">' + v2aEsc(pub) + '</span>' : '') + '</div>');
+  out.push('<div class="v2a-sig-chips" role="group" aria-label="전국 16개 시·도 신호 집계">' +
+    '<span class="v2a-sig-chip is-g"><i></i>유리 <b>' + c.g + '</b>곳</span>' +
+    '<span class="v2a-sig-chip is-y"><i></i>관망 <b>' + c.y + '</b>곳</span>' +
+    '<span class="v2a-sig-chip is-r"><i></i>주의 <b>' + c.r + '</b>곳</span></div>');
+  out.push('<p class="v2a-sig-lead">미분양·매매거래량·아파트 전세가율 세 신호를 같은 규칙으로 판정한 전국 <b>16개 시·도</b> 지도예요. 핀이나 지역을 누르면 아래에 자세히 보여요.</p>');
+  out.push('</div>');
+  out.push('<div class="v2a-sig-metro" role="group" aria-label="수도권 확대 — 서울·인천·경기">');
+  out.push('<div class="v2a-sig-metro-h"><b>수도권 확대</b><span>서울 · 인천 · 경기</span></div>');
+  out.push('<div class="v2a-sig-metro-g">');
+  for (var m = 0; m < V2A_SIGNAL_METRO.length; m++) out.push(v2aSignalMetroCellHtml(d, V2A_SIGNAL_METRO[m], sel));
+  out.push('</div></div>');
+  out.push('<div class="v2a-sig-mapcard">');
+  out.push('<div class="v2a-sig-maplegend"><span><i class="v2a-sig-dot is-g"></i>유리</span><span><i class="v2a-sig-dot is-y"></i>관망</span><span><i class="v2a-sig-dot is-r"></i>주의</span><span class="v2a-sig-maptip">핀을 누르면 자세히</span></div>');
+  out.push('<div class="v2a-sig-map" id="v2aSigMap">' + v2aSignalSvg(d, sel) + '</div>');
+  out.push('</div>');
+  out.push('<div class="v2a-sig-detail" id="v2aSigDetail" aria-live="polite">' + v2aSignalDetailHtml(d, sel) + '</div>');
+  out.push('<div class="v2a-sig-listsec">');
+  out.push('<div class="v2a-sig-sec-h"><b>16개 시·도 전체 요약</b><span>미분양 · 매매(전년) · 전세가율 · 합산</span></div>');
+  out.push('<div class="v2a-sig-table">');
+  out.push('<div class="v2a-sig-thead" aria-hidden="true"><span>지역 · 합산</span><span>미분양</span><span>매매거래량</span><span>전세가율</span><span>종합</span></div>');
+  var order = d.provinces_order || V2A_SIGNAL_ORDER;
+  for (var i = 0; i < order.length; i++) out.push(v2aSignalRowHtml(d, order[i], sel));
+  out.push('</div></div>');
+  out.push(v2aSignalFootHtml(d));
+  return out.join("");
+}
+function v2aSignalHostBind(host) {
+  if (!host) return;
+  host.onclick = function(ev) {
+    var t = ev && ev.target && ev.target.closest ? ev.target.closest("[data-sig-region]") : null;
+    if (!t || !t.getAttribute) return;
+    v2aSignalSelect(t.getAttribute("data-sig-region"), t.getAttribute("data-sig-from") || "map");
+  };
+  host.onkeydown = function(ev) {
+    if (!ev || (ev.key !== "Enter" && ev.key !== " " && ev.key !== "Spacebar")) return;
+    var t = ev.target && ev.target.closest ? ev.target.closest("[data-sig-region]") : null;
+    if (!t || !t.getAttribute) return;
+    if (String(t.tagName || "").toUpperCase() === "BUTTON") return;
+    if (ev.preventDefault) ev.preventDefault();
+    v2aSignalSelect(t.getAttribute("data-sig-region"), t.getAttribute("data-sig-from") || "map");
+  };
+}
+function v2aRenderSignal() {
+  var host = document.getElementById("v2aSignalBody");
+  if (!host) return;
+  var st = __v2aSignal;
+  if (!st.data) {
+    if (st.state === "error") {
+      host.innerHTML = '<div class="v2a-sig-state"><b>최신 신호등을 불러오지 못했어요</b><p>숫자는 신호등을 불러온 뒤에만 보여 드려요. 잠시 뒤 다시 시도해 주세요.</p><button type="button" class="v2a-sig-retry" onclick="v2aSignalRetry()">다시 불러오기</button></div>';
+    } else {
+      host.innerHTML = '<div class="v2a-loading">신호등을 불러오는 중…</div>';
+    }
+    return;
+  }
+  if (!st.sel || !st.data.provinces[st.sel]) st.sel = v2aSignalDefaultSel(st.data);
+  host.innerHTML = v2aSignalViewHtml(st.data);
+  v2aSignalHostBind(host);
+}
+
 '''
 APP_JS_CODE = APP_JS_CODE.replace("/* __V2A_HOME_JS__ */", V2A_JS, 1)
 APP_JS_CODE = APP_JS_CODE.replace("__BRAND_TAGLINE_JSON__", json.dumps(BRAND_TAGLINE, ensure_ascii=False))
@@ -11517,6 +11924,89 @@ def v2a_year_badge_html():
             '<span class="v2a-year-seal" aria-hidden="true">未</span></span>')
 
 
+# ── 66행: 홈 1줄 신호등 바 · 전국 16개 시·도 신호등 지도 — 빌드 시점 스냅샷(19호기 housing_signal.v1) ──
+# 공개 원문(raw.githubusercontent)을 빌드 때 한 번 받아 index.html에 JSON으로 안전하게 내장하고,
+# 브라우저는 같은 원문을 실시간 fetch로 다시 받아 덮어쓴다(스냅샷은 첫 페인트·오프라인 폴백 전용 — 거짓 수치 금지).
+HOUSING_SIGNAL_URL = "https://raw.githubusercontent.com/kwangil7lee-cloud/threads-cards/main/data/housing_signal.json"
+HOUSING_SIGNAL_SNAPSHOT_FILE = "housing_signal_snapshot.json"  # 로컬 폴백(선택) — 있으면 네트워크 실패 시 사용
+HOUSING_SIGNAL_SCHEMA = "housing_signal.v1"
+HOUSING_SIGNAL_MAX_AGE_DAYS = 45
+HOUSING_SIGNAL_PROVINCES = ("서울", "부산", "대구", "인천", "대전", "울산", "세종", "경기", "강원", "충북", "충남", "전북", "전남광주", "경북", "경남", "제주")
+
+
+def housing_signal_snapshot_valid(data):
+    """19호기 housing_signal.v1 최소 스키마 검증 — 16개 시·도(17개 시·도 전체) 판정이 모두 있어야 스냅샷으로 쓴다."""
+    if not isinstance(data, dict) or data.get("schema") != HOUSING_SIGNAL_SCHEMA:
+        return False
+    provs = data.get("provinces")
+    order = data.get("provinces_order")
+    basis = data.get("basis") or {}
+    if not isinstance(provs, dict) or not isinstance(order, list) or len(order) != 16:
+        return False
+    if not basis.get("molit_label") or not basis.get("rone_label"):
+        return False
+    for name in HOUSING_SIGNAL_PROVINCES:
+        r = provs.get(name)
+        if not isinstance(r, dict):
+            return False
+        if not all(isinstance(r.get(k), dict) for k in ("unsold", "txn", "ratio")):
+            return False
+        if r.get("final_level") not in ("g", "y", "r"):
+            return False
+    return True
+
+
+def housing_signal_snapshot_fresh(data, now=None):
+    """기준 시각(generated_at · 없으면 published_date) 기준 45일이 지난 스냅샷은 싣지 않는다(묵은 신호등 금지)."""
+    now = now or datetime.now(KST)
+    ts = None
+    try:
+        ts = datetime.fromisoformat(str(data.get("generated_at") or ""))
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=KST)
+    except Exception:
+        ts = None
+    if ts is None:
+        m = re.match(r"^(\d{4})\.(\d{1,2})\.(\d{1,2})$", str(data.get("published_date") or ""))
+        if m:
+            ts = datetime(int(m.group(1)), int(m.group(2)), int(m.group(3)), tzinfo=KST)
+    if ts is None:
+        return True
+    return (now - ts).total_seconds() <= HOUSING_SIGNAL_MAX_AGE_DAYS * 86400
+
+
+def load_housing_signal_snapshot(fetch=True, timeout=4.0):
+    """빌드 시점 스냅샷: ① 공개 housing_signal.json 내려받기 → ② 실패하면 로컬 캐시 파일 → 둘 다 없으면 None.
+    네트워크·파일 문제로 빌드가 실패하면 안 되므로 항상 조용히 None으로 떨어진다."""
+    if fetch:
+        try:
+            req = _urllib_request.Request(HOUSING_SIGNAL_URL, headers={"User-Agent": "naejipcut-build/1.0"})
+            with _urllib_request.urlopen(req, timeout=timeout) as res:
+                data = json.loads(res.read().decode("utf-8"))
+            if housing_signal_snapshot_valid(data) and housing_signal_snapshot_fresh(data):
+                return data
+        except Exception:
+            pass
+    try:
+        if os.path.exists(HOUSING_SIGNAL_SNAPSHOT_FILE):
+            with open(HOUSING_SIGNAL_SNAPSHOT_FILE, encoding="utf-8") as f:
+                data = json.load(f)
+            if housing_signal_snapshot_valid(data) and housing_signal_snapshot_fresh(data):
+                return data
+    except Exception:
+        pass
+    return None
+
+
+def build_signal_snapshot_html(data):
+    """스냅샷 JSON을 <script type="application/json" id="v2aSigSnap"> 로 안전하게 내장한다(없으면 빈 문자열).
+    '</script>' 로 조기 종료되지 않도록 '<'·'>' 를 JSON 유니코드 이스케이프로 바꾼다."""
+    if not data:
+        return ""
+    raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c").replace(">", "\\u003e")
+    return '<script type="application/json" id="v2aSigSnap">' + raw + '</script>\n'
+
+
 def build_v2a_home_html(n_items, t, v2a_seo_links=None):
     """V2A A안 첫 화면 섹션 HTML. body.v2a-on 일 때만 표시(기본 display:none).
     첫 방문(.v2a-hero-first) / 저장 후 재방문(body.v2a-returning → .v2a-hero-return) 두 벌을 정적으로 싣고 CSS로 토글한다.
@@ -11579,6 +12069,14 @@ def build_v2a_home_html(n_items, t, v2a_seo_links=None):
         {v2a_year_badge_html()}
       </div>
     </header>
+
+    <!-- 66행: 홈 1줄 신호등 바 — 19호기 housing_signal.v1(전국 16개 시·도) 요약 · 누르면 전용 지도 화면. 숫자는 JS가 실데이터로만 채운다 -->
+    <button type="button" class="v2a-sigbar" id="v2aSigBar" onclick="v2aOpenSignal()" aria-label="오늘의 신호등 · 전국 시·도 신호등 지도 보기">
+      <span class="v2a-sigbar-lamp" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="v2a-sigbar-k">오늘의 신호등</span>
+      <span class="v2a-sigbar-v is-loading" id="v2aSigBarVals">불러오는 중…</span>
+      <span class="v2a-sigbar-go"><span class="v2a-sigbar-go-t" id="v2aSigBarGoT">지도 보기</span> <i aria-hidden="true">›</i></span>
+    </button>
 
     <!-- 43행: 1회성 업데이트 칩 — 닫으면 localStorage(naejipcut_upd_43)로 기억 -->
     <div class="v2a-upd" id="v2aUpdChip">
@@ -11853,6 +12351,11 @@ def build_v2a_views_html(n_items=0):
         <button type="button" class="v2a-nws-ctabtn" onclick="v2aOpenView('input')">내 조건 다시 판정하기 →</button>
       </div>
     </section>
+
+    <!-- 66행: 전국 시·도 신호등 지도 전용 화면 — 19호기 housing_signal.v1(전국 16개 시·도 · 17개 시·도 전체) -->
+    <section class="v2a-view" id="v2aViewSignal" aria-label="전국 시·도 신호등 지도">
+      <div id="v2aSignalBody" class="v2a-sig"><div class="v2a-loading">신호등을 불러오는 중…</div></div>
+    </section>
   </div>
 </div>
 
@@ -12002,7 +12505,7 @@ V2A_CSS = r'''
 
   /* ── 다크 히어로 카드 ── */
   .v2a-hero { position: relative; overflow: hidden; flex: 1 1 auto; margin-top: 8px; display: flex; flex-direction: column;
-    padding: 20px 20px 14px; border-radius: 28px; color: #FFFFFF;
+    padding: 16px 20px 10px; border-radius: 28px; color: #FFFFFF;
     background:
       radial-gradient(88% 56% at 100% 0%, rgba(198, 93, 59, .30), rgba(198, 93, 59, 0) 60%),
       radial-gradient(70% 48% at 0% 100%, rgba(216, 184, 120, .13), rgba(216, 184, 120, 0) 64%),
@@ -12020,10 +12523,12 @@ V2A_CSS = r'''
     background: radial-gradient(circle at 35% 30%, #A6E8C2 0%, #5FB98A 72%); box-shadow: 0 0 0 3px rgba(95, 185, 138, .16), 0 0 9px rgba(95, 185, 138, .65); }
   .v2a-hl { margin-top: 8px; font-size: 32px; line-height: 1.3; font-weight: 900; letter-spacing: -1.2px; color: #FFFFFF; word-break: keep-all; }
   .v2a-hl em { font-style: normal; color: var(--v2a-gold); }
-  .v2a-hl .v2a-hsub { display: block; margin-bottom: 5px; font-size: 24px; font-weight: 800; letter-spacing: -0.9px; color: #DCE4EE; }
+  /* 66행: 홈 1줄 신호등 바 자리 확보 — 히어로 제목 위 여백만 2px 조인다(글자 크기·줄바꿈 그대로) */
+  .v2a-on .v2a-hl { margin-top: 6px; }
+  .v2a-hl .v2a-hsub { display: block; margin-bottom: 3px; font-size: 24px; font-weight: 800; letter-spacing: -0.9px; color: #DCE4EE; }
 
   /* ── 판정 박스 ── */
-  .v2a-proof { position: relative; margin-top: 10px; padding: 12px 14px 12px; border-radius: 20px;
+  .v2a-proof { position: relative; margin-top: 8px; padding: 10px 14px 10px; border-radius: 20px;
     background: linear-gradient(180deg, rgba(255, 255, 255, .085) 0%, rgba(255, 255, 255, .032) 100%);
     border: 1px solid rgba(216, 184, 120, .28);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .09), 0 12px 24px -16px rgba(0, 0, 0, .6); }
@@ -12041,35 +12546,35 @@ V2A_CSS = r'''
   .v2a-verdict svg { width: 12px; height: 12px; display: block; flex: 0 0 auto; }
   .v2a-v-safe { background: linear-gradient(180deg, #2F9E6B 0%, #237E55 60%, #1B6645 100%); box-shadow: 0 5px 12px -5px rgba(27, 102, 69, .85), inset 0 1px 0 rgba(197, 240, 219, .40); color: #F0FFF7; }
   .v2a-v-risk { background: linear-gradient(180deg, #B7362F 0%, #96261F 60%, #7A1A15 100%); box-shadow: 0 5px 12px -5px rgba(122, 26, 21, .85), inset 0 1px 0 rgba(255, 203, 196, .36); color: #FFF3F1; }
-  .v2a-pmid { margin-top: 8px; }
+  .v2a-pmid { margin-top: 6px; }
   .v2a-plbl { font-size: 12.5px; font-weight: 800; letter-spacing: -0.1px; color: #D8B878; line-height: 1.2; }
   .v2a-pval { margin-top: 2px; display: flex; align-items: baseline; gap: 9px; white-space: nowrap; }
-  .v2a-num { font-size: 68px; font-weight: 900; letter-spacing: -2.4px; line-height: 0.94; color: #FFFFFF; font-feature-settings: "tnum"; font-variant-numeric: tabular-nums; }
-  .v2a-num.is-sm { font-size: 52px; letter-spacing: -1.8px; }
+  .v2a-num { font-size: 60px; font-weight: 900; letter-spacing: -2.4px; line-height: 0.94; color: #FFFFFF; font-feature-settings: "tnum"; font-variant-numeric: tabular-nums; }
+  .v2a-num.is-sm { font-size: 46px; letter-spacing: -1.8px; }
   .v2a-unit { font-size: 18px; font-weight: 800; letter-spacing: -0.3px; color: #D8B878; }
-  .v2a-g { margin-top: 9px; }
+  .v2a-g { margin-top: 7px; }
   .v2a-gh { display: flex; align-items: baseline; justify-content: space-between; font-size: 11.5px; font-weight: 600; letter-spacing: -0.1px; color: #94A5BC; }
   .v2a-gh b { font-size: 12.5px; font-weight: 900; color: #FF9E7C; letter-spacing: 0; font-variant-numeric: tabular-nums; }
-  .v2a-gb { position: relative; margin-top: 5px; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .12); }
+  .v2a-gb { position: relative; margin-top: 4px; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .12); }
   .v2a-gb i { position: absolute; left: 0; top: 0; bottom: 0; width: 38%; max-width: 100%; border-radius: 999px; background: linear-gradient(90deg, #B64C2D 0%, #E58A63 100%); box-shadow: 0 0 10px rgba(229, 138, 99, .45); }
   .v2a-gb s { position: absolute; left: 42%; top: -3px; bottom: -3px; width: 1.5px; background: rgba(240, 217, 168, .9); border-radius: 2px; }
   .v2a-is-safe .v2a-gh b { color: #7FD9A8; }
   .v2a-is-safe .v2a-gb i { background: linear-gradient(90deg, #1F7A52 0%, #4FC08A 100%); box-shadow: 0 0 10px rgba(79, 192, 138, .45); }
   .v2a-is-risk .v2a-gh b { color: #FF8A7E; }
   .v2a-is-risk .v2a-gb i { background: linear-gradient(90deg, #8E231D 0%, #E0584D 100%); box-shadow: 0 0 10px rgba(224, 88, 77, .45); }
-  .v2a-ledger { margin-top: 9px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .09);
+  .v2a-ledger { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, .09);
     display: flex; align-items: baseline; justify-content: space-between; white-space: nowrap;
     font-size: 11.5px; font-weight: 600; letter-spacing: -0.25px; color: #8FA1B8; }
   .v2a-ledger b { font-weight: 800; color: #E4EAF2; font-variant-numeric: tabular-nums; }
   .v2a-ledger .op { font-weight: 700; color: #5F7089; }
   .v2a-ledger .res { color: #EBCB93; font-weight: 800; font-variant-numeric: tabular-nums; }
-  .v2a-delta { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, .09);
+  .v2a-delta { margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, .09);
     display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 10.5px; font-weight: 700; letter-spacing: -0.25px; color: #93A5BC; line-height: 1.3; }
   .v2a-delta b { font-weight: 900; color: #FFFFFF; font-size: 11.5px; letter-spacing: -0.1px; font-variant-numeric: tabular-nums; }
   .v2a-delta .v2a-dotsep { width: 3px; height: 3px; border-radius: 50%; background: #5F7089; flex: 0 0 auto; }
   .v2a-delta .v2a-dd { white-space: nowrap; }
   .v2a-delta .v2a-dd.v2a-new b { color: #8BD8AC; }
-  .v2a-pnote { margin-top: 7px; font-size: 10px; font-weight: 600; letter-spacing: -0.15px; line-height: 1.45; color: #7E90A8; word-break: keep-all; }
+  .v2a-pnote { margin-top: 5px; font-size: 10px; font-weight: 600; letter-spacing: -0.15px; line-height: 1.45; color: #7E90A8; word-break: keep-all; }
 
   /* ── 앵커링 대비: 은행 최대 한도 vs 월급이 편한 안전 컷 (실데이터·SSOT 계산값만) ── */
   .v2a-anchor { margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, .09); }
@@ -12092,19 +12597,19 @@ V2A_CSS = r'''
     font-size: 9.5px; font-weight: 900; letter-spacing: -0.1px; line-height: 1; }
 
   /* ── CTA ── */
-  .v2a-cta-wrap { margin-top: auto; padding-top: 6px; }
+  .v2a-cta-wrap { margin-top: auto; padding-top: 4px; }
   .v2a-cta { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 56px; border: none; border-radius: 17px;
     background: linear-gradient(180deg, #DB6E46 0%, #C65D3B 52%, #A9472A 100%);
     color: #FFF8F2; font-family: inherit; font-size: 17.5px; font-weight: 900; letter-spacing: -0.45px; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent;
     box-shadow: 0 16px 26px -12px rgba(198, 93, 59, .78), inset 0 1px 0 rgba(255, 226, 208, .50), inset 0 -1px 0 rgba(90, 30, 12, .35); }
   .v2a-cta:active { transform: scale(0.985); }
   .v2a-cta svg { width: 18px; height: 18px; display: block; flex: 0 0 auto; }
-  .v2a-cta-sub { margin-top: 4px; text-align: center; font-size: 11px; font-weight: 600; letter-spacing: 0.1px; color: #93A4BA; }
+  .v2a-cta-sub { margin-top: 2px; text-align: center; font-size: 11px; font-weight: 600; letter-spacing: 0.1px; color: #93A4BA; }
   .v2a-cta-sub i { font-style: normal; color: rgba(216, 184, 120, .75); margin: 0 5px; }
   .v2a-cta-sub b { font-weight: 800; color: #EBCB93; }
 
   /* ── 브랜드 한 줄: 히어로 카드 맨 아래 조용한 서명 (강조 박스·테두리 없음) ── */
-  .v2a-tagline { flex: 0 0 auto; margin: 7px 0 0; text-align: center; font-size: 11.5px; font-weight: 600; letter-spacing: -0.15px; line-height: 1.5;
+  .v2a-tagline { flex: 0 0 auto; margin: 5px 0 0; text-align: center; font-size: 11.5px; font-weight: 600; letter-spacing: -0.15px; line-height: 1.5;
     color: rgba(248, 244, 236, .72); word-break: keep-all; text-wrap: balance; }
   /* 뒷구절 '매달 마음이 편한 집.' — 히어로 강조색('버틸 수 있는 집')과 같은 샴페인 골드, 굵기·크기 변화 없이 색만 */
   .v2a-tagline-gold { color: var(--v2a-gold); }
@@ -12174,8 +12679,8 @@ V2A_CSS = r'''
     .v2a-seo { padding-left: 16px; padding-right: 16px; }
     .v2a-hl { font-size: 28px; letter-spacing: -1px; }
     .v2a-hl .v2a-hsub { font-size: 21px; }
-    .v2a-num { font-size: 60px; }
-    .v2a-num.is-sm { font-size: 46px; }
+    .v2a-num { font-size: 54px; }
+    .v2a-num.is-sm { font-size: 42px; }
     .v2a-lb { font-size: 10px; letter-spacing: -0.55px; }
     .v2a-year-txt { font-size: 10.5px; }
     .v2a-year-txt b { font-size: 12px; }
@@ -12189,8 +12694,8 @@ V2A_CSS = r'''
     .v2a-in { padding-top: calc(8px + env(safe-area-inset-top, 0px)); }
     .v2a-upd { margin-top: 3px; }
     .v2a-tday { margin-top: 3px; }
-    .v2a-hero { margin-top: 6px; padding: 14px 14px 6px; }
-    .v2a-cta-wrap { padding-top: 4px; }
+    .v2a-hero { margin-top: 6px; padding: 11px 14px 7px; }
+    .v2a-cta-wrap { padding-top: 3px; }
     .v2a-dock { margin-top: 4px; }
     .v2a-links { margin-top: 2px; }
     .v2a-tagline { margin-top: 4px; font-size: 11.5px; }
@@ -12594,6 +13099,166 @@ V2A_CSS = r'''
   .v2a-nws-cta { margin-top: 10px; padding-bottom: 6px; text-align: center; }
   .v2a-nws-ctabtn { height: 42px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(15, 27, 45, .9); background: linear-gradient(180deg, #1B2E48 0%, #101D32 100%); color: #F0D9A8; font-family: inherit; font-size: 13px; font-weight: 800; letter-spacing: -0.2px; cursor: pointer; box-shadow: 0 8px 16px -10px rgba(10, 18, 32, .55); -webkit-tap-highlight-color: transparent; }
   .v2a-nws-ctabtn:active { transform: scale(0.98); }
+
+  /* ── 66행: 홈 1줄 신호등 바 → 전국 16개 시·도 신호등 지도 (19호기 housing_signal.v1 · 실시간 fetch + 빌드 스냅샷) ── */
+  body.v2a-on[data-v2a-view="signal"] #v2aSub { display: block; }
+  body.v2a-on[data-v2a-view="signal"] #v2aHome { display: none !important; }
+  body[data-v2a-view="signal"] #v2aViewSignal { display: block; }
+  /* 홈 1줄 바 — 높이 36px, 담백한 크림 알약(오늘의 변동 칩과 같은 톤). 누르면 전용 지도 화면 */
+  .v2a-sigbar { flex: 0 0 auto; display: flex; align-items: center; gap: 5px; width: 100%; height: 36px; margin-top: 4px; padding: 0 10px 0 9px;
+    border-radius: 999px; border: 1px solid rgba(15, 27, 45, .12); background: linear-gradient(180deg, #FFFDF8 0%, #FBF5E9 100%);
+    font-family: inherit; color: #0F1B2D; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    box-shadow: 0 6px 14px -12px rgba(15, 27, 45, .35), inset 0 1px 0 rgba(255, 255, 255, .85); }
+  .v2a-sigbar:active { transform: scale(0.985); }
+  .v2a-sigbar-lamp { flex: 0 0 auto; width: 9px; height: 17px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
+  .v2a-sigbar-lamp i { display: block; width: 4px; height: 4px; border-radius: 50%; }
+  .v2a-sigbar-lamp i:nth-child(1) { background: #E0435A; }
+  .v2a-sigbar-lamp i:nth-child(2) { background: #E3A11B; }
+  .v2a-sigbar-lamp i:nth-child(3) { background: #2F9E6B; }
+  .v2a-sigbar-k { flex: 0 0 auto; font-size: 11px; font-weight: 900; letter-spacing: -0.25px; color: #0F1B2D; white-space: nowrap; }
+  .v2a-sigbar-v { flex: 1 1 auto; min-width: 0; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 800; letter-spacing: -0.25px; color: #5B6576; }
+  .v2a-sigbar-v.is-loading { font-weight: 700; color: #7A8494; }
+  .v2a-sigbar-v.is-err { font-weight: 800; color: #A4452A; }
+  .v2a-sigbar-i { display: inline-flex; align-items: center; gap: 3px; font-weight: 900; vertical-align: baseline; }
+  .v2a-sigbar-i::before { content: ""; width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto; }
+  .v2a-sigbar-i.is-g { color: #047857; }
+  .v2a-sigbar-i.is-g::before { background: #10B981; }
+  .v2a-sigbar-i.is-y { color: #92560B; }
+  .v2a-sigbar-i.is-y::before { background: #F59E0B; }
+  .v2a-sigbar-i.is-r { color: #A1103A; }
+  .v2a-sigbar-i.is-r::before { background: #F43F5E; }
+  .v2a-sigbar-i b { font-weight: 900; font-variant-numeric: tabular-nums; }
+  .v2a-sigbar-rn { margin-left: -2px; font-weight: 800; }
+  .v2a-sigbar-sep { margin: 0 4px; color: #B9B2A3; font-weight: 900; }
+  .v2a-sigbar-go { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 2px; margin-left: auto; padding-left: 2px; font-size: 11px; font-weight: 800; letter-spacing: -0.2px; color: #9C7B3C; white-space: nowrap; }
+  .v2a-sigbar-go i { font-style: normal; font-size: 13px; font-weight: 900; line-height: 1; color: #9C7B3C; }
+
+  .v2a-sig { display: block; padding-bottom: 6px; }
+  .v2a-sig-head { padding: 2px 2px 0; }
+  .v2a-sig-basisrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .v2a-sig-basis { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 999px; border: 1px solid rgba(15, 27, 45, .12); background: rgba(255, 253, 248, .86); font-size: 11px; font-weight: 700; color: #6B7684; letter-spacing: -0.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v2a-sig-basis b { font-weight: 900; color: #0F1B2D; }
+  .v2a-sig-pub { flex: 0 0 auto; font-size: 10.5px; font-weight: 700; color: #8A94A4; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .v2a-sig-chips { margin-top: 9px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .v2a-sig-chip { display: flex; align-items: center; justify-content: center; gap: 5px; height: 34px; border-radius: 12px; font-size: 12.5px; font-weight: 800; letter-spacing: -0.2px; white-space: nowrap; }
+  .v2a-sig-chip i { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; }
+  .v2a-sig-chip b { font-size: 14.5px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .v2a-sig-chip.is-g { background: #E7F7EF; border: 1px solid #B5E3CC; color: #046C4E; }
+  .v2a-sig-chip.is-g i { background: #10B981; }
+  .v2a-sig-chip.is-y { background: #FEF4E6; border: 1px solid #F6D8AA; color: #92560B; }
+  .v2a-sig-chip.is-y i { background: #F59E0B; }
+  .v2a-sig-chip.is-r { background: #FDECEF; border: 1px solid #F8C2CE; color: #A1103A; }
+  .v2a-sig-chip.is-r i { background: #F43F5E; }
+  .v2a-sig-lead { margin: 10px 0 0; padding: 0 2px; font-size: 12.5px; font-weight: 700; letter-spacing: -0.2px; line-height: 1.5; color: #5B6576; word-break: keep-all; }
+  .v2a-sig-lead b { font-weight: 900; color: #0F1B2D; }
+
+  /* 수도권 확대 박스 — 서울·인천·경기 3칸(누르면 선택) */
+  .v2a-sig-metro { margin-top: 12px; padding: 10px 10px 10px; border-radius: 18px; border: 1px solid #D6E3F1; background: linear-gradient(180deg, #FFFFFF 0%, #F7FAFE 100%); box-shadow: 0 10px 20px -16px rgba(15, 27, 45, .35), inset 0 1px 0 rgba(255, 255, 255, .9); }
+  .v2a-sig-metro-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 2px 7px; }
+  .v2a-sig-metro-h b { font-size: 12.5px; font-weight: 900; letter-spacing: -0.3px; color: #0F1B2D; }
+  .v2a-sig-metro-h span { font-size: 10.5px; font-weight: 700; color: #8A94A4; letter-spacing: -0.1px; }
+  .v2a-sig-metro-g { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .v2a-sig-mc { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px 8px 8px; border-radius: 12px; border: 1px solid rgba(15, 27, 45, .1); background: #FFFFFF; font-family: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .v2a-sig-mc:active { transform: scale(0.98); }
+  .v2a-sig-mc.is-sel { border-color: #0F1B2D; box-shadow: 0 0 0 1.5px #0F1B2D inset, 0 8px 16px -12px rgba(15, 27, 45, .55); }
+  .v2a-sig-mc-top { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .v2a-sig-dot { flex: 0 0 auto; display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+  .v2a-sig-dot.is-g { background: #10B981; }
+  .v2a-sig-dot.is-y { background: #F59E0B; }
+  .v2a-sig-dot.is-r { background: #F43F5E; }
+  .v2a-sig-mc-name { flex: 0 1 auto; min-width: 0; font-size: 12.5px; font-weight: 900; letter-spacing: -0.35px; color: #0F1B2D; white-space: nowrap; }
+  .v2a-sig-mc-grade { flex: 0 0 auto; margin-left: auto; font-size: 10px; font-weight: 900; letter-spacing: -0.2px; white-space: nowrap; }
+  .v2a-sig-mc-grade.is-g { color: #046C4E; }
+  .v2a-sig-mc-grade.is-y { color: #92560B; }
+  .v2a-sig-mc-grade.is-r { color: #A1103A; }
+  .v2a-sig-mc-n { font-size: 10px; font-weight: 700; color: #7A8494; letter-spacing: -0.15px; white-space: nowrap; }
+  .v2a-sig-mc-n b { font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  /* 지도 카드 — 웜 크림(#FBF7F0) · 딥 네이비 글자 · 유리/관망/주의 신호색 */
+  .v2a-sig-mapcard { margin-top: 10px; padding: 9px 4px 2px; border-radius: 22px; border: 1px solid #E6DFCF; background: #FBF7F0; box-shadow: 0 14px 28px -22px rgba(15, 27, 45, .45), inset 0 1px 0 rgba(255, 255, 255, .8); }
+  .v2a-sig-maplegend { display: flex; align-items: center; gap: 11px; padding: 0 10px; font-size: 10.5px; font-weight: 800; color: #5B6576; letter-spacing: -0.15px; }
+  .v2a-sig-maplegend span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .v2a-sig-maplegend .v2a-sig-maptip { margin-left: auto; font-weight: 700; color: #8A94A4; }
+  .v2a-sig-map { margin-top: 1px; }
+  .v2a-sig-map svg { display: block; width: 100%; height: auto; }
+  .v2a-sig-pin { cursor: pointer; outline: none; }
+  .v2a-sig-pin .v2a-sig-hit { fill: transparent; }
+  .v2a-sig-pin .v2a-sig-ring { opacity: 0; }
+  .v2a-sig-pin.is-sel .v2a-sig-ring { opacity: 1; }
+  .v2a-sig-pin:focus-visible .v2a-sig-ring { opacity: 1; }
+  .v2a-sig-pinlbl { font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+
+  /* 선택한 시·도 상세 카드 */
+  .v2a-sig-detail { margin-top: 12px; padding: 13px 14px 11px; border-radius: 20px; border: 1px solid rgba(15, 27, 45, .1); background: linear-gradient(180deg, #FFFDF8 0%, #FBF7EE 100%); box-shadow: 0 12px 24px -18px rgba(15, 27, 45, .4), inset 0 1px 0 rgba(255, 255, 255, .85); }
+  .v2a-sig-dtop { display: flex; align-items: center; gap: 7px; }
+  .v2a-sig-dname { display: inline-flex; align-items: center; gap: 6px; font-size: 19px; font-weight: 900; letter-spacing: -0.6px; color: #0F1B2D; white-space: nowrap; }
+  .v2a-sig-dname .v2a-sig-dot { width: 10px; height: 10px; }
+  .v2a-sig-pill { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; height: 24px; padding: 0 9px; border-radius: 999px; font-size: 11px; font-weight: 900; letter-spacing: -0.2px; white-space: nowrap; }
+  .v2a-sig-dtop .v2a-sig-pill { margin-left: auto; height: 26px; padding: 0 11px; font-size: 12px; }
+  .v2a-sig-pill.is-g { background: #E7F7EF; border: 1px solid #B5E3CC; color: #046C4E; }
+  .v2a-sig-pill.is-y { background: #FEF4E6; border: 1px solid #F6D8AA; color: #92560B; }
+  .v2a-sig-pill.is-r { background: #FDECEF; border: 1px solid #F8C2CE; color: #A1103A; }
+  .v2a-sig-dscore { margin-top: 8px; display: flex; align-items: baseline; gap: 6px; font-size: 11.5px; font-weight: 700; color: #6B7684; letter-spacing: -0.15px; white-space: nowrap; }
+  .v2a-sig-dscore b { font-size: 15px; font-weight: 900; color: #0F1B2D; font-variant-numeric: tabular-nums; }
+  .v2a-sig-dscore span { margin-left: auto; font-size: 10px; font-weight: 600; color: #8A94A4; letter-spacing: -0.05px; }
+  .v2a-sig-drows { list-style: none; margin: 9px 0 0; padding: 0; border-top: 1px solid rgba(15, 27, 45, .08); }
+  .v2a-sig-drow { padding: 9px 0 8px; border-bottom: 1px solid rgba(15, 27, 45, .07); }
+  .v2a-sig-drow:last-child { border-bottom: none; padding-bottom: 1px; }
+  .v2a-sig-dr1 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }
+  .v2a-sig-dk { font-size: 12px; font-weight: 800; color: #33415A; letter-spacing: -0.2px; white-space: nowrap; }
+  .v2a-sig-dv { margin-left: auto; display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .v2a-sig-dv b { font-size: 14px; font-weight: 900; color: #0F1B2D; letter-spacing: -0.2px; }
+  .v2a-sig-dv em { font-style: normal; font-size: 11.5px; font-weight: 800; letter-spacing: -0.2px; }
+  .v2a-sig-dg { flex: 0 0 auto; display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 6px; font-size: 10px; font-weight: 900; letter-spacing: -0.15px; white-space: nowrap; }
+  .v2a-sig-dg.is-g { background: #E7F7EF; color: #046C4E; }
+  .v2a-sig-dg.is-y { background: #FEF4E6; color: #92560B; }
+  .v2a-sig-dg.is-r { background: #FDECEF; color: #A1103A; }
+  .v2a-sig-dr2 { margin-top: 3px; padding-left: 14px; font-size: 10.5px; font-weight: 600; color: #7A8494; letter-spacing: -0.1px; line-height: 1.4; word-break: keep-all; }
+  .v2a-sig-mc-n b.is-g, .v2a-sig-rv b.is-g, .v2a-sig-dv em.is-g { color: #046C4E; }
+  .v2a-sig-mc-n b.is-y, .v2a-sig-rv b.is-y, .v2a-sig-dv em.is-y { color: #92560B; }
+  .v2a-sig-mc-n b.is-r, .v2a-sig-rv b.is-r, .v2a-sig-dv em.is-r { color: #A1103A; }
+
+  /* 16개 시·도 전체 요약 리스트 */
+  .v2a-sig-listsec { margin-top: 16px; }
+  .v2a-sig-sec-h { display: flex; align-items: baseline; justify-content: space-between; gap: 2px 8px; flex-wrap: wrap; padding: 0 2px; }
+  .v2a-sig-sec-h b { font-size: 14px; font-weight: 900; letter-spacing: -0.35px; color: #0F1B2D; }
+  .v2a-sig-sec-h span { font-size: 10.5px; font-weight: 700; color: #8A94A4; letter-spacing: -0.1px; }
+  .v2a-sig-table { margin-top: 8px; border-radius: 18px; border: 1px solid rgba(15, 27, 45, .09); background: linear-gradient(180deg, #FFFDF8 0%, #FBF7EE 100%); overflow: hidden; box-shadow: 0 10px 20px -16px rgba(15, 27, 45, .35), inset 0 1px 0 rgba(255, 255, 255, .85); }
+  .v2a-sig-thead, .v2a-sig-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .92fr) minmax(0, 1.15fr) minmax(0, 1.02fr) 44px; column-gap: 4px; align-items: center; padding: 0 12px; }
+  .v2a-sig-thead { height: 30px; background: rgba(15, 27, 45, .04); border-bottom: 1px solid rgba(15, 27, 45, .07); font-size: 10px; font-weight: 800; color: #7A8494; letter-spacing: -0.1px; }
+  .v2a-sig-thead span:last-child { text-align: center; }
+  .v2a-sig-row { width: 100%; min-height: 46px; padding-top: 7px; padding-bottom: 7px; border: none; border-bottom: 1px solid rgba(15, 27, 45, .06); background: transparent; font-family: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .v2a-sig-row:last-child { border-bottom: none; }
+  .v2a-sig-row:active { background: rgba(15, 27, 45, .035); }
+  .v2a-sig-row.is-sel { background: rgba(216, 184, 120, .16); box-shadow: inset 3px 0 0 #9C7B3C; }
+  .v2a-sig-rn, .v2a-sig-rv { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .v2a-sig-rn-top { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .v2a-sig-rn b { font-size: 12.5px; font-weight: 900; letter-spacing: -0.4px; color: #0F1B2D; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v2a-sig-rv b { font-size: 12.5px; font-weight: 800; letter-spacing: -0.25px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .v2a-sig-rn em, .v2a-sig-rv em { font-style: normal; font-size: 9.5px; font-weight: 700; color: #8A94A4; letter-spacing: -0.15px; white-space: nowrap; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+  .v2a-sig-rf { display: flex; justify-content: center; }
+
+  /* 3신호 판정 규칙 · 출처 · 면책 */
+  .v2a-sig-foot { margin-top: 14px; padding: 12px 12px 11px; border-radius: 16px; border: 1px solid rgba(15, 27, 45, .07); background: rgba(15, 27, 45, .035); }
+  .v2a-sig-foot-h { font-size: 11px; font-weight: 900; letter-spacing: -0.2px; color: #33415A; }
+  .v2a-sig-rules { list-style: none; margin: 5px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; font-weight: 600; line-height: 1.5; color: #5B6576; letter-spacing: -0.1px; word-break: keep-all; }
+  .v2a-sig-rules b { font-weight: 800; color: #33415A; }
+  .v2a-sig-note { margin: 9px 0 0; padding-top: 8px; border-top: 1px solid rgba(15, 27, 45, .07); font-size: 10.5px; font-weight: 600; line-height: 1.5; color: #5B6576; word-break: keep-all; }
+  .v2a-sig-src { margin: 4px 0 0; font-size: 10px; font-weight: 600; line-height: 1.5; color: #8A94A4; word-break: keep-all; }
+  .v2a-sig-disc { margin: 5px 0 0; font-size: 10.5px; font-weight: 700; line-height: 1.5; color: #7A8494; word-break: keep-all; }
+
+  /* 신호등 불러오기 · 오류 상태(숫자를 지어내지 않는다) */
+  .v2a-sig-state { margin-top: 18px; padding: 26px 16px 24px; border-radius: 20px; border: 1px dashed rgba(15, 27, 45, .18); background: linear-gradient(180deg, #FFFDF8 0%, #FBF7EE 100%); text-align: center; }
+  .v2a-sig-state b { display: block; font-size: 16px; font-weight: 900; letter-spacing: -0.4px; color: #0F1B2D; }
+  .v2a-sig-state p { margin: 6px 0 0; font-size: 12.5px; font-weight: 600; color: #6B7684; line-height: 1.55; word-break: keep-all; }
+  .v2a-sig-retry { margin-top: 13px; height: 40px; padding: 0 16px; border-radius: 12px; border: 1px solid rgba(15, 27, 45, .16); background: #FFFDF8; color: #0F1B2D; font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+  @media (max-width: 380px) {
+    .v2a-sigbar { gap: 4px; padding: 0 9px 0 8px; }
+    .v2a-sigbar-go-t { display: none; }
+  }
+  @media (max-width: 360px) {
+    .v2a-sig-rn em, .v2a-sig-rv em { font-size: 9px; letter-spacing: -0.2px; }
+  }
 
   /* ══ 선택형 로그인(1단계): 카카오·구글 최소 수집 백업 — /api/auth/providers configured일 때만 JS가 hidden을 해제 ══ */
   /* 첫 화면 상단 헤더 우측 계정 아이콘: 헤더 44px 높이를 늘리지 않는 34px 알약(돋보기 옆·2027 배지 왼쪽 — 2027 배지·로고 마크와 높이 34px 동일).
@@ -13658,6 +14323,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
 
     ny2027_hero_svg = ny2027_hero_ram_svg()
     v2a_home_html = build_v2a_home_html(len(items), v2a_example_teaser(rows_data), v2a_seo_links=v2a_seo_links)
+    v2a_signal_snapshot_html = build_signal_snapshot_html(load_housing_signal_snapshot())
     html = f"""<!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -14958,7 +15624,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
 window.DATA_DATE = "{NOW_STR}";
 window.SEED_ROWS = {seed_json};
 </script>
-<script src="app.js?v={app_js_ver}"></script>
+{v2a_signal_snapshot_html}<script src="app.js?v={app_js_ver}"></script>
 <script src="/imjang.js?v={ij_js_ver}" defer></script>
 {lite_tag}<script src="data.js?v={data_js_ver}" defer onerror="window.onFullRowsFailed&&window.onFullRowsFailed()" type="text/plain" id="fullDataLazy" data-lazy="full-rows"></script>
 </body>
