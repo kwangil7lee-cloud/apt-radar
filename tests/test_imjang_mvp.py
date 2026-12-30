@@ -341,7 +341,7 @@ class ImjangStaticBuildTest(unittest.TestCase):
         for ev in ("imjang_open", "imjang_check", "imjang_copy_msg"):
             self.assertIn('"%s"' % ev, self.event_js)
             self.assertIn("`%s`" % ev, self.doc)
-        self.assertIn("이벤트 22개", self.doc)
+        self.assertIn("이벤트 24개", self.doc)
         self.assertIn("naejipcut_imjang_v1", self.doc)
         self.assertIn("서버 업로드 없이", self.doc)
 

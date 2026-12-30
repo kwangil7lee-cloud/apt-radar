@@ -12,7 +12,7 @@
 - 익명 ID는 브라우저 localStorage에만 두고, 서버에는 해시값만 저장해 일별 고유 사용자 수를 센다.
 - 내 조건(현금·연소득 등)은 지금처럼 브라우저에만 저장된다.
 
-## 이벤트 22개
+## 이벤트 24개
 
 | 이벤트 | 발생 지점 |
 |---|---|
@@ -38,7 +38,10 @@
 | `imjang_compare_open` | `③ 비교·판단` 탭 또는 메인 앱 `임장 비교·판단` 비교표 열기 (`count`: 담긴 단지 수) |
 | `imjang_judge_copy` | `③ 비교·판단`의 `비교 요약 복사` 성공 (`count`: 담긴 단지 수) |
 | `cpa_click` | 결과 화면(단지 상세 시트) `01. 실부담금 내역` 바로 아래 컴팩트 제휴 배너(`모두이사 무료 견적 →`) 클릭 (`partner`: `modooisa`, `slot`: `top_banner`, `campaign`: `naejipcut_cpa_2wk`). 연봉·현금·지역·단지명은 보내지 않는다 |
+| `signal_bar_click` | 홈 1줄 신호등 바(`오늘의 신호등 · 유리 6 · 관망 9 · 주의 1(서울)  지도 보기 ›`) 클릭 → 전국 시·도 신호등 지도 전용 화면 열기 (props 없음) |
+| `signal_province_select` | 전국 시·도 신호등 지도 화면에서 시·도 선택 — 지도 핀·수도권 확대 칩·16개 시·도 요약 리스트 (`region`: `seoul`·`busan`·`jeonnam_gwangju` 등 영문 키, `from`: `map` 지도 핀 / `metro` 수도권 확대 / `list` 요약 리스트). 내 조건·금액은 보내지 않는다 |
 
+- **홈 1줄 신호등 바 · 전국 시·도 신호등 지도(2026-12-30)** — 홈 첫 화면 헤더 아래 36px 1줄 바(`오늘의 신호등 · 유리 6 · 관망 9 · 주의 1(서울)  지도 보기 ›`)는 19호기 공개 `housing_signal.json`(전국 16개 시·도 · 17개 시·도 전체, 전남광주 합산)의 집계만 보여 주고, 누르면 `body[data-v2a-view="signal"]` 전용 지도 화면(인라인 SVG 16개 시·도 핀 + 수도권 확대 박스 서울·인천·경기 + 선택 시·도 상세 + 16개 시·도 전체 요약 + 3신호 판정 규칙·출처·면책)을 연다. 데이터는 `https://raw.githubusercontent.com/kwangil7lee-cloud/threads-cards/main/data/housing_signal.json`을 브라우저가 직접 `fetch(cache: no-store)`로 받고, 빌드 시점 스냅샷(`#v2aSigSnap`)은 첫 페인트·오프라인 폴백으로만 쓴다(45일 지난 스냅샷은 싣지 않음). 불러오지 못하면 숫자를 지어내지 않고 `최신 신호등을 불러오지 못했어요` 오류와 `다시 불러오기`만 보여 준다. 클릭은 `signal_bar_click`(props 없음) · `signal_province_select`(`region` 영문 키, `from`: `map`/`metro`/`list`)로 익명 집계한다.
 - 원클릭 프리셋은 고정된 4개 조합(현금 1억·연봉 5천·생애최초 무주택 `cash1_inc5_first` / 현금 2억·연봉 6천 / 3억·8천 / 5억·1억)과 그 아래 6억~20억 가로 스크롤 칩(`cash6`·`cash8`·`cash10`·`cash12`·`cash14`·`cash16`·`cash18`·`cash20`, 현금만 바꾸고 현재 연소득·주택 수·필터는 유지, 연소득이 0이면 1억으로 보정)의 이름만 보내고, 사용자가 직접 입력한 금액은 보내지 않는다.
 - 조건 쿼리(`cash`·`inc`·`mode`·`reg` 등)로 들어온 방문(`tax` CTA·`compare_link`·`apt_detail`·`seo_list`)은 `localStorage`에 저장된 조건이 있어도 URL 쿼리를 우선 적용하고, `data-lite.js` 로드 직후 필터 패널을 접은 채 결과 목록과 등급 성적표 카드를 자동으로 펼친다. **이 자동 표시는 `input_start`·`input_complete`·`result_view`로 집계하지 않는다** — 사용자가 원클릭 프리셋을 탭하거나 조건 패널을 조작·적용했을 때만 기존 규칙대로 집계된다. 첫 화면은 조건 요약 바(지금 조건 + `조건 변경` 버튼)부터 시작해 요약·등급 카드가 한 화면에 함께 보인다.
 - `cash`·`inc`가 없는 `compare_link`·`max_card`·단순 `utm_source=share`·`tax` 유입에는 첫 화면 대표 프리셋 영역에 `내 조건 10초 비교하기` 안내(대표 조건 탭 또는 내 현금·연봉 직접 입력)를 띄우고 필터 패널을 접어 결과 카드가 바로 보이게 한다. 이 안내 표시도 집계 이벤트를 늘리지 않는다.
