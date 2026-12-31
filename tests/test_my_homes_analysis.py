@@ -351,17 +351,17 @@ class MyHomesDataTest(unittest.TestCase):
     def test_ranks_and_group_scoped_leader(self):
         e = self.exp
         r1 = e["rank_off"]["HOME1"]
-        self.assertEqual(r1["nat"], [5039, 35182])
-        self.assertEqual(r1["grp"], [78, 4082])
-        self.assertEqual(r1["gu"], [33, 435])
-        self.assertEqual(_pct_text(*r1["gu"]), "7.6%")
+        self.assertEqual(r1["nat"], [4963, 34998])
+        self.assertEqual(r1["grp"], [77, 4003])
+        self.assertEqual(r1["gu"], [33, 429])
+        self.assertEqual(_pct_text(*r1["gu"]), "7.7%")
         r2 = e["rank_off"]["HOME2"]
-        self.assertEqual(r2["nat"], [7214, 35182])
-        self.assertEqual(r2["gu"], [2, 126])
+        self.assertEqual(r2["nat"], [7118, 34998])
+        self.assertEqual(r2["gu"], [2, 123])
         # 분양권 제외 시 순위·분모가 바뀐다
         r1on = e["rank_on"]["HOME1"]
-        self.assertEqual(r1on["nat"], [5015, 35129])
-        self.assertEqual(e["rank_on"]["HOME2"]["gu"], [1, 124])
+        self.assertEqual(r1on["nat"], [4939, 34945])
+        self.assertEqual(e["rank_on"]["HOME2"]["gu"], [1, 121])
         # 같은 구 1위는 group|sgg 기준(부산 동구 1위 = 분양권 블랑 써밋 74(분), 제외 시 두산위브더제니스하버시티)
         self.assertEqual(e["leader_off"]["HOME1"]["name"], "엘시티")
         self.assertEqual(e["leader_off"]["HOME2"]["name"], "블랑 써밋 74(분)")
@@ -506,7 +506,7 @@ class MyHomesDomTest(unittest.TestCase):
                 self.assertTrue(m["entryHidden"], (w, h))
                 self.assertEqual(m["entryW"], 0, (w, h))
                 self.assertIn("내 집 2채 · 16억 500만", m["text"])
-                self.assertIn("해운대구 상위 7.6%", m["text"])
+                self.assertIn("해운대구 상위 7.7%", m["text"])
                 self.assertIn("탭해서 분석", m["text"])
                 self.assertAlmostEqual(m["h"], want_h, delta=0.6, msg=(w, h))
                 self.assertLessEqual(m["dockBottom"], m["vh"] + 0.5, (w, h))
@@ -573,9 +573,9 @@ class MyHomesDomTest(unittest.TestCase):
                     self.assertIn("해운대역푸르지오더원", h1)
                     self.assertIn("9억 원", h1)
                     self.assertIn("3,504만/평", h1)
-                    self.assertIn("전국 5,039위 상위 14.3%", h1)
-                    self.assertIn("부산시 78위 상위 1.9%", h1)
-                    self.assertIn("해운대구 33위 상위 7.6%", h1)
+                    self.assertIn("전국 4,963위 상위 14.2%", h1)
+                    self.assertIn("부산시 77위 상위 1.9%", h1)
+                    self.assertIn("해운대구 33위 상위 7.7%", h1)
                     self.assertIn("0%", h1)
                     self.assertIn("KB 시세와 실거래가 비슷해요", h1)
                     self.assertIn("해운대구 1위 엘시티", h1)
@@ -586,7 +586,7 @@ class MyHomesDomTest(unittest.TestCase):
                     self.assertIn("두산위브더제니스하버시티", h2)
                     self.assertIn("7억 500만 원", h2)
                     self.assertIn("2,745만/평", h2)
-                    self.assertIn("전국 7,214위 상위 20.5%", h2)
+                    self.assertIn("전국 7,118위 상위 20.3%", h2)
                     self.assertIn("동구 2위 상위 1.6%", h2)
                     self.assertIn("+3.7%", h2)
                     self.assertIn("KB 시세가 실거래보다 3.7% 높아요", h2)
@@ -675,7 +675,7 @@ class MyHomesDomTest(unittest.TestCase):
             self.assertIn("3,008만/평", card2)
             self.assertIn("+3.4%", card2)
             self.assertIn("58.7%", card2)
-            # 분양권 제외: 두산위브(동구)가 1위가 되고 순위 분모가 35,129 로 바뀐다
+            # 분양권 제외: 두산위브(동구)가 1위가 되고 순위 분모가 34,945 로 바뀐다
             page.click("#mhExPreToggle")
             page.wait_for_timeout(400)
             st = page.evaluate("""() => ({
@@ -689,7 +689,7 @@ class MyHomesDomTest(unittest.TestCase):
             self.assertIn("동구 1위", st["body"])
             self.assertIn("우리 단지가 1위", st["body"])
             # 순위 분모가 분양권 제외 기준으로 줄어든다(해운대역푸르지오더원 7.2%)
-            self.assertIn("상위 7.2%", st["body"])
+            self.assertIn("상위 7.3%", st["body"])
             self.assertEqual(errs, [])
         finally:
             ctx.close()

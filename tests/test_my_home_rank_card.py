@@ -675,7 +675,7 @@ class RankDomTest(unittest.TestCase):
             self.assertEqual(ev[1]["mode"], "native")
             shared = page.evaluate("window.__shared")
             self.assertIn("?rank=46846", shared["url"])
-            self.assertIn("수영구 351개 단지 중 3위", shared["text"])
+            self.assertIn("수영구 348개 단지 중 3위", shared["text"])  # PR #75 중복 단지 정리로 수영구 분모 351→348
             # 공유 문구에는 현금·연봉 금액이 없다
             self.assertNotIn("현금", shared["text"])
             self.assertNotIn("연봉", shared["text"])
