@@ -93,20 +93,23 @@ class CashChangeStaticTest(unittest.TestCase):
         # 홈 상단 업데이트 공지 칩 — 이번 건의 반영 소식으로 갱신(구조·링크·닫기 동작 유지)
         home = self.html[self.html.index('id="v2aHome"'):self.html.index('id="v2aSub"')]
         chip = home[home.index('id="v2aUpdChip"'):home.index('id="v2aChgChip"')]
-        self.assertIn("건의 반영 · 14:30 접수→14:41 개선 · 보유현금 유지", chip)
-        self.assertIn("14:30 접수→14:41 개선", chip)
+        self.assertIn("건의 반영 · 14:40 접수→15:30 개선 · 평형대 필터", chip)
+        self.assertIn("14:40 접수→15:30 개선", chip)
         self.assertNotIn("경기·인천 분리 &amp; 시·구 저장 반영", chip)
         self.assertIn('onclick="v2aOpenView(\'feedback\')"', chip)
         self.assertIn('onclick="v2aDismissUpdateChip()" aria-label="업데이트 안내 닫기"', chip)
-        # 닫기 키를 올려(v2) 이전 공지를 닫아 둔 사용자에게도 다시 보이게 한다
-        self.assertIn('localStorage.getItem("naejipcut_upd_43_v2") === "1"', self.app)
-        self.assertIn('localStorage.setItem("naejipcut_upd_43_v2", "1")', self.app)
+        # 닫기 키를 올려(v3) 이전 공지를 닫아 둔 사용자에게도 다시 보이게 한다
+        self.assertIn('localStorage.getItem("naejipcut_upd_43_v3") === "1"', self.app)
+        self.assertIn('localStorage.setItem("naejipcut_upd_43_v3", "1")', self.app)
         self.assertNotIn('"naejipcut_upd_43"', self.app)
-        # 건의하기 화면 '반영된 건의' 로그 첫 줄
+        self.assertNotIn('"naejipcut_upd_43_v2"', self.app)
+        # 건의하기 화면 '반영된 건의' 로그 첫 줄 = 이번 건의(평형대 필터), 바로 아래에 14:30 보유현금 건의가 그대로
         sub = self.html[self.html.index('id="v2aViewFeedback"'):self.html.index('id="v2aViewChanges"')]
         log = sub[sub.index('aria-label="반영된 건의"'):]
         first_li = log[log.index("<ul"):log.index("</ul>")]
+        self.assertIn('<li><time datetime="2026-12-31T15:30+09:00">2026-12-31</time><p>평형대·전용면적 구간 필터 추가<span class="v2a-fb-times">14:40 접수 → 15:30 반영</span></p><span class="v2a-fb-done">반영 완료</span></li>', first_li)
         self.assertIn('<li><time datetime="2026-12-31T14:41+09:00">2026-12-31</time><p>보유현금 변경 시 아래 선택 조건 유지<span class="v2a-fb-times">14:30 접수 → 14:41 반영</span></p><span class="v2a-fb-done">반영 완료</span></li>', first_li)
+        self.assertLess(first_li.index("평형대·전용면적 구간 필터 추가"), first_li.index("보유현금 변경 시 아래 선택 조건 유지"))
         self.assertLess(first_li.index("2026-12-31"), first_li.index("2026-12-26"))
         for bad in ["010-", "@", "🔗", "⭐"]:
             self.assertNotIn(bad, log)
@@ -576,16 +579,17 @@ class CashChangeBrowserTest(unittest.TestCase):
             }""")
             self.assertIsNotNone(chip)
             self.assertFalse(chip["hidden"])
-            self.assertEqual(chip["text"], "건의 반영 · 14:30 접수→14:41 개선 · 보유현금 유지")
+            self.assertEqual(chip["text"], "건의 반영 · 14:40 접수→15:30 개선 · 평형대 필터")
             self.assertGreater(chip["w"], 0)
             self.assertFalse(chip["clipped"], "업데이트 공지 문구가 말줄임으로 잘리면 안 된다")
             self.assertEqual(chip["docW"], chip["vw"])
             page.click("#v2aUpdChip .v2a-upd-x")
             page.wait_for_timeout(100)
-            after = page.evaluate("""() => ({ hidden: !!document.getElementById('v2aUpdChip').hidden, flag: localStorage.getItem('naejipcut_upd_43_v2'), old: localStorage.getItem('naejipcut_upd_43') })""")
+            after = page.evaluate("""() => ({ hidden: !!document.getElementById('v2aUpdChip').hidden, flag: localStorage.getItem('naejipcut_upd_43_v3'), old: localStorage.getItem('naejipcut_upd_43'), prev: localStorage.getItem('naejipcut_upd_43_v2') })""")
             self.assertTrue(after["hidden"])
             self.assertEqual(after["flag"], "1")
             self.assertIsNone(after["old"])
+            self.assertIsNone(after["prev"])
             # 다시 들어와도 닫힌 상태 유지
             page.reload(wait_until="load")
             page.wait_for_timeout(700)
@@ -611,7 +615,7 @@ class CashChangeBrowserTest(unittest.TestCase):
                   return { text: t.innerText.trim(), clipped: t.scrollWidth > t.clientWidth + 1, sw: t.scrollWidth, cw: t.clientWidth,
                            h: row.height, docW: document.documentElement.scrollWidth, vw: window.innerWidth };
                 }""")
-                self.assertEqual(info["text"], "건의 반영 · 14:30 접수→14:41 개선 · 보유현금 유지", width)
+                self.assertEqual(info["text"], "건의 반영 · 14:40 접수→15:30 개선 · 평형대 필터", width)
                 self.assertFalse(info["clipped"], "width=%d sw=%s cw=%s" % (width, info["sw"], info["cw"]))
                 self.assertLessEqual(info["h"], 32, width)
                 self.assertEqual(info["docW"], info["vw"], width)
@@ -624,21 +628,34 @@ class CashChangeBrowserTest(unittest.TestCase):
             page.evaluate("() => v2aOpenView('feedback')")
             page.wait_for_timeout(300)
             log = page.evaluate("""() => {
-              const li = document.querySelector('.v2a-fb-log-list li');
-              if (!li) return null;
-              const times = li.querySelector('.v2a-fb-times');
-              const r = li.getBoundingClientRect();
-              return { text: li.innerText.replace(/\\s+/g, ' ').trim(), hasTimes: !!times, timesText: times ? times.innerText.trim() : '',
-                       dt: li.querySelector('time') ? li.querySelector('time').getAttribute('datetime') : '',
-                       inBox: r.right <= window.innerWidth + 0.5 && r.left >= -0.5, docW: document.documentElement.scrollWidth, vw: window.innerWidth };
+              const lis = document.querySelectorAll('.v2a-fb-log-list li');
+              const li = lis[0], li2 = lis[1];
+              if (!li || !li2) return null;
+              const pick = (el) => {
+                const times = el.querySelector('.v2a-fb-times');
+                const r = el.getBoundingClientRect();
+                return { text: el.innerText.replace(/\\s+/g, ' ').trim(), hasTimes: !!times, timesText: times ? times.innerText.trim() : '',
+                         dt: el.querySelector('time') ? el.querySelector('time').getAttribute('datetime') : '',
+                         inBox: r.right <= window.innerWidth + 0.5 && r.left >= -0.5 };
+              };
+              return { first: pick(li), second: pick(li2), docW: document.documentElement.scrollWidth, vw: window.innerWidth };
             }""")
             self.assertIsNotNone(log)
-            self.assertIn("보유현금 변경 시 아래 선택 조건 유지", log["text"])
-            self.assertTrue(log["hasTimes"])
-            self.assertEqual(log["timesText"], "14:30 접수 → 14:41 반영")
-            self.assertEqual(log["dt"], "2026-12-31T14:41+09:00")
-            self.assertIn("14:30 접수 → 14:41 반영", log["text"])
-            self.assertTrue(log["inBox"])
+            # 첫 줄 = 14:40 접수 평형대 필터 건의
+            first = log["first"]
+            self.assertIn("평형대·전용면적 구간 필터 추가", first["text"])
+            self.assertTrue(first["hasTimes"])
+            self.assertEqual(first["timesText"], "14:40 접수 → 15:30 반영")
+            self.assertEqual(first["dt"], "2026-12-31T15:30+09:00")
+            self.assertIn("14:40 접수 → 15:30 반영", first["text"])
+            self.assertTrue(first["inBox"])
+            # 바로 아래 줄 = 14:30 접수 보유현금 건의(그대로 유지)
+            second = log["second"]
+            self.assertIn("보유현금 변경 시 아래 선택 조건 유지", second["text"])
+            self.assertTrue(second["hasTimes"])
+            self.assertEqual(second["timesText"], "14:30 접수 → 14:41 반영")
+            self.assertEqual(second["dt"], "2026-12-31T14:41+09:00")
+            self.assertTrue(second["inBox"])
             self.assertEqual(log["docW"], log["vw"])
         finally:
             ctx.close()

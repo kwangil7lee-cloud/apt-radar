@@ -4647,13 +4647,15 @@ function saveFilterState() {
     if (typeof pristineLanding !== "undefined" && pristineLanding) return;
     // V2A 홈(첫화면)이 떠 있는 동안에는 기본 조건으로 주소창·저장 조건을 덮어쓰지 않는다 (새로고침해도 홈 유지)
     if (typeof v2aHomeActive === "function" && v2aHomeActive()) return;
-    var st = { mode: curMode, reg: curRegion, cash: curCash, goal: curGoal, inc: curIncome, net: curNetMonthly, houses: curHouses, first: curFirstHome ? 1 : 0, hh300: curHh300 ? 1 : 0, sggs: (typeof curSggs !== "undefined" && curSggs) ? curSggs.slice() : [] };
+    var st = { mode: curMode, reg: curRegion, cash: curCash, goal: curGoal, inc: curIncome, net: curNetMonthly, houses: curHouses, first: curFirstHome ? 1 : 0, hh300: curHh300 ? 1 : 0, sggs: (typeof curSggs !== "undefined" && curSggs) ? curSggs.slice() : [], areaB: (typeof curAreaB !== "undefined" && curAreaB) ? curAreaB.slice() : [] };
     localStorage.setItem("jikno_filter_state", JSON.stringify(st));
     var params = new URLSearchParams(location.search);
     params.set("mode", curMode);
     params.set("reg", curRegion);
     if (typeof curSggs !== "undefined" && curSggs && curSggs.length) params.set("sggs", curSggs.join(","));
     else params.delete("sggs");
+    if (typeof curAreaB !== "undefined" && curAreaB && curAreaB.length) params.set("ar", curAreaB.join(","));
+    else params.delete("ar");
     params.set("cash", String(curCash));
     params.set("goal", curGoal);
     params.set("houses", String(curHouses));
@@ -4692,6 +4694,10 @@ function restoreFilterState() {
       if (sg && __sggParsed.indexOf(sg) === -1 && __sggParsed.length < 80) __sggParsed.push(sg);
     });
     curSggs = __sggParsed.sort();
+    // 평형대 구간(칩) — URL ?ar=S,G 우선, 주소에 조건(mode·reg·cash 등)이 명시돼 있고 ar 가 없으면 저장값을 이어받지 않는다(공유 링크에는 평형대를 담지 않는다)
+    var rawAr = params.get("ar");
+    if (rawAr === null) rawAr = (params.get("mode") !== null || params.get("reg") !== null || params.get("cash") !== null) ? "" : (saved.areaB || "");
+    curAreaB = (typeof parseAreaBands === "function") ? parseAreaBands(rawAr) : [];
     // URL 쿼리가 명시돼 있으면 localStorage 저장 조건보다 우선 적용한다 (cash=0도 그대로 인정)
     var cashRaw = params.get("cash");
     if (cashRaw === null || cashRaw === "") cashRaw = (saved.cash !== undefined && saved.cash !== null) ? String(saved.cash) : "20000";
@@ -5017,7 +5023,8 @@ function shareSheetLink() {
 
 var curSgg = "ALL";
 var curSggs = []; // 43행: 시·군·구 다중 선택(경기·인천 분리) — 저장 조건(jikno_saved_condition.sggs)에 함께 저장
-var curAreaF = "ALL";
+var curAreaF = "ALL"; // (구) 세부 필터 전용면적 — 2026-12-31 평형대 구간 필터(curAreaB)로 대체(값은 항상 ALL)
+var curAreaB = []; // 2026-12-31 14:40 건의: 평형대·전용면적 구간 다중 선택(빈 배열 = 전체)
 var curAgeF = "ALL";
 var curHhF = 0;
 var curPriceF = "ALL";
@@ -5306,8 +5313,8 @@ function buildFilterSummary() {
   parts.push(filterIncomeLabel(curIncome));
   if (curGoal !== "MAX") parts.push(filterGoalLabel(curGoal));
   parts.push(curHh300 ? "300세대+" : "300세대 미만 포함");
+  if (typeof curAreaB !== "undefined" && curAreaB && curAreaB.length) parts.push(areaBandSummaryText());
   var advCnt = 0;
-  if (curAreaF !== "ALL") advCnt++;
   if (curAgeF !== "ALL") advCnt++;
   if (curHhF > 0) advCnt++;
   if (curPriceF !== "ALL") advCnt++;
@@ -5401,14 +5408,12 @@ function focusLandingResult() {
 
 function onSubFilterChange() {
   curSgg = (document.getElementById("sggSelect") || {}).value || "ALL";
-  curAreaF = (document.getElementById("areaSelect") || {}).value || "ALL";
   curAgeF = (document.getElementById("ageSelect") || {}).value || "ALL";
   curHhF = parseInt((document.getElementById("hhSelect") || {}).value || "0", 10) || 0;
   curPriceF = (document.getElementById("priceSelect") || {}).value || "ALL";
   curSortF = (document.getElementById("sortSelect") || {}).value || "DEFAULT";
 
   var activeCnt = 0;
-  if (curAreaF !== "ALL") activeCnt++;
   if (curAgeF !== "ALL") activeCnt++;
   if (curHhF > 0) activeCnt++;
   if (curPriceF !== "ALL") activeCnt++;
@@ -5422,10 +5427,7 @@ function onSubFilterChange() {
 function passAdvFilters(d) {
   if (curSgg !== "ALL" && d[2] !== curSgg) return false;
   if (typeof curSggs !== "undefined" && curSggs && curSggs.length && typeof matchSgg === "function" && !matchSgg(d, curSggs)) return false;
-  var area = Number(d[25] || 0);
-  if (curAreaF === "S" && !(area > 0 && area <= 59.99)) return false;
-  if (curAreaF === "M" && !(area > 59.99 && area <= 84.99)) return false;
-  if (curAreaF === "L" && !(area > 84.99)) return false;
+  if (!passAreaBandFilter(d)) return false; // 평형대·전용면적 구간(칩) — 세부 필터의 옛 전용면적 select 를 대체
   var ym = String(d[27] || "");
   var yr = ym.length >= 4 ? parseInt(ym.slice(0, 4), 10) : 0;
   var age = yr > 1900 ? (2026 - yr) : 999;
@@ -5441,6 +5443,155 @@ function passAdvFilters(d) {
   if (curPriceF === "9T15" && (pr <= 90000 || pr > 150000)) return false;
   if (curPriceF === "O15" && pr <= 150000) return false;
   return true;
+}
+
+/* ── 2026-12-31 14:40 건의 반영: 평형대·전용면적 구간 필터 ──
+   단지 상세에 들어가야 보이던 전용면적·평형 정보를 목록에서 바로 고르고 거를 수 있게 한다.
+   - 구간은 전용면적(㎡) 기준. 59.9/60.0(24평) · 84.x/85.0(34평) · 114.9/115.0(46평)처럼
+     같은 평형이 0.1㎡ 차이로 다른 구간에 갈리지 않도록 경계에 0.05㎡ 여유를 둔다.
+   - 판정은 대표 전용면적 1개가 아니라 단지가 가진 전체 타입(d[28], 경량 행은 data-lite 의 평형대 비트마스크)으로 한다.
+   - 여러 구간을 함께 고를 수 있고(OR), 아무것도 고르지 않으면 전체다. */
+var AREA_BANDS = [
+  { k: "S",  bit: 1,  lo: 0,      hi: 60.05,  label: "~59㎡",    name: "소형" },
+  { k: "M",  bit: 2,  lo: 60.05,  hi: 84.0,   label: "60~83㎡",  name: "중소형" },
+  { k: "G",  bit: 4,  lo: 84.0,   hi: 86.0,   label: "84~85㎡",  name: "국민평형" },
+  { k: "L",  bit: 8,  lo: 86.0,   hi: 115.05, label: "86~115㎡", name: "중대형" },
+  { k: "XL", bit: 16, lo: 115.05, hi: Infinity, label: "116㎡~",  name: "대형" }
+];
+function areaBandOf(m2) {
+  var a = Number(m2 || 0);
+  if (!(a > 0)) return "";
+  for (var i = 0; i < AREA_BANDS.length; i++) {
+    if (a >= AREA_BANDS[i].lo && a < AREA_BANDS[i].hi) return AREA_BANDS[i].k;
+  }
+  return "";
+}
+function areaBandBit(k) {
+  for (var i = 0; i < AREA_BANDS.length; i++) if (AREA_BANDS[i].k === k) return AREA_BANDS[i].bit;
+  return 0;
+}
+function areaBandLabel(k) {
+  for (var i = 0; i < AREA_BANDS.length; i++) if (AREA_BANDS[i].k === k) return AREA_BANDS[i].label;
+  return k;
+}
+// 단지가 가진 전용면적 구간 비트마스크. 경량 행(__am: data-lite 가 실어 준 값) · 전체 행(d[28] 타입 목록) · 면적 1개뿐인 행(d[25]) 순으로 구한다.
+function rowAreaMask(d) {
+  if (!d) return 0;
+  if (typeof d.__am === "number") return d.__am;
+  var mask = 0, i, k;
+  var types = d[28];
+  if (types && types.length) {
+    for (i = 0; i < types.length; i++) {
+      k = areaBandOf(types[i] && types[i][0]);
+      if (k) mask |= areaBandBit(k);
+    }
+  }
+  if (!mask) { k = areaBandOf(Number(d[25] || 0)); if (k) mask = areaBandBit(k); }
+  try { d.__am = mask; } catch (e) {}
+  return mask;
+}
+function passAreaBandFilter(d) {
+  if (!curAreaB || !curAreaB.length) return true;
+  var mask = rowAreaMask(d);
+  if (!mask) return false;
+  for (var i = 0; i < curAreaB.length; i++) if (mask & areaBandBit(curAreaB[i])) return true;
+  return false;
+}
+function parseAreaBands(raw) {
+  var parts = (Object.prototype.toString.call(raw) === "[object Array]") ? raw : String(raw || "").split(",");
+  var picked = {};
+  for (var i = 0; i < parts.length; i++) {
+    var k = String(parts[i] || "").trim().toUpperCase();
+    if (areaBandBit(k)) picked[k] = 1;
+  }
+  var out = [];
+  for (var j = 0; j < AREA_BANDS.length; j++) if (picked[AREA_BANDS[j].k]) out.push(AREA_BANDS[j].k);
+  return out;
+}
+function areaBandSummaryText() {
+  if (!curAreaB || !curAreaB.length) return "";
+  if (curAreaB.length > 2) return "평형대 " + curAreaB.length + "개 구간";
+  var out = [];
+  for (var i = 0; i < curAreaB.length; i++) out.push(areaBandLabel(curAreaB[i]));
+  return "평형대 " + out.join("·");
+}
+function areaChipHtml() {
+  var on = curAreaB.length > 0;
+  var h = '<div class="area-filter-head"><span class="area-filter-lbl">평형대</span><span class="area-filter-hint">전용면적 구간 · 여러 개 선택</span>';
+  if (on) h += '<button type="button" class="area-filter-clear" onclick="clearAreaBands()">초기화</button>';
+  h += '</div><div class="area-filter-chips">';
+  h += '<button type="button" class="area-chip area-chip-all' + (on ? "" : " on") + '" data-b="ALL" aria-pressed="' + (on ? "false" : "true") + '" onclick="toggleAreaBand(\'ALL\')">전체</button>';
+  for (var i = 0; i < AREA_BANDS.length; i++) {
+    var b = AREA_BANDS[i];
+    var sel = curAreaB.indexOf(b.k) !== -1;
+    h += '<button type="button" class="area-chip' + (sel ? " on" : "") + '" data-b="' + b.k + '" aria-pressed="' + (sel ? "true" : "false") + '" onclick="toggleAreaBand(\'' + b.k + '\')"><b>' + b.label + '</b><i>' + b.name + '</i></button>';
+  }
+  return h + '</div>';
+}
+function renderAreaFilterUI() {
+  var ids = ["areaFilterBar", "v2aSearchAreaFilter", "v2aWatchAreaFilter"];
+  for (var i = 0; i < ids.length; i++) {
+    var el = document.getElementById(ids[i]);
+    if (el) el.innerHTML = areaChipHtml();
+  }
+}
+function onAreaBandChange() {
+  showLimit = 25;
+  try { V2A_SEARCH_LIMIT = 20; } catch (e) {}
+  try { __v2aSearchCache = { rowsRef: null, q: null, data: null }; } catch (e2) {}
+  renderAreaFilterUI();
+  try { if (typeof V2A_ON !== "undefined" && V2A_ON && typeof V2A_VIEW !== "undefined" && (V2A_VIEW === "search" || V2A_VIEW === "watch")) v2aRenderView(V2A_VIEW); } catch (e3) {}
+  renderAll();
+}
+function toggleAreaBand(k) {
+  k = String(k || "ALL").toUpperCase();
+  if (k === "ALL" || !areaBandBit(k)) {
+    curAreaB = [];
+  } else {
+    var next = parseAreaBands(curAreaB);
+    var idx = next.indexOf(k);
+    if (idx !== -1) next.splice(idx, 1); else next.push(k);
+    curAreaB = parseAreaBands(next);
+  }
+  onAreaBandChange();
+}
+function clearAreaBands() { curAreaB = []; onAreaBandChange(); }
+
+// 목록 카드용 전용면적·평형 범위 — 단지 상세에 들어가야 보이던 정보를 카드 한 줄로 올린다.
+function fmtAreaNum(v) {
+  v = Math.round(Number(v) * 10) / 10;
+  if (!(v > 0)) return "";
+  return (Math.abs(v - Math.round(v)) < 0.05) ? String(Math.round(v)) : String(v);
+}
+function rowAreaRange(d) {
+  if (!d) return null;
+  var types = d[28], mn = 0, mx = 0, i, a;
+  if (types && types.length) {
+    for (i = 0; i < types.length; i++) {
+      a = Number(types[i] && types[i][0]);
+      if (!(a > 0)) continue;
+      if (!mn || a < mn) mn = a;
+      if (a > mx) mx = a;
+    }
+  }
+  if (!mn) { a = Number(d[25] || 0); if (a > 0) { mn = a; mx = a; } }
+  if (!mn) return null;
+  return { min: mn, max: mx };
+}
+function areaRangeParts(d) {
+  var r = rowAreaRange(d);
+  if (!r) return null;
+  var py1 = toSupplyPyeong(r.min), py2 = toSupplyPyeong(r.max);
+  var a = fmtAreaNum(r.min), b = fmtAreaNum(r.max);
+  var same = Math.abs(r.max - r.min) < 0.05;
+  return {
+    area: same ? ("전용 " + a + "㎡") : ("전용 " + a + "~" + b + "㎡"),
+    py: (py1 === py2) ? ("약 " + py1 + "평형") : ("약 " + py1 + "~" + py2 + "평형")
+  };
+}
+function areaRangeText(d) {
+  var p = areaRangeParts(d);
+  return p ? (p.area + " (" + p.py + ")") : "";
 }
 
 function rebuildMap() {
@@ -5477,6 +5628,8 @@ function expandLiteRows() {
       null, null, null, C.score[i], null, null, null, D.sig[C.sig[i]], D.t1[C.t1[i]], D.t2[C.t2[i]], null, D.warn[C.warn[i]], null,
       D.rtd[C.rtd[i]], C.rta[i], C.area[i], C.to[i], D.ym[C.ym[i]], null
     ];
+    // 평형대 구간 비트마스크(data-lite 전용) — 행 모양은 29칸 그대로 두고 숨은 속성으로 붙인다(전체 행 로드 후에는 d[28] 타입에서 다시 계산)
+    if (C.am) out[i].__am = C.am[i];
   }
   return out;
 }
@@ -6170,7 +6323,7 @@ function thresholdFor(cond) {
 }
 function thresholdForCurrent() {
   var c = currentCond();
-  var advKey = [curSgg, curAreaF, curAgeF, curHhF, curPriceF].join("|");
+  var advKey = [curSgg, curAgeF, curHhF, curPriceF, (curAreaB || []).join(",")].join("|");
   var key = condKey(c) + "|" + advKey + "|" + THRESHOLD_BAND_MAN;
   if (__thrCache.rowsRef === ROWS && __thrCache.key === key) return __thrCache.list;
   var list = nearThresholdUnder(c, THRESHOLD_BAND_MAN, true);
@@ -6474,6 +6627,7 @@ function renderAll() {
   updateFilterSummary();
   syncLoanRuleHint();
   syncQuickPresets();
+  try { if (typeof renderAreaFilterUI === "function") renderAreaFilterUI(); } catch (eArea) {}
   renderNewOpenBanner();
   renderThresholdCard();
   renderFlexCard();
@@ -6511,13 +6665,13 @@ function renderAll() {
   var isPopularDefault = false;
 
   if (curView === "FAV") {
-    list = ROWS.filter(function(d) { return favs.indexOf(d[0]) !== -1; });
+    list = ROWS.filter(function(d) { return favs.indexOf(d[0]) !== -1 && passAreaBandFilter(d); });
   } else if (curView === "SEARCH") {
     var rawQ = (document.getElementById("qInput").value || "").trim();
     var tokens = rawQ ? rawQ.split(" ").map(cleanStr).filter(Boolean) : [];
     if (tokens.length === 0) {
       // 인기 대단지 TOP 30: 1,000세대 이상 대단지를 세대수순으로 (56세대 등 소형 단지·세대수 미확인 단지 제외)
-      list = ROWS.filter(function(d) { return Number(d[5]) >= 1000; }).sort(function(a, b) {
+      list = ROWS.filter(function(d) { return Number(d[5]) >= 1000; }).filter(passAreaBandFilter).sort(function(a, b) {
         if (Number(b[5]) !== Number(a[5])) return Number(b[5]) - Number(a[5]);
         return Number(b[6] || 0) - Number(a[6] || 0);
       }).slice(0, 30);
@@ -6532,6 +6686,7 @@ function renderAll() {
         return i === q.length;
       }
       list = ROWS.filter(function(d) {
+        if (!passAreaBandFilter(d)) return false;
         var guShort = d[2].replace("구", "").replace("시", "");
         var hay = cleanStr(d[2] + " " + guShort + " " + d[3] + " " + d[4]);
         return tokens.every(function(tk) {
@@ -6560,10 +6715,11 @@ function renderAll() {
   }
 
   var statText = "";
+  var bandStat = (curAreaB && curAreaB.length) ? (" · " + areaBandSummaryText()) : "";
   if (curView === "FAV") {
-    statText = "저장한 관심 단지 " + list.length + "개";
+    statText = "저장한 관심 단지 " + list.length + "개" + bandStat;
   } else if (curView === "SEARCH") {
-    statText = kw ? ("검색 결과 " + list.length.toLocaleString() + "개 단지") : "인기 대단지 TOP 30 (1,000세대+) · 단지명·구·동을 입력하세요";
+    statText = kw ? ("검색 결과 " + list.length.toLocaleString() + "개 단지" + bandStat) : ("인기 대단지 TOP 30 (1,000세대+) · 단지명·구·동을 입력하세요" + bandStat);
   } else {
     var modeTxt = (curMode === "LIVE") ? "실거주" : "전세 낀 갭";
     var maxPrcTxt = list.length > 0 ? (" · 최대 " + fmtEok(list[0][6]) + " 가능") : "";
@@ -6586,9 +6742,17 @@ function renderAll() {
   var container = document.getElementById("cardList");
   if (list.length === 0) {
     if (curView === "FAV") {
-      container.innerHTML = '<div class="empty-card"><h3>저장한 관심 단지가 없습니다</h3><p>마음에 드는 단지를 눌러 상세 화면에서 [관심 단지 저장]을 눌러보세요.</p></div>';
+      if (curAreaB && curAreaB.length && favs.length) {
+        container.innerHTML = '<div class="empty-card"><h3>선택한 평형대에 맞는 관심 단지가 없습니다</h3><p>' + areaBandSummaryText() + ' 구간이 저장해 둔 단지에 없어요. 평형대를 「전체」로 바꾸거나 다른 구간을 함께 골라 보세요.</p></div>';
+      } else {
+        container.innerHTML = '<div class="empty-card"><h3>저장한 관심 단지가 없습니다</h3><p>마음에 드는 단지를 눌러 상세 화면에서 [관심 단지 저장]을 눌러보세요.</p></div>';
+      }
     } else if (curView === "SEARCH") {
-      container.innerHTML = '<div class="empty-card"><h3>검색 결과가 없습니다</h3><p>띄어쓰기 없이 단지명이나 구·동 이름으로 다시 검색해 보세요.</p></div>';
+      if (curAreaB && curAreaB.length && kw) {
+        container.innerHTML = '<div class="empty-card"><h3>선택한 평형대에 맞는 단지가 없습니다</h3><p>' + areaBandSummaryText() + ' 구간이 검색 결과에 없어요. 평형대를 「전체」로 바꾸거나 다른 구간을 함께 골라 보세요.</p></div>';
+      } else {
+        container.innerHTML = '<div class="empty-card"><h3>검색 결과가 없습니다</h3><p>띄어쓰기 없이 단지명이나 구·동 이름으로 다시 검색해 보세요.</p></div>';
+      }
     } else {
       var stepAdd = 5000;
       var opened = 0;
@@ -6667,8 +6831,11 @@ function renderAll() {
     var reasonTag = reasonTxt ? ('<span class="r-tag reason">' + escHtml(reasonTxt) + '</span>') : "";
 
     var ymStr = fmtBuiltYear(d[27]);
-    var supplyPyTxt = fmtSupplyPyeong(d[25]);
-    var specTxt = "전용 " + d[25] + "㎡" + (supplyPyTxt ? (" (" + supplyPyTxt + ")") : "") + (ymStr ? (" · " + ymStr) : "");
+    // 2026-12-31 14:40 건의: 카드 한 줄에 단지 전체 전용면적·평형 범위를 보여 준다(단지 상세에 들어가야 보이던 정보)
+    var areaParts = areaRangeParts(d);
+    var specTxt = areaParts
+      ? ('<b>' + areaParts.area + '</b> (' + areaParts.py + ')' + (ymStr ? (' · ' + ymStr) : ''))
+      : (ymStr || '');
     var srcNote = String(d[0]).indexOf("RT_") === 0 ? "실거래 기준 추정 · 호가 아님" : "KB시세 추정 · 실제 호가 아님";
     var payBadge = "";
     if (curMode === "LIVE") {
@@ -6687,13 +6854,14 @@ function renderAll() {
     htmlArr.push(
       '<div class="apt-card ' + warnCls + (cmpOn ? ' in-cmp' : '') + '" data-cid="' + d[0] + '">' +
         '<div class="c-row1">' +
-          '<div class="c-loc"><span class="c-loc-l1">' + d[2] + ' ' + d[3] + ' · ' + fmtHhCount(d[5]) + '</span><span class="c-loc-l2">' + specTxt + '</span></div>' +
+          '<div class="c-loc"><span class="c-loc-l1">' + d[2] + ' ' + d[3] + ' · ' + fmtHhCount(d[5]) + '</span></div>' +
           '<div class="c-r1-right">' +
             '<span class="score-badge ' + sbCls + '">' + sbTxt + '</span>' +
             '<button type="button" class="cmp-btn' + (cmpOn ? ' on' : '') + '" data-cmp-cid="' + d[0] + '">' + (cmpOn ? '✓ 비교중' : '⚖️ 비교') + '</button>' +
           '</div>' +
         '</div>' +
         '<div class="c-name">' + d[4] + '</div>' +
+        (specTxt ? '<div class="c-area">' + specTxt + '</div>' : '') +
         '<div class="c-row2"><span class="c-price">' + fmtEok(d[6]) + '</span>' + okHtml + payBadge + '</div>' +
         '<div class="c-row3"><span class="kb-est-note">' + srcNote + '</span><span>' + jMetaTxt + '</span>' + jWarn + reasonTag + tag1 + tag2 + '</div>' +
       '</div>'
@@ -8974,6 +9142,10 @@ var V2A_BAND_LABEL = { safe: "안정", warn: "주의", risk: "위험" };
 var V2A_ICO_CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg>';
 
 function v2aHomeActive() { return V2A_ON === true; }
+// 2026-12-31 14:40 건의: 평형대·전용면적 구간 필터 — 본문(app.js 앞쪽)의 curAreaB·passAreaBandFilter·areaBandSummaryText 를 안전하게 읽는다
+function v2aAreaB() { return (typeof curAreaB !== "undefined" && curAreaB && curAreaB.length) ? curAreaB : []; }
+function v2aPassArea(d) { return (typeof passAreaBandFilter === "function") ? passAreaBandFilter(d) : true; }
+function v2aAreaBandMeta() { return (typeof areaBandSummaryText === "function") ? areaBandSummaryText() : ""; }
 function v2aDataReady() {
   return (typeof isFullLoaded !== "undefined" && isFullLoaded) || (typeof isLiteLoaded !== "undefined" && isLiteLoaded);
 }
@@ -9322,7 +9494,8 @@ function v2aSurviveData(cond) {
 }
 function v2aRowFoot(d) {
   var jr = Number(d[8]) > 0 ? (Number(d[8]) + "%") : "—";
-  var area = (d[25] != null && d[25] !== "") ? (" · 전용 " + v2aEsc(d[25]) + "㎡") : "";
+  var arTxt = (typeof areaRangeText === "function") ? areaRangeText(d) : ((d[25] != null && d[25] !== "") ? ("전용 " + d[25] + "㎡") : "");
+  var area = arTxt ? (" · " + v2aEsc(arTxt)) : "";
   var ym = d[27] ? (" · " + v2aEsc(String(d[27]))) : "";
   return "전세가율 " + jr + area + ym;
 }
@@ -9496,7 +9669,7 @@ function v2aSearchRows(q) {
   q = String(q || "").trim();
   if (!q) {
     var pop = [];
-    for (var i = 0; i < ROWS.length; i++) { var d = ROWS[i]; if (d && Number(d[5]) >= 1000) pop.push(d); }
+    for (var i = 0; i < ROWS.length; i++) { var d = ROWS[i]; if (d && Number(d[5]) >= 1000 && v2aPassArea(d)) pop.push(d); }
     pop.sort(function(a, b) {
       if (Number(b[5]) !== Number(a[5])) return Number(b[5]) - Number(a[5]);
       return Number(b[6] || 0) - Number(a[6] || 0);
@@ -9513,6 +9686,7 @@ function v2aSearchRows(q) {
   for (var k = 0; k < ROWS.length; k++) {
     var r = ROWS[k];
     if (!r) continue;
+    if (!v2aPassArea(r)) continue; // 평형대·전용면적 구간(칩)
     var guShort = String(r[2] || "").replace("구", "").replace("시", "");
     var hay = cleanStr(String(r[2] || "") + " " + guShort + " " + String(r[3] || "") + " " + String(r[4] || ""));
     var ok = true;
@@ -9533,7 +9707,7 @@ function v2aSearchRows(q) {
 }
 function v2aSearchRowHtml(d) {
   var tag = (Number(d[13]) >= 70 || d[17] === "DROP" || d[17] === "KB_LOW") ? '<span class="v2a-tag v2a-tag-bargain">급매 ' + (Number(d[13]) || 0) + '점</span>' : "";
-  var area = (d[25] != null && d[25] !== "") ? ("전용 " + v2aEsc(d[25]) + "㎡") : "";
+  var area = (typeof areaRangeText === "function") ? v2aEsc(areaRangeText(d)) : ((d[25] != null && d[25] !== "") ? ("전용 " + v2aEsc(d[25]) + "㎡") : "");
   var ym = d[27] ? v2aEsc(String(d[27])) : "";
   var foot = [area, ym].filter(Boolean).join(" · ");
   var jr = Number(d[8]) > 0 ? ("전세가율 " + Number(d[8]) + "%") : "전세 없음";
@@ -9547,6 +9721,7 @@ function v2aSearchRowHtml(d) {
 function v2aRenderSearch() {
   var resEl = document.getElementById("v2aSearchResults");
   var metaEl = document.getElementById("v2aSearchMeta");
+  try { if (typeof renderAreaFilterUI === "function") renderAreaFilterUI(); } catch (eAf) {}
   if (!resEl) return;
   if (!v2aDataReady()) {
     if (metaEl) metaEl.textContent = "";
@@ -9557,19 +9732,23 @@ function v2aRenderSearch() {
   var q = inp ? String(inp.value || "").trim() : "";
   var clr = document.getElementById("v2aSearchClear");
   if (clr) clr.hidden = !q;
-  if (__v2aSearchCache.rowsRef !== ROWS || __v2aSearchCache.q !== q) {
-    __v2aSearchCache = { rowsRef: ROWS, q: q, data: v2aSearchRows(q) };
+  var bandKey = v2aAreaB().join(",");
+  if (__v2aSearchCache.rowsRef !== ROWS || __v2aSearchCache.q !== q || __v2aSearchCache.band !== bandKey) {
+    __v2aSearchCache = { rowsRef: ROWS, q: q, band: bandKey, data: v2aSearchRows(q) };
   }
   var data = __v2aSearchCache.data;
   var list = data.list || [];
   var total = list.length;
+  var bandMeta = v2aAreaB().length ? (' · <b>' + v2aEsc(v2aAreaBandMeta()) + '</b>') : '';
   if (metaEl) {
-    metaEl.innerHTML = data.popular
+    metaEl.innerHTML = (data.popular
       ? '<b>인기 대단지 TOP ' + total + '</b> · 1,000세대 이상 · 단지명·구·동을 입력해 보세요'
-      : '<b>검색 결과 ' + total.toLocaleString() + '곳</b> · 매매가 높은순 · 단지를 누르면 상세';
+      : '<b>검색 결과 ' + total.toLocaleString() + '곳</b> · 매매가 높은순 · 단지를 누르면 상세') + bandMeta;
   }
   if (!total) {
-    resEl.innerHTML = '<div class="v2a-s-empty"><b>검색 결과가 없어요</b><p>띄어쓰기 없이 단지명이나 구·동 이름으로 다시 찾아보세요.</p></div>';
+    resEl.innerHTML = v2aAreaB().length
+      ? '<div class="v2a-s-empty"><b>선택한 평형대에 맞는 단지가 없어요</b><p>' + v2aEsc(v2aAreaBandMeta()) + ' 구간이 이 검색 결과에 없어요. 평형대를 「전체」로 바꾸거나 다른 구간을 함께 골라 보세요.</p></div>'
+      : '<div class="v2a-s-empty"><b>검색 결과가 없어요</b><p>띄어쓰기 없이 단지명이나 구·동 이름으로 다시 찾아보세요.</p></div>';
     return;
   }
   var lim = Math.min(total, V2A_SEARCH_LIMIT);
@@ -9616,16 +9795,30 @@ function v2aWatchRows() {
   }
   return out;
 }
+// 평형대 구간(칩)을 켰을 때만 보이는 관심 단지 — 저장 목록 자체(v2aWatchRows)는 그대로 두고 화면에서만 거른다
+function v2aWatchFiltered(rows) {
+  if (!v2aAreaB().length) return rows;
+  var out = [];
+  for (var i = 0; i < rows.length; i++) if (v2aPassArea(rows[i])) out.push(rows[i]);
+  return out;
+}
 function v2aRenderWatch() {
   var el = document.getElementById("v2aWatchBody");
+  try { if (typeof renderAreaFilterUI === "function") renderAreaFilterUI(); } catch (eAf) {}
   if (!el) return;
   if (!v2aDataReady()) { el.innerHTML = '<div class="v2a-loading">불러오는 중…</div>'; return; }
-  var rows = v2aWatchRows();
+  var allRows = v2aWatchRows();
+  var rows = v2aWatchFiltered(allRows);
   if (!rows.length) {
+    if (allRows.length && v2aAreaB().length) {
+      el.innerHTML = '<div class="v2a-wempty"><b>선택한 평형대에 맞는 관심 단지가 없어요</b><p>' + v2aEsc(v2aAreaBandMeta()) + ' 구간이 저장해 둔 ' + allRows.length + '곳에 없어요. 평형대를 「전체」로 바꾸거나 다른 구간을 함께 골라 보세요.</p></div>';
+      return;
+    }
     el.innerHTML = '<div class="v2a-wempty"><b>아직 관심 단지가 없어요</b><p>단지를 열어 <b>관심 단지 저장</b>을 누르면 여기에 모여요.</p><button type="button" class="v2a-cta v2a-cta-go" onclick="v2aOpenView(\'search\')">단지 검색하기 →</button></div>';
     return;
   }
-  var out = ['<div class="v2a-detmeta"><b>관심 단지</b> ' + rows.length + '곳 · 이 기기에 저장됨 · 단지를 누르면 상세</div><div class="v2a-rows">'];
+  var bandNote = v2aAreaB().length ? (' · ' + v2aEsc(v2aAreaBandMeta()) + ' ' + rows.length + '/' + allRows.length + '곳') : '';
+  var out = ['<div class="v2a-detmeta"><b>관심 단지</b> ' + rows.length + '곳' + bandNote + ' · 이 기기에 저장됨 · 단지를 누르면 상세</div><div class="v2a-rows">'];
   for (var i = 0; i < rows.length; i++) {
     var cid = v2aEsc(String(rows[i][0]));
     out.push('<div class="v2a-witem">' + v2aSearchRowHtml(rows[i]) +
@@ -9721,12 +9914,12 @@ function v2aInitUpdateChip() {
     var el = document.getElementById("v2aUpdChip");
     if (!el) return;
     var dismissed = false;
-    try { dismissed = localStorage.getItem("naejipcut_upd_43_v2") === "1"; } catch (e) {}
+    try { dismissed = localStorage.getItem("naejipcut_upd_43_v3") === "1"; } catch (e) {}
     el.hidden = dismissed;
   } catch (e2) {}
 }
 function v2aDismissUpdateChip() {
-  try { localStorage.setItem("naejipcut_upd_43_v2", "1"); } catch (e) {}
+  try { localStorage.setItem("naejipcut_upd_43_v3", "1"); } catch (e) {}
   var el = document.getElementById("v2aUpdChip");
   if (el) el.hidden = true;
 }
@@ -11494,12 +11687,40 @@ function v2aSignalMetroCellHtml(d, name, sel) {
     '<span class="v2a-sig-mc-n">전세 <b class="is-' + q.level + '">' + Number(q.cur).toFixed(1) + '%</b></span>' +
   '</button>';
 }
-function v2aSignalDetailRow(k, cls, val, delta, grade, deltaK, sub, delta2) {
+/* 2026-12-31 직노님 지적: "미분양이 느는데 왜 유리야?" — 같은 통계도 매도자·매수자 관점이 반대다.
+   이 지도는 집 살 사람(매수자) 기준: 미분양이 늘면 물량이 많아져 할인·선택지가 늘고(유리), 줄면 매수 경쟁·가격 상승 압력이 커진다(주의).
+   상세 카드의 각 지표 아래에 왜 그 색인지 1줄을 붙인다. */
+var V2A_SIGNAL_WHY_UNSOLD = {
+  g: "매수자 기준 · 물량 늘어 할인·선택지 확대",
+  y: "매수자 기준 · 미분양 변동 보통",
+  r: "매수자 기준 · 물량 줄어 매수 경쟁·가격 상승 압력"
+};
+function v2aSignalWhyUnsold(level) { return V2A_SIGNAL_WHY_UNSOLD[level] || ""; }
+function v2aSignalWhyTxn(t, ru) {
+  if (t.level === "g") return "매수자 기준 · 거래 회복 초입, 가격 부담 덜함";
+  if (t.level === "y") return "매수자 기준 · 거래 흐름 보통";
+  if (t.level === "r") {
+    if (ru && typeof ru.yoy_hot_pct === "number" && Number(t.yoy_pct) >= ru.yoy_hot_pct) return "매수자 기준 · 거래 과열, 가격 상승·경쟁 부담";
+    return "매수자 기준 · 거래 급감, 시세 파악 주의";
+  }
+  return "";
+}
+function v2aSignalWhyRatio(q, ru) {
+  if (q.level === "g") return "매수자 기준 · 전세 수요 탄탄해 하방 지지";
+  if (q.level === "y") return "매수자 기준 · 전세 수요 보통";
+  if (q.level === "r") {
+    if (ru && typeof ru.high_pct === "number" && Number(q.cur) >= ru.high_pct) return "매수자 기준 · 전세가율 높아 역전세 위험";
+    return "매수자 기준 · 전세 수요 약해 하방 불안";
+  }
+  return "";
+}
+function v2aSignalDetailRow(k, cls, val, delta, grade, deltaK, sub, delta2, why) {
   return '<li class="v2a-sig-drow">' +
     '<div class="v2a-sig-dr1"><i class="v2a-sig-dot ' + cls + '"></i><span class="v2a-sig-dk">' + k + '</span>' +
       '<span class="v2a-sig-dv"><b>' + val + '</b><em class="' + cls + '">' + delta + '</em>' + (delta2 ? '<em class="' + cls + '">' + delta2 + '</em>' : '') + '</span>' +
       '<span class="v2a-sig-dg ' + cls + '">' + grade + '</span></div>' +
     '<div class="v2a-sig-dr2">' + deltaK + ' · ' + sub + '</div>' +
+    (why ? '<div class="v2a-sig-dwhy">' + v2aEsc(why) + '</div>' : '') +
   '</li>';
 }
 function v2aSignalDetailHtml(d, name) {
@@ -11514,12 +11735,13 @@ function v2aSignalDetailHtml(d, name) {
   var uSub = "전월 " + v2aSignalInt(u.prev) + "호 → " + v2aSignalInt(u.cur) + "호" + (chgAbs ? " (" + (chgAbs > 0 ? "+" : "\u2212") + v2aSignalInt(Math.abs(chgAbs)) + "호)" : " (변동 없음)") + (uym ? " · 기준 " + uym : "");
   var tSub = "전년 동월 " + v2aSignalInt(t.prev_year) + "건 → " + v2aSignalInt(t.cur) + "건" + (uym ? " · 기준 " + uym : "");
   var qSub = "전월 " + Number(q.prev).toFixed(1) + "%" + (qym ? " · 기준 " + qym : "");
+  var ru = d.rules || {};
   return '<div class="v2a-sig-dtop"><span class="v2a-sig-dname"><i class="v2a-sig-dot is-' + lv + '"></i>' + v2aEsc(name) + '</span><span class="v2a-sig-pill is-' + lv + '">종합 ' + g + '</span></div>' +
     '<div class="v2a-sig-dscore">합산 점수 <b>' + v2aSignalSigned(r.score, 0, "") + '</b><span>유리 +1 · 관망 0 · 주의 −1 · 3개 합산</span></div>' +
     '<ul class="v2a-sig-drows">' +
-      v2aSignalDetailRow("미분양", "is-" + u.level, v2aSignalInt(u.cur) + "호", v2aSignalSigned(u.pct, 1, "%"), u.grade, "전월비", uSub) +
-      v2aSignalDetailRow("매매거래량", "is-" + t.level, v2aSignalInt(t.cur) + "건", v2aSignalSigned(t.mom_pct, 1, "%"), t.grade, "전월비", tSub, "전년 " + v2aSignalSigned(t.yoy_pct, 1, "%")) +
-      v2aSignalDetailRow("아파트 전세가율", "is-" + q.level, Number(q.cur).toFixed(1) + "%", v2aSignalSigned(q.chg, 1, "%p"), q.grade, "전월 대비", qSub) +
+      v2aSignalDetailRow("미분양", "is-" + u.level, v2aSignalInt(u.cur) + "호", v2aSignalSigned(u.pct, 1, "%"), u.grade, "전월비", uSub, "", v2aSignalWhyUnsold(u.level)) +
+      v2aSignalDetailRow("매매거래량", "is-" + t.level, v2aSignalInt(t.cur) + "건", v2aSignalSigned(t.mom_pct, 1, "%"), t.grade, "전월비", tSub, "전년 " + v2aSignalSigned(t.yoy_pct, 1, "%"), v2aSignalWhyTxn(t, ru.txn)) +
+      v2aSignalDetailRow("아파트 전세가율", "is-" + q.level, Number(q.cur).toFixed(1) + "%", v2aSignalSigned(q.chg, 1, "%p"), q.grade, "전월 대비", qSub, "", v2aSignalWhyRatio(q, ru.ratio)) +
     '</ul>';
 }
 function v2aSignalRowHtml(d, name, sel) {
@@ -11606,12 +11828,13 @@ function v2aSignalViewHtml(d) {
   var pub = d.published_date ? (String(d.published_date) + " 기준") : "";
   var out = [];
   out.push('<div class="v2a-sig-head">');
+  out.push('<div class="v2a-sig-for" role="note"><span class="v2a-sig-for-k">집 살 사람(매수자) 기준 신호등</span><span class="v2a-sig-for-h">초록 유리 = 매수에 유리 · 빨강 주의 = 매수 부담·위험</span></div>');
   out.push('<div class="v2a-sig-basisrow"><span class="v2a-sig-basis">기준 <b>' + v2aEsc(basisTxt) + '</b></span>' + (pub ? '<span class="v2a-sig-pub">' + v2aEsc(pub) + '</span>' : '') + '</div>');
   out.push('<div class="v2a-sig-chips" role="group" aria-label="전국 16개 시·도 신호 집계">' +
     '<span class="v2a-sig-chip is-g"><i></i>유리 <b>' + c.g + '</b>곳</span>' +
     '<span class="v2a-sig-chip is-y"><i></i>관망 <b>' + c.y + '</b>곳</span>' +
     '<span class="v2a-sig-chip is-r"><i></i>주의 <b>' + c.r + '</b>곳</span></div>');
-  out.push('<p class="v2a-sig-lead">미분양·매매거래량·아파트 전세가율 세 신호를 같은 규칙으로 판정한 전국 <b>16개 시·도</b> 지도예요. 핀이나 지역을 누르면 아래에 자세히 보여요.</p>');
+  out.push('<p class="v2a-sig-lead">미분양·매매거래량·아파트 전세가율 세 신호를 <b>집 사는 사람 입장</b>에서 같은 규칙으로 판정한 전국 <b>16개 시·도</b> 지도예요. 핀이나 지역을 누르면 아래에 자세히 보여요.</p>');
   out.push('</div>');
   out.push('<div class="v2a-sig-metro" role="group" aria-label="수도권 확대 — 서울·인천·경기">');
   out.push('<div class="v2a-sig-metro-h"><b>수도권 확대</b><span>서울 · 인천 · 경기</span></div>');
@@ -12079,9 +12302,9 @@ def build_v2a_home_html(n_items, t, v2a_seo_links=None):
       <span class="v2a-sigbar-go"><span class="v2a-sigbar-go-t" id="v2aSigBarGoT">지도 보기</span> <i aria-hidden="true">›</i></span>
     </button>
 
-    <!-- 43행: 1회성 업데이트 칩 — 닫으면 localStorage(naejipcut_upd_43_v2)로 기억 · 문구가 바뀌면 키를 올려 다시 보이게 한다 -->
+    <!-- 43행: 1회성 업데이트 칩 — 닫으면 localStorage(naejipcut_upd_43_v3)로 기억 · 문구가 바뀌면 키를 올려 다시 보이게 한다 -->
     <div class="v2a-upd" id="v2aUpdChip">
-      <button type="button" class="v2a-upd-go" onclick="v2aOpenView('feedback')"><span class="v2a-upd-dot" aria-hidden="true"></span><span class="v2a-upd-txt">건의 반영 · 14:30 접수→14:41 개선 · 보유현금 유지</span><i aria-hidden="true">→</i></button>
+      <button type="button" class="v2a-upd-go" onclick="v2aOpenView('feedback')"><span class="v2a-upd-dot" aria-hidden="true"></span><span class="v2a-upd-txt">건의 반영 · 14:40 접수→15:30 개선 · 평형대 필터</span><i aria-hidden="true">→</i></button>
       <button type="button" class="v2a-upd-x" onclick="v2aDismissUpdateChip()" aria-label="업데이트 안내 닫기">×</button>
     </div>
 
@@ -12266,6 +12489,8 @@ def build_v2a_views_html(n_items=0):
         <button type="button" class="v2a-sq-chip" onclick="v2aSearchTag('분당구')">분당구</button>
         <button type="button" class="v2a-sq-chip" onclick="v2aSearchTag('래미안')">래미안</button>
       </div>
+      <!-- 2026-12-31 14:40 건의: 평형대·전용면적 구간 필터(칩) — 검색 결과가 이 구간으로 거러진다 -->
+      <div class="area-filter v2a-area-filter" id="v2aSearchAreaFilter" role="region" aria-label="평형대·전용면적 구간 필터"></div>
       <div id="v2aSearchMeta" class="v2a-detmeta"></div>
       <div id="v2aSearchResults" class="v2a-rows"><div class="v2a-loading">불러오는 중…</div></div>
     </section>
@@ -12279,6 +12504,7 @@ def build_v2a_views_html(n_items=0):
       <div class="v2a-authbar" id="v2aAuthBarWatch" hidden>
         <button type="button" class="v2a-authbar-btn" onclick="v2aAuthOpen()"><span class="v2a-authbar-k">다른 기기에서도 이어보기 · 백업</span><i aria-hidden="true">→</i></button>
       </div>
+      <div id="v2aWatchAreaFilter" class="area-filter v2a-area-filter" role="region" aria-label="평형대·전용면적 구간 필터"></div>
       <div id="v2aWatchBody" class="v2a-watch"><div class="v2a-loading">불러오는 중…</div></div>
     </section>
 
@@ -12308,6 +12534,7 @@ def build_v2a_views_html(n_items=0):
       <div class="v2a-fb-log" aria-label="반영된 건의">
         <div class="v2a-fb-log-h"><b>반영된 건의</b><span>실제 접수된 의견 중 반영한 내용</span></div>
         <ul class="v2a-fb-log-list">
+          <li><time datetime="2026-12-31T15:30+09:00">2026-12-31</time><p>평형대·전용면적 구간 필터 추가<span class="v2a-fb-times">14:40 접수 → 15:30 반영</span></p><span class="v2a-fb-done">반영 완료</span></li>
           <li><time datetime="2026-12-31T14:41+09:00">2026-12-31</time><p>보유현금 변경 시 아래 선택 조건 유지<span class="v2a-fb-times">14:30 접수 → 14:41 반영</span></p><span class="v2a-fb-done">반영 완료</span></li>
           <li><time datetime="2026-12-26">2026-12-26</time><p>경기·인천 분리 &amp; 시·군·구 다중 선택 저장</p><span class="v2a-fb-done">반영 완료</span></li>
           <li><time datetime="2026-12-23">2026-12-23</time><p>대표 조건 현금 6억~20억 바로 보기</p><span class="v2a-fb-done">반영 완료</span></li>
@@ -13138,6 +13365,9 @@ V2A_CSS = r'''
 
   .v2a-sig { display: block; padding-bottom: 6px; }
   .v2a-sig-head { padding: 2px 2px 0; }
+  .v2a-sig-for { display: flex; flex-direction: column; gap: 1px; margin-bottom: 8px; padding: 8px 11px 8px 12px; border-radius: 12px; border: 1px solid rgba(15, 27, 45, .14); border-left: 3px solid #0F1B2D; background: rgba(255, 253, 248, .94); }
+  .v2a-sig-for-k { font-size: 13px; font-weight: 900; letter-spacing: -0.3px; color: #0F1B2D; word-break: keep-all; }
+  .v2a-sig-for-h { font-size: 11px; font-weight: 700; letter-spacing: -0.15px; color: #6B7684; word-break: keep-all; line-height: 1.4; }
   .v2a-sig-basisrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .v2a-sig-basis { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 999px; border: 1px solid rgba(15, 27, 45, .12); background: rgba(255, 253, 248, .86); font-size: 11px; font-weight: 700; color: #6B7684; letter-spacing: -0.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .v2a-sig-basis b { font-weight: 900; color: #0F1B2D; }
@@ -13217,6 +13447,8 @@ V2A_CSS = r'''
   .v2a-sig-dg.is-y { background: #FEF4E6; color: #92560B; }
   .v2a-sig-dg.is-r { background: #FDECEF; color: #A1103A; }
   .v2a-sig-dr2 { margin-top: 3px; padding-left: 14px; font-size: 10.5px; font-weight: 600; color: #7A8494; letter-spacing: -0.1px; line-height: 1.4; word-break: keep-all; }
+  .v2a-sig-dwhy { margin-top: 3px; padding-left: 14px; font-size: 11px; font-weight: 800; color: #33415A; letter-spacing: -0.15px; line-height: 1.4; word-break: keep-all; }
+  .v2a-sig-dwhy::before { content: "↳ "; font-weight: 700; color: #8A94A4; }
   .v2a-sig-mc-n b.is-g, .v2a-sig-rv b.is-g, .v2a-sig-dv em.is-g { color: #046C4E; }
   .v2a-sig-mc-n b.is-y, .v2a-sig-rv b.is-y, .v2a-sig-dv em.is-y { color: #92560B; }
   .v2a-sig-mc-n b.is-r, .v2a-sig-rv b.is-r, .v2a-sig-dv em.is-r { color: #A1103A; }
@@ -14707,6 +14939,8 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
   .sb-gray {{ background: #F2F4F6; color: var(--muted); }}
 
   .c-name {{ font-size: 18px; font-weight: 800; color: var(--text); letter-spacing: -0.4px; margin-bottom: 6px; }}
+  .c-area {{ font-size: 12.5px; font-weight: 600; color: var(--muted); line-height: 1.45; margin: -3px 0 6px; word-break: keep-all; }}
+  .c-area b {{ color: #334155; font-weight: 800; letter-spacing: -0.1px; }}
   .c-row2 {{ display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }}
   .c-price {{ font-size: 22px; font-weight: 900; color: var(--text); letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }}
   .ok-pill {{ font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 6px; }}
@@ -14807,6 +15041,21 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
 .adv-panel.open{{display:grid;}}
 .adv-item{{display:flex;flex-direction:column;gap:4px;}}
 .adv-item label{{font-size:11px;color:#94A3B8;font-weight:700;}}
+
+  /* 2026-12-31 14:40 건의: 평형대·전용면적 구간 필터(칩) — 맞춤 찾기·단지 검색·관심 단지 목록 상단 */
+  .area-filter{{background:#FFFFFF;border:1px solid var(--line);border-radius:14px;padding:10px 12px 11px;margin-bottom:10px;box-shadow:0 2px 8px rgba(15,23,42,0.04);}}
+  .area-filter-head{{display:flex;align-items:center;gap:6px;margin-bottom:7px;min-width:0;}}
+  .area-filter-lbl{{font-size:12px;font-weight:900;color:#0F1B2D;letter-spacing:-0.2px;}}
+  .area-filter-hint{{font-size:11px;font-weight:600;color:#8A96AA;letter-spacing:-0.1px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}}
+  .area-filter-clear{{margin-left:auto;flex:0 0 auto;border:1px solid #CBD5E1;background:#F8FAFC;color:#334155;font-size:11px;font-weight:800;padding:3px 8px;border-radius:8px;cursor:pointer;font-family:inherit;}}
+  .area-filter-chips{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;}}
+  .area-chip{{display:inline-flex;min-width:0;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:42px;padding:5px 4px;border-radius:11px;border:1px solid #DCE3EC;background:#F8FAFC;color:#334155;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;line-height:1.15;white-space:nowrap;}}
+  .area-chip b{{font-size:12.5px;font-weight:900;letter-spacing:-0.3px;font-variant-numeric:tabular-nums;}}
+  .area-chip i{{font-style:normal;font-size:10px;font-weight:700;color:#7A8494;letter-spacing:-0.1px;}}
+  .area-chip-all{{font-size:12.5px;font-weight:900;}}
+  .area-chip.on{{background:linear-gradient(180deg, #1B2E48 0%, #101D32 100%);border-color:#101D32;color:#F6E7C6;}}
+  .area-chip.on i{{color:#C9B78D;}}
+  .area-chip:focus-visible{{outline:2px solid #38BDF8;outline-offset:1px;}}
 
   /* 300세대+ 환금성 토글 · 필터 요약 바(접기) · 카드 월 원리금 배지 · 외부 매물 링크 */
   .hh300-row{{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap;}}
@@ -15353,15 +15602,6 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
           </div>
           <div class="adv-panel" id="advPanel">
             <div class="adv-item">
-              <label>전용면적</label>
-              <select id="areaSelect" class="sub-sel" onchange="onSubFilterChange()">
-                <option value="ALL">전체</option>
-                <option value="S">~59㎡ (소형)</option>
-                <option value="M">59~84㎡ (국평)</option>
-                <option value="L">84㎡ 초과 (대형)</option>
-              </select>
-            </div>
-            <div class="adv-item">
               <label>연식</label>
               <select id="ageSelect" class="sub-sel" onchange="onSubFilterChange()">
                 <option value="ALL">전체</option>
@@ -15392,6 +15632,8 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
             </div>
           </div>
   </div>
+  <!-- 2026-12-31 14:40 건의: 평형대·전용면적 구간 필터 — 맞춤 찾기·단지 검색·관심 단지 목록 위에 항상 보인다 -->
+  <div class="area-filter" id="areaFilterBar" role="region" aria-label="평형대·전용면적 구간 필터"></div>
   <div class="card-list" id="cardList"></div>
   <button class="more-btn" id="moreBtn" onclick="loadMore()" style="display:none;">단지 더 보기</button>
 </div>
@@ -15624,12 +15866,50 @@ window.SEED_ROWS = {seed_json};
     html = strip_xmas_offseason_html(html)
     return full_js, html
 
+# 평형대·전용면적 구간(2026-12-31 14:40 건의) — app.js AREA_BANDS 와 같은 경계·비트.
+# [lo, hi) 구간이고 59.9/60.0 · 84.x/85.0 · 114.9/115.0 처럼 같은 평형의 0.1㎡ 차이가 경계를 넘지 않게 0.05 여유.
+AREA_BAND_BOUNDS = [
+    ("S", 1, 0.0, 60.05),
+    ("M", 2, 60.05, 84.0),
+    ("G", 4, 84.0, 86.0),
+    ("L", 8, 86.0, 115.05),
+    ("XL", 16, 115.05, float("inf")),
+]
+
+
+def area_band_bit(area_m2):
+    try:
+        a = float(area_m2 or 0)
+    except (TypeError, ValueError):
+        return 0
+    if not (a > 0):
+        return 0
+    for _k, bit, lo, hi in AREA_BAND_BOUNDS:
+        if lo <= a < hi:
+            return bit
+    return 0
+
+
+def area_band_mask(row):
+    """행(29칸)이 가진 모든 타입의 전용면적을 평형대 비트마스크로 — data-lite 의 am 열."""
+    mask = 0
+    for t in (row[28] if len(row) > 28 else None) or []:
+        try:
+            mask |= area_band_bit(t[0])
+        except (TypeError, IndexError):
+            continue
+    if not mask and len(row) > 25:
+        mask |= area_band_bit(row[25])
+    return mask
+
+
 def build_lite_data_js(rows_data):
-    """첫 화면 등급표·건수·목록 카드에 필요한 20개 필드만 담은 열(column) 기반 경량 인덱스(data-lite.js).
+    """첫 화면 등급표·건수·목록 카드에 필요한 20개 필드 + 평형대 비트마스크(am)를 담은 열(column) 기반 경량 인덱스(data-lite.js).
 
     - data.js(window.FULL_ROWS, 29칸 행 그대로)는 100% 호환 유지하고, 이 파일은 먼저 로드해
       app.js의 expandLiteRows()가 같은 29칸 모양으로 펼쳐 기존 계산·렌더 함수를 그대로 쓴다.
     - 반복 문자열(지역·시군구·태그·상태)과 날짜·준공연월은 사전(dict) 인덱스로, 숫자는 숫자 그대로 담는다.
+    - am(0~31)은 단지가 가진 전용면적 구간 비트마스크(S=1·M=2·G=4·L=8·XL=16) — 첫 화면에서 평형대 필터·전용면적 범위를 그리기 위해.
     """
     n = len(rows_data)
     dict_specs = [("g", 1), ("s", 2), ("e", 3), ("sig", 17), ("t1", 18), ("t2", 19),
@@ -15642,6 +15922,7 @@ def build_lite_data_js(rows_data):
     col = {name: [] for name, _ci in dict_specs}
     col["cid"] = []
     col["nm"] = []
+    col["am"] = []
     for name, _ci, _kind in num_specs:
         col[name] = []
     for r in rows_data:
@@ -15652,6 +15933,7 @@ def build_lite_data_js(rows_data):
         except (TypeError, ValueError):
             col["cid"].append(cid_raw)
         col["nm"].append(str(r[4] or ""))
+        col["am"].append(area_band_mask(r))
         for name, ci in dict_specs:
             v = str(r[ci] if r[ci] is not None else "")
             mp = dict_map[name]
