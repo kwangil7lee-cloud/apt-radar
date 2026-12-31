@@ -906,6 +906,9 @@
     background: linear-gradient(180deg, #FAEBC5 0%, #E7C68A 46%, #CFA765 100%); color: #0B0F17;
     box-shadow: 0 4px 12px -3px rgba(230, 198, 135, .55), inset 0 1px 0 rgba(255, 255, 255, .55); }
   .v2a-rank-go svg { width: 17px; height: 17px; display: block; }
+  /* 광학 중심 보정(잉크 픽셀 실측) — 한글 글리프가 line-height:1 라인박스 위쪽에 붙어 배지·카피가 위로 떠 보이던 것: 윗 패딩으로 잉크 중심을 카드 중심선에 맞춘다 */
+  .v2a-rank-badge { padding: 3.5px 0 0 2px; }
+  .v2a-rank-entry .v2a-rank-copy { padding-top: 3.5px; }
   /* 홈에 [내집 순위] 카드 1칸이 들어가도 낮은 화면(360×800·390×844)에서 도크까지 한 화면에 남도록 히어로 안쪽 여백만 조인다(글자 크기 유지)
      — 히어로가 25~35px 짧아진 만큼 칩↔히어로↔내집 티켓↔도크 최소 간격(12px)이 낮은 화면에서도 지켜진다 */
   @media (max-height: 860px) {
@@ -1019,7 +1022,7 @@
     .v2a-proof { margin-top: 4px; }
     .v2a-cta-wrap { margin-top: 12px; }
     .v2a-rank-entry { height: 60px; margin-bottom: 12px; grid-template-columns: 44px minmax(0, 1fr) 44px; column-gap: 8px; padding: 0 10px; }
-    .v2a-rank-badge { width: 42px; height: 34px; padding: 2px 0 0 1px; font-size: 13px; }
+    .v2a-rank-badge { width: 42px; height: 34px; padding: 3px 0 0 2px; font-size: 13px; }
     .v2a-rank-copy b { font-size: 14.5px; }
     .v2a-rank-copy small { font-size: 10.5px; }
     .v2a-rank-go { width: 32px; height: 32px; }
@@ -1688,7 +1691,7 @@
   .rnk-back { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 2px; height: 36px; padding: 0 11px 0 7px; border-radius: 999px; border: 1px solid rgba(230, 198, 135, .42); background: rgba(244, 239, 228, .05); color: #F0D9A8; font-family: inherit; font-size: 13px; font-weight: 800; letter-spacing: -0.2px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .rnk-back svg { width: 15px; height: 15px; display: block; }
   .rnk-back:active { transform: scale(0.96); }
-  .rnk-badge { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 10px 1px; border-radius: 7px; background: linear-gradient(180deg, #FAEBC5 0%, #E7C68A 44%, #CFA765 100%); color: #14100A; font-size: 13.5px; font-weight: 900; letter-spacing: 0.03em; line-height: 1; box-shadow: 0 2px 10px rgba(230, 198, 135, .22), inset 0 1px 0 rgba(255, 255, 255, .55); }
+  .rnk-badge { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 3.5px 10px 0 11px; border-radius: 7px; background: linear-gradient(180deg, #FAEBC5 0%, #E7C68A 44%, #CFA765 100%); color: #14100A; font-size: 13.5px; font-weight: 900; letter-spacing: 0.03em; line-height: 1; box-shadow: 0 2px 10px rgba(230, 198, 135, .22), inset 0 1px 0 rgba(255, 255, 255, .55); }
   .rnk-ttl { flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 800; letter-spacing: -0.2px; color: rgba(244, 239, 228, .92); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .rnk-asof { flex: 0 0 auto; font-size: 11px; font-weight: 700; letter-spacing: 0.2px; color: rgba(230, 198, 135, .78); white-space: nowrap; }
   .rnk-find { position: relative; margin-top: 12px; }
@@ -1773,6 +1776,8 @@
   .v2a-mh-entry:active { transform: scale(0.985); }
   .v2a-mh-entry .v2a-mh-copy b { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .v2a-mh-entry .v2a-mh-copy { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
+  /* 광학 중심 보정(잉크 픽셀 실측) — 한글 글리프가 line-height:1.15 라인박스 위쪽에 붙어 두 줄 카피가 카드 중심보다 위로 떠 보이던 것 */
+  .v2a-mh-entry .v2a-mh-copy { padding-top: 3.5px; }
   .v2a-mh-entry .v2a-mh-copy b { max-width: 100%; font-size: 15.5px; font-weight: 900; letter-spacing: -0.35px; color: #FBF4E2; line-height: 1.15; white-space: nowrap; }
   .v2a-mh-entry .v2a-mh-copy small { max-width: 100%; font-size: 11px; font-weight: 600; letter-spacing: -0.15px; color: rgba(246, 231, 198, .66); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   @media (max-width: 380px) { .v2a-mh-entry .v2a-mh-copy b { font-size: 14.5px; } .v2a-mh-entry .v2a-mh-copy small { font-size: 10.5px; } }
@@ -1786,7 +1791,7 @@
   .mh-back { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 2px; height: 36px; padding: 0 11px 0 7px; border-radius: 999px; border: 1px solid rgba(230, 198, 135, .42); background: rgba(244, 239, 228, .05); color: #F0D9A8; font-family: inherit; font-size: 13px; font-weight: 800; letter-spacing: -0.2px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .mh-back svg { width: 15px; height: 15px; display: block; }
   .mh-back:active { transform: scale(0.96); }
-  .mh-badge { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 10px 1px; border-radius: 7px; background: linear-gradient(180deg, #FAEBC5 0%, #E7C68A 44%, #CFA765 100%); color: #14100A; font-size: 13.5px; font-weight: 900; letter-spacing: 0.03em; line-height: 1; box-shadow: 0 2px 10px rgba(230, 198, 135, .22), inset 0 1px 0 rgba(255, 255, 255, .55); }
+  .mh-badge { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 3.5px 10px 0 11px; border-radius: 7px; background: linear-gradient(180deg, #FAEBC5 0%, #E7C68A 44%, #CFA765 100%); color: #14100A; font-size: 13.5px; font-weight: 900; letter-spacing: 0.03em; line-height: 1; box-shadow: 0 2px 10px rgba(230, 198, 135, .22), inset 0 1px 0 rgba(255, 255, 255, .55); }
   .mh-ttl { flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 800; letter-spacing: -0.2px; color: rgba(244, 239, 228, .92); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mh-asof { flex: 0 0 auto; font-size: 11px; font-weight: 700; letter-spacing: 0.2px; color: rgba(230, 198, 135, .78); white-space: nowrap; }
   .mh-tools { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
@@ -1804,7 +1809,7 @@
   .mh-body > :first-child { margin-top: 0; }
   .mh-hero { border-color: rgba(230, 198, 135, .5); background: radial-gradient(120% 170% at 0% 0%, rgba(230, 198, 135, .16), rgba(230, 198, 135, 0) 58%), linear-gradient(135deg, #141923 0%, #0B0F17 100%); box-shadow: 0 16px 30px -20px rgba(8, 12, 20, .82), inset 0 1px 0 rgba(246, 228, 188, .18); padding: 15px 15px 13px; }
   .mh-hero-k { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 800; letter-spacing: -0.1px; color: rgba(246, 231, 198, .82); }
-  .mh-hero-k .mh-badge { height: 24px; padding: 0 8px 1px; font-size: 12px; border-radius: 6px; }
+  .mh-hero-k .mh-badge { height: 24px; padding: 3.5px 8px 0 9px; font-size: 12px; border-radius: 6px; }
   .mh-hero-n { margin-left: auto; font-size: 11.5px; font-weight: 800; color: rgba(230, 198, 135, .86); }
   .mh-hero-lbl { margin-top: 10px; font-size: 12px; font-weight: 700; color: rgba(244, 239, 228, .72); }
   .mh-hero-lbl i { font-style: normal; font-weight: 600; font-size: 10.5px; color: rgba(244, 239, 228, .46); margin-left: 4px; }
