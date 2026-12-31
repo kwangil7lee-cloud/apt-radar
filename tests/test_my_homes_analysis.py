@@ -15,6 +15,8 @@
   * 시드 2채 → 첫 화면 내 집 카드(360/390/412) · 높이 60/66/68px · 도크까지 한 화면 · 가로 넘침 0
   * 카드 탭 → myhomes · 합계·순위·괴리율·대장 격차·전세가율·계산기 현금·성적표 숫자 · myhome_analysis_view 1회
   * 계산기 수정(예상 매도가·남은 주담대·부대비용) → 현금 재계산 · 윗급지 보기 → 기존 내 조건 화면(input) 현금 프리필 + myhome_tradeup_click
+  * 04 갈아타기 2채 합산: 기본 선택 '전체 합산 (2채)' 칩 · 총 예상 매도가(16억 500만) - 총 남은 주담대(1억 5,000만) - 부대비용 1.5%(2,408만) = 14억 3,093만 · 합산 내역 요약 줄 · 부대비용 요율 공통 1칸
+  * 전체 합산 상태에서 [저장하기](요율 저장·토스트·방금 저장됨) · [윗급지 보기] 합산 현금 프리필 · 개별 집 수정 후 합산 즉시 반영(개별 칩 = 기존 개별 계산 100% 유지)
   * 평형 칩 전환 · 분양권 제외 토글 → 카드 숫자·순위 재계산
   * ?rank=46846 → 평형 선택 후 저장 → 저장됨 · 내집 관리 + myhome_save(from=rank) · 시트 #shMyHomeBtn 저장(from=sheet) · 빼기 → 내 집 카드가 [내집 순위] 티켓으로 복귀
 - 서버 백업(quickjs, functions/_lib/auth.js): /api/me/sync POST myHomes 저장·조회 · 형식 오류 400 · myHomes 없는 이전 백업은 기존 목록 유지
@@ -286,6 +288,13 @@ class MyHomesStaticTest(unittest.TestCase):
             "function v2aAuthMergeMyHomes(localList, remoteList, preferRemote, localAt, remoteAt)",
             "function v2aMhSaveAll(btn)",
             "function v2aMhPatch()",
+            "function v2aMhComputeAll(list, data)",
+            "function v2aMhCalcPick(list, data)",
+            "function v2aMhCombineSummaryText(all)",
+            'var V2A_MH_ALL_KEY = "__all__";',
+            "전체 합산 (' + list.length + '채)",
+            'data-mh-sum="all"',
+            'data-mh-all-cash',
             'enterkeyhint="done"',
             'data-mh-hero="loan"',
             'onclick="v2aMhSaveAll(this)">저장하기</button>',
@@ -609,6 +618,11 @@ class MyHomesDomTest(unittest.TestCase):
                     home2: card2.innerText.replace(/\\s+/g, ' '),
                     jeonse2: card2.querySelector('.mh-jeonse-h').innerText.replace(/\\s+/g, ' '),
                     cash: q('#mhCashVal').textContent,
+                    cashLo: q('.mh-cash-lo').textContent,
+                    cashSum: q('[data-mh-sum="all"]') ? q('[data-mh-sum="all"]').textContent : '',
+                    chips: Array.from(document.querySelectorAll('.mh-calc-sel .mh-sel-chip')).map(x => ({ t: x.textContent, on: x.classList.contains('on'), k: x.getAttribute('data-mh-key'), pressed: x.getAttribute('aria-pressed') })),
+                    ledger: q('.mh-cash-ledger').textContent.replace(/\\s+/g, ' '),
+                    calcInputs: Array.from(document.querySelectorAll('.mh-calc input.mh-in')).map(x => x.getAttribute('data-mh-field')),
                     tradeBtn: !!q('#mhTradeUpBtn'),
                     cpa: !!document.querySelector('#mhCpaHost .sh-cpa-banner'),
                     cpaIds: document.querySelectorAll('#mhCpaHost [id]').length,
@@ -648,7 +662,19 @@ class MyHomesDomTest(unittest.TestCase):
                     self.assertIn("-1,812만 원/평", h2)
                     self.assertIn("61%", h2)
                     self.assertIn("57.4%", st["jeonse2"])
-                    self.assertEqual(st["cash"], "7억 3,650만 원")
+                    # 2채 이상이면 04 계산기 기본값은 '전체 합산 (2채)' — 합산 현금 14억 3,093만 원
+                    self.assertEqual(st["cash"], "14억 3,093만 원")
+                    self.assertEqual(st["cashLo"], "실제 손에 쥐는 현금 (2채 합산)")
+                    self.assertEqual(st["cashSum"], "해운대역푸르지오더원 9억 + 두산위브더제니스하버시티 7억 500만 · 주담대 1억 5,000만 · 부대비용 2,408만")
+                    self.assertEqual([c["t"] for c in st["chips"]], ["전체 합산 (2채)", "해운대역푸르지오더원", "두산위브더제니스하버시티"])
+                    self.assertEqual([c["on"] for c in st["chips"]], [True, False, False])
+                    self.assertEqual(st["chips"][0]["k"], "__all__")
+                    self.assertEqual(st["chips"][0]["pressed"], "true")
+                    self.assertEqual(st["calcInputs"], ["costPct"])  # 합산 모드는 부대비용 요율 1칸만 직접 입력
+                    self.assertIn("매도가 16억 500만", st["ledger"])
+                    self.assertIn("주담대 1억 5,000만", st["ledger"])
+                    self.assertIn("부대비용 2,408만", st["ledger"])
+                    self.assertIn("14억 3,093만", st["ledger"])
                     self.assertTrue(st["tradeBtn"])
                     self.assertTrue(st["cpa"])
                     self.assertEqual(st["cpaIds"], 0)  # 복제 배너는 id 없이
@@ -678,6 +704,10 @@ class MyHomesDomTest(unittest.TestCase):
         try:
             page.click("#v2aMyHomesCard")
             page.wait_for_timeout(400)
+            # 기본은 전체 합산 — 개별 집 칩(해운대역푸르지오더원)을 눌러 기존 개별 계산기로 전환
+            page.click('.mh-calc-sel .mh-sel-chip[data-mh-key="RT_해운대구_해운대역푸르지오더원|84.9"]')
+            page.wait_for_timeout(350)
+            self.assertEqual(page.evaluate("document.querySelector('.mh-calc-sel .mh-sel-chip.on').textContent"), "해운대역푸르지오더원")
             # 계산기 입력 수정: 예상 매도가 9억 5,000만 · 남은 주담대 2억 · 부대비용 2%
             page.fill('input[data-mh-field="ask"]', "95000")
             page.dispatch_event('input[data-mh-field="ask"]', "change")
@@ -691,10 +721,13 @@ class MyHomesDomTest(unittest.TestCase):
             st = page.evaluate("""() => ({
               cash: document.getElementById('mhCashVal').textContent,
               loanText: document.querySelector('.mh-hero-grid').innerText.replace(/\\s+/g, ' '),
+              allNote: (document.querySelector('[data-mh-all-cash]') || {}).textContent || '',
               store: JSON.parse(localStorage.getItem('naejipcut_my_homes_v1'))
             })""")
             # 95000 - 20000 - 1900 = 73100
             self.assertEqual(st["cash"], "7억 3,100만 원")
+            # 개별 집을 고치면 2채 합산 숫자도 즉시 같이 바뀐다: 165500 - 20000 - 3310 = 142190
+            self.assertEqual(st["allNote"], "14억 2,190만 원")
             self.assertIn("총 남은 주담대 2억 원", st["loanText"])
             self.assertEqual(st["store"]["homes"][0]["ask"], 95000)
             self.assertEqual(st["store"]["homes"][0]["loan"], 20000)
@@ -792,6 +825,19 @@ class MyHomesDomTest(unittest.TestCase):
             self.assertEqual(len(mv), 1)
             self.assertEqual(mv[0]["from"], "rank")
             self.assertEqual(page.evaluate("document.getElementById('mhNetWorth').textContent"), "9억 5,000만 원")
+            # 1채일 때는 전체 합산 칩 없이 기존 그대로 단일 계산기 (95000 - 0 - 1425 = 93575)
+            single = page.evaluate("""() => ({
+              chips: document.querySelectorAll('.mh-calc-sel .mh-sel-chip').length,
+              cash: document.getElementById('mhCashVal').textContent,
+              cashLo: document.querySelector('.mh-cash-lo').textContent,
+              hasAsk: !!document.querySelector('.mh-calc input[data-mh-field="ask"]'),
+              allNote: !!document.querySelector('[data-mh-all-cash]')
+            })""")
+            self.assertEqual(single["chips"], 0)
+            self.assertEqual(single["cash"], "9억 3,575만 원")
+            self.assertEqual(single["cashLo"], "실제 손에 쥐는 현금")
+            self.assertTrue(single["hasAsk"])
+            self.assertFalse(single["allNote"])
             self.assertEqual(errs, [])
         finally:
             ctx.close()
@@ -873,6 +919,9 @@ class MyHomesDomTest(unittest.TestCase):
         try:
             page.click("#v2aMyHomesCard")
             page.wait_for_timeout(400)
+            # 기본 전체 합산 → 개별 집 칩으로 전환해야 매도가·주담대 입력칸이 나온다
+            page.click('.mh-calc-sel .mh-sel-chip[data-mh-key="RT_해운대구_해운대역푸르지오더원|84.9"]')
+            page.wait_for_timeout(350)
             inp = page.query_selector('input.mh-in[data-mh-field="loan"]')
             inp.click()
             inp.fill("20000")
@@ -901,6 +950,8 @@ class MyHomesDomTest(unittest.TestCase):
             page.wait_for_timeout(400)
             self.assertTrue(page.is_visible("#mhSaveCalcBtn"))
             self.assertEqual(page.locator(".mh-ret-row .mh-save-act").count(), 2)  # 집마다 보유 성적표 저장
+            page.click('.mh-calc-sel .mh-sel-chip[data-mh-key="RT_해운대구_해운대역푸르지오더원|84.9"]')
+            page.wait_for_timeout(350)
             inp = page.query_selector('input.mh-in[data-mh-field="loan"]')
             inp.click()
             inp.fill("20000")
@@ -935,11 +986,181 @@ class MyHomesDomTest(unittest.TestCase):
             page.click("#v2aMyHomesCard")
             page.wait_for_timeout(400)
             st2 = page.evaluate("""() => ({
-              val: document.querySelector('input.mh-in[data-mh-field="loan"]').value,
+              chipOn: document.querySelector('.mh-calc-sel .mh-sel-chip.on').textContent,
+              cash: document.getElementById('mhCashVal').textContent,
               hero: document.querySelector('.mh-hero-grid').innerText.replace(/\\s+/g, ' ')
             })""")
-            self.assertEqual(st2["val"], "20000")
             self.assertIn("총 남은 주담대 2억 원", st2["hero"])
+            # 새로고침 뒤에는 기본 선택(전체 합산)으로 돌아오고, 저장된 주담대가 합산에 반영돼 있다: 160500 - 20000 - 2407.5 = 138092.5 → 13억 8,093만
+            self.assertEqual(st2["chipOn"], "전체 합산 (2채)")
+            self.assertEqual(st2["cash"], "13억 8,093만 원")
+            # 개별 집 칩으로 들어가면 저장된 주담대 입력값이 남아 있다
+            page.click('.mh-calc-sel .mh-sel-chip[data-mh-key="RT_해운대구_해운대역푸르지오더원|84.9"]')
+            page.wait_for_timeout(350)
+            self.assertEqual(page.evaluate("document.querySelector('input.mh-in[data-mh-field=\"loan\"]').value"), "20000")
+            self.assertEqual(errs, [])
+        finally:
+            ctx.close()
+
+    def test_combined_cash_default_save_tradeup_prefill_and_individual_sync(self):
+        """2채 이상: 04 기본 '전체 합산' — 합산 내역·부대비용 공통 1칸·저장하기·윗급지 보기 합산 현금 프리필·개별 수정 즉시 반영."""
+        ctx, page, events, errs = self._open("/", 390, 844, SEED)
+        try:
+            page.click("#v2aMyHomesCard")
+            page.wait_for_timeout(450)
+            st = page.evaluate("""() => {
+              const q = s => document.querySelector(s);
+              return {
+                chips: Array.from(document.querySelectorAll('.mh-calc-sel .mh-sel-chip')).map(x => x.textContent),
+                on: q('.mh-calc-sel .mh-sel-chip.on').textContent,
+                sum: q('[data-mh-sum="all"]').textContent,
+                cashLo: q('.mh-cash-lo').textContent,
+                cash: q('#mhCashVal').textContent,
+                hasAsk: !!q('.mh-calc input[data-mh-field="ask"]'),
+                hasLoan: !!q('.mh-calc input[data-mh-field="loan"]'),
+                costPct: q('.mh-calc input[data-mh-field="costPct"]').value,
+                costSmall: q('.mh-calc [data-mh-small="costPct"]').textContent,
+                saveBtn: q('#mhSaveCalcBtn').textContent
+              };
+            }""")
+            self.assertEqual(st["chips"], ["전체 합산 (2채)", "해운대역푸르지오더원", "두산위브더제니스하버시티"])
+            self.assertEqual(st["on"], "전체 합산 (2채)")
+            self.assertEqual(st["sum"], "해운대역푸르지오더원 9억 + 두산위브더제니스하버시티 7억 500만 · 주담대 1억 5,000만 · 부대비용 2,408만")
+            self.assertEqual(st["cashLo"], "실제 손에 쥐는 현금 (2채 합산)")
+            self.assertEqual(st["cash"], "14억 3,093만 원")  # 160500 - 15000 - 2407.5
+            self.assertFalse(st["hasAsk"])
+            self.assertFalse(st["hasLoan"])
+            self.assertEqual(st["costPct"], "1.5")
+            self.assertEqual(st["costSmall"], "2,408만 원")
+            self.assertEqual(st["saveBtn"], "저장하기")
+            # 부대비용 요율을 2% 로 바꾸면 합산 부대비용·현금·요약 줄이 즉시 다시 계산된다: 160500 - 15000 - 3210 = 142290
+            page.fill('.mh-calc input[data-mh-field="costPct"]', "2")
+            page.dispatch_event('.mh-calc input[data-mh-field="costPct"]', "change")
+            page.wait_for_timeout(300)
+            st2 = page.evaluate("""() => {
+              const q = s => document.querySelector(s);
+              return {
+                cash: q('#mhCashVal').textContent,
+                sum: q('[data-mh-sum="all"]').textContent,
+                costSmall: q('.mh-calc [data-mh-small="costPct"]').textContent,
+                ledger: q('.mh-cash-ledger').textContent.replace(/\\s+/g, ' '),
+                costPct: JSON.parse(localStorage.getItem('naejipcut_my_homes_v1')).costPct
+              };
+            }""")
+            self.assertEqual(st2["costPct"], 2)
+            self.assertEqual(st2["cash"], "14억 2,290만 원")
+            self.assertIn("부대비용 3,210만", st2["sum"])
+            self.assertEqual(st2["costSmall"], "3,210만 원")
+            self.assertIn("부대비용 3,210만", st2["ledger"])
+            # [저장하기] — 요율 저장 + 토스트 + 방금 저장됨
+            page.click("#mhSaveCalcBtn")
+            page.wait_for_timeout(400)
+            st3 = page.evaluate("""() => {
+              const toast = document.getElementById('appToast');
+              const bar = document.getElementById('mhSaveCalcBtn').parentNode;
+              const store = JSON.parse(localStorage.getItem('naejipcut_my_homes_v1'));
+              return { costPct: store.costPct, at: store.myHomesAt || '', done: bar.querySelector('.mh-save-done').textContent,
+                toast: toast ? toast.textContent : '', toastShow: toast ? toast.classList.contains('show') : false,
+                cash: document.getElementById('mhCashVal').textContent };
+            }""")
+            self.assertEqual(st3["costPct"], 2)
+            self.assertTrue(st3["at"])
+            self.assertEqual(st3["done"], "방금 저장됨")
+            self.assertEqual(st3["toast"], "저장했어요")
+            self.assertTrue(st3["toastShow"])
+            self.assertEqual(st3["cash"], "14억 2,290만 원")
+            # [이 돈으로 갈아탈 수 있는 윗급지 보기 →] — 2채 합산 현금이 내 조건 현금 칸에 프리필 + 이벤트
+            page.click("#mhTradeUpBtn")
+            page.wait_for_timeout(600)
+            after = page.evaluate("""() => ({
+              view: document.body.getAttribute('data-v2a-view'),
+              cashNum: document.getElementById('cashNum').value,
+              label: document.getElementById('customCashLabel').innerText
+            })""")
+            self.assertEqual(after["view"], "input")
+            self.assertEqual(after["cashNum"], "142290")
+            self.assertIn("14억 2,290만", after["label"])
+            tu = [x["props"] for x in events if x.get("event") == "myhome_tradeup_click"]
+            self.assertEqual(len(tu), 1)
+            self.assertEqual(tu[0]["count"], "2")
+            self.assertEqual(tu[0]["bucket"], "gte5eok")
+            self.assertEqual(tu[0]["from"], "home")
+            self.assertEqual(errs, [])
+        finally:
+            ctx.close()
+        # 개별 집 칩에서 매도가·주담대를 고치고 저장하면 전체 합산 숫자도 즉시 같이 바뀐다
+        ctx, page, events, errs = self._open("/", 390, 844, SEED)
+        try:
+            page.click("#v2aMyHomesCard")
+            page.wait_for_timeout(450)
+            page.click('.mh-calc-sel .mh-sel-chip[data-mh-key="45796|84.9"]')
+            page.wait_for_timeout(350)
+            st = page.evaluate("""() => ({
+              on: document.querySelector('.mh-calc-sel .mh-sel-chip.on').textContent,
+              homeLine: document.querySelector('.mh-calc-home').textContent,
+              cash: document.getElementById('mhCashVal').textContent,
+              hasAsk: !!document.querySelector('.mh-calc input[data-mh-field="ask"]'),
+              hasLoan: !!document.querySelector('.mh-calc input[data-mh-field="loan"]')
+            })""")
+            self.assertEqual(st["on"], "두산위브더제니스하버시티")
+            self.assertIn("두산위브더제니스하버시티 · 전용 84.9㎡", st["homeLine"])
+            self.assertEqual(st["cash"], "6억 9,443만 원")  # 70500 - 0 - 1057.5 = 69442.5
+            self.assertTrue(st["hasAsk"])
+            self.assertTrue(st["hasLoan"])
+            # 예상 매도가 8억 500만 · 남은 주담대 5,000만 으로 수정 → 저장
+            page.fill('.mh-calc input[data-mh-field="ask"]', "80500")
+            page.dispatch_event('.mh-calc input[data-mh-field="ask"]', "change")
+            page.wait_for_timeout(300)
+            page.fill('.mh-calc input[data-mh-field="loan"]', "5000")
+            page.dispatch_event('.mh-calc input[data-mh-field="loan"]', "change")
+            page.wait_for_timeout(300)
+            page.click("#mhSaveCalcBtn")
+            page.wait_for_timeout(400)
+            mid = page.evaluate("""() => ({
+              cash: document.getElementById('mhCashVal').textContent,
+              allNote: document.querySelector('[data-mh-all-cash]').textContent,
+              store: JSON.parse(localStorage.getItem('naejipcut_my_homes_v1'))
+            })""")
+            # 개별: 80500 - 5000 - 1207.5 = 74292.5 → 7억 4,293만 / 합산 즉시 반영: 170500 - 20000 - 2557.5 = 147942.5 → 14억 7,943만
+            self.assertEqual(mid["cash"], "7억 4,293만 원")
+            self.assertEqual(mid["allNote"], "14억 7,943만 원")
+            self.assertEqual(mid["store"]["homes"][1]["ask"], 80500)
+            self.assertEqual(mid["store"]["homes"][1]["loan"], 5000)
+            # 전체 합산 칩으로 돌아가면 고친 값이 합산에 반영돼 있다
+            page.click('.mh-calc-sel .mh-sel-chip[data-mh-key="__all__"]')
+            page.wait_for_timeout(400)
+            allst = page.evaluate("""() => {
+              const q = s => document.querySelector(s);
+              return {
+                on: q('.mh-calc-sel .mh-sel-chip.on').textContent,
+                sum: q('[data-mh-sum="all"]').textContent,
+                cash: q('#mhCashVal').textContent,
+                cashLo: q('.mh-cash-lo').textContent,
+                ledger: q('.mh-cash-ledger').textContent.replace(/\\s+/g, ' ')
+              };
+            }""")
+            self.assertEqual(allst["on"], "전체 합산 (2채)")
+            self.assertEqual(allst["sum"], "해운대역푸르지오더원 9억 + 두산위브더제니스하버시티 8억 500만 · 주담대 2억 · 부대비용 2,558만")
+            self.assertEqual(allst["cash"], "14억 7,943만 원")
+            self.assertEqual(allst["cashLo"], "실제 손에 쥐는 현금 (2채 합산)")
+            self.assertIn("매도가 17억 500만", allst["ledger"])
+            self.assertIn("주담대 2억", allst["ledger"])
+            self.assertIn("14억 7,943만", allst["ledger"])
+            # [윗급지 보기] → 합산 현금 147,943만 프리필
+            page.click("#mhTradeUpBtn")
+            page.wait_for_timeout(600)
+            after = page.evaluate("""() => ({
+              view: document.body.getAttribute('data-v2a-view'),
+              cashNum: document.getElementById('cashNum').value,
+              label: document.getElementById('customCashLabel').innerText
+            })""")
+            self.assertEqual(after["view"], "input")
+            self.assertEqual(after["cashNum"], "147943")
+            self.assertIn("14억 7,943만", after["label"])
+            tu = [x["props"] for x in events if x.get("event") == "myhome_tradeup_click"]
+            self.assertEqual(len(tu), 1)
+            self.assertEqual(tu[0]["count"], "2")
+            self.assertEqual(tu[0]["bucket"], "gte5eok")
             self.assertEqual(errs, [])
         finally:
             ctx.close()
