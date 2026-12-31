@@ -378,7 +378,19 @@ function mergeUserRecords(winRec, loseRec) {
   out.savedSnapshot = hasNonEmptyValue(w.savedSnapshot) ? w.savedSnapshot : hasNonEmptyValue(l.savedSnapshot) ? l.savedSnapshot : null;
   out.watchlist = cleanWatchlistValues([].concat(Array.isArray(w.watchlist) ? w.watchlist : [], Array.isArray(l.watchlist) ? l.watchlist : []));
   out.imjang = mergeImjangRecords(w.imjang, l.imjang);
-  out.myHomes = mergeMyHomes(w.myHomes, l.myHomes);
+  // 내집 목록: myHomesAt(마지막 변경 시각)이 있는 계정 통합이면 더 최근 쪽을 쓴다(삭제가 합집합으로 되살아나지 않게), 없으면 예전처럼 합집합
+  const wMhAt = typeof w.myHomesAt === "string" ? w.myHomesAt : "";
+  const lMhAt = typeof l.myHomesAt === "string" ? l.myHomesAt : "";
+  if (wMhAt && lMhAt && wMhAt !== lMhAt) {
+    out.myHomes = wMhAt > lMhAt ? mergeMyHomes(w.myHomes, []) : mergeMyHomes(l.myHomes, []);
+    out.myHomesAt = wMhAt > lMhAt ? wMhAt : lMhAt;
+  } else if (wMhAt && !lMhAt) {
+    out.myHomes = mergeMyHomes(w.myHomes, []);
+    out.myHomesAt = wMhAt;
+  } else {
+    out.myHomes = mergeMyHomes(w.myHomes, l.myHomes);
+    if (wMhAt || lMhAt) out.myHomesAt = wMhAt || lMhAt;
+  }
   out.createdAt = earliestIso(w.createdAt, l.createdAt);
   return out;
 }
@@ -1175,7 +1187,7 @@ export async function handleDeleteAccount(request, env) {
 
 function sanitizeSyncPayload(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return { error: "bad_json" };
-  const out = { condition: null, savedSnapshot: null, watchlist: [], imjang: null, myHomes: null };
+  const out = { condition: null, savedSnapshot: null, watchlist: [], imjang: null, myHomes: null, myHomesAt: null };
   if (body.condition !== undefined && body.condition !== null) {
     if (typeof body.condition !== "object" || Array.isArray(body.condition)) return { error: "bad_condition" };
     out.condition = body.condition;
@@ -1213,6 +1225,8 @@ function sanitizeSyncPayload(body) {
     if (!homes) return { error: "bad_my_homes" };
     out.myHomes = homes;
   }
+  // 내집 목록이 마지막으로 바뀐 시각(ISO) — 서버 병합·계정 통합 때 "더 최근에 바뀐 쪽"을 가리는 데만 쓴다
+  if (typeof body.myHomesAt === "string" && /^\d{4}-\d{2}-\d{2}T[0-9:.+Z-]{10,32}$/.test(body.myHomesAt)) out.myHomesAt = body.myHomesAt;
   return { data: out };
 }
 
@@ -1246,7 +1260,7 @@ export async function handleSync(request, env) {
       return jsonResponse({ ok: true, hasData: false, data: null, updatedAt: null }, 200);
     }
     const res = sanitizeSyncPayload(rec);
-    const data = res.data || { condition: null, savedSnapshot: null, watchlist: [], imjang: null, myHomes: null };
+    const data = res.data || { condition: null, savedSnapshot: null, watchlist: [], imjang: null, myHomes: null, myHomesAt: null };
     const customNickname = customNicknameFromRecord(rec);
     const oauthNickname = oauthNicknameFor(rec, sess);
     return jsonResponse(
@@ -1291,6 +1305,7 @@ export async function handleSync(request, env) {
   // myHomes 를 보내지 않은 이전 클라이언트의 백업이 기존 내집 목록을 지우지 않도록: 본문에 있으면 그 값, 없으면 기존 레코드 유지
   const hasMyHomesBody = !!(body && typeof body === "object" && !Array.isArray(body) && Object.prototype.hasOwnProperty.call(body, "myHomes"));
   const prevMyHomes = (prevRec && Array.isArray(prevRec.myHomes) && cleanMyHomes(prevRec.myHomes)) || [];
+  const prevMyHomesAt = (prevRec && typeof prevRec.myHomesAt === "string" && prevRec.myHomesAt) || null;
   const record = {
     v: 1,
     provider: ctx.provider,
@@ -1302,6 +1317,7 @@ export async function handleSync(request, env) {
     watchlist: parsed.data.watchlist,
     imjang: parsed.data.imjang,
     myHomes: hasMyHomesBody ? (parsed.data.myHomes || []) : prevMyHomes,
+    myHomesAt: hasMyHomesBody ? (parsed.data.myHomesAt || prevMyHomesAt) : prevMyHomesAt,
   };
   if (emailHash) {
     record.emailHash = emailHash;
