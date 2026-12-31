@@ -283,7 +283,12 @@ class MyHomesStaticTest(unittest.TestCase):
             "function v2aMhSyncSheetBtn()",
             "function v2aMhCloneCpa()",
             "function v2aRenderMyHomes() { v2aMhRender(); }",
-            "function v2aAuthMergeMyHomes(localList, remoteList, preferRemote)",
+            "function v2aAuthMergeMyHomes(localList, remoteList, preferRemote, localAt, remoteAt)",
+            "function v2aMhSaveAll(btn)",
+            "function v2aMhPatch()",
+            'enterkeyhint="done"',
+            'data-mh-hero="loan"',
+            'onclick="v2aMhSaveAll(this)">저장하기</button>',
             'myhomes: "내집 분석" };',
             'else if (view === "myhomes") v2aRenderMyHomes();',
             '"rank", "myhomes"].indexOf(view)',
@@ -467,7 +472,8 @@ class MyHomesDomTest(unittest.TestCase):
         ctx = self.browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=2,
                                        is_mobile=True, has_touch=True, locale="ko-KR", service_workers="block")
         if seed is not None:
-            ctx.add_init_script("try { localStorage.setItem('naejipcut_my_homes_v1', %s); } catch (e) {}"
+            # 첫 로드에서만 시드 — 새로고침 뒤에는 앱이 저장한 localStorage 가 유지되게 한다
+            ctx.add_init_script("try { if (!sessionStorage.getItem('__mh_seeded')) { localStorage.setItem('naejipcut_my_homes_v1', %s); sessionStorage.setItem('__mh_seeded', '1'); } } catch (e) {}"
                                 % json.dumps(json.dumps(seed, ensure_ascii=False)))
         page = ctx.new_page()
         events = []
@@ -486,6 +492,54 @@ class MyHomesDomTest(unittest.TestCase):
         page.wait_for_function("window.isFullLoaded === true", timeout=60000)
         page.wait_for_timeout(450)
         return ctx, page, events, errs
+
+    def _open_sync(self, server, seed, synced="kakao:u1", path="/"):
+        """로그인 상태(/api/auth/* · /api/me/sync 목업)로 열기 — server["data"] 가 서버 레코드."""
+        ctx = self.browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2,
+                                       is_mobile=True, has_touch=True, locale="ko-KR", service_workers="block")
+        init = ("try{if(!sessionStorage.getItem('__sync_seeded')){"
+                "localStorage.setItem('naejipcut_my_homes_v1', %s);"
+                % json.dumps(json.dumps(seed, ensure_ascii=False)))
+        if synced:
+            init += "localStorage.setItem('naejipcut_auth_synced', %s);" % json.dumps(synced)
+        init += "sessionStorage.setItem('__sync_seeded','1');}}catch(e){}"
+        ctx.add_init_script(init)
+        page = ctx.new_page()
+        log = []
+
+        def handle(route):
+            u = route.request.url.split("?")[0]
+            if u.endswith("/api/auth/providers"):
+                return route.fulfill(status=200, content_type="application/json",
+                                     body=json.dumps({"configured": True, "kakao": True, "google": True}))
+            if u.endswith("/api/auth/me"):
+                return route.fulfill(status=200, content_type="application/json",
+                                     body=json.dumps({"loggedIn": True, "provider": "kakao", "userKey": "kakao:u1",
+                                                      "nickname": "직노", "customNickname": ""}))
+            if u.endswith("/api/me/sync"):
+                if route.request.method == "GET":
+                    log.append(("GET", None))
+                    data = server.get("data")
+                    if not data:
+                        return route.fulfill(status=200, content_type="application/json",
+                                             body=json.dumps({"ok": True, "hasData": False, "data": None}))
+                    return route.fulfill(status=200, content_type="application/json",
+                                         body=json.dumps({"ok": True, "hasData": True, "data": data}, ensure_ascii=False))
+                body = json.loads(route.request.post_data or "{}")
+                log.append(("POST", body))
+                server["data"] = {"condition": body.get("condition"), "savedSnapshot": body.get("savedSnapshot"),
+                                  "watchlist": body.get("watchlist") or [], "imjang": body.get("imjang"),
+                                  "myHomes": body.get("myHomes"), "myHomesAt": body.get("myHomesAt")}
+                return route.fulfill(status=200, content_type="application/json", body='{"ok":true,"savedAt":"now","bytes":1}')
+            return route.fulfill(status=202, content_type="application/json", body='{"stored":true}')
+
+        page.route("**/api/**", handle)
+        errs = []
+        page.on("pageerror", lambda e: errs.append(str(e)))
+        page.goto(self.base + path, wait_until="domcontentloaded", timeout=60000)
+        page.wait_for_function("window.isFullLoaded === true", timeout=60000)
+        page.wait_for_timeout(600)
+        return ctx, page, log, errs
 
     def test_home_entry_card_replaces_rank_ticket_and_keeps_breathing_room(self):
         for w, h, want_h in ((360, 800, 60.0), (390, 844, 66.0), (412, 915, 68.0)):
@@ -812,7 +866,129 @@ class MyHomesDomTest(unittest.TestCase):
         finally:
             ctx.close()
 
+    def test_remove_first_tap_works_after_typing_in_input(self):
+        """모바일 회귀: 입력칸에 포커스가 있는 채로 × 를 한 번 탭해도 바로 지워져야 한다.
+        (예전에는 blur→onchange→전체 재렌더가 누른 버튼을 없애 첫 탭이 먹지 않았다) """
+        ctx, page, events, errs = self._open("/", 390, 844, SEED)
+        try:
+            page.click("#v2aMyHomesCard")
+            page.wait_for_timeout(400)
+            inp = page.query_selector('input.mh-in[data-mh-field="loan"]')
+            inp.click()
+            inp.fill("20000")
+            inp.type("", delay=10)
+            self.assertEqual(page.evaluate("document.activeElement && document.activeElement.getAttribute('data-mh-field')"), "loan")
+            # 포커스가 입력칸에 남아 있는 상태에서 둘째 집의 × 를 한 번만 탭
+            page.locator(".mh-home .mh-home-del").nth(1).click()
+            page.wait_for_timeout(400)
+            st = page.evaluate("""() => ({
+              homes: JSON.parse(localStorage.getItem('naejipcut_my_homes_v1')).homes.length,
+              cards: document.querySelectorAll('.mh-home').length,
+              loan0: JSON.parse(localStorage.getItem('naejipcut_my_homes_v1')).homes[0].loan
+            })""")
+            self.assertEqual(st["homes"], 1)  # 첫 탭에 바로 삭제
+            self.assertEqual(st["cards"], 1)
+            self.assertEqual(st["loan0"], 20000)  # 탭 전 blur 로 입력값도 저장
+            self.assertEqual(errs, [])
+        finally:
+            ctx.close()
 
+    def test_save_button_commits_toast_and_persists_across_reload(self):
+        """[저장하기] 버튼 — 숫자 입력 후 한 번 탭하면 저장·토스트·'방금 저장됨'·새로고침 유지."""
+        ctx, page, events, errs = self._open("/", 390, 844, SEED)
+        try:
+            page.click("#v2aMyHomesCard")
+            page.wait_for_timeout(400)
+            self.assertTrue(page.is_visible("#mhSaveCalcBtn"))
+            self.assertEqual(page.locator(".mh-ret-row .mh-save-act").count(), 2)  # 집마다 보유 성적표 저장
+            inp = page.query_selector('input.mh-in[data-mh-field="loan"]')
+            inp.click()
+            inp.fill("20000")
+            # 입력칸에 포커스가 남은 채로 [저장하기] 한 번 탭
+            page.click("#mhSaveCalcBtn")
+            page.wait_for_timeout(450)
+            st = page.evaluate("""() => {
+              const store = JSON.parse(localStorage.getItem('naejipcut_my_homes_v1'));
+              const toast = document.getElementById('appToast');
+              return {
+                loan0: store.homes[0].loan, at: store.myHomesAt || '',
+                cash: document.getElementById('mhCashVal').textContent,
+                hero: document.querySelector('.mh-hero-grid').innerText.replace(/\\s+/g, ' '),
+                kv: document.querySelector('.mh-home [data-mh-kv="loan"]').textContent,
+                done: Array.from(document.querySelectorAll('.mh-save-done')).map(x => x.textContent),
+                toast: toast ? toast.textContent : '', toastShow: toast ? toast.classList.contains('show') : false
+              };
+            }""")
+            self.assertEqual(st["loan0"], 20000)
+            self.assertTrue(st["at"])  # 삭제·입력 저장 시각 기록
+            # 90000 - 20000 - 1350 = 68650
+            self.assertEqual(st["cash"], "6억 8,650만 원")
+            self.assertIn("총 남은 주담대 2억 원", st["hero"])
+            self.assertEqual(st["kv"], "2억 원")
+            self.assertIn("방금 저장됨", st["done"])
+            self.assertEqual(st["toast"], "저장했어요")
+            self.assertTrue(st["toastShow"])
+            # 새로고침 후에도 입력값이 남아 있다
+            page.reload(wait_until="domcontentloaded", timeout=60000)
+            page.wait_for_function("window.isFullLoaded === true", timeout=60000)
+            page.wait_for_timeout(500)
+            page.click("#v2aMyHomesCard")
+            page.wait_for_timeout(400)
+            st2 = page.evaluate("""() => ({
+              val: document.querySelector('input.mh-in[data-mh-field="loan"]').value,
+              hero: document.querySelector('.mh-hero-grid').innerText.replace(/\\s+/g, ' ')
+            })""")
+            self.assertEqual(st2["val"], "20000")
+            self.assertIn("총 남은 주담대 2억 원", st2["hero"])
+            self.assertEqual(errs, [])
+        finally:
+            ctx.close()
+
+    def test_logged_in_delete_pushes_empty_list_and_never_resurrects(self):
+        """로그인 백업 회귀: 마지막 집까지 빼면 서버에도 빈 목록이 올라가고, 다시 동기화해도 되살아나지 않는다."""
+        seed = json.loads(json.dumps(SEED))
+        seed["myHomesAt"] = "2026-12-31T10:00:00.000Z"
+        server = {"data": {"condition": None, "savedSnapshot": None, "watchlist": [], "imjang": None,
+                             "myHomes": json.loads(json.dumps(SEED["homes"])), "myHomesAt": "2026-12-31T10:00:00.000Z"}}
+        ctx, page, log, errs = self._open_sync(server, seed)
+        try:
+            page.click("#v2aMyHomesCard")
+            page.wait_for_timeout(400)
+            page.click(".mh-home .mh-home-del")
+            page.wait_for_timeout(450)
+            posts = [b for (m, b) in log if m == "POST"]
+            self.assertEqual(len(posts), 1, log)
+            self.assertEqual(len(posts[0]["myHomes"]), 1)
+            self.assertTrue(posts[0].get("myHomesAt"))
+            self.assertEqual(len(server["data"]["myHomes"]), 1)
+            # 마지막 한 채까지 삭제 → 빈 배열도 서버에 올라간다
+            page.click(".mh-home .mh-home-del")
+            page.wait_for_timeout(450)
+            posts = [b for (m, b) in log if m == "POST"]
+            self.assertEqual(len(posts), 2, log)
+            self.assertEqual(posts[1]["myHomes"], [])
+            self.assertEqual(server["data"]["myHomes"], [])
+            self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('naejipcut_my_homes_v1')).homes.length"), 0)
+            # 새로고침해도 빈 상태 유지
+            page.reload(wait_until="domcontentloaded", timeout=60000)
+            page.wait_for_function("window.isFullLoaded === true", timeout=60000)
+            page.wait_for_timeout(500)
+            self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('naejipcut_my_homes_v1')).homes.length"), 0)
+            self.assertEqual(errs, [])
+        finally:
+            ctx.close()
+        # 오래된(myHomesAt 이 더 이른) 기기가 로그인 동기화를 돌려도 서버의 최신 빈 목록이 이겨 되살아나지 않는다
+        stale = json.loads(json.dumps(SEED))
+        stale["myHomesAt"] = "2026-12-31T09:00:00.000Z"
+        ctx, page, log, errs = self._open_sync(server, stale, synced=None)
+        try:
+            self.assertIn(("GET", None), log, log)
+            st = page.evaluate("JSON.parse(localStorage.getItem('naejipcut_my_homes_v1'))")
+            self.assertEqual(st["homes"], [])
+            self.assertEqual(server["data"]["myHomes"], [])
+            self.assertEqual(errs, [])
+        finally:
+            ctx.close()
 @unittest.skipIf(quickjs is None, "quickjs 없음")
 class MyHomesServerSyncTest(unittest.TestCase):
     """functions/_lib/auth.js /api/me/sync — myHomes 배열 저장·조회·검증·이전 백업 보존."""
@@ -882,6 +1058,30 @@ class MyHomesServerSyncTest(unittest.TestCase):
         res2 = self._post({"myHomes": []}, seed=res["store"])
         self.assertEqual(res2["status"], 200, res2)
         self.assertEqual(json.loads(res2["store"][self.kv_key])["myHomes"], [])
+
+    def test_my_homes_at_roundtrip_and_validation(self):
+        # myHomesAt(마지막 변경 시각)은 ISO 문자열만 저장·반환이고, 형식이 이상하면 무시한다
+        t1 = "2026-12-31T10:00:00.000Z"
+        res = self._post({"myHomes": [{"cid": HOME1, "area": 84.9, "loan": 15000}], "myHomesAt": t1})
+        self.assertEqual(res["status"], 200, res)
+        stored = json.loads(res["store"][self.kv_key])
+        self.assertEqual(stored["myHomesAt"], t1)
+        got = self._get(seed=res["store"])
+        self.assertEqual(got["body"]["data"]["myHomesAt"], t1)
+        # 더 늦은 시각 + 빈 목록 → 빈 목록이 저장되고 시각도 갱신
+        t2 = "2026-12-31T11:00:00.000Z"
+        res2 = self._post({"myHomes": [], "myHomesAt": t2}, seed=res["store"])
+        self.assertEqual(res2["status"], 200, res2)
+        stored2 = json.loads(res2["store"][self.kv_key])
+        self.assertEqual(stored2["myHomes"], [])
+        self.assertEqual(stored2["myHomesAt"], t2)
+        # myHomesAt 없이 myHomes 만 오면 직전 시각을 유지한다
+        res3 = self._post({"myHomes": [{"cid": HOME2, "area": 84.9}]}, seed=res2["store"])
+        self.assertEqual(json.loads(res3["store"][self.kv_key])["myHomesAt"], t2)
+        # 형식이 깨진 myHomesAt 은 저장하지 않는다(요청은 성공)
+        res4 = self._post({"myHomes": [{"cid": HOME2, "area": 84.9}], "myHomesAt": "<script>x</script>"}, seed={self.kv_key: json.dumps({"v": 1})})
+        self.assertEqual(res4["status"], 200, res4)
+        self.assertIsNone(json.loads(res4["store"][self.kv_key]).get("myHomesAt"))
 
 
 if __name__ == "__main__":

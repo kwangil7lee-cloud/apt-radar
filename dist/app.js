@@ -7085,29 +7085,37 @@ function v2aAuthGo(provider) {
   try { window.location.href = "/api/auth/" + provider + "/start"; } catch (e) {}
 }
 function v2aAuthReadLocal() {
-  var out = { condition: null, savedSnapshot: null, watchlist: [], imjang: null, myHomes: [] };
+  var out = { condition: null, savedSnapshot: null, watchlist: [], imjang: null, myHomes: [], myHomesAt: "" };
   try { var f = JSON.parse(localStorage.getItem("jikno_filter_state") || "null"); if (f && typeof f === "object" && !Array.isArray(f)) out.condition = f; } catch (e) {}
   try { var sc = JSON.parse(localStorage.getItem("jikno_saved_condition") || "null"); if (sc && typeof sc === "object" && sc.cond && sc.items) out.savedSnapshot = sc; } catch (e) {}
   try { var w = JSON.parse(localStorage.getItem("jikno_favs") || "[]"); if (Array.isArray(w)) out.watchlist = w.map(function(x) { return String(x); }).slice(0, 200); } catch (e) {}
   try { var ij = JSON.parse(localStorage.getItem("naejipcut_imjang_v1") || "null"); if (ij && typeof ij === "object" && !Array.isArray(ij)) out.imjang = ij; } catch (e) {}
-  try { var mh = v2aMhLoad(); out.myHomes = (mh && mh.homes) ? mh.homes : []; } catch (eMh) { out.myHomes = []; }
+  try { var mh = v2aMhLoad(); out.myHomes = (mh && mh.homes) ? mh.homes : []; out.myHomesAt = String(mh.myHomesAt || ""); } catch (eMh) { out.myHomes = []; out.myHomesAt = ""; }
   return out;
 }
-// 내집 목록 병합 — 단지 cid|전용면적 키 기준 합집합. preferRemote 면 서버 값 우선, 아니면 이 기기 값 우선.
-function v2aAuthMergeMyHomes(localList, remoteList, preferRemote) {
+// 내집 목록 병합 — 로그인 백업의 내집 목록은 '마지막으로 바뀐 시각(myHomesAt)'이 더 늦은 쪽이 이긴다(삭제가 합집합으로 되살아나지 않게).
+// preferRemote(수동 '불러오기')면 서버 값을 쓰고, 시각 정보가 없는 옛 데이터만 예전처럼 합집합.
+// 반환: { homes: [...], at: "ISO" }
+function v2aAuthMergeMyHomes(localList, remoteList, preferRemote, localAt, remoteAt) {
   var l = Array.isArray(localList) ? localList : [];
   var r = Array.isArray(remoteList) ? remoteList : [];
-  var out = [], seen = {};
-  function pushArr(arr) {
+  localAt = String(localAt || ""); remoteAt = String(remoteAt || "");
+  function cleaned(arr) {
+    var out = [], seen = {};
     for (var i = 0; i < arr.length && out.length < V2A_MH_MAX; i++) {
       var h = arr[i]; if (!h || typeof h !== "object") continue;
       var key = v2aMhKeyOf(h.cid, h.area);
       if (!h.cid || !(Number(h.area) > 0) || seen[key]) continue;
       seen[key] = 1; out.push(h);
     }
+    return out;
   }
-  if (preferRemote) { pushArr(r); pushArr(l); } else { pushArr(l); pushArr(r); }
-  return out;
+  var la = Date.parse(localAt) || 0, ra = Date.parse(remoteAt) || 0;
+  if (preferRemote && (remoteAt || r.length)) return { homes: cleaned(r), at: remoteAt || localAt };
+  if (la && ra && la !== ra) return la > ra ? { homes: cleaned(l), at: localAt } : { homes: cleaned(r), at: remoteAt };
+  if (la && !ra) return { homes: cleaned(l), at: localAt };
+  // 시각 정보가 없는 옛 백업: 단지|평형 키 기준 합집합(이 기기 먼저)
+  return { homes: cleaned(l.concat(r)), at: localAt || remoteAt || "" };
 }
 function v2aAuthHasLocal(d) {
   if (!d) return false;
@@ -7115,6 +7123,7 @@ function v2aAuthHasLocal(d) {
   if (d.watchlist && d.watchlist.length) return true;
   if (d.imjang && typeof d.imjang === "object" && Object.keys(d.imjang).length) return true;
   if (d.myHomes && d.myHomes.length) return true;
+  if (d.myHomesAt) return true;  // 내집을 전부 빼서 빈 목록이 돼도 그 사실을 서버에 올려야 한다
   return false;
 }
 // 서버 백업과 이 기기 데이터 병합. preferRemote(수동 불러오기)면 저장 조각은 서버 것을 우선하고,
@@ -7122,7 +7131,7 @@ function v2aAuthHasLocal(d) {
 function v2aAuthMerge(local, remote, preferRemote) {
   remote = remote || {};
   local = local || { condition: null, savedSnapshot: null, watchlist: [], imjang: null, myHomes: [] };
-  var out = { condition: local.condition, savedSnapshot: local.savedSnapshot, watchlist: (local.watchlist || []).slice(), imjang: local.imjang, myHomes: (local.myHomes || []).slice() };
+  var out = { condition: local.condition, savedSnapshot: local.savedSnapshot, watchlist: (local.watchlist || []).slice(), imjang: local.imjang, myHomes: (local.myHomes || []).slice(), myHomesAt: String(local.myHomesAt || "") };
   var rSnap = remote.savedSnapshot || null;
   var lSnap = local.savedSnapshot || null;
   var useRemoteSaved = false;
@@ -7156,7 +7165,9 @@ function v2aAuthMerge(local, remote, preferRemote) {
     for (k in lij) { if (Object.prototype.hasOwnProperty.call(lij, k)) ij[k] = lij[k]; }
     out.imjang = ij;
   } else if (rij && !lij) out.imjang = rij;
-  out.myHomes = v2aAuthMergeMyHomes(local.myHomes, remote.myHomes, !!preferRemote);
+  var mhMerged = v2aAuthMergeMyHomes(local.myHomes, remote.myHomes, !!preferRemote, local.myHomesAt, remote.myHomesAt);
+  out.myHomes = mhMerged.homes;
+  out.myHomesAt = mhMerged.at;
   return out;
 }
 function v2aAuthApplyLocal(merged) {
@@ -7168,7 +7179,7 @@ function v2aAuthApplyLocal(merged) {
   try {
     if (Array.isArray(merged.myHomes)) {
       var curMh = v2aMhLoad();
-      v2aMhStore({ v: 1, costPct: curMh.costPct, homes: merged.myHomes });
+      v2aMhStore({ v: 1, costPct: curMh.costPct, homes: merged.myHomes, myHomesAt: merged.myHomesAt || curMh.myHomesAt || "" });
     }
   } catch (eMh) {}
   try { __savedCondLoaded = false; } catch (e) {}
@@ -8777,9 +8788,11 @@ function v2aMhSignedMan(v) {
 
 /* ── 저장(정규화 · 로드 · 세이브) — 깨진 저장값이 앱을 막지 않게 화이트리스트로만 읽는다 ── */
 function v2aMhNormalize(raw) {
-  var out = { v: 1, costPct: V2A_MH_COST_PCT, homes: [] };
+  var out = { v: 1, costPct: V2A_MH_COST_PCT, homes: [], myHomesAt: "" };
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
   if (raw.costPct !== undefined && raw.costPct !== null && isFinite(Number(raw.costPct))) out.costPct = Math.round(v2aMhNum(raw.costPct, 0, 10) * 100) / 100;
+  /* 내집 목록이 마지막으로 바뀐 시각(추가·삭제·평형 변경·입력 저장) — 로그인 백업 병합 때 '더 최근에 바뀐 쪽'을 이긴다(삭제가 다시 살아나지 않게) */
+  if (typeof raw.myHomesAt === "string") out.myHomesAt = raw.myHomesAt.slice(0, 40);
   var arr = Array.isArray(raw.homes) ? raw.homes : [];
   var seen = {};
   for (var i = 0; i < arr.length && out.homes.length < V2A_MH_MAX; i++) {
@@ -8819,6 +8832,7 @@ function v2aMhStore(data) {
   return norm;
 }
 function v2aMhCount() { return v2aMhLoad().homes.length; }
+function v2aMhTouch(data) { try { data.myHomesAt = new Date().toISOString(); } catch (e) {} return data; }
 
 /* ── 실데이터 조회: 단지 행 · 매매 시세가 있는 타입 목록 · 구 1위 ── */
 function v2aMhRow(cid) {
@@ -8996,6 +9010,7 @@ function v2aMhAddHome(cid, area, opts) {
     loan: 0, ask: 0, buyPrice: 0, buyYear: 0, addedAt: new Date().toISOString()
   };
   data.homes.push(home);
+  v2aMhTouch(data);
   data = v2aMhStore(data);
   var saved = data.homes[data.homes.length - 1];
   var from = (opts && opts.from) || "rank";
@@ -9014,6 +9029,7 @@ function v2aMhRemove(el) {
   for (var i = 0; i < data.homes.length; i++) { if (v2aMhKeyOf(data.homes[i].cid, data.homes[i].area) !== key) kept.push(data.homes[i]); }
   if (kept.length === before) return;
   data.homes = kept;
+  v2aMhTouch(data);
   v2aMhStore(data);
   if (V2A_MH_VIEW.calcKey === key) V2A_MH_VIEW.calcKey = "";
   v2aMhRender();
@@ -9043,6 +9059,7 @@ function v2aMhPickType(el) {
     newKey = nk;
     break;
   }
+  v2aMhTouch(data);
   v2aMhStore(data);
   if (newKey && V2A_MH_VIEW.calcKey === key) V2A_MH_VIEW.calcKey = newKey;
   v2aMhRender();
@@ -9055,32 +9072,66 @@ function v2aMhSelectCalc(el) {
   V2A_MH_VIEW.calcKey = key;
   v2aMhRender();
 }
-function v2aMhField(el) {
-  if (!el) return;
-  var key = el.getAttribute("data-mh-key") || "";
-  var field = el.getAttribute("data-mh-field") || "";
-  var raw = String(el.value == null ? "" : el.value).replace(/[^0-9.]/g, "");
+/* 입력값을 저장 데이터에 반영(화이트리스트 필드만) — v2aMhField(자동 저장)와 v2aMhSaveAll([저장하기])이 같이 쓴다 */
+function v2aMhApplyField(data, key, field, value) {
+  var raw = String(value == null ? "" : value).replace(/[^0-9.]/g, "");
   var v = Number(raw);
   if (!isFinite(v) || v < 0) v = 0;
   if (field === "costPct") {
     if (v > 10) v = 10;
-    var d0 = v2aMhLoad();
-    d0.costPct = Math.round(v * 100) / 100;
-    v2aMhStore(d0);
-    v2aMhRender();
-    return;
+    data.costPct = Math.round(v * 100) / 100;
+    return true;
   }
   if (field === "buyYear") { v = Math.round(v); if (v > 0 && (v < 1980 || v > 2100)) v = 0; }
   else v = Math.round(v);
-  if (field !== "loan" && field !== "ask" && field !== "buyPrice" && field !== "buyYear") return;
-  var data = v2aMhLoad();
+  if (field !== "loan" && field !== "ask" && field !== "buyPrice" && field !== "buyYear") return false;
   for (var i = 0; i < data.homes.length; i++) {
-    if (v2aMhKeyOf(data.homes[i].cid, data.homes[i].area) === key) { data.homes[i][field] = v; break; }
+    if (v2aMhKeyOf(data.homes[i].cid, data.homes[i].area) === key) { data.homes[i][field] = v; return true; }
   }
+  return false;
+}
+/* 입력칸 변경(blur) — 저장 즉시 반영하되 화면은 전체 재렌더 대신 숫자만 제자리에서 바꾼다.
+   전체 innerHTML 재렌더를 하면 '입력칸에 포커스가 있는 상태에서 누른 버튼(×·저장하기 등)'이 클릭 직전에 사라져 첫 탭이 먹지 않는다(모바일 삭제 안 됨의 원인). */
+function v2aMhField(el) {
+  if (!el) return;
+  var key = el.getAttribute("data-mh-key") || "";
+  var field = el.getAttribute("data-mh-field") || "";
+  var data = v2aMhLoad();
+  if (!v2aMhApplyField(data, key, field, el.value)) return;
+  v2aMhTouch(data);
   v2aMhStore(data);
-  v2aMhRender();
+  var host = document.getElementById("mhBody");
+  if (host && host.querySelectorAll) { var dn = host.querySelectorAll(".mh-save-done"); for (var i = 0; i < dn.length; i++) dn[i].textContent = ""; }
+  v2aMhPatch();
   try { v2aMhRenderHomeCard(); } catch (e1) {}
   try { v2aMhAutoPush(); } catch (e2) {}
+}
+/* 모바일 키보드 Enter(완료) — 칸을 닫고 [저장하기]와 같은 확정 저장 */
+function v2aMhInputKey(ev, el) {
+  if (!ev || (ev.key !== "Enter" && ev.keyCode !== 13)) return;
+  try { ev.preventDefault(); } catch (e1) {}
+  try { if (el && el.blur) el.blur(); } catch (e2) {}
+  v2aMhSaveAll(el);
+}
+/* [저장하기] — 지금 화면의 모든 입력값을 그대로 저장하고 저장됐다고 알려준다 */
+function v2aMhSaveAll(btn) {
+  var host = document.getElementById("mhBody");
+  var data = v2aMhLoad();
+  if (host && host.querySelectorAll) {
+    var inputs = host.querySelectorAll("input.mh-in");
+    for (var i = 0; i < inputs.length; i++) {
+      var el = inputs[i];
+      v2aMhApplyField(data, el.getAttribute("data-mh-key") || "", el.getAttribute("data-mh-field") || "", el.value);
+    }
+  }
+  v2aMhTouch(data);
+  v2aMhStore(data);
+  v2aMhPatch();
+  try { v2aMhRenderHomeCard(); } catch (e1) {}
+  var bar = (btn && btn.parentNode) ? btn.parentNode : btn;
+  if (bar && bar.querySelector) { var dn = bar.querySelector(".mh-save-done"); if (dn) dn.textContent = "방금 저장됨"; }
+  try { if (typeof showAppToast === "function") showAppToast("저장했어요"); } catch (e2) {}
+  try { v2aMhAutoPush(); } catch (e3) {}
 }
 function v2aMhToggleExPre() {
   V2A_RANK_EX_PRE = !V2A_RANK_EX_PRE;
@@ -9149,7 +9200,7 @@ function v2aMhHomeHtml(c) {
   out.push('<div class="mh-kv">');
   out.push('<div><span>' + esc(v2aMhAreaLabel(c.area)) + ' KB 시세</span><b>' + esc(c.sale > 0 ? v2aMhEok(c.sale) : "-") + '</b></div>');
   out.push('<div><span>전용 평당가</span><b>' + (c.unitPy > 0 ? esc(Math.round(c.unitPy).toLocaleString()) + '만/평' : '-') + '</b></div>');
-  out.push('<div><span>남은 주담대</span><b>' + esc(v2aMhEok(c.loan)) + '</b></div>');
+  out.push('<div><span>남은 주담대</span><b data-mh-kv="loan">' + esc(v2aMhEok(c.loan)) + '</b></div>');
   out.push('</div>');
   out.push('<div class="mh-blk">');
   out.push('<div class="mh-blk-t"><span class="mh-num">02</span>등수 · 시세 vs 실거래 괴리율</div>');
@@ -9224,16 +9275,33 @@ function v2aMhCalcHtml(list, data) {
   }
   out.push('<div class="mh-calc-home">' + esc(c.name) + ' · 전용 ' + esc(v2aMhAreaLabel(c.area)) + '</div>');
   out.push('<div class="mh-calc-grid">');
-  out.push('<label class="mh-field"><span>예상 매도가 <i>기본 KB 시세 · 직접 수정</i></span><div class="mh-in-wrap"><input type="text" inputmode="numeric" class="mh-in" data-mh-key="' + esc(c.key) + '" data-mh-field="ask" value="' + esc(String(Math.round(c.ask))) + '" onchange="v2aMhField(this)" aria-label="예상 매도가 (만 원)"><em>만 원</em></div><small>' + esc(v2aMhEok(c.ask)) + '</small></label>');
-  out.push('<label class="mh-field"><span>남은 주담대 <i>선택 입력</i></span><div class="mh-in-wrap"><input type="text" inputmode="numeric" class="mh-in" data-mh-key="' + esc(c.key) + '" data-mh-field="loan" value="' + esc(String(Math.round(c.loan))) + '" onchange="v2aMhField(this)" aria-label="남은 주담대 (만 원)"><em>만 원</em></div><small>' + esc(v2aMhEok(c.loan)) + '</small></label>');
-  out.push('<label class="mh-field"><span>부대비용 요율 <i>중개·세금 등 추정</i></span><div class="mh-in-wrap"><input type="text" inputmode="decimal" class="mh-in" data-mh-key="" data-mh-field="costPct" value="' + esc(String(data.costPct)) + '" onchange="v2aMhField(this)" aria-label="부대비용 요율 (%)"><em>%</em></div><small>' + esc(v2aMhEok(c.cost)) + '</small></label>');
+  out.push('<label class="mh-field"><span>예상 매도가 <i>기본 KB 시세 · 직접 수정</i></span><div class="mh-in-wrap"><input type="text" inputmode="numeric" enterkeyhint="done" class="mh-in" data-mh-key="' + esc(c.key) + '" data-mh-field="ask" value="' + esc(String(Math.round(c.ask))) + '" onchange="v2aMhField(this)" onkeydown="v2aMhInputKey(event,this)" aria-label="예상 매도가 (만 원)"><em>만 원</em></div><small data-mh-small="ask">' + esc(v2aMhEok(c.ask)) + '</small></label>');
+  out.push('<label class="mh-field"><span>남은 주담대 <i>선택 입력</i></span><div class="mh-in-wrap"><input type="text" inputmode="numeric" enterkeyhint="done" class="mh-in" data-mh-key="' + esc(c.key) + '" data-mh-field="loan" value="' + esc(String(Math.round(c.loan))) + '" onchange="v2aMhField(this)" onkeydown="v2aMhInputKey(event,this)" aria-label="남은 주담대 (만 원)"><em>만 원</em></div><small data-mh-small="loan">' + esc(v2aMhEok(c.loan)) + '</small></label>');
+  out.push('<label class="mh-field"><span>부대비용 요율 <i>중개·세금 등 추정</i></span><div class="mh-in-wrap"><input type="text" inputmode="decimal" enterkeyhint="done" class="mh-in" data-mh-key="" data-mh-field="costPct" value="' + esc(String(data.costPct)) + '" onchange="v2aMhField(this)" onkeydown="v2aMhInputKey(event,this)" aria-label="부대비용 요율 (%)"><em>%</em></div><small data-mh-small="costPct">' + esc(v2aMhEok(c.cost)) + '</small></label>');
   out.push('</div>');
+  out.push('<div class="mh-savebar"><button type="button" class="mh-save-act" id="mhSaveCalcBtn" onclick="v2aMhSaveAll(this)">저장하기</button><span class="mh-save-done" aria-live="polite"></span></div>');
   out.push('<div class="mh-cash" aria-live="polite"><div class="mh-cash-lo">실제 손에 쥐는 현금</div><div class="mh-cash-val" id="mhCashVal">' + esc(v2aMhEok(c.cash)) + '</div>');
-  out.push('<div class="mh-cash-ledger"><span>매도가 ' + esc(v2aMhEok(c.ask, true)) + '</span><span class="op">-</span><span>주담대 ' + esc(v2aMhEok(c.loan, true)) + '</span><span class="op">-</span><span>부대비용 ' + esc(v2aMhEok(c.cost, true)) + '</span><span class="op">=</span><span class="res">' + esc(v2aMhEok(c.cash, true)) + '</span></div></div>');
+  out.push('<div class="mh-cash-ledger"><span data-mh-led="ask">매도가 ' + esc(v2aMhEok(c.ask, true)) + '</span><span class="op">-</span><span data-mh-led="loan">주담대 ' + esc(v2aMhEok(c.loan, true)) + '</span><span class="op">-</span><span data-mh-led="cost">부대비용 ' + esc(v2aMhEok(c.cost, true)) + '</span><span class="op">=</span><span class="res" data-mh-led="cash">' + esc(v2aMhEok(c.cash, true)) + '</span></div></div>');
   out.push('<button type="button" class="mh-tradeup" id="mhTradeUpBtn" onclick="v2aMhTradeUp()">이 돈으로 갈아탈 수 있는 윗급지 보기 <span aria-hidden="true">→</span></button>');
   out.push('<p class="mh-calc-note">부대비용은 중개보수·세금 등을 합친 추정치예요. 실제 비용은 거래 조건에 따라 달라요. 버튼을 누르면 이 현금이 내 조건 화면의 현금 칸에 채워져요.</p>');
   out.push('<div class="mh-cpa" id="mhCpaHost"></div>');
   out.push('</section>');
+  return out.join("");
+}
+function v2aMhRetOutHtml(c) {
+  var esc = v2aEsc;
+  var out = [];
+  if (c.gain !== null) {
+    var upCls = c.gain >= 0 ? "up" : "down";
+    out.push('<div class="mh-ret-out">');
+    out.push('<div class="mh-ret-cell"><span>세전 차익</span><b class="' + upCls + '">' + esc(v2aMhSignedEokShort(c.gain)) + '</b></div>');
+    out.push('<div class="mh-ret-cell"><span>상승률</span><b class="' + upCls + '">' + esc(v2aMhSignedPct(c.retPct)) + '</b></div>');
+    out.push('<div class="mh-ret-cell"><span>연평균 (CAGR)</span><b>' + (c.cagr === null ? '-' : esc(v2aMhSignedPct(c.cagr))) + '</b></div>');
+    out.push('</div>');
+    out.push('<p class="mh-ret-note">현재 평가액 ' + esc(v2aMhEok(c.ask)) + ' (예상 매도가)' + (c.cagr === null && !(c.buyYear > 0) ? ' · 취득 연도를 넣으면 CAGR을 계산해요' : ' · ' + esc((Math.round(c.years * 10) / 10) + '년 보유')) + '</p>');
+  } else {
+    out.push('<div class="mh-ret-empty">매수가를 입력하면 차익·상승률·CAGR이 나타나요</div>');
+  }
   return out.join("");
 }
 function v2aMhReturnsHtml(list) {
@@ -9247,24 +9315,64 @@ function v2aMhReturnsHtml(list) {
     out.push('<div class="mh-ret-row">');
     out.push('<div class="mh-ret-name">' + esc(c.name) + ' <i>' + esc(v2aMhAreaLabel(c.area)) + '</i></div>');
     out.push('<div class="mh-ret-in">');
-    out.push('<label class="mh-field mh-field-sm"><span>매수가 (만 원)</span><div class="mh-in-wrap"><input type="text" inputmode="numeric" class="mh-in" data-mh-key="' + esc(c.key) + '" data-mh-field="buyPrice" value="' + esc(c.buyPrice > 0 ? String(Math.round(c.buyPrice)) : "") + '" placeholder="예: 55000" onchange="v2aMhField(this)" aria-label="매수가 (만 원)"><em>만 원</em></div><small>' + (c.buyPrice > 0 ? esc(v2aMhEok(c.buyPrice)) : '미입력') + '</small></label>');
-    out.push('<label class="mh-field mh-field-sm"><span>취득 연도</span><div class="mh-in-wrap"><input type="text" inputmode="numeric" class="mh-in" data-mh-key="' + esc(c.key) + '" data-mh-field="buyYear" value="' + esc(c.buyYear > 0 ? String(c.buyYear) : "") + '" placeholder="예: 2019" maxlength="4" onchange="v2aMhField(this)" aria-label="취득 연도"><em>년</em></div><small>' + (c.buyYear > 0 ? esc(c.buyYear + '년 취득') : '미입력') + '</small></label>');
+    out.push('<label class="mh-field mh-field-sm"><span>매수가 (만 원)</span><div class="mh-in-wrap"><input type="text" inputmode="numeric" enterkeyhint="done" class="mh-in" data-mh-key="' + esc(c.key) + '" data-mh-field="buyPrice" value="' + esc(c.buyPrice > 0 ? String(Math.round(c.buyPrice)) : "") + '" placeholder="예: 55000" onchange="v2aMhField(this)" onkeydown="v2aMhInputKey(event,this)" aria-label="매수가 (만 원)"><em>만 원</em></div><small data-mh-small="buyPrice">' + (c.buyPrice > 0 ? esc(v2aMhEok(c.buyPrice)) : '미입력') + '</small></label>');
+    out.push('<label class="mh-field mh-field-sm"><span>취득 연도</span><div class="mh-in-wrap"><input type="text" inputmode="numeric" enterkeyhint="done" class="mh-in" data-mh-key="' + esc(c.key) + '" data-mh-field="buyYear" value="' + esc(c.buyYear > 0 ? String(c.buyYear) : "") + '" placeholder="예: 2019" maxlength="4" onchange="v2aMhField(this)" onkeydown="v2aMhInputKey(event,this)" aria-label="취득 연도"><em>년</em></div><small data-mh-small="buyYear">' + (c.buyYear > 0 ? esc(c.buyYear + '년 취득') : '미입력') + '</small></label>');
     out.push('</div>');
-    if (c.gain !== null) {
-      var upCls = c.gain >= 0 ? "up" : "down";
-      out.push('<div class="mh-ret-out">');
-      out.push('<div class="mh-ret-cell"><span>세전 차익</span><b class="' + upCls + '">' + esc(v2aMhSignedEokShort(c.gain)) + '</b></div>');
-      out.push('<div class="mh-ret-cell"><span>상승률</span><b class="' + upCls + '">' + esc(v2aMhSignedPct(c.retPct)) + '</b></div>');
-      out.push('<div class="mh-ret-cell"><span>연평균 (CAGR)</span><b>' + (c.cagr === null ? '-' : esc(v2aMhSignedPct(c.cagr))) + '</b></div>');
-      out.push('</div>');
-      out.push('<p class="mh-ret-note">현재 평가액 ' + esc(v2aMhEok(c.ask)) + ' (예상 매도가)' + (c.cagr === null && !(c.buyYear > 0) ? ' · 취득 연도를 넣으면 CAGR을 계산해요' : ' · ' + esc((Math.round(c.years * 10) / 10) + '년 보유')) + '</p>');
-    } else {
-      out.push('<div class="mh-ret-empty">매수가를 입력하면 차익·상승률·CAGR이 나타나요</div>');
-    }
+    out.push('<div class="mh-savebar mh-savebar-sm"><button type="button" class="mh-save-act" onclick="v2aMhSaveAll(this)">저장하기</button><span class="mh-save-done" aria-live="polite"></span></div>');
+    out.push('<div class="mh-ret-dyn">' + v2aMhRetOutHtml(c) + '</div>');
     out.push('</div>');
   }
   out.push('</section>');
   return out.join("");
+}
+
+/* ── 입력값 저장 후 숫자만 제자리에서 다시 계산(전체 재렌더 없이) ── */
+function v2aMhPatch() {
+  var host = document.getElementById("mhBody");
+  if (!host || !host.querySelector) return;
+  if (typeof v2aDataReady === "function" && !v2aDataReady()) return;
+  var data = v2aMhLoad();
+  var n = data.homes.length;
+  if (!n) return;
+  var leaders = v2aMhGuLeaders();
+  var list = [];
+  for (var i = 0; i < n; i++) list.push(v2aMhComputeHome(data.homes[i], data, leaders));
+  var totalSale = 0, totalDeal = 0, dealCnt = 0, totalLoan = 0;
+  for (i = 0; i < list.length; i++) {
+    if (list[i].sale > 0) totalSale += list[i].sale;
+    if (list[i].dealAmt > 0) { totalDeal += list[i].dealAmt; dealCnt++; }
+    totalLoan += list[i].loan;
+  }
+  var netWorth = totalSale - totalLoan;
+  var q = function(sel) { return host.querySelector(sel); };
+  var setTxt = function(el, t) { if (el) el.textContent = t; };
+  setTxt(q("#mhNetWorth"), v2aMhEok(netWorth));
+  setTxt(q('.mh-hero [data-mh-hero="sale"]'), v2aMhEok(totalSale));
+  var hd = q('.mh-hero [data-mh-hero="deal"]');
+  if (hd) hd.innerHTML = dealCnt ? (v2aEsc(v2aMhEok(totalDeal)) + ' <i>' + dealCnt + '/' + n + '채</i>') : '-';
+  setTxt(q('.mh-hero [data-mh-hero="loan"]'), v2aMhEok(totalLoan));
+  setTxt(q('.mh-hero [data-mh-hero="net"]'), v2aMhEok(netWorth));
+  var kvs = host.querySelectorAll('.mh-home [data-mh-kv="loan"]');
+  for (i = 0; i < kvs.length && i < list.length; i++) kvs[i].textContent = v2aMhEok(list[i].loan);
+  var c = null, selKey = V2A_MH_VIEW.calcKey || "";
+  for (i = 0; i < list.length; i++) { if (list[i].key === selKey) { c = list[i]; break; } }
+  if (!c) c = list[0];
+  setTxt(q('.mh-calc [data-mh-small="ask"]'), v2aMhEok(c.ask));
+  setTxt(q('.mh-calc [data-mh-small="loan"]'), v2aMhEok(c.loan));
+  setTxt(q('.mh-calc [data-mh-small="costPct"]'), v2aMhEok(c.cost));
+  setTxt(q("#mhCashVal"), v2aMhEok(c.cash));
+  setTxt(q('.mh-calc [data-mh-led="ask"]'), '매도가 ' + v2aMhEok(c.ask, true));
+  setTxt(q('.mh-calc [data-mh-led="loan"]'), '주담대 ' + v2aMhEok(c.loan, true));
+  setTxt(q('.mh-calc [data-mh-led="cost"]'), '부대비용 ' + v2aMhEok(c.cost, true));
+  setTxt(q('.mh-calc [data-mh-led="cash"]'), v2aMhEok(c.cash, true));
+  var rows = host.querySelectorAll(".mh-ret-row");
+  for (i = 0; i < rows.length && i < list.length; i++) {
+    var cc = list[i], row = rows[i];
+    setTxt(row.querySelector('[data-mh-small="buyPrice"]'), cc.buyPrice > 0 ? v2aMhEok(cc.buyPrice) : '미입력');
+    setTxt(row.querySelector('[data-mh-small="buyYear"]'), cc.buyYear > 0 ? cc.buyYear + '년 취득' : '미입력');
+    var dyn = row.querySelector(".mh-ret-dyn");
+    if (dyn) dyn.innerHTML = v2aMhRetOutHtml(cc);
+  }
 }
 
 function v2aMhCloneCpa() {
@@ -9314,10 +9422,10 @@ function v2aMhRender() {
   h.push('<div class="mh-hero-lbl">순자산 <i>KB 매매 시세 합 - 남은 주담대</i></div>');
   h.push('<div class="mh-hero-val" id="mhNetWorth">' + v2aEsc(v2aMhEok(netWorth)) + '</div>');
   h.push('<div class="mh-hero-grid">');
-  h.push('<div><span>총 KB 매매 시세</span><b>' + v2aEsc(v2aMhEok(totalSale)) + '</b></div>');
-  h.push('<div><span>총 최근 실거래 기준</span><b>' + (dealCnt ? v2aEsc(v2aMhEok(totalDeal)) + ' <i>' + dealCnt + '/' + n + '채</i>' : '-') + '</b></div>');
-  h.push('<div><span>총 남은 주담대</span><b>' + v2aEsc(v2aMhEok(totalLoan)) + '</b></div>');
-  h.push('<div class="on"><span>순자산</span><b>' + v2aEsc(v2aMhEok(netWorth)) + '</b></div>');
+  h.push('<div><span>총 KB 매매 시세</span><b data-mh-hero="sale">' + v2aEsc(v2aMhEok(totalSale)) + '</b></div>');
+  h.push('<div><span>총 최근 실거래 기준</span><b data-mh-hero="deal">' + (dealCnt ? v2aEsc(v2aMhEok(totalDeal)) + ' <i>' + dealCnt + '/' + n + '채</i>' : '-') + '</b></div>');
+  h.push('<div><span>총 남은 주담대</span><b data-mh-hero="loan">' + v2aEsc(v2aMhEok(totalLoan)) + '</b></div>');
+  h.push('<div class="on"><span>순자산</span><b data-mh-hero="net">' + v2aEsc(v2aMhEok(netWorth)) + '</b></div>');
   h.push('</div>');
   h.push('<p class="mh-hero-note">' + (n > 1 ? '2채 이상은 합계로 보여드려요. ' : '') + 'KB 매매 시세는 저장한 평형 기준 · 실거래 합계는 최근 실거래가 있는 집만 더했어요.</p>');
   h.push('</section>');
