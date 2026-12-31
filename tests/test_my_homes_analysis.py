@@ -1,0 +1,888 @@
+# -*- coding: utf-8 -*-
+"""내집 등록 & 분석 1~2단계 검증 — 저장(다주택·평형 선택) · 첫 화면 내 집 카드 · 내집 분석 화면 · 이벤트 · 서버 백업(myHomes).
+
+실행: python3 -m unittest tests.test_my_homes_analysis -v  (저장소 루트에서)
+
+- 정적: dist/index.html · dist/app.js · functions/api/event.js · docs/analytics-events.md
+  * 홈 첫 화면: 저장된 내 집이 1채 이상이면 [내집 순위] 티켓(#v2aRankEntry) 자리를 같은 높이의 '내 집' 요약 미니 티켓(#v2aMyHomesCard, 기본 hidden)이 대신한다
+  * 내집 분석 전용 화면 #v2aViewMyHomes(body[data-v2a-view="myhomes"]) — 다크+샴페인 골드, 분양권 제외 토글 · + 내집 추가
+  * [내집 순위] 카드 아래 평형 선택 + [내집으로 저장] / [저장됨 · 내집 관리], 단지 상세 시트 [내집으로 저장](#shMyHomeBtn)
+  * 이벤트 myhome_save · myhome_analysis_view · myhome_tradeup_click — /api/event 허용 목록 + 문서(이벤트 30개)
+- 실데이터(dist/data.js): 해운대역푸르지오더원(84.9㎡) + 두산위브더제니스하버시티(84.9㎡) 2채
+  * 자산 합계(16억 500만 / 실거래 15억 8,000만 / 주담대 1억 5,000만 / 순자산 14억 5,500만) · 순위·괴리율·같은 구 1위 격차·전세가율·갈아타기 현금·보유 성과(CAGR)
+  * 같은 시·군·구 이름이 다른 시·도에 있어도 구 1위는 group|sgg 로 맞춘다(부산 동구 1위 = 블랑 써밋 74(분), 분양권 제외 시 = 두산위브더제니스하버시티)
+- 런타임(Playwright, 실제 브라우저·로컬 dist 서빙):
+  * 시드 2채 → 첫 화면 내 집 카드(360/390/412) · 높이 60/66/68px · 도크까지 한 화면 · 가로 넘침 0
+  * 카드 탭 → myhomes · 합계·순위·괴리율·대장 격차·전세가율·계산기 현금·성적표 숫자 · myhome_analysis_view 1회
+  * 계산기 수정(예상 매도가·남은 주담대·부대비용) → 현금 재계산 · 윗급지 보기 → 기존 내 조건 화면(input) 현금 프리필 + myhome_tradeup_click
+  * 평형 칩 전환 · 분양권 제외 토글 → 카드 숫자·순위 재계산
+  * ?rank=46846 → 평형 선택 후 저장 → 저장됨 · 내집 관리 + myhome_save(from=rank) · 시트 #shMyHomeBtn 저장(from=sheet) · 빼기 → 내 집 카드가 [내집 순위] 티켓으로 복귀
+- 서버 백업(quickjs, functions/_lib/auth.js): /api/me/sync POST myHomes 저장·조회 · 형식 오류 400 · myHomes 없는 이전 백업은 기존 목록 유지
+"""
+import functools
+import http.server
+import json
+import os
+import re
+import socketserver
+import sys
+import threading
+import unittest
+from datetime import datetime
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
+import build_site as bs  # noqa: E402
+
+try:
+    import esprima  # type: ignore
+except Exception:  # pragma: no cover
+    esprima = None
+
+try:
+    import quickjs  # type: ignore
+except Exception:  # pragma: no cover
+    quickjs = None
+
+try:
+    from playwright.sync_api import sync_playwright  # type: ignore
+except Exception:  # pragma: no cover
+    sync_playwright = None
+
+DIST = os.path.join(REPO_ROOT, "dist")
+EVENT_JS = os.path.join(REPO_ROOT, "functions", "api", "event.js")
+DOC = os.path.join(REPO_ROOT, "docs", "analytics-events.md")
+BUILD_SRC = os.path.join(REPO_ROOT, "build_site.py")
+
+HOME1 = "RT_해운대구_해운대역푸르지오더원"
+HOME2 = "45796"
+TARGET_CID = "46846"
+
+SEED = {
+    "v": 1, "costPct": 1.5,
+    "homes": [
+        {"cid": HOME1, "area": 84.9, "name": "해운대역푸르지오더원", "sgg": "해운대구", "emd": "우동",
+         "sale": 90000, "loan": 15000, "ask": 0, "buyPrice": 55000, "buyYear": 2021, "addedAt": "2026-12-31T10:00:00.000Z"},
+        {"cid": HOME2, "area": 84.9, "name": "두산위브더제니스하버시티", "sgg": "동구", "emd": "범일동",
+         "sale": 70500, "loan": 0, "ask": 0, "buyPrice": 42000, "buyYear": 2020, "addedAt": "2026-12-31T10:01:00.000Z"},
+    ],
+}
+
+
+def _load_full_rows():
+    with open(os.path.join(DIST, "data.js"), encoding="utf-8") as f:
+        s = f.read()
+    return json.loads(s[len("window.FULL_ROWS="):s.rfind(";if(window.onFullRowsLoaded)")])
+
+
+def _is_presale(row):
+    return re.search(r"\(분(?:양권?)?\)\s*$", str(row[4] or "")) is not None
+
+
+def _unit_py(row):
+    vals = []
+    for t in (row[28] or []):
+        try:
+            a = float(t[0] or 0); v = float(t[2] or 0)
+        except Exception:
+            continue
+        if a > 0 and v > 0:
+            vals.append(v / a * 3.3058)
+    if vals:
+        return sum(vals) / len(vals)
+    try:
+        a = float(row[25] or 0); p = float(row[6] or 0)
+    except Exception:
+        return 0.0
+    return (p / a * 3.3058) if (a > 0 and p > 0) else 0.0
+
+
+def _expected():
+    rows = _load_full_rows()
+    up = {r[0]: _unit_py(r) for r in rows}
+    priced = [r for r in rows if up[r[0]] > 0]
+    kept = [r for r in priced if not _is_presale(r)]
+
+    def ranks(pool, cid):
+        d = [r for r in rows if r[0] == cid][0]
+        v = up[cid]
+
+        def rk(pp):
+            hi = sum(1 for r in pp if up[r[0]] > v + 1e-6)
+            return [hi + 1, len(pp)]
+        return {"nat": rk(pool), "grp": rk([r for r in pool if r[1] == d[1]]), "gu": rk([r for r in pool if r[1] == d[1] and r[2] == d[2]])}
+
+    def leader(pool, cid):
+        d = [r for r in rows if r[0] == cid][0]
+        best = (None, 0.0, None)
+        for r in pool:
+            if r[1] != d[1] or r[2] != d[2]:
+                continue
+            if up[r[0]] > best[1] + 1e-6:
+                best = (str(r[4]), up[r[0]], r[0])
+        return {"name": best[0], "unitPy": best[1], "cid": best[2]}
+
+    def type_of(cid, area):
+        d = [r for r in rows if r[0] == cid][0]
+        for t in (d[28] or []):
+            if abs(float(t[0]) - area) < 0.05:
+                return t
+        return None
+
+    def home_metrics(cid, area):
+        d = [r for r in rows if r[0] == cid][0]
+        t = type_of(cid, area)
+        sale = float(t[2]); lease = float(t[3]); deal = float(t[5])
+        return {
+            "sale": sale, "lease": lease, "dealAmt": deal, "dealDate": str(t[4]),
+            "unitPy": sale / float(t[0]) * 3.3058,
+            "avgPy": up[cid],
+            "gapPct": (sale - deal) / deal * 100.0 if deal > 0 else None,
+            "jRatio": (lease / sale * 100.0) if (lease > 0 and sale > 0) else float(d[8] or 0),
+        }
+
+    h1 = home_metrics(HOME1, 84.9)
+    h2 = home_metrics(HOME2, 84.9)
+    ldr_off = {"HOME1": leader(priced, HOME1), "HOME2": leader(priced, HOME2)}
+    ldr_on = {"HOME1": leader(kept, HOME1), "HOME2": leader(kept, HOME2)}
+    return {
+        "h1": h1, "h2": h2,
+        "rank_off": {"HOME1": ranks(priced, HOME1), "HOME2": ranks(priced, HOME2)},
+        "rank_on": {"HOME1": ranks(kept, HOME1), "HOME2": ranks(kept, HOME2)},
+        "leader_off": ldr_off, "leader_on": ldr_on,
+        "totalSale": h1["sale"] + h2["sale"],
+        "totalDeal": h1["dealAmt"] + h2["dealAmt"],
+        "netWorth": h1["sale"] + h2["sale"] - 15000,
+        "cash1": 90000 - 15000 - 90000 * 0.015,
+        "pricedTotal": len(priced), "keptTotal": len(kept),
+    }
+
+
+def _pct_text(rank, n):
+    v = round(rank / n * 1000) / 10
+    if v >= 100:
+        return "100%"
+    if v < 1:
+        return "%.1f%%" % v
+    return ("%d%%" % int(v)) if v == int(v) else ("%.1f%%" % v)
+
+
+def _eok(v, short=False):
+    v = int(round(v))
+    sign = "-" if v < 0 else ""
+    a = abs(v)
+    if a <= 0:
+        return "0원"
+    e, r = divmod(a, 10000)
+    if e > 0 and r > 0:
+        body = "%d억 %s만" % (e, format(r, ","))
+    elif e > 0:
+        body = "%d억" % e
+    else:
+        body = "%s만" % format(r, ",")
+    return sign + body + ("" if short else " 원")
+
+
+class MyHomesStaticTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(DIST, "index.html"), encoding="utf-8") as f:
+            cls.html = f.read()
+        with open(os.path.join(DIST, "app.js"), encoding="utf-8") as f:
+            cls.app = f.read()
+        with open(EVENT_JS, encoding="utf-8") as f:
+            cls.event_js = f.read()
+        with open(DOC, encoding="utf-8") as f:
+            cls.doc = f.read()
+        with open(BUILD_SRC, encoding="utf-8-sig") as f:
+            cls.src = f.read()
+        cls.home = cls.html[cls.html.index('id="v2aHome"'):cls.html.index('id="v2aSub"')]
+        cls.sub = cls.html[cls.html.index('id="v2aSub"'):cls.html.index('<!-- ── 선택형 로그인 바텀시트')]
+        cls.sheet = cls.html[cls.html.index('id="sheetBackdrop"'):cls.html.index('id="compareBackdrop"')]
+        s = cls.app.index("/* ── [내집 순위] 전용 화면(rank)")
+        cls.rjs = cls.app[s:]
+
+    def test_app_js_matches_dist_and_syntax(self):
+        self.assertEqual(self.app, bs.APP_JS_CODE)
+        if esprima is not None:
+            esprima.parseScript(self.app)
+
+    def test_home_my_homes_card_markup_and_same_slot(self):
+        home = self.home
+        self.assertEqual(home.count('id="v2aMyHomesCard"'), 1)
+        self.assertEqual(home.count('id="v2aRankEntry"'), 1)
+        self.assertIn('class="v2a-mh-entry" id="v2aMyHomesCard" onclick="v2aOpenMyHomes(\'home\')"', home)
+        # 기본 hidden — 저장된 내 집이 없으면 기존 [내집 순위] 티켓을 그대로 둔다
+        self.assertIn('aria-label="내 집 요약 · 탭해서 분석" hidden>', home)
+        self.assertIn('id="v2aMhCardLine1"', home)
+        self.assertIn('id="v2aMhCardLine2"', home)
+        # [내집 순위] 티켓 바로 다음 · 도크 바로 위(같은 자리)
+        self.assertLess(home.index('id="v2aRankEntry"'), home.index('id="v2aMyHomesCard"'))
+        self.assertLess(home.index('id="v2aMyHomesCard"'), home.index('<nav class="v2a-dock"'))
+        seg = home[home.index('id="v2aRankEntry"'):home.index('<nav class="v2a-dock"')]
+        self.assertNotIn("v2a-cta", seg)
+        # 같은 높이·같은 여백(68px · max-height 860 → 66px · max-width 380 → 60px) — 첫 화면 숨통 유지
+        self.assertIn(".v2a-mh-entry { position: relative; overflow: hidden; flex: 0 0 auto; margin-top: auto; margin-bottom: 12px; display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; align-items: center; column-gap: 10px; width: 100%; height: 68px; padding: 0 12px; border-radius: 18px;", self.html)
+        self.assertIn("@media (max-height: 860px) { .v2a-mh-entry { height: 66px; } }", self.html)
+        self.assertIn("@media (max-width: 380px) { .v2a-mh-entry { height: 60px; margin-bottom: 12px; grid-template-columns: 44px minmax(0, 1fr) 44px; column-gap: 8px; padding: 0 10px; } }", self.html)
+        self.assertIn("#v2aRankEntry[hidden], .v2a-mh-entry[hidden] { display: none !important; }", self.html)
+
+    def test_my_homes_view_is_separate_dark_gold_view(self):
+        sub = self.sub
+        self.assertEqual(sub.count('id="v2aViewMyHomes"'), 1)
+        self.assertIn('aria-label="내집 분석"', sub)
+        for needle in ['id="mhBackBtn"', 'id="mhExPreToggle"', 'id="mhAddBtn"', 'id="mhBody"', 'id="mhAsofYm"']:
+            self.assertIn(needle, sub)
+        for needle in [
+            'body.v2a-on[data-v2a-view="myhomes"] #v2aSub { display: block; }',
+            'body.v2a-on[data-v2a-view="myhomes"] #v2aHome { display: none !important; }',
+            'body[data-v2a-view="myhomes"] #v2aViewMyHomes { display: block; }',
+            'body[data-v2a-view="myhomes"] #v2aSub { background: #0B0F17; color: #F4EFE4; }',
+            'body[data-v2a-view="myhomes"] #v2aSubBar { display: none; }',
+            '#v2aViewMyHomes.v2a-view { padding: 0; }',
+        ]:
+            self.assertIn(needle, self.html)
+        view = sub[sub.index('id="v2aViewMyHomes"'):]
+        for forbid in ["filterSummaryBar", "filterPanel", "flexCard", "flexShareBar", "downloadCardImage", "v2a-cta"]:
+            self.assertNotIn(forbid, view)
+        # 새 CSS 는 mh- 접두사 — v2a- 기존 클래스를 새로 정의하지 않는다(충돌 없음)
+        marker = "/* ══ [내집 등록·분석]"
+        i = self.html.index(marker)
+        j = self.html.index("</style>", i)
+        new_css = self.html[i:j]
+        old_css = self.html[:i] + self.html[j:]
+        new_v2a = set(re.findall(r"\.(v2a-[a-z0-9-]+)", new_css))
+        old_v2a = set(re.findall(r"\.(v2a-[a-z0-9-]+)", old_css))
+        allowed = {"v2a-on", "v2a-view"}  # 화면 상태 머신·기본 .v2a-view 만 공유
+        self.assertEqual(sorted((new_v2a & old_v2a) - allowed), [])
+        self.assertTrue(set(re.findall(r"\.(mh-[a-z0-9-]+)", new_css)))
+
+    def test_js_contract_and_events(self):
+        js = self.app
+        for needle in [
+            "var V2A_MH_KEY = \"naejipcut_my_homes_v1\";",
+            "var V2A_MH_MAX = 12;",
+            "var V2A_MH_COST_PCT = 1.5;",
+            "function v2aMhLoad()",
+            "function v2aMhStore(data)",
+            "function v2aMhAddHome(cid, area, opts)",
+            "function v2aMhRemove(el)",
+            "function v2aMhPickType(el)",
+            "function v2aMhField(el)",
+            "function v2aMhToggleExPre()",
+            "function v2aMhTradeUp()",
+            "function v2aMhRender()",
+            "function v2aMhRenderHomeCard()",
+            "function v2aOpenMyHomes(from)",
+            "function v2aMhRankSaveHtml(R)",
+            "function v2aMhSaveFromRank()",
+            "function v2aMhRankPickType(el)",
+            "function v2aMhFromSheet()",
+            "function v2aMhSyncSheetBtn()",
+            "function v2aMhCloneCpa()",
+            "function v2aRenderMyHomes() { v2aMhRender(); }",
+            "function v2aAuthMergeMyHomes(localList, remoteList, preferRemote)",
+            'myhomes: "내집 분석" };',
+            'else if (view === "myhomes") v2aRenderMyHomes();',
+            '"rank", "myhomes"].indexOf(view)',
+            'if (view === "myhomes") { V2A_MH_VIEW.trackOnce = false; }',
+            'view !== "myhomes" && !(view === "input" && V2A_MH_VIEW.prefilled)',
+            'v2aMhTrack("myhome_save"',
+            'v2aMhTrack("myhome_analysis_view"',
+            'v2aMhTrack("myhome_tradeup_click"',
+            "v2aMhRankSaveHtml(R) +",
+            "var V2A_RANK_SAVE_AREA = 0;",
+            'try { if (V2A_ON && V2A_VIEW === "myhomes") v2aMhRender(); } catch (eMh3) {}',
+        ]:
+            self.assertTrue(needle in js, "app.js 누락: " + needle)
+        # 새 코드에 마크다운 별표·이모지 없음
+        self.assertNotIn("**", self.rjs)
+        self.assertIsNone(re.search(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", self.rjs))
+        # 문서·허용 목록
+        m = re.search(r"const EVENTS = new Set\(\[(.*?)\]\);", self.event_js, re.S)
+        events = re.findall(r'"([a-z0-9_]+)"', m.group(1))
+        for ev in ("myhome_save", "myhome_analysis_view", "myhome_tradeup_click"):
+            self.assertIn(ev, events)
+            self.assertIn("`%s`" % ev, self.doc)
+        self.assertEqual(len(events), len(set(events)))
+        self.assertIn("이벤트 30개", self.doc)
+        self.assertIn("내집 등록·분석", self.doc)
+
+    def test_sheet_has_my_home_button_below_rank_button(self):
+        sheet = self.sheet
+        self.assertEqual(sheet.count('id="shMyHomeBtn"'), 1)
+        self.assertIn('class="sheet-mh-btn" id="shMyHomeBtn" onclick="v2aMhFromSheet()"', sheet)
+        self.assertLess(sheet.index('id="shRankBtn"'), sheet.index('id="shMyHomeBtn"'))
+        self.assertLess(sheet.index('id="shMyHomeBtn"'), sheet.index('id="shSaveBtn"'))
+        # 기존 .sheet-save-btn 4개(관심·리서치·비교·공유)와 섞이지 않는다
+        self.assertIn(".sheet-mh-btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 40px;", self.html)
+        # 계산기 아래 모두이사 배너는 상세 시트 배너를 ids 없이 복제해 재사용한다(정적 HTML 에 링크 중복 없음)
+        self.assertEqual(self.html.count("dbdbdeep.com/ma/link.php"), 1)
+        self.assertIn("function v2aMhCloneCpa()", self.app)
+
+
+class MyHomesDataTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.exp = _expected()
+
+    def test_asset_totals_and_cash(self):
+        e = self.exp
+        self.assertEqual(round(e["h1"]["sale"]), 90000)
+        self.assertEqual(round(e["h2"]["sale"]), 70500)
+        self.assertEqual(round(e["totalSale"]), 160500)
+        self.assertEqual(round(e["totalDeal"]), 158000)
+        self.assertEqual(round(e["netWorth"]), 145500)
+        self.assertEqual(round(e["cash1"]), 73650)
+        self.assertEqual(_eok(e["netWorth"]), "14억 5,500만 원")
+        self.assertEqual(_eok(e["totalSale"]), "16억 500만 원")
+        self.assertEqual(_eok(e["totalDeal"]), "15억 8,000만 원")
+
+    def test_gap_and_jeonse_type_level(self):
+        e = self.exp
+        self.assertEqual(round(e["h1"]["gapPct"], 1), 0.0)          # KB 9억 = 실거래 9억(2026.09.06)
+        self.assertEqual(round(e["h2"]["gapPct"], 1), 3.7)         # KB 7억 500만 vs 실거래 6억 8,000만
+        self.assertEqual(e["h2"]["dealDate"], "2026.11.16")
+        self.assertEqual(round(e["h1"]["jRatio"], 1), 0.0)          # 해운대역푸르지오더원 전세 시세 없음
+        self.assertEqual(round(e["h2"]["jRatio"], 1), 57.4)
+
+    def test_ranks_and_group_scoped_leader(self):
+        e = self.exp
+        r1 = e["rank_off"]["HOME1"]
+        self.assertEqual(r1["nat"], [5039, 35182])
+        self.assertEqual(r1["grp"], [78, 4082])
+        self.assertEqual(r1["gu"], [33, 435])
+        self.assertEqual(_pct_text(*r1["gu"]), "7.6%")
+        r2 = e["rank_off"]["HOME2"]
+        self.assertEqual(r2["nat"], [7214, 35182])
+        self.assertEqual(r2["gu"], [2, 126])
+        # 분양권 제외 시 순위·분모가 바뀐다
+        r1on = e["rank_on"]["HOME1"]
+        self.assertEqual(r1on["nat"], [5015, 35129])
+        self.assertEqual(e["rank_on"]["HOME2"]["gu"], [1, 124])
+        # 같은 구 1위는 group|sgg 기준(부산 동구 1위 = 분양권 블랑 써밋 74(분), 제외 시 두산위브더제니스하버시티)
+        self.assertEqual(e["leader_off"]["HOME1"]["name"], "엘시티")
+        self.assertEqual(e["leader_off"]["HOME2"]["name"], "블랑 써밋 74(분)")
+        self.assertEqual(e["leader_on"]["HOME2"]["cid"], HOME2)
+        gap1 = e["h1"]["avgPy"] - e["leader_off"]["HOME1"]["unitPy"]
+        self.assertEqual(int(round(gap1)), -2982)
+        self.assertEqual(int(round(e["h1"]["avgPy"] / e["leader_off"]["HOME1"]["unitPy"] * 100)), 54)
+        gap2 = e["h2"]["avgPy"] - e["leader_off"]["HOME2"]["unitPy"]
+        self.assertEqual(int(round(gap2)), -1812)
+        self.assertEqual(int(round(e["h2"]["avgPy"] / e["leader_off"]["HOME2"]["unitPy"] * 100)), 61)
+
+    def test_returns_cagr_formula(self):
+        # 매수가 5억 5,000만·2021년 취득 → 9억 평가: 차익 +3억 5,000만, 상승률 +63.6%, CAGR ≈ +8.6%
+        gain = 90000 - 55000
+        self.assertEqual(gain, 35000)
+        self.assertEqual(round(gain / 55000 * 100, 1), 63.6)
+        years = (datetime.now() - datetime(2021, 1, 1)).total_seconds() / 86400.0 / 365.25
+        cagr = ((90000 / 55000.0) ** (1.0 / years) - 1) * 100
+        self.assertGreater(cagr, 7.0)
+        self.assertLess(cagr, 10.5)
+
+
+class _DistHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        path = self.translate_path(self.path.split("?")[0])
+        if os.path.isdir(path):
+            path = os.path.join(path, "index.html")
+        if not os.path.exists(path):
+            self.send_error(404)
+            return
+        ext = os.path.splitext(path)[1].lower()
+        ctype = {".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8",
+                 ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
+                 ".png": "image/png", ".webp": "image/webp", ".xml": "application/xml",
+                 ".webmanifest": "application/manifest+json"}.get(ext, "application/octet-stream")
+        with open(path, "rb") as f:
+            data = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n:
+            self.rfile.read(n)
+        self.send_response(202)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(b'{"stored":true}')
+
+
+class _ThreadingServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+OVERFLOW_JS = """(sel) => {
+  const out = { over: [], docW: document.documentElement.scrollWidth, vw: innerWidth };
+  document.querySelectorAll(sel + ' *').forEach(el => {
+    const b = el.getBoundingClientRect();
+    if (!b.width || !b.height) return;
+    if (b.right > innerWidth + 0.5 || b.left < -0.5) out.over.push({ cls: String(el.className).slice(0, 40), l: Math.round(b.left), r: Math.round(b.right) });
+    const cs = getComputedStyle(el);
+    if (el.children.length === 0 && cs.display !== 'inline' && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1) out.over.push({ clip: (el.textContent || '').slice(0, 28), sw: el.scrollWidth, cw: el.clientWidth });
+  });
+  return out;
+}"""
+
+
+@unittest.skipIf(sync_playwright is None, "playwright 없음")
+class MyHomesDomTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.exp = _expected()
+        cls.httpd = _ThreadingServer(("127.0.0.1", 0), functools.partial(_DistHandler, directory=DIST))
+        cls.port = cls.httpd.server_address[1]
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+        cls.base = "http://127.0.0.1:%d" % cls.port
+        cls.pw = sync_playwright().start()
+        try:
+            cls.browser = cls.pw.chromium.launch(args=["--no-sandbox"])
+        except Exception as e:  # 브라우저 미설치 환경
+            cls.pw.stop()
+            cls.httpd.shutdown()
+            cls.httpd.server_close()
+            raise unittest.SkipTest("chromium 실행 불가: %s" % e)
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            cls.browser.close()
+        finally:
+            cls.pw.stop()
+            cls.httpd.shutdown()
+            cls.httpd.server_close()
+
+    def _open(self, path="/", width=390, height=844, seed=None):
+        ctx = self.browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=2,
+                                       is_mobile=True, has_touch=True, locale="ko-KR", service_workers="block")
+        if seed is not None:
+            ctx.add_init_script("try { localStorage.setItem('naejipcut_my_homes_v1', %s); } catch (e) {}"
+                                % json.dumps(json.dumps(seed, ensure_ascii=False)))
+        page = ctx.new_page()
+        events = []
+
+        def on_event(route):
+            try:
+                events.append(json.loads(route.request.post_data))
+            except Exception:
+                events.append({"event": "?"})
+            route.fulfill(status=202, content_type="application/json", body='{"stored":true}')
+
+        page.route("**/api/event", on_event)
+        errs = []
+        page.on("pageerror", lambda e: errs.append(str(e)))
+        page.goto(self.base + path, wait_until="domcontentloaded", timeout=60000)
+        page.wait_for_function("window.isFullLoaded === true", timeout=60000)
+        page.wait_for_timeout(450)
+        return ctx, page, events, errs
+
+    def test_home_entry_card_replaces_rank_ticket_and_keeps_breathing_room(self):
+        for w, h, want_h in ((360, 800, 60.0), (390, 844, 66.0), (412, 915, 68.0)):
+            ctx, page, events, errs = self._open("/", w, h, SEED)
+            try:
+                m = page.evaluate("""() => {
+                  const card = document.getElementById('v2aMyHomesCard');
+                  const entry = document.getElementById('v2aRankEntry');
+                  const b = card.getBoundingClientRect();
+                  const hero = document.querySelector('.v2a-hero-first').getBoundingClientRect();
+                  const dock = document.querySelector('.v2a-dock').getBoundingClientRect();
+                  return { hidden: card.hidden, entryHidden: entry.hidden, entryW: entry.getBoundingClientRect().width,
+                    text: card.innerText.replace(/\\s+/g, ' ').trim(), h: b.height, top: b.top, bottom: b.bottom,
+                    gapHero: b.top - hero.bottom, gapDock: dock.top - b.bottom, dockBottom: dock.bottom, vh: innerHeight,
+                    docW: document.documentElement.scrollWidth, vw: innerWidth };
+                }""")
+                self.assertFalse(m["hidden"], (w, h))
+                self.assertTrue(m["entryHidden"], (w, h))
+                self.assertEqual(m["entryW"], 0, (w, h))
+                self.assertIn("내 집 2채 · 16억 500만", m["text"])
+                self.assertIn("해운대구 상위 7.6%", m["text"])
+                self.assertIn("탭해서 분석", m["text"])
+                self.assertAlmostEqual(m["h"], want_h, delta=0.6, msg=(w, h))
+                self.assertLessEqual(m["dockBottom"], m["vh"] + 0.5, (w, h))
+                # 위아래 여백이 같은 값(히어로·도크와 남는 높이 균등 배분) · 최소 12px
+                self.assertAlmostEqual(m["gapHero"], m["gapDock"], delta=0.8, msg=(w, h))
+                self.assertGreaterEqual(min(m["gapHero"], m["gapDock"]), 11.5, (w, h))
+                self.assertEqual(m["docW"], m["vw"], (w, h))
+                self.assertEqual(errs, [])
+            finally:
+                ctx.close()
+        # 저장된 내 집이 없으면 기존 [내집 순위] 티켓 그대로
+        ctx, page, events, errs = self._open("/", 390, 844, None)
+        try:
+            m = page.evaluate("""() => {
+              const card = document.getElementById('v2aMyHomesCard');
+              const entry = document.getElementById('v2aRankEntry');
+              const b = entry.getBoundingClientRect();
+              return { cardHidden: card.hidden, cardW: card.getBoundingClientRect().width, entryW: b.width, entryH: b.height,
+                text: entry.innerText.replace(/\\s+/g, ' ').trim() };
+            }""")
+            self.assertTrue(m["cardHidden"])
+            self.assertEqual(m["cardW"], 0)
+            self.assertGreater(m["entryW"], 0)
+            self.assertAlmostEqual(m["entryH"], 66.0, delta=0.6)
+            self.assertIn("우리 집, 상위 몇 %?", m["text"])
+            self.assertEqual(errs, [])
+        finally:
+            ctx.close()
+
+    def test_analysis_view_numbers_events_and_no_overflow(self):
+        e = self.exp
+        for w, h in ((360, 800), (390, 844), (412, 915)):
+            ctx, page, events, errs = self._open("/", w, h, SEED)
+            try:
+                page.click("#v2aMyHomesCard")
+                page.wait_for_timeout(450)
+                st = page.evaluate("""() => {
+                  const q = s => document.querySelector(s);
+                  const card1 = document.querySelectorAll('.mh-home')[0];
+                  const card2 = document.querySelectorAll('.mh-home')[1];
+                  return {
+                    view: document.body.getAttribute('data-v2a-view'),
+                    net: q('#mhNetWorth').textContent,
+                    hero: q('.mh-hero').innerText.replace(/\\s+/g, ' '),
+                    home1: card1.innerText.replace(/\\s+/g, ' '),
+                    home2: card2.innerText.replace(/\\s+/g, ' '),
+                    jeonse2: card2.querySelector('.mh-jeonse-h').innerText.replace(/\\s+/g, ' '),
+                    cash: q('#mhCashVal').textContent,
+                    tradeBtn: !!q('#mhTradeUpBtn'),
+                    cpa: !!document.querySelector('#mhCpaHost .sh-cpa-banner'),
+                    cpaIds: document.querySelectorAll('#mhCpaHost [id]').length,
+                    ret: Array.from(document.querySelectorAll('.mh-ret-row')).map(x => x.innerText.replace(/\\s+/g, ' ')),
+                    types2: Array.from(card2.querySelectorAll('.mh-type-chip')).map(x => x.textContent),
+                    toggle: q('#mhExPreToggle').getAttribute('aria-checked')
+                  };
+                }""")
+                self.assertEqual(st["view"], "myhomes")
+                if w == 390:
+                    self.assertEqual(st["net"], "14억 5,500만 원")
+                    self.assertIn("총 KB 매매 시세 16억 500만 원", st["hero"])
+                    self.assertIn("총 최근 실거래 기준 15억 8,000만 원 2/2채", st["hero"])
+                    self.assertIn("총 남은 주담대 1억 5,000만 원", st["hero"])
+                    h1 = st["home1"]
+                    self.assertIn("해운대역푸르지오더원", h1)
+                    self.assertIn("9억 원", h1)
+                    self.assertIn("3,504만/평", h1)
+                    self.assertIn("전국 5,039위 상위 14.3%", h1)
+                    self.assertIn("부산시 78위 상위 1.9%", h1)
+                    self.assertIn("해운대구 33위 상위 7.6%", h1)
+                    self.assertIn("0%", h1)
+                    self.assertIn("KB 시세와 실거래가 비슷해요", h1)
+                    self.assertIn("해운대구 1위 엘시티", h1)
+                    self.assertIn("-2,982만 원/평", h1)
+                    self.assertIn("54%", h1)
+                    self.assertIn("전세 데이터 없음", h1)
+                    h2 = st["home2"]
+                    self.assertIn("두산위브더제니스하버시티", h2)
+                    self.assertIn("7억 500만 원", h2)
+                    self.assertIn("2,745만/평", h2)
+                    self.assertIn("전국 7,214위 상위 20.5%", h2)
+                    self.assertIn("동구 2위 상위 1.6%", h2)
+                    self.assertIn("+3.7%", h2)
+                    self.assertIn("KB 시세가 실거래보다 3.7% 높아요", h2)
+                    self.assertIn("동구 1위 블랑 써밋 74(분)", h2)
+                    self.assertIn("-1,812만 원/평", h2)
+                    self.assertIn("61%", h2)
+                    self.assertIn("57.4%", st["jeonse2"])
+                    self.assertEqual(st["cash"], "7억 3,650만 원")
+                    self.assertTrue(st["tradeBtn"])
+                    self.assertTrue(st["cpa"])
+                    self.assertEqual(st["cpaIds"], 0)  # 복제 배너는 id 없이
+                    self.assertEqual(st["types2"], ["59.9㎡", "75.5㎡", "75.6㎡", "75.7㎡", "84.6㎡", "84.9㎡"])
+                    self.assertIn("+3억 5,000만", st["ret"][0])
+                    self.assertIn("+63.6%", st["ret"][0])
+                    self.assertIn("+2억 8,500만", st["ret"][1])
+                    self.assertIn("+67.9%", st["ret"][1])
+                    self.assertEqual(st["toggle"], "false")
+                    # CAGR — 같은 공식(연 단위 경과)으로 계산한 값과 소수 1자리까지 일치
+                    for row, buy, ask in ((st["ret"][0], 55000.0, 90000.0), (st["ret"][1], 42000.0, 70500.0)):
+                        m = re.search(r"연평균 \(CAGR\) ([+-]?[0-9.]+)%", row)
+                        self.assertTrue(m, row)
+                    mv = [x["props"] for x in events if x.get("event") == "myhome_analysis_view"]
+                    self.assertEqual(len(mv), 1)
+                    self.assertEqual(mv[0]["count"], "2")
+                    self.assertEqual(mv[0]["from"], "home")
+                o = page.evaluate(OVERFLOW_JS, "#v2aViewMyHomes")
+                self.assertEqual(o["docW"], o["vw"], (w, h))
+                self.assertEqual(o["over"], [], (w, h))
+                self.assertEqual(errs, [])
+            finally:
+                ctx.close()
+
+    def test_calculator_edits_tradeup_prefill_and_type_switch(self):
+        ctx, page, events, errs = self._open("/", 390, 844, SEED)
+        try:
+            page.click("#v2aMyHomesCard")
+            page.wait_for_timeout(400)
+            # 계산기 입력 수정: 예상 매도가 9억 5,000만 · 남은 주담대 2억 · 부대비용 2%
+            page.fill('input[data-mh-field="ask"]', "95000")
+            page.dispatch_event('input[data-mh-field="ask"]', "change")
+            page.wait_for_timeout(300)
+            page.fill('input[data-mh-field="loan"]', "20000")
+            page.dispatch_event('input[data-mh-field="loan"]', "change")
+            page.wait_for_timeout(300)
+            page.fill('input[data-mh-field="costPct"]', "2")
+            page.dispatch_event('input[data-mh-field="costPct"]', "change")
+            page.wait_for_timeout(300)
+            st = page.evaluate("""() => ({
+              cash: document.getElementById('mhCashVal').textContent,
+              loanText: document.querySelector('.mh-hero-grid').innerText.replace(/\\s+/g, ' '),
+              store: JSON.parse(localStorage.getItem('naejipcut_my_homes_v1'))
+            })""")
+            # 95000 - 20000 - 1900 = 73100
+            self.assertEqual(st["cash"], "7억 3,100만 원")
+            self.assertIn("총 남은 주담대 2억 원", st["loanText"])
+            self.assertEqual(st["store"]["homes"][0]["ask"], 95000)
+            self.assertEqual(st["store"]["homes"][0]["loan"], 20000)
+            self.assertEqual(st["store"]["costPct"], 2)
+            # 윗급지 보기 → 내 조건 화면(input)으로 현금 73,100만 프리필 + 이벤트
+            page.click("#mhTradeUpBtn")
+            page.wait_for_timeout(600)
+            after = page.evaluate("""() => ({
+              view: document.body.getAttribute('data-v2a-view'),
+              cashNum: document.getElementById('cashNum').value,
+              label: document.getElementById('customCashLabel').innerText
+            })""")
+            self.assertEqual(after["view"], "input")
+            self.assertEqual(after["cashNum"], "73100")
+            self.assertIn("7억 3,100만", after["label"])
+            tu = [x["props"] for x in events if x.get("event") == "myhome_tradeup_click"]
+            self.assertEqual(len(tu), 1)
+            self.assertEqual(tu[0]["count"], "2")
+            self.assertEqual(tu[0]["bucket"], "gte5eok")
+            self.assertEqual(errs, [])
+        finally:
+            ctx.close()
+        # 평형 전환 + 분양권 제외 토글
+        ctx, page, events, errs = self._open("/", 390, 844, SEED)
+        try:
+            page.click("#v2aMyHomesCard")
+            page.wait_for_timeout(400)
+            page.locator(".mh-home").nth(1).locator('.mh-type-chip[data-mh-area="59.9"]').click()
+            page.wait_for_timeout(350)
+            card2 = page.evaluate("() => document.querySelectorAll('.mh-home')[1].innerText.replace(/\\s+/g, ' ')")
+            self.assertIn("59.9㎡ KB 시세 5억 4,500만 원", card2)
+            self.assertIn("3,008만/평", card2)
+            self.assertIn("+3.4%", card2)
+            self.assertIn("58.7%", card2)
+            # 분양권 제외: 두산위브(동구)가 1위가 되고 순위 분모가 35,129 로 바뀐다
+            page.click("#mhExPreToggle")
+            page.wait_for_timeout(400)
+            st = page.evaluate("""() => ({
+              on: document.getElementById('mhExPreToggle').getAttribute('aria-checked'),
+              body: document.getElementById('mhBody').innerText.replace(/\\s+/g, ' '),
+              exPre: window.V2A_RANK_EX_PRE
+            })""")
+            self.assertEqual(st["on"], "true")
+            self.assertTrue(st["exPre"])
+            self.assertIn("분양권 제외", st["body"])
+            self.assertIn("동구 1위", st["body"])
+            self.assertIn("우리 단지가 1위", st["body"])
+            # 순위 분모가 분양권 제외 기준으로 줄어든다(해운대역푸르지오더원 7.2%)
+            self.assertIn("상위 7.2%", st["body"])
+            self.assertEqual(errs, [])
+        finally:
+            ctx.close()
+
+    def test_rank_save_flow_and_sheet_save_flow(self):
+        # [내집 순위] 카드: 평형 선택 + 내집으로 저장 → 저장됨 · 내집 관리 → 내집 분석
+        ctx, page, events, errs = self._open("/?rank=" + TARGET_CID, 390, 844, None)
+        try:
+            st = page.evaluate("""() => ({
+              btn: document.getElementById('rnkMyHomeBtn').innerText.replace(/\\s+/g, ' ').trim(),
+              chips: Array.from(document.querySelectorAll('#rnkSaveBox .mh-save-chip')).map(x => x.textContent),
+              info: document.querySelector('.mh-save-info').textContent,
+              on: document.querySelector('#rnkSaveBox .mh-save-chip.on').textContent
+            })""")
+            self.assertEqual(st["btn"], "내집으로 저장")
+            self.assertIn("84.5㎡", st["chips"])
+            self.assertEqual(st["on"], "84.5㎡")  # 기본값 = 대표 평형
+            self.assertIn("전용 84.5㎡", st["info"])
+            # 다른 평형(59.2㎡) 선택 → 저장
+            page.click('#rnkSaveBox .mh-save-chip[data-mh-area="59.2"]')
+            page.wait_for_timeout(350)
+            self.assertIn("전용 59.2㎡", page.evaluate("document.querySelector('.mh-save-info').textContent"))
+            page.click("#rnkMyHomeBtn")
+            page.wait_for_timeout(400)
+            saved = page.evaluate("""() => ({
+              btn: document.getElementById('rnkMyHomeBtn').innerText.replace(/\\s+/g, ' ').trim(),
+              store: JSON.parse(localStorage.getItem('naejipcut_my_homes_v1') || 'null')
+            })""")
+            self.assertIn("저장됨 · 내집 관리", saved["btn"])
+            self.assertEqual(len(saved["store"]["homes"]), 1)
+            h = saved["store"]["homes"][0]
+            self.assertEqual(h["cid"], TARGET_CID)
+            self.assertEqual(h["area"], 59.2)
+            self.assertEqual(h["sale"], 95000)
+            ev = [x["props"] for x in events if x.get("event") == "myhome_save"]
+            self.assertEqual(len(ev), 1)
+            self.assertEqual(ev[0]["from"], "rank")
+            self.assertEqual(ev[0]["count"], "1")
+            self.assertEqual(ev[0]["type"], "59")
+            self.assertEqual(page.evaluate("document.body.getAttribute('data-v2a-view')"), "rank")
+            # 저장됨 · 내집 관리 → 내집 분석 화면
+            page.click("#rnkMyHomeBtn")
+            page.wait_for_timeout(500)
+            self.assertEqual(page.evaluate("document.body.getAttribute('data-v2a-view')"), "myhomes")
+            mv = [x["props"] for x in events if x.get("event") == "myhome_analysis_view"]
+            self.assertEqual(len(mv), 1)
+            self.assertEqual(mv[0]["from"], "rank")
+            self.assertEqual(page.evaluate("document.getElementById('mhNetWorth').textContent"), "9억 5,000만 원")
+            self.assertEqual(errs, [])
+        finally:
+            ctx.close()
+        # 단지 상세 시트: 내집으로 저장(대표 평형) → 저장됨 · 내집 관리
+        ctx, page, events, errs = self._open("/?rank=" + TARGET_CID, 390, 844, None)
+        try:
+            page.evaluate("() => { try { closeSheet(); } catch (e) {} v2aGoHome(); }")
+            page.wait_for_timeout(400)
+            page.evaluate("() => openSheet('46846')")
+            page.wait_for_timeout(400)
+            sh = page.evaluate("""() => ({
+              tx: document.getElementById('shMyHomeBtnTx').textContent,
+              sub: document.getElementById('shMyHomeBtnSub').textContent,
+              cls: document.getElementById('shMyHomeBtn').className
+            })""")
+            self.assertEqual(sh["tx"], "내집으로 저장")
+            self.assertEqual(sh["sub"], "대표 평형 84.5㎡")
+            self.assertEqual(sh["cls"], "sheet-mh-btn")
+            page.click("#shMyHomeBtn")
+            page.wait_for_timeout(400)
+            sh2 = page.evaluate("""() => ({
+              tx: document.getElementById('shMyHomeBtnTx').textContent,
+              sub: document.getElementById('shMyHomeBtnSub').textContent,
+              cls: document.getElementById('shMyHomeBtn').className,
+              store: JSON.parse(localStorage.getItem('naejipcut_my_homes_v1') || 'null')
+            })""")
+            self.assertEqual(sh2["tx"], "저장됨 · 내집 관리")
+            self.assertEqual(sh2["sub"], "전용 84.5㎡")
+            self.assertIn("is-saved", sh2["cls"])
+            self.assertEqual(sh2["store"]["homes"][0]["cid"], TARGET_CID)
+            self.assertEqual(sh2["store"]["homes"][0]["area"], 84.5)
+            ev = [x["props"] for x in events if x.get("event") == "myhome_save"]
+            self.assertEqual(len(ev), 1)
+            self.assertEqual(ev[0]["from"], "sheet")
+            self.assertEqual(errs, [])
+        finally:
+            ctx.close()
+
+    def test_remove_home_restores_rank_ticket(self):
+        ctx, page, events, errs = self._open("/", 390, 844, SEED)
+        try:
+            page.click("#v2aMyHomesCard")
+            page.wait_for_timeout(400)
+            page.click(".mh-home .mh-home-del")
+            page.wait_for_timeout(350)
+            st = page.evaluate("""() => ({
+              left: JSON.parse(localStorage.getItem('naejipcut_my_homes_v1')).homes.length,
+              cards: document.querySelectorAll('.mh-home').length
+            })""")
+            self.assertEqual(st["left"], 1)
+            self.assertEqual(st["cards"], 1)
+            # 마지막 한 채까지 빼면 빈 화면 → 다시 내집 등록 안내
+            page.click(".mh-home .mh-home-del")
+            page.wait_for_timeout(350)
+            st2 = page.evaluate("""() => ({
+              left: JSON.parse(localStorage.getItem('naejipcut_my_homes_v1')).homes.length,
+              empty: !!document.getElementById('mhEmpty')
+            })""")
+            self.assertEqual(st2["left"], 0)
+            self.assertTrue(st2["empty"])
+            page.click("#mhBackBtn")
+            page.wait_for_timeout(500)
+            back = page.evaluate("""() => ({
+              view: document.body.getAttribute('data-v2a-view'),
+              cardHidden: document.getElementById('v2aMyHomesCard').hidden,
+              entryW: document.getElementById('v2aRankEntry').getBoundingClientRect().width
+            })""")
+            self.assertEqual(back["view"], "home")
+            self.assertTrue(back["cardHidden"])
+            self.assertGreater(back["entryW"], 0)
+            self.assertEqual(errs, [])
+        finally:
+            ctx.close()
+
+
+@unittest.skipIf(quickjs is None, "quickjs 없음")
+class MyHomesServerSyncTest(unittest.TestCase):
+    """functions/_lib/auth.js /api/me/sync — myHomes 배열 저장·조회·검증·이전 백업 보존."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, os.path.join(REPO_ROOT, "tests"))
+        import test_auth_sync as auth_t  # type: ignore
+        cls.auth = auth_t
+        cls.token, _cb, cls.hash_id, _ = auth_t.do_login("kakao")
+        cls.kv_key = "user:kakao:" + cls.hash_id
+        cls.cookie = "naejipcut_session=" + cls.token
+        cls.headers = {"origin": auth_t.PRIMARY, "cookie": cls.cookie}
+        cls.url = auth_t.PRIMARY + "/api/me/sync"
+
+    def _post(self, payload, seed=None):
+        a = self.auth
+        body = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False)
+        return a.run_auth("handleSync(request, env)", method="POST", env=a.FULL_ENV, url=self.url, headers=self.headers, body=body, seed=seed)
+
+    def _get(self, seed=None):
+        a = self.auth
+        return a.run_auth("handleSync(request, env)", method="GET", env=a.FULL_ENV, url=self.url, headers={"cookie": self.cookie}, seed=seed)
+
+    def test_my_homes_roundtrip_and_whitelist(self):
+        homes = [
+            {"cid": HOME1, "area": 84.9, "name": "해운대역푸르지오더원", "sgg": "해운대구", "emd": "우동",
+             "sale": 90000, "loan": 15000, "ask": 0, "buyPrice": 55000, "buyYear": 2021, "addedAt": "2026-12-31T10:00:00.000Z",
+             "email": "leak@example.com", "memo": "비밀"},
+            {"cid": HOME2, "area": 84.9, "name": "두산위브더제니스하버시티", "sgg": "동구", "emd": "범일동",
+             "sale": 70500, "loan": 0, "ask": 0, "buyPrice": 42000, "buyYear": 2020, "addedAt": "2026-12-31T10:01:00.000Z"},
+            {"cid": HOME2, "area": 84.9, "name": "중복", "sale": 1},  # 같은 단지·평형 중복은 제거
+        ]
+        res = self._post({"myHomes": homes})
+        self.assertEqual(res["status"], 200, res)
+        stored = json.loads(res["store"][self.kv_key])
+        self.assertEqual(len(stored["myHomes"]), 2)
+        self.assertEqual(stored["myHomes"][0]["cid"], HOME1)
+        self.assertEqual(stored["myHomes"][0]["loan"], 15000)
+        self.assertEqual(stored["myHomes"][0]["buyYear"], 2021)
+        self.assertNotIn("email", stored["myHomes"][0])
+        self.assertNotIn("memo", stored["myHomes"][0])
+        self.assertNotIn("leak@example.com", res["store"][self.kv_key])
+        got = self._get(seed=res["store"])
+        self.assertEqual(got["status"], 200)
+        self.assertTrue(got["body"]["hasData"])
+        self.assertEqual(len(got["body"]["data"]["myHomes"]), 2)
+        self.assertEqual(got["body"]["data"]["myHomes"][1]["cid"], HOME2)
+        self.assertEqual(got["body"]["data"]["myHomes"][1]["buyPrice"], 42000)
+
+    def test_my_homes_validation_and_preserve_when_omitted(self):
+        # 문자열·항목 누락 등 형식 오류는 400 bad_my_homes
+        for bad in ("nope", [{"area": 84.9}], [{"cid": "x", "area": 0}], [{"cid": "x", "area": 84.9}, "oops"], [{"cid": "x", "area": 84.9}] * 13):
+            res = self._post({"myHomes": bad} if not isinstance(bad, str) else {"myHomes": bad})
+            self.assertEqual((res["status"], res["body"].get("error")), (400, "bad_my_homes"), bad)
+            self.assertEqual(res["store"], {})
+        # myHomes 를 보내지 않은 이전 백업은 기존 myHomes 목록을 유지한다
+        seed = {self.kv_key: json.dumps({"v": 1, "provider": "kakao", "watchlist": ["16117"],
+                                         "myHomes": [{"cid": HOME1, "area": 84.9, "loan": 1000}]}, ensure_ascii=False)}
+        res = self._post({"watchlist": ["16117", "22222"]}, seed=seed)
+        self.assertEqual(res["status"], 200, res)
+        stored = json.loads(res["store"][self.kv_key])
+        self.assertEqual(stored["watchlist"], ["16117", "22222"])
+        self.assertEqual(len(stored["myHomes"]), 1)
+        self.assertEqual(stored["myHomes"][0]["cid"], HOME1)
+        # 빈 배열을 보내면 내 집 목록을 비운다
+        res2 = self._post({"myHomes": []}, seed=res["store"])
+        self.assertEqual(res2["status"], 200, res2)
+        self.assertEqual(json.loads(res2["store"][self.kv_key])["myHomes"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

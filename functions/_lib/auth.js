@@ -29,6 +29,7 @@ const SESSION_TTL_SEC = 90 * 86400;
 const STATE_TTL_SEC = 600;
 const MAX_SYNC_BYTES = 64 * 1024;
 const MAX_WATCHLIST = 200;
+const MAX_MY_HOMES = 12;
 const MAX_NICKNAME_CHARS = 7;
 const KAKAO_SCOPE = "profile_nickname,account_email";
 const GOOGLE_SCOPE = "openid email";
@@ -300,6 +301,68 @@ function earliestIso(a, b) {
   return va;
 }
 
+function cleanMyHomeText(v, max) {
+  return String(v == null ? "" : v).replace(/[<>"'`\u0000-\u001F]/g, "").trim().slice(0, max);
+}
+
+// 내집 등록·분석(내집 분석) 저장 목록 — 단지 cid·전용면적(평형)과 사용자가 넣은 선택 금액(남은 주담대·매수가·예상 매도가·취득연도).
+// 정해진 필드만 남기고, 형식이 깨진 항목이 하나라도 있으면 bad_my_homes 로 거절한다.
+function cleanMyHomes(list) {
+  const arr = Array.isArray(list) ? list : [];
+  const out = [];
+  const seen = {};
+  const num = (v, max) => { const n = Number(v); return isFinite(n) && n > 0 ? Math.min(Math.round(n), max) : 0; };
+  for (let i = 0; i < arr.length && out.length < MAX_MY_HOMES; i++) {
+    const h = arr[i];
+    if (!h || typeof h !== "object" || Array.isArray(h)) return null;
+    const cid = cleanMyHomeText(h.cid, 90);
+    const area = Number(h.area);
+    if (!cid || !isFinite(area) || area <= 0 || area > 1000) return null;
+    const key = cid + "|" + (Math.round(area * 10) / 10).toFixed(1);
+    if (seen[key]) continue;
+    seen[key] = 1;
+    let buyYear = num(h.buyYear, 2100);
+    if (buyYear > 0 && (buyYear < 1980 || buyYear > 2100)) buyYear = 0;
+    out.push({
+      cid,
+      area: Math.round(area * 10) / 10,
+      name: cleanMyHomeText(h.name, 80),
+      sgg: cleanMyHomeText(h.sgg, 40),
+      emd: cleanMyHomeText(h.emd, 40),
+      sale: num(h.sale, 1000000000),
+      loan: num(h.loan, 1000000000),
+      ask: num(h.ask, 1000000000),
+      buyPrice: num(h.buyPrice, 1000000000),
+      buyYear,
+      addedAt: cleanMyHomeText(h.addedAt, 40),
+    });
+  }
+  return out;
+}
+
+function mergeMyHomes(winList, loseList) {
+  const w = Array.isArray(winList) ? winList : [];
+  const l = Array.isArray(loseList) ? loseList : [];
+  const out = [];
+  const seen = {};
+  const pushAll = (arr) => {
+    for (let i = 0; i < arr.length && out.length < MAX_MY_HOMES; i++) {
+      const h = arr[i];
+      if (!h || typeof h !== "object" || Array.isArray(h)) continue;
+      const cid = String(h.cid == null ? "" : h.cid);
+      const area = Number(h.area) || 0;
+      if (!cid || !(area > 0)) continue;
+      const key = cid + "|" + (Math.round(area * 10) / 10).toFixed(1);
+      if (seen[key]) continue;
+      seen[key] = 1;
+      out.push(h);
+    }
+  };
+  pushAll(w);
+  pushAll(l);
+  return out;
+}
+
 function mergeUserRecords(winRec, loseRec) {
   const w = winRec && typeof winRec === "object" && !Array.isArray(winRec) ? winRec : {};
   const l = loseRec && typeof loseRec === "object" && !Array.isArray(loseRec) ? loseRec : {};
@@ -315,6 +378,7 @@ function mergeUserRecords(winRec, loseRec) {
   out.savedSnapshot = hasNonEmptyValue(w.savedSnapshot) ? w.savedSnapshot : hasNonEmptyValue(l.savedSnapshot) ? l.savedSnapshot : null;
   out.watchlist = cleanWatchlistValues([].concat(Array.isArray(w.watchlist) ? w.watchlist : [], Array.isArray(l.watchlist) ? l.watchlist : []));
   out.imjang = mergeImjangRecords(w.imjang, l.imjang);
+  out.myHomes = mergeMyHomes(w.myHomes, l.myHomes);
   out.createdAt = earliestIso(w.createdAt, l.createdAt);
   return out;
 }
@@ -328,6 +392,7 @@ function recordRichness(rec) {
   if (hasNonEmptyValue(rec.savedSnapshot)) score += 3;
   if (Array.isArray(rec.watchlist)) score += Math.min(rec.watchlist.length, 100) * 2;
   if (hasNonEmptyValue(rec.imjang)) score += 2 + Object.keys(rec.imjang).length * 2;
+  if (Array.isArray(rec.myHomes)) score += Math.min(rec.myHomes.length, 10) * 2;
   return score;
 }
 
@@ -1110,7 +1175,7 @@ export async function handleDeleteAccount(request, env) {
 
 function sanitizeSyncPayload(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return { error: "bad_json" };
-  const out = { condition: null, savedSnapshot: null, watchlist: [], imjang: null };
+  const out = { condition: null, savedSnapshot: null, watchlist: [], imjang: null, myHomes: null };
   if (body.condition !== undefined && body.condition !== null) {
     if (typeof body.condition !== "object" || Array.isArray(body.condition)) return { error: "bad_condition" };
     out.condition = body.condition;
@@ -1141,6 +1206,12 @@ function sanitizeSyncPayload(body) {
   if (body.imjang !== undefined && body.imjang !== null) {
     if (typeof body.imjang !== "object" || Array.isArray(body.imjang)) return { error: "bad_imjang" };
     out.imjang = body.imjang;
+  }
+  if (body.myHomes !== undefined && body.myHomes !== null) {
+    if (!Array.isArray(body.myHomes) || body.myHomes.length > MAX_MY_HOMES) return { error: "bad_my_homes" };
+    const homes = cleanMyHomes(body.myHomes);
+    if (!homes) return { error: "bad_my_homes" };
+    out.myHomes = homes;
   }
   return { data: out };
 }
@@ -1175,7 +1246,7 @@ export async function handleSync(request, env) {
       return jsonResponse({ ok: true, hasData: false, data: null, updatedAt: null }, 200);
     }
     const res = sanitizeSyncPayload(rec);
-    const data = res.data || { condition: null, savedSnapshot: null, watchlist: [], imjang: null };
+    const data = res.data || { condition: null, savedSnapshot: null, watchlist: [], imjang: null, myHomes: null };
     const customNickname = customNicknameFromRecord(rec);
     const oauthNickname = oauthNicknameFor(rec, sess);
     return jsonResponse(
@@ -1217,6 +1288,9 @@ export async function handleSync(request, env) {
   let emailHash = await recordEmailHash(prevRec);
   if (!emailHash && typeof sess.e === "string" && EMAIL_HASH_RE.test(sess.e)) emailHash = sess.e;
   const nowIso = new Date().toISOString();
+  // myHomes 를 보내지 않은 이전 클라이언트의 백업이 기존 내집 목록을 지우지 않도록: 본문에 있으면 그 값, 없으면 기존 레코드 유지
+  const hasMyHomesBody = !!(body && typeof body === "object" && !Array.isArray(body) && Object.prototype.hasOwnProperty.call(body, "myHomes"));
+  const prevMyHomes = (prevRec && Array.isArray(prevRec.myHomes) && cleanMyHomes(prevRec.myHomes)) || [];
   const record = {
     v: 1,
     provider: ctx.provider,
@@ -1227,6 +1301,7 @@ export async function handleSync(request, env) {
     savedSnapshot: parsed.data.savedSnapshot,
     watchlist: parsed.data.watchlist,
     imjang: parsed.data.imjang,
+    myHomes: hasMyHomesBody ? (parsed.data.myHomes || []) : prevMyHomes,
   };
   if (emailHash) {
     record.emailHash = emailHash;
