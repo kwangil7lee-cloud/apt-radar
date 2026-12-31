@@ -170,7 +170,10 @@ class V2AStaticMarkupTest(unittest.TestCase):
         self.assertIn('<span class="v2a-dd" id="v2aBargain">급매 -</span>', sec)
         self.assertIn('id="v2aNote"', sec)
         self.assertIn('id="v2aCtaReturn" onclick="v2aOpenResults(\'list\')">내 판정·가능 단지 자세히 보기', sec)
-        self.assertIn('<div class="v2a-cta-sub">관심 조건 변경은 하단 <b>내 정보</b>에서</div>', sec)
+        # 하단 도크 '내 정보 수정'과 중복되는 안내 줄은 두지 않는다(첫 방문 히어로의 '무료·로그인 없음'만 남는다)
+        ret_hero = sec[sec.index('class="v2a-hero v2a-hero-return"'):sec.index('id="v2aRankEntry"')]
+        self.assertNotIn("v2a-cta-sub", ret_hero)
+        self.assertNotIn("관심 조건 변경은 하단", sec)
         # 하단 보조 줄(43행): 관심 단지 · 임장 체크 · 건의하기 — 처음 방문·재방문 같은 3개 (단지 수는 살 수 있는 집·검색·건의하기에 동적 노출)
         self.assertIn('<div class="v2a-l1 v2a-foot-first">', sec)
         self.assertIn('<div class="v2a-l1 v2a-foot-return">', sec)
@@ -244,8 +247,9 @@ class V2AStaticMarkupTest(unittest.TestCase):
         i_boot_call = boot.index("try { v2aHomeBoot(); } catch (e) {}")
         i_render = boot.index("  renderAll();\n}")
         self.assertLess(i_boot_call, i_render)  # 첫 renderAll 보다 먼저 켜서 주소창이 기본 조건으로 덮이지 않는다
-        # saveFilterState 가드
-        self.assertIn('if (typeof v2aHomeActive === "function" && v2aHomeActive()) return;', app)
+        # saveFilterState 가드 (평형대 areaB를 남기고 홈이 떠 있는 동안 기본 조건으로 덮지 않는다)
+        self.assertIn('if (typeof v2aHomeActive === "function" && v2aHomeActive()) {', app)
+        self.assertIn('saveV2aAreaBands((typeof curAreaB !== "undefined" && curAreaB) ? curAreaB.slice() : []);', app)
 
 
 class V2ABuildTimeTest(unittest.TestCase):

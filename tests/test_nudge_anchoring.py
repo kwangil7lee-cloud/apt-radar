@@ -253,11 +253,11 @@ class NudgeStaticMarkupTest(unittest.TestCase):
     def test_anchor_css_and_js_contract(self):
         html = self.index
         for needle in [
-            ".v2a-anchor { margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, .09); }",
+            ".v2a-anchor { margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(255, 255, 255, .09); }",
             ".v2a-arow { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }",
             ".v2a-av-bank { font-size: 14px; color: #B4C2D6; }",
             ".v2a-av-safe { font-size: 18px; color: #EAFBF2; }",
-            ".v2a-abar { position: relative; margin-top: 4px; height: 5px; border-radius: 999px; background: rgba(255, 255, 255, .13); overflow: hidden; }",
+            ".v2a-abar { position: relative; margin-top: 3px; height: 5px; border-radius: 999px; background: rgba(255, 255, 255, .13); overflow: hidden; }",
         ]:
             self.assertTrue(needle in html, needle)
         for needle in [

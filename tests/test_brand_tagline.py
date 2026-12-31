@@ -92,9 +92,11 @@ class BrandTaglineStaticTest(unittest.TestCase):
         self.assertEqual(self.index.count('class="v2a-tagline"'), 2)  # 히어로 두 벌에 정확히 하나씩
         self.assertEqual(self.index.count('id="v2aTagline"'), 1)      # id 중복 없음
         self.assertEqual(self.index.count('class="v2a-tagline-gold"'), 2)  # 골드 span 도 두 벌에 정확히 하나씩
+        # 첫 방문 히어로: CTA 보조 줄(무료·로그인 없음) 다음 — 재방문 히어로: 안내 줄 없이 CTA 다음, 둘 다 히어로 카드 맨 아래
+        self.assertLess(self.hero_first.index('class="v2a-cta-sub"'), self.hero_first.index(tag_first))
+        self.assertNotIn("v2a-cta-sub", self.hero_return)   # 하단 도크 '내 정보 수정'과 중복되는 안내 줄은 두지 않는다
+        self.assertLess(self.hero_return.index('id="v2aCtaReturn"'), self.hero_return.index(tag_return))
         for hero, tag in ((self.hero_first, tag_first), (self.hero_return, tag_return)):
-            # CTA 보조 줄 다음, 히어로 카드 맨 아래
-            self.assertLess(hero.index('class="v2a-cta-sub"'), hero.index(tag))
             self.assertLess(hero.index(tag), hero.rindex("</section>"))
             self.assertEqual(hero.count('class="v2a-tagline"'), 1)
             # 앞구절은 그대로 텍스트, 뒷구절만 샴페인 골드 span — 다른 강조 태그·이모지 없음
@@ -136,7 +138,7 @@ class BrandTaglineStaticTest(unittest.TestCase):
         for forbidden in ("border", "background", "box-shadow", "outline", "padding", "linear-gradient"):
             self.assertNotIn(forbidden, rule, forbidden)
         # 모바일(≤380)에서 폭을 조금 더 절약하고 11.5px 유지
-        self.assertIn(".v2a-tagline { margin-top: 4px; font-size: 11.5px; }", self.index)
+        self.assertIn(".v2a-tagline { margin-top: 3px; font-size: 11.5px; }", self.index)
         # 뒷구절 샴페인 골드 포인트 — 히어로 강조색(.v2a-hl em)과 같은 CSS 변수 --v2a-gold 를 그대로 재사용(색 대칭)
         self.assertEqual(bs.BRAND_TAGLINE_GOLD_HEX, GOLD_HEX)
         self.assertIn("#v2aHome { --v2a-gold: " + GOLD_HEX + "; }", self.index)
@@ -409,6 +411,7 @@ MEASURE_JS = """() => {
     banner: banner ? { display: getComputedStyle(banner).display, h: banner.getBoundingClientRect().height,
                        top: banner.getBoundingClientRect().top, bottom: banner.getBoundingClientRect().bottom } : null,
     ctaSub: rect(hero && hero.querySelector('.v2a-cta-sub')),
+    cta: rect(hero && hero.querySelector('.v2a-cta')),
     hero: rect(hero),
     dock: dock ? { top: dock.getBoundingClientRect().top, bottom: dock.getBoundingClientRect().bottom } : null,
     links: links ? { top: links.getBoundingClientRect().top, bottom: links.getBoundingClientRect().bottom } : null,
@@ -489,8 +492,12 @@ class BrandTaglineRenderTest(unittest.TestCase):
                 self.assertEqual(m["tag"]["borderTopStyle"], "none", label)
                 self.assertEqual(m["tag"]["bg"], "rgba(0, 0, 0, 0)", label)
                 self.assertEqual(m["tag"]["shadow"], "none", label)
-                # CTA 보조 줄 아래·히어로 카드 안쪽에 여백을 두고 들어간다
-                self.assertGreater(m["tag"]["top"], m["ctaSub"]["bottom"], label)
+                # CTA(첫 방문은 보조 줄) 아래·히어로 카드 안쪽에 여백을 두고 들어간다 — 재방문 히어로는 보조 줄 없이 CTA 바로 아래
+                if m["returning"]:
+                    self.assertIsNone(m["ctaSub"], label)
+                    self.assertGreater(m["tag"]["top"], m["cta"]["bottom"], label)
+                else:
+                    self.assertGreater(m["tag"]["top"], m["ctaSub"]["bottom"], label)
                 self.assertLessEqual(m["tag"]["bottom"], m["hero"]["bottom"], label)
                 self.assertLessEqual(m["tag"]["left"], m["tag"]["right"], label)
                 self.assertGreaterEqual(m["tag"]["left"], m["hero"]["left"], label)
