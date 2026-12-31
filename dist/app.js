@@ -6623,6 +6623,13 @@ function v2aPrepareInput() {
   var host = document.getElementById("v2aInputHost");
   var panel = document.getElementById("filterPanel");
   if (host && panel) v2aRelocate(panel, host);
+  /* 내집 분석 04 [윗급지 보기]로 들어온 경우에만 상단에 'N채 매도 전제 · 주택 수 · 현금' 안내 1줄 */
+  var notice = document.getElementById("v2aInputNotice");
+  if (notice) {
+    var msg = (V2A_MH_VIEW && V2A_MH_VIEW.prefilled) ? String(V2A_MH_VIEW.prefillNote || "") : "";
+    notice.textContent = msg;
+    notice.hidden = !msg;
+  }
   try { if (typeof renderAreaFilterUI === "function") renderAreaFilterUI(); } catch (eArea) {}
   try { if (typeof setFilterCollapsed === "function") setFilterCollapsed(false); } catch (e) {}
   try { if (typeof pristineLanding !== "undefined") pristineLanding = false; } catch (e) {}
@@ -8725,7 +8732,7 @@ var V2A_MH_MAX = 12;
 var V2A_MH_COST_PCT = 1.5;
 var V2A_MH_ALL_KEY = "__all__";
 var V2A_MH_PY_M2 = 3.3058;
-var V2A_MH_VIEW = { from: "home", calcKey: "", trackOnce: false, prefilled: false };
+var V2A_MH_VIEW = { from: "home", calcKey: "", oneKey: "", trackOnce: false, prefilled: false, prefillNote: "" };
 var __v2aMhLeaders = { rowsRef: null, exPre: null, map: null };
 var V2A_RANK_SAVE_AREA = 0;
 var V2A_RANK_SAVE_CID = "";
@@ -8955,7 +8962,7 @@ function v2aMhComputeAll(list, data) {
   for (var i = 0; i < list.length; i++) {
     totalAsk += list[i].ask;
     totalLoan += list[i].loan;
-    parts.push({ name: list[i].name, ask: list[i].ask });
+    parts.push({ name: list[i].name, ask: list[i].ask, loan: list[i].loan, key: list[i].key, area: list[i].area });
   }
   var costPct = data.costPct;
   var cost = totalAsk * costPct / 100;
@@ -8970,11 +8977,6 @@ function v2aMhCalcPick(list, data) {
     return { mode: "all", key: V2A_MH_ALL_KEY, all: v2aMhComputeAll(list, data) };
   }
   return { mode: "one", key: list[0].key, c: list[0] };
-}
-function v2aMhCombineSummaryText(all) {
-  var seg = [];
-  for (var i = 0; i < all.parts.length; i++) seg.push(all.parts[i].name + " " + v2aMhEok(all.parts[i].ask, true));
-  return seg.join(" + ") + " · 주담대 " + v2aMhEok(all.loan, true) + " · 부대비용 " + v2aMhEok(all.cost, true);
 }
 
 /* ── 첫 화면: 저장된 내 집이 1채 이상이면 [내집 순위] 티켓 자리를 '내 집' 요약 미니 티켓으로 바꾼다 ── */
@@ -9096,10 +9098,52 @@ function v2aMhPickType(el) {
   try { v2aMhAutoPush(); } catch (e2) {}
 }
 function v2aMhSelectCalc(el) {
-  var key = el ? (el.getAttribute("data-mh-key") || "") : "";
-  if (!key) return;
+  if (!el) return;
+  var key = el.getAttribute("data-mh-key") || el.value || "";
+  if (!key || key === V2A_MH_ALL_KEY) return;
   V2A_MH_VIEW.calcKey = key;
+  V2A_MH_VIEW.oneKey = key;
   v2aMhRender();
+}
+/* 04 상단 2등분 탭 — 전체 합산(__all__) ↔ 집별 계산(1채 선택) */
+function v2aMhSelectTab(el) {
+  var tab = el ? (el.getAttribute("data-mh-tab") || "") : "";
+  if (tab === "all") {
+    if (V2A_MH_VIEW.calcKey === V2A_MH_ALL_KEY) return;
+    V2A_MH_VIEW.calcKey = V2A_MH_ALL_KEY;
+    v2aMhRender();
+    return;
+  }
+  if (tab !== "one") return;
+  var data = v2aMhLoad();
+  if (!data.homes.length) return;
+  var key = V2A_MH_VIEW.calcKey || "";
+  var valid = false;
+  var i;
+  for (i = 0; i < data.homes.length; i++) {
+    if (v2aMhKeyOf(data.homes[i].cid, data.homes[i].area) === key) { valid = true; break; }
+  }
+  if (!valid) {
+    var pick = V2A_MH_VIEW.oneKey || "";
+    for (i = 0; i < data.homes.length; i++) {
+      if (v2aMhKeyOf(data.homes[i].cid, data.homes[i].area) === pick) { valid = true; break; }
+    }
+    if (valid) key = pick;
+  }
+  if (!valid) key = v2aMhKeyOf(data.homes[0].cid, data.homes[0].area);
+  if (V2A_MH_VIEW.calcKey === key) return;
+  V2A_MH_VIEW.calcKey = key;
+  V2A_MH_VIEW.oneKey = key;
+  v2aMhRender();
+}
+/* 매도 전제 주택 수 — 앱 주택 수 옵션은 data-h 1(무주택·1주택)~4(4주택+) 네 단계라
+   무주택과 1주택은 같은 1에 매핑하고, 남은 집 수가 2채 이상이면 그 수(최대 4)로 맞춘다. */
+function v2aMhSoldState(total, isAll) {
+  var sold = isAll ? total : 1;
+  var rem = Math.max(0, total - sold);
+  var houses = rem <= 1 ? 1 : Math.min(4, rem);
+  var label = rem <= 0 ? "무주택" : (rem === 1 ? "1주택" : (rem >= 4 ? "4주택+" : rem + "주택"));
+  return { sold: sold, rem: rem, houses: houses, label: label };
 }
 /* 입력값을 저장 데이터에 반영(화이트리스트 필드만) — v2aMhField(자동 저장)와 v2aMhSaveAll([저장하기])이 같이 쓴다 */
 function v2aMhApplyField(data, key, field, value) {
@@ -9175,13 +9219,19 @@ function v2aMhTradeUp() {
   var list = [];
   for (var i = 0; i < data.homes.length; i++) list.push(v2aMhComputeHome(data.homes[i], data, leaders));
   var pk = v2aMhCalcPick(list, data);
-  var cash = Math.max(0, Math.round(pk.mode === "all" ? pk.all.cash : pk.c.cash));
+  var isAll = pk.mode === "all";
+  var cash = Math.max(0, Math.round(isAll ? pk.all.cash : pk.c.cash));
+  /* 매도 전제: 전체 합산은 N채 모두 매도 → 무주택, 집별 계산은 1채만 매도 → 남은 집 수만큼 주택 수 */
+  var st = v2aMhSoldState(data.homes.length, isAll);
   var cond = null;
   try { cond = currentCond(); } catch (e0) { cond = null; }
-  if (!cond) cond = { mode: "LIVE", reg: "ALL", sggs: [], cash: cash, houses: 1, first: 0, inc: 6000, goal: "MAX", hh300: true, net: 0 };
+  if (!cond) cond = { mode: "LIVE", reg: "ALL", sggs: [], cash: cash, houses: st.houses, first: 0, inc: 6000, goal: "MAX", hh300: true, net: 0 };
   cond.cash = cash;
+  cond.houses = st.houses;
+  if (st.rem >= 1) cond.first = 0; // 생애최초는 무주택 구입 기준 — 남는 집이 있으면 생애최초를 풀어야 주택 수가 반영된다
   try { applyCondToCurrent(cond); } catch (e1) {}
   v2aMhTrack("myhome_tradeup_click", { count: String(data.homes.length), bucket: v2aMhBucket(cash), from: V2A_MH_VIEW.from || "home" });
+  V2A_MH_VIEW.prefillNote = st.sold + "채 매도 전제 · " + st.label + " · 현금 " + v2aMhEok(cash) + "으로 채웠어요";
   V2A_MH_VIEW.prefilled = true;
   try { v2aOpenView("input"); } catch (e2) {}
   V2A_MH_VIEW.prefilled = false;
@@ -9284,22 +9334,34 @@ function v2aMhHomeHtml(c) {
 function v2aMhCalcHtml(list, data) {
   var esc = v2aEsc;
   var pk = v2aMhCalcPick(list, data);
+  var multi = list.length > 1;
   var isAll = pk.mode === "all";
   var c = isAll ? null : pk.c;
   if (list.length === 1) V2A_MH_VIEW.calcKey = list[0].key;
+  var st = v2aMhSoldState(list.length, isAll);
   var out = [];
   out.push('<section class="mh-sec mh-calc" aria-label="갈아타기 실가용 현금 계산기">');
   out.push('<div class="mh-sec-t"><span class="mh-num">04</span>갈아타기 실가용 현금</div>');
-  if (list.length > 1) {
-    var sel = ['<button type="button" class="mh-sel-chip mh-sel-all' + (isAll ? " on" : "") + '" data-mh-key="' + V2A_MH_ALL_KEY + '" aria-pressed="' + (isAll ? "true" : "false") + '" onclick="v2aMhSelectCalc(this)">전체 합산 (' + list.length + '채)</button>'];
-    for (var i = 0; i < list.length; i++) {
-      var on = !isAll && list[i].key === pk.key;
-      sel.push('<button type="button" class="mh-sel-chip' + (on ? " on" : "") + '" data-mh-key="' + esc(list[i].key) + '" aria-pressed="' + (on ? "true" : "false") + '" onclick="v2aMhSelectCalc(this)">' + esc(list[i].name) + '</button>');
-    }
-    out.push('<div class="mh-calc-sel" role="group" aria-label="계산할 내 집 선택">' + sel.join("") + '</div>');
+  if (multi) {
+    out.push('<div class="mh-tabs" role="tablist" aria-label="갈아타기 계산 방식">');
+    out.push('<button type="button" role="tab" class="mh-tab' + (isAll ? " on" : "") + '" id="mhTabAll" data-mh-tab="all" aria-selected="' + (isAll ? "true" : "false") + '" aria-controls="mhCalcPane" onclick="v2aMhSelectTab(this)">전체 합산 (' + list.length + '채)</button>');
+    out.push('<button type="button" role="tab" class="mh-tab' + (!isAll ? " on" : "") + '" id="mhTabOne" data-mh-tab="one" aria-selected="' + (!isAll ? "true" : "false") + '" aria-controls="mhCalcPane" onclick="v2aMhSelectTab(this)">집별 계산</button>');
+    out.push('</div>');
   }
+  out.push('<div class="mh-pane" id="mhCalcPane"' + (multi ? (' role="tabpanel" aria-labelledby="' + (isAll ? "mhTabAll" : "mhTabOne") + '"') : '') + '>');
   if (isAll) {
-    out.push('<div class="mh-calc-home mh-calc-sum" data-mh-sum="all">' + esc(v2aMhCombineSummaryText(pk.all)) + '</div>');
+    out.push('<ul class="mh-sumlist" aria-label="집별 합산 내역">');
+    for (var i = 0; i < pk.all.parts.length; i++) {
+      var pt = pk.all.parts[i];
+      out.push('<li class="mh-sumrow" data-mh-sumrow="' + i + '"><span class="mh-sumrow-l"><span class="mh-sumrow-n">' + esc(pt.name) + '</span>' + (pt.loan > 0 ? '<i class="mh-sumrow-sub">주담대 ' + esc(v2aMhEok(pt.loan, true)) + '</i>' : '') + '</span><b class="mh-sumrow-v">' + esc(v2aMhEok(pt.ask, true)) + '</b></li>');
+    }
+    out.push('</ul>');
+  } else if (multi) {
+    out.push('<label class="mh-pick" for="mhPickSel"><span>계산할 집 <i>' + list.length + '채 중 1채</i></span><div class="mh-pick-wrap"><select class="mh-pick-sel" id="mhPickSel" onchange="v2aMhSelectCalc(this)" aria-label="계산할 집">');
+    for (i = 0; i < list.length; i++) {
+      out.push('<option value="' + esc(list[i].key) + '"' + (list[i].key === pk.key ? ' selected' : '') + '>' + esc(list[i].name + ' · 전용 ' + v2aMhAreaLabel(list[i].area)) + '</option>');
+    }
+    out.push('</select><span class="mh-pick-arrow" aria-hidden="true">▾</span></div></label>');
   } else {
     out.push('<div class="mh-calc-home">' + esc(c.name) + ' · 전용 ' + esc(v2aMhAreaLabel(c.area)) + '</div>');
   }
@@ -9314,12 +9376,16 @@ function v2aMhCalcHtml(list, data) {
   var vAsk = isAll ? pk.all.ask : c.ask, vLoan = isAll ? pk.all.loan : c.loan, vCost = isAll ? pk.all.cost : c.cost, vCash = isAll ? pk.all.cash : c.cash;
   out.push('<div class="mh-cash" aria-live="polite"><div class="mh-cash-lo">' + (isAll ? '실제 손에 쥐는 현금 (' + pk.all.n + '채 합산)' : '실제 손에 쥐는 현금') + '</div><div class="mh-cash-val" id="mhCashVal">' + esc(v2aMhEok(vCash)) + '</div>');
   out.push('<div class="mh-cash-ledger"><span data-mh-led="ask">매도가 ' + esc(v2aMhEok(vAsk, true)) + '</span><span class="op">-</span><span data-mh-led="loan">주담대 ' + esc(v2aMhEok(vLoan, true)) + '</span><span class="op">-</span><span data-mh-led="cost">부대비용 ' + esc(v2aMhEok(vCost, true)) + '</span><span class="op">=</span><span class="res" data-mh-led="cash">' + esc(v2aMhEok(vCash, true)) + '</span></div></div>');
-  if (!isAll && list.length > 1) {
+  out.push('<button type="button" class="mh-tradeup" id="mhTradeUpBtn" onclick="v2aMhTradeUp()">이 돈으로 갈아탈 수 있는 윗급지 보기 <span aria-hidden="true">→</span></button>');
+  if (!isAll && multi) {
     out.push('<p class="mh-all-note">' + list.length + '채 합산 현금 <b data-mh-all-cash>' + esc(v2aMhEok(v2aMhComputeAll(list, data).cash)) + '</b></p>');
   }
-  out.push('<button type="button" class="mh-tradeup" id="mhTradeUpBtn" onclick="v2aMhTradeUp()">이 돈으로 갈아탈 수 있는 윗급지 보기 <span aria-hidden="true">→</span></button>');
-  out.push('<p class="mh-calc-note">' + (isAll ? (list.length + '채를 모두 팔아 합친 현금이에요. 부대비용은 합산 매도가에 요율을 적용한 추정치이고, ') : '부대비용은 중개보수·세금 등을 합친 추정치예요. ') + '실제 비용은 거래 조건에 따라 달라요. 버튼을 누르면 이 현금이 내 조건 화면의 현금 칸에 채워져요.</p>');
+  var note = isAll ? (list.length + '채를 모두 팔아 합친 현금이에요. 부대비용은 합산 매도가에 요율을 적용한 추정치이고, 실제 비용은 거래 조건에 따라 달라요. 버튼을 누르면 이 현금과 함께 주택 수도 무주택 기준으로 채워져요.')
+    : (multi ? ('이 집 1채만 팔아 계산했어요(나머지 ' + st.rem + '채 보유). 부대비용은 추정치이고 실제 비용은 거래 조건에 따라 달라요. 버튼을 누르면 이 현금과 함께 주택 수도 ' + st.label + ' 기준으로 채워져요.')
+    : '부대비용은 중개보수·세금 등을 합친 추정치예요. 실제 비용은 거래 조건에 따라 달라요. 버튼을 누르면 이 현금과 함께 주택 수도 무주택 기준으로 채워져요.');
+  out.push('<p class="mh-calc-note">' + note + '</p>');
   out.push('<div class="mh-cpa" id="mhCpaHost"></div>');
+  out.push('</div>');
   out.push('</section>');
   return out.join("");
 }
@@ -9393,7 +9459,6 @@ function v2aMhPatch() {
   if (pk.mode === "all") {
     var al = pk.all;
     setTxt(q('.mh-calc [data-mh-small="costPct"]'), v2aMhEok(al.cost));
-    setTxt(q('[data-mh-sum="all"]'), v2aMhCombineSummaryText(al));
     setTxt(q("#mhCashVal"), v2aMhEok(al.cash));
     setTxt(q('.mh-calc [data-mh-led="ask"]'), '매도가 ' + v2aMhEok(al.ask, true));
     setTxt(q('.mh-calc [data-mh-led="loan"]'), '주담대 ' + v2aMhEok(al.loan, true));
