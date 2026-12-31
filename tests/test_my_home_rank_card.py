@@ -278,6 +278,44 @@ class RankStaticTest(unittest.TestCase):
         self.assertNotIn("**", self.rjs)
         self.assertIsNone(re.search(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", self.rjs))
 
+    def test_ex_pre_toggle_ui_and_contract(self):
+        sub = self.sub
+        view = sub[sub.index('id="v2aViewRank"'):]
+        # 토글 1개 — 검색창 아래 · 예시 칩 위, 기본 OFF(aria-checked=false)
+        self.assertEqual(sub.count('id="rnkExPreToggle"'), 1)
+        self.assertIn('class="rnk-toggle" id="rnkExPreToggle" role="switch" aria-checked="false" onclick="v2aRankToggleExPre()"', view)
+        self.assertIn('<span class="rnk-tg-tx">분양권 제외</span>', view)
+        self.assertLess(view.index('id="rnkSearchDrop"'), view.index('id="rnkExPreToggle"'))
+        self.assertLess(view.index('id="rnkExPreToggle"'), view.index('id="rnkChips"'))
+        # 다크·샴페인 골드 토글 스타일 — 켜면 골드 그라디언트(기존 .rnk-chip.on과 같은 톤)
+        for needle in [
+            ".rnk-toggle { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px; height: 32px;",
+            ".rnk-toggle.on { border-color: transparent; background: linear-gradient(180deg, #FAEBC5 0%, #E7C68A 44%, #CFA765 100%); color: #14100A;",
+            ".rnk-toggle.on .rnk-tg-sw i { transform: translateX(10px); background: #FAEBC5; }",
+            ".rnk-prenote { margin-bottom: 10px;",
+        ]:
+            self.assertIn(needle, self.html, needle)
+        # JS 계약 — 판별 헬퍼·기본값·ex_pre URL·캔버스 문구
+        js = self.app
+        for needle in [
+            "var V2A_RANK_EX_PRE = false;",
+            "function v2aRankIsPresale(r)",
+            "var exPre = exPreWant && !isPre;",
+            "if (exPre && v2aRankIsPresale(r)) { excNat++; continue; }",
+            "function v2aRankToggleExPre()",
+            "u.searchParams.set(\"ex_pre\", \"1\")",
+            "u.searchParams.delete(\"ex_pre\")",
+            "(V2A_RANK_EX_PRE ? \"&ex_pre=1\" : \"\")",
+            "분양권 제외 기준",
+            "분양권 제외",
+            "선택한 단지는 분양권이에요",
+            "분양권 ' + R.excluded.toLocaleString() + '개 제외",
+        ]:
+            self.assertIn(needle, js, needle)
+        # 기본 OFF에서는 캡션·푸터에 '분양권 제외' 접미가 붙지 않는다(기존 카드와 동일)
+        self.assertIn('(R.exPre ? " · 분양권 제외 기준" : "")', js)
+        self.assertIn('(R.exPre ? " · 분양권 제외" : "")', js)
+
     def test_event_allowlist_and_docs(self):
         m = re.search(r"const EVENTS = new Set\(\[(.*?)\]\);", self.event_js, re.S)
         self.assertTrue(m)
@@ -325,6 +363,86 @@ class RankComputeDataTest(unittest.TestCase):
         self.assertEqual(e["deal"]["date"], "2026.11.27")
         self.assertEqual(e["deal"]["amt"], 128500)
         self.assertEqual(e["j_ratio"], 46.5)
+
+
+def _is_presale(row):
+    """v2aRankIsPresale(r) 미러 — 단지명 끝이 '(분)'인 행만 분양권."""
+    nm = row[4] if isinstance(row, (list, tuple)) else row
+    return re.search(r"\(분(?:양권?)?\)\s*$", str(nm or "")) is not None
+
+
+def _expected_ex_pre():
+    """[분양권 제외] 토글 OFF/ON 계산 미러 — dist/data.js 실데이터 기준."""
+    rows = _load_full_rows()
+    ucache = {r[0]: _unit_py(r) for r in rows}
+    priced = [r for r in rows if ucache[r[0]][0] > 0]
+    kept = [r for r in priced if not _is_presale(r)]
+
+    def ranks(pool, cid):
+        d = [r for r in rows if r[0] == cid][0]
+        v = ucache[cid][0]
+        key = lambda r: ucache[r[0]][0]
+        return {
+            "nat": _rank_in(pool, v, key),
+            "grp": _rank_in([r for r in pool if r[1] == d[1]], v, key),
+            "gu": _rank_in([r for r in pool if r[1] == d[1] and r[2] == d[2]], v, key),
+        }
+
+    return {
+        "priced_total": len(priced),
+        "presale_count": len(priced) - len(kept),
+        "kept_total": len(kept),
+        "45796": {"off": ranks(priced, "45796"), "on": ranks(kept, "45796"), "unit_py": int(round(ucache["45796"][0]))},
+        "haeundae": {
+            "cid": "RT_해운대구_해운대역푸르지오더원",
+            "off": ranks(priced, "RT_해운대구_해운대역푸르지오더원"),
+            "on": ranks(kept, "RT_해운대구_해운대역푸르지오더원"),
+            "unit_py": int(round(ucache["RT_해운대구_해운대역푸르지오더원"][0])),
+        },
+    }
+
+
+class RankExPreDataTest(unittest.TestCase):
+    """[분양권 제외] 토글 — 실데이터 OFF/ON 순위·분모·제외 수 실측."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.exp = _expected_ex_pre()
+
+    def test_presale_universe_counts(self):
+        e = self.exp
+        self.assertEqual(e["priced_total"], 35182)
+        self.assertEqual(e["presale_count"], 53, "전국 분양권('(분)') 단지 수")
+        self.assertEqual(e["kept_total"], 35129)
+
+    def test_busan_donggu_dusan_weave_off_on(self):
+        e = self.exp["45796"]
+        self.assertEqual(e["unit_py"], 2839)
+        # OFF(전체): 동구 2위 / 126개 (상위 1.6%)
+        self.assertEqual(e["off"]["gu"], (2, 126))
+        self.assertEqual(e["off"]["grp"], (172, 4082))
+        self.assertEqual(e["off"]["nat"], (7214, 35182))
+        # ON(분양권 제외): 1위로 올라서고 분모 126 → 124
+        self.assertEqual(e["on"]["gu"], (1, 124))
+        self.assertEqual(e["on"]["grp"], (159, 4051))
+        self.assertEqual(e["on"]["nat"], (7179, 35129))
+
+    def test_haeundae_station_prugio_off_on(self):
+        e = self.exp["haeundae"]
+        # OFF(전체): 해운대구 33위 / 435개 (상위 7.6%)
+        self.assertEqual(e["off"]["gu"], (33, 435))
+        self.assertEqual(e["off"]["grp"], (78, 4082))
+        self.assertEqual(e["off"]["nat"], (5039, 35182))
+        # ON(분양권 제외): 31위 / 433개
+        self.assertEqual(e["on"]["gu"], (31, 433))
+        self.assertEqual(e["on"]["grp"], (71, 4051))
+        self.assertEqual(e["on"]["nat"], (5015, 35129))
+
+    def test_presale_matcher_ignores_plain_분_names(self):
+        for nm in ("분당두산위브", "아이파크분당", "분수대아파트", "분평주공(7단지)", "분양권아파트"):
+            self.assertFalse(_is_presale(nm), nm)
+        for nm in ("블랑 써밋 74(분)", "성동자이리버뷰(분)", "더샵 당리센트리체(분)"):
+            self.assertTrue(_is_presale(nm), nm)
 
 
 class _DistHandler(http.server.SimpleHTTPRequestHandler):
@@ -640,6 +758,139 @@ class RankDomTest(unittest.TestCase):
             page.wait_for_timeout(600)
             self.assertEqual(page.evaluate("document.body.getAttribute('data-v2a-view')"), "input")
             self.assertEqual(page.evaluate("location.search"), "")
+            self.assertEqual(errs, [])
+        finally:
+            ctx.close()
+
+    def test_ex_pre_toggle_recomputes_and_syncs_url(self):
+        exp = _expected_ex_pre()["45796"]
+        ctx, page, events, errs = self._open("/?rank=45796", 390, 844)
+        try:
+            st0 = page.evaluate("""() => {
+              const tg = document.getElementById('rnkExPreToggle');
+              const cv = document.getElementById('rnkCanvas');
+              const r = tg.getBoundingClientRect();
+              return {
+                txt: tg.innerText.replace(/\\s+/g, ' ').trim(), aria: tg.getAttribute('aria-checked'), on: tg.classList.contains('on'),
+                box: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
+                search: decodeURIComponent(location.search), R: window.v2aRankCompute('45796'),
+                note: (document.querySelector('.rnk-note') || {}).textContent, ariaLabel: cv.getAttribute('aria-label'),
+                png: cv.toDataURL('image/png'), preNote: !!document.getElementById('rnkPreNote')
+              };
+            }""")
+            # 기본값 OFF — 토글은 보이고, 예전처럼 전체 포함 순위 그대로
+            self.assertGreater(st0["box"][2], 80)
+            self.assertGreater(st0["box"][3], 28)
+            self.assertIn("분양권 제외", st0["txt"])
+            self.assertEqual(st0["aria"], "false")
+            self.assertFalse(st0["on"])
+            self.assertEqual(st0["search"], "?rank=45796")
+            self.assertEqual(st0["R"]["gu"], {"rank": exp["off"]["gu"][0], "n": exp["off"]["gu"][1]})
+            self.assertEqual((st0["R"]["gu"]["rank"], st0["R"]["gu"]["n"]), (2, 126))
+            self.assertFalse(st0["R"]["exPre"])
+            self.assertEqual(st0["note"], "전국 아파트 35,182개 단지 · 타입 평균 전용 평당가 기준 · 상위 %는 해당 지역 단지 수 대비 순위 비율")
+            self.assertFalse(st0["preNote"])
+
+            # 토글 ON — 즉시 재계산: 동구 1위 / 124개, URL 에 ex_pre=1
+            page.click("#rnkExPreToggle")
+            page.wait_for_timeout(350)
+            st1 = page.evaluate("""() => {
+              const tg = document.getElementById('rnkExPreToggle');
+              const cv = document.getElementById('rnkCanvas');
+              return {
+                aria: tg.getAttribute('aria-checked'), on: tg.classList.contains('on'),
+                search: decodeURIComponent(location.search), R: window.v2aRankCompute('45796'),
+                note: (document.querySelector('.rnk-note') || {}).textContent, ariaLabel: cv.getAttribute('aria-label'),
+                png: cv.toDataURL('image/png'), shareUrl: window.v2aRankShareUrl('45796')
+              };
+            }""")
+            self.assertEqual(st1["aria"], "true")
+            self.assertTrue(st1["on"])
+            self.assertEqual(st1["search"], "?rank=45796&ex_pre=1")
+            R1 = st1["R"]
+            self.assertTrue(R1["exPre"])
+            self.assertEqual(R1["excluded"], 53)
+            self.assertEqual((R1["gu"]["rank"], R1["gu"]["n"]), (1, 124))
+            self.assertEqual((R1["grp"]["rank"], R1["grp"]["n"]), tuple(exp["on"]["grp"]))
+            self.assertEqual((R1["nat"]["rank"], R1["nat"]["n"]), tuple(exp["on"]["nat"]))
+            self.assertEqual((R1["gu"]["rank"], R1["gu"]["n"]), tuple(exp["on"]["gu"]))
+            self.assertIn("분양권 53개 제외", st1["note"])
+            self.assertIn("분양권 제외", st1["ariaLabel"])
+            self.assertEqual(st1["shareUrl"], "https://apt-radar-5gh.pages.dev/?rank=45796&ex_pre=1")
+            self.assertNotEqual(st1["png"], st0["png"], "카드 PNG가 재계산 값으로 다시 그려져야")
+
+            # 다시 OFF — 원래 순위·URL 복귀
+            page.click("#rnkExPreToggle")
+            page.wait_for_timeout(300)
+            st2 = page.evaluate("""() => ({ aria: document.getElementById('rnkExPreToggle').getAttribute('aria-checked'), search: decodeURIComponent(location.search), R: window.v2aRankCompute('45796') })""")
+            self.assertEqual(st2["aria"], "false")
+            self.assertEqual(st2["search"], "?rank=45796")
+            self.assertEqual((st2["R"]["gu"]["rank"], st2["R"]["gu"]["n"]), (2, 126))
+            self.assertEqual(errs, [])
+        finally:
+            ctx.close()
+
+    def test_ex_pre_url_boot_presale_selection_notice_and_360(self):
+        exp = _expected_ex_pre()["45796"]
+        ctx, page, events, errs = self._open("/?rank=45796&ex_pre=1", 360, 800)
+        try:
+            st = page.evaluate("""() => {
+              const tg = document.getElementById('rnkExPreToggle');
+              const out = {
+                aria: tg.getAttribute('aria-checked'), on: tg.classList.contains('on'),
+                R: window.v2aRankCompute('45796'), search: decodeURIComponent(location.search),
+                vw: innerWidth, docW: document.documentElement.scrollWidth, over: []
+              };
+              document.querySelectorAll('#v2aViewRank *').forEach(el => {
+                const b = el.getBoundingClientRect();
+                if (!b.width || !b.height) return;
+                if (b.right > innerWidth + 0.5 || b.left < -0.5) out.over.push({ cls: String(el.className).slice(0, 30), l: Math.round(b.left), r: Math.round(b.right) });
+                const cs = getComputedStyle(el);
+                if (el.children.length === 0 && cs.display !== 'inline' && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1) out.over.push({ clip: (el.textContent || '').slice(0, 24), sw: el.scrollWidth, cw: el.clientWidth });
+              });
+              out.presaleEval = ['분당두산위브', '분수대아파트', '분양권아파트', '블랑 써밋 74(분)', '성동자이리버뷰(분)', '두산위브더제니스하버시티'].map(n => window.v2aRankIsPresale({ 4: n }));
+              return out;
+            }""")
+            self.assertEqual(st["aria"], "true")
+            self.assertTrue(st["on"])
+            self.assertEqual((st["R"]["gu"]["rank"], st["R"]["gu"]["n"]), (1, 124))
+            self.assertEqual(st["search"], "?rank=45796&ex_pre=1")
+            self.assertEqual(st["docW"], st["vw"])
+            self.assertEqual(st["over"], [], "360px 토글 ON 화면 가로 넘침·잘림 0")
+            self.assertEqual(st["presaleEval"], [False, False, False, True, True, False])
+
+            # 선택한 단지가 분양권이면 — 안내 문구 + 전체 기준 순위로 폴백
+            page.evaluate("window.v2aRankPick('RT_동구_블랑써밋74')")
+            page.wait_for_timeout(400)
+            st2 = page.evaluate("""() => {
+              const n = document.getElementById('rnkPreNote');
+              return {
+                hasNote: !!n, noteTxt: n ? n.innerText.replace(/\\s+/g, ' ').trim() : '',
+                R: window.v2aRankCompute('RT_동구_블랑써밋74'),
+                search: decodeURIComponent(location.search),
+                footNote: (document.querySelector('.rnk-note') || {}).textContent,
+                shareText: window.v2aRankShareText(window.v2aRankCompute('RT_동구_블랑써밋74'), 'LINK')
+              };
+            }""")
+            self.assertTrue(st2["hasNote"])
+            self.assertIn("선택한 단지는 분양권이에요", st2["noteTxt"])
+            self.assertIn("전체 기준", st2["noteTxt"])
+            R2 = st2["R"]
+            self.assertTrue(R2["isPresale"])
+            self.assertTrue(R2["exPreWant"])
+            self.assertFalse(R2["exPre"])
+            self.assertEqual((R2["gu"]["rank"], R2["gu"]["n"]), (1, 126), "분양권 본인은 빠지지 않고 전체 기준 126개로")
+            self.assertEqual(st2["search"], "?rank=RT_동구_블랑써밋74&ex_pre=1")
+            self.assertNotIn("분양권 53개 제외", st2["footNote"])
+            self.assertNotIn("분양권 제외", st2["shareText"])
+
+            # 비(非)분양권 단지로 돌아오면 다시 제외 기준
+            page.evaluate("window.v2aRankPick('45796')")
+            page.wait_for_timeout(400)
+            st3 = page.evaluate("() => ({ preNote: !!document.getElementById('rnkPreNote'), R: window.v2aRankCompute('45796'), shareText: window.v2aRankShareText(window.v2aRankCompute('45796'), 'LINK') })")
+            self.assertFalse(st3["preNote"])
+            self.assertEqual((st3["R"]["gu"]["rank"], st3["R"]["gu"]["n"]), tuple(exp["on"]["gu"]))
+            self.assertIn("분양권 제외", st3["shareText"])
             self.assertEqual(errs, [])
         finally:
             ctx.close()
