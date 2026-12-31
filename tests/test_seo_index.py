@@ -363,7 +363,7 @@ MEASURE_JS = """() => {
     visH1Text: visH1.length ? visH1[0].innerText.replace(/\\s+/g, ' ').trim() : null,
     retTag: retH ? retH.tagName : null, retDisplay: retH ? getComputedStyle(retH).display : null,
     hero: rect(hero), heroTag: hero && hero.querySelector('.v2a-hl') ? hero.querySelector('.v2a-hl').tagName : null,
-    dock: rect(q('.v2a-dock')), links: rect(q('.v2a-links')), v2aIn: rect(q('#v2aHome .v2a-in')), rankEntry: rect(q('#v2aRankEntry')),
+    dock: rect(q('.v2a-dock')), links: rect(q('.v2a-links')), v2aIn: rect(q('#v2aHome .v2a-in')), rankEntry: rect(q('#v2aRankEntry')), tday: rect(q('.v2a-tday')),
     sc: sc ? { clientH: sc.clientHeight, scrollH: sc.scrollHeight, scrollTop: sc.scrollTop, overflowY: getComputedStyle(sc).overflowY } : null,
     seo: rect(q('.v2a-seo')), seoDisplay: q('.v2a-seo') ? getComputedStyle(q('.v2a-seo')).display : null,
     seoLinkCount: seoLinks.length,
@@ -432,14 +432,17 @@ class SeoIndexRenderTest(unittest.TestCase):
                     # 2) 첫 화면은 그대로 한 화면 — 문서 스크롤 0, 가로 넘침 0
                     self.assertEqual(m["scrollH"], height, label)
                     self.assertEqual(m["scrollW"], width, label)
-                    # 3) 히어로→도크→하단 보조 줄 간격·자리가 그대로 (0px 변화)
+                    # 3) 세로 여백 균등 배분 — 오늘의 변동 칩 ↔ 히어로 ↔ 내집 티켓 ↔ 도크 세 간격이 같은 값, 하단 보조 줄은 도크 아래 2px
                     self.assertAlmostEqual(m["v2aIn"]["h"], height, delta=0.5, msg=str(label))
-                    dock_gap = 4.0 if width <= 380 else 5.0   # ≤380px 미디어에서 .v2a-rank-entry margin-bottom 4px
-                    # [내집 순위] 전용 미니 티켓 카드(#v2aRankEntry) 1칸이 히어로(자연 높이) 아래 4px — 카드 높이 62px(≤380 은 58px), 도크는 margin-top:auto 로 첫 화면 하단 고정
+                    # [내집 순위] 전용 미니 티켓 카드(#v2aRankEntry) 1칸 — 카드 높이 66px(≤380 은 60px)
                     self.assertIsNotNone(m["rankEntry"], label)
-                    self.assertAlmostEqual(m["rankEntry"]["top"] - m["hero"]["bottom"], 4.0, delta=0.5, msg=str(label))
-                    self.assertAlmostEqual(m["rankEntry"]["h"], 58.0 if width <= 380 else 62.0, delta=0.5, msg=str(label))
-                    self.assertGreaterEqual(m["dock"]["top"] - m["rankEntry"]["bottom"], dock_gap - 0.5, msg=str(label))
+                    self.assertAlmostEqual(m["rankEntry"]["h"], 60.0 if width <= 380 else 66.0, delta=0.5, msg=str(label))
+                    gap_top = m["hero"]["top"] - m["tday"]["bottom"]
+                    gap_he = m["rankEntry"]["top"] - m["hero"]["bottom"]
+                    gap_ed = m["dock"]["top"] - m["rankEntry"]["bottom"]
+                    self.assertAlmostEqual(gap_top, gap_he, delta=0.6, msg=str(label))
+                    self.assertAlmostEqual(gap_he, gap_ed, delta=0.6, msg=str(label))
+                    self.assertLess(gap_top, 30.0, str(label))   # 휑하게 몰린 빈칸 없음
                     self.assertAlmostEqual(m["links"]["top"] - m["dock"]["bottom"], 2.0, delta=0.5, msg=str(label))
                     self.assertAlmostEqual(m["links"]["bottom"], height - 6.0, delta=0.5, msg=str(label))
                     self.assertLessEqual(m["dock"]["bottom"], height, label)

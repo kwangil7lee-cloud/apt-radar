@@ -715,7 +715,7 @@
   .v2a-upd-go i { font-style: normal; color: #C65D3B; font-weight: 900; flex: 0 0 auto; }
   .v2a-upd-x { width: 30px; height: 30px; flex: 0 0 auto; border: none; border-radius: 50%; background: transparent; color: #8A7A5E; font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1; cursor: pointer; padding: 0; }
   /* 45행: 오늘의 변동 칩 — 히어로 위 한 줄, 높이 32px 컴팩트 · 100% 폭 */
-  .v2a-tday { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 4px; padding: 0 11px;
+  .v2a-tday { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 4px; margin-bottom: 2px; padding: 0 11px;
     border-radius: 999px; border: 1px solid rgba(15, 27, 45, .12); background: linear-gradient(180deg, #FFFDF8 0%, #FBF5E9 100%);
     font-family: inherit; color: #0F1B2D; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
     box-shadow: 0 6px 14px -12px rgba(15, 27, 45, .35), inset 0 1px 0 rgba(255, 255, 255, .85); }
@@ -763,8 +763,10 @@
     text-shadow: 0 1px 1px rgba(96, 34, 18, .55); }
 
   /* ── 다크 히어로 카드 ── */
-  .v2a-hero { position: relative; overflow: hidden; flex: 0 0 auto; margin-top: 8px; display: flex; flex-direction: column;
-    padding: 16px 20px 10px; border-radius: 28px; color: #FFFFFF;
+  /* 세로 여백 균등 배분: .v2a-in(flex column) 안에서 히어로·내집 티켓·도크의 margin-top:auto 세 곳이 남는 높이를 똑같이 나눠 갖는다
+     (앞 요소의 margin-bottom 2px + auto 몫 → 세 간격이 항상 같은 값). 도크가 margin-top:auto로 혼자 밀어내던 휑한 한 칸 제거. */
+  .v2a-hero { position: relative; overflow: hidden; flex: 0 0 auto; margin-top: auto; margin-bottom: 2px; display: flex; flex-direction: column;
+    padding: 18px 20px 12px; border-radius: 28px; color: #FFFFFF;
     background:
       radial-gradient(88% 56% at 100% 0%, rgba(198, 93, 59, .30), rgba(198, 93, 59, 0) 60%),
       radial-gradient(70% 48% at 0% 100%, rgba(216, 184, 120, .13), rgba(216, 184, 120, 0) 64%),
@@ -874,7 +876,7 @@
   .v2a-tagline-gold { color: var(--v2a-gold); }
 
   /* ── [내집 순위] 홈 전용 입구 — 프리미엄 블랙·골드 미니 티켓 (좌: 내집 배지 · 중앙: 카피 · 우: 골드 원형 화살표) ── */
-  .v2a-rank-entry { position: relative; overflow: hidden; flex: 0 0 auto; margin-top: 6px; margin-bottom: 5px; display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; align-items: center; column-gap: 10px; width: 100%; height: 66px; padding: 0 12px; border-radius: 18px;
+  .v2a-rank-entry { position: relative; overflow: hidden; flex: 0 0 auto; margin-top: auto; margin-bottom: 2px; display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; align-items: center; column-gap: 10px; width: 100%; height: 68px; padding: 0 12px; border-radius: 18px;
     border: 1px solid rgba(230, 198, 135, .55);
     background:
       radial-gradient(120% 170% at 0% 0%, rgba(230, 198, 135, .16), rgba(230, 198, 135, 0) 58%),
@@ -896,8 +898,8 @@
   .v2a-rank-go svg { width: 17px; height: 17px; display: block; }
   /* 홈에 [내집 순위] 카드 1칸이 들어가도 낮은 화면(360×800·390×844)에서 도크까지 한 화면에 남도록 히어로를 조인다 */
   @media (max-height: 860px) {
-    .v2a-rank-entry { height: 62px; margin-top: 4px; }
-    .v2a-hero { margin-top: 6px; padding-top: 11px; padding-bottom: 7px; }
+    .v2a-rank-entry { height: 66px; }
+    .v2a-hero { padding-top: 13px; padding-bottom: 9px; }
     .v2a-hl { font-size: 27px; line-height: 1.22; margin-top: 4px; }
     .v2a-hl .v2a-hsub { font-size: 20px; }
     .v2a-proof { margin-top: 6px; padding-top: 7px; padding-bottom: 7px; }
@@ -921,7 +923,7 @@
     .v2a-links { margin-top: 2px; }
   }
 
-  /* ── 4아이콘 도크 ── */
+  /* ── 4아이콘 도크 — margin-top:auto는 히어로·내집 티켓과 함께 남는 높이를 3등분한다 ── */
   .v2a-dock { flex: 0 0 auto; margin-top: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
   .v2a-d { position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; width: 100%; min-width: 0;
     padding: 10px 3px 9px; border-radius: 18px; border: 1px solid rgba(15, 27, 45, .11);
@@ -1001,10 +1003,10 @@
     .v2a-in { padding-top: calc(8px + env(safe-area-inset-top, 0px)); }
     .v2a-upd { margin-top: 3px; }
     .v2a-tday { margin-top: 3px; }
-    .v2a-hero { margin-top: 6px; padding: 10px 14px 4px; }
+    .v2a-hero { padding: 10px 14px 6px; }
     .v2a-proof { margin-top: 5px; }
     .v2a-cta-wrap { margin-top: 12px; }
-    .v2a-rank-entry { height: 58px; margin-bottom: 4px; grid-template-columns: 44px minmax(0, 1fr) 44px; column-gap: 8px; padding: 0 10px; }
+    .v2a-rank-entry { height: 60px; margin-bottom: 2px; grid-template-columns: 44px minmax(0, 1fr) 44px; column-gap: 8px; padding: 0 10px; }
     .v2a-rank-badge { width: 42px; height: 34px; padding: 2px 0 0 1px; font-size: 13px; }
     .v2a-rank-copy b { font-size: 14.5px; }
     .v2a-rank-copy small { font-size: 10.5px; }

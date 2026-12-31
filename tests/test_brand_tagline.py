@@ -530,8 +530,11 @@ class BrandTaglineRenderTest(unittest.TestCase):
             self.assertEqual(before["banner"]["display"], "none", label)
             self.assertEqual(after["banner"]["display"], "block", label)
             self.assertAlmostEqual(after["banner"]["h"], 45.0, delta=0.5, msg=str(label))
-            # 배너가 그만큼 화면 맨 위를 차지하고, 내용은 그 아래로 밀린다
-            self.assertAlmostEqual(after["hero"]["top"] - before["hero"]["top"], after["banner"]["h"], delta=0.5, msg=str(label))
+            # 배너가 화면 맨 위를 차지하고 내용은 그 아래로 밀린다 — 세로 여백 균등 배분(auto 여백)이라 남는 높이가 45px 줄어든 만큼
+            # 히어로 위 여백도 조금 줄어 이동량은 45px 보다 작다(그래도 30px 안팎은 내려간다)
+            shift = after["hero"]["top"] - before["hero"]["top"]
+            self.assertGreaterEqual(shift, after["banner"]["h"] - 16.0, label)
+            self.assertLessEqual(shift, after["banner"]["h"] + 0.5, label)
             # 한 줄·골드 포인트는 배너가 떠도 그대로
             self.assertEqual(after["lines"], 1, label)
             self.assertEqual(after["gold"]["color"], GOLD_RGB, label)

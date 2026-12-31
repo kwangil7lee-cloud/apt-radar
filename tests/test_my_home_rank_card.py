@@ -150,7 +150,8 @@ class RankStaticTest(unittest.TestCase):
         entry = home[home.index('id="v2aRankEntry"'):home.index('<nav class="v2a-dock"')]
         self.assertNotIn("v2a-cta", entry)
         # 시각 구분: 프리미엄 블랙·골드 미니 티켓 — 옵시디언 그라디언트 + 샴페인 골드 테두리 + 좌/중앙/우 3열 균형 그리드
-        self.assertIn(".v2a-rank-entry { position: relative; overflow: hidden; flex: 0 0 auto; margin-top: 6px; margin-bottom: 5px; display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px;", self.html)
+        # 세로 여백 균등 배분: margin-top:auto(히어로·도크와 남는 높이 3등분) · margin-bottom:2px · 높이 68px(390×844에선 66px)
+        self.assertIn(".v2a-rank-entry { position: relative; overflow: hidden; flex: 0 0 auto; margin-top: auto; margin-bottom: 2px; display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; align-items: center; column-gap: 10px; width: 100%; height: 68px; padding: 0 12px; border-radius: 18px;", self.html)
         self.assertIn("border: 1px solid rgba(230, 198, 135, .55);", self.html)
         self.assertIn("linear-gradient(135deg, #141923 0%, #0B0F17 100%);", self.html)
         self.assertIn(".v2a-rank-badge { justify-self: center; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 40px; padding: 2px 0 0 1px; border-radius: 12px;", self.html)
