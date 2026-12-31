@@ -470,13 +470,37 @@ var needsOwnConditionLanding = false; // cash·inc 없는 share·tax 유입: 대
 var pristineLanding = false; // cash·inc 없는 share·tax 유입 첫 화면: 사용자가 조건을 만지기 전에는 기본 조건을 저장·주소창에 써 넣지 않는다
 var compareList = [];
 
+function saveV2aAreaBands(curB) {
+  // V2A 홈·서브 화면 전용: 평형대 선택만 저장 상태(jikno_filter_state.areaB)와 주소창 ?ar= 에 남긴다.
+  // 조건 전체를 쓰지 않는다 — 주소창에 cash·inc 등이 실리면 새로고침 때 첫 화면(V2A)이 결과 화면으로 바뀐다.
+  // 바뀐 게 없으면 아무것도 쓰지 않는다 — 첫 방문 V2A 홈에 빈 저장 상태가 생기지 않게.
+  try {
+    var prev = null;
+    try { prev = JSON.parse(localStorage.getItem("jikno_filter_state") || "null"); } catch (e0) { prev = null; }
+    if (!prev || typeof prev !== "object" || Object.prototype.toString.call(prev) === "[object Array]") prev = null;
+    var prevB = (prev && Object.prototype.toString.call(prev.areaB) === "[object Array]") ? prev.areaB.map(function(x) { return String(x).toUpperCase(); }) : null;
+    if (!prevB && !curB.length) return;
+    if (prevB && prevB.join(",") === curB.join(",")) return;
+    var st = prev || {};
+    st.areaB = curB.slice();
+    localStorage.setItem("jikno_filter_state", JSON.stringify(st));
+    var params = new URLSearchParams(location.search);
+    if (curB.length) params.set("ar", curB.join(",")); else params.delete("ar");
+    var qs = params.toString();
+    history.replaceState(null, "", qs ? ("?" + qs) : (location.pathname + location.hash));
+  } catch (e) {}
+}
 function saveFilterState() {
   try {
     // 무입력 share·tax 랜딩 첫 화면: 사용자가 조건을 건드리기 전에는 저장 조건도 주소창도 기본값으로 채우지 않는다.
     // (주소창이 기본 조건 cash·inc로 덮이면 새로고침·북마크·주소 복사 때 자동 결과 랜딩으로 바뀌고 안내가 사라진다)
     if (typeof pristineLanding !== "undefined" && pristineLanding) return;
     // V2A 홈(첫화면)이 떠 있는 동안에는 기본 조건으로 주소창·저장 조건을 덮어쓰지 않는다 (새로고침해도 홈 유지)
-    if (typeof v2aHomeActive === "function" && v2aHomeActive()) return;
+    // 다만 평형대 선택은 결과·검색·관심 단지와 다음 방문에도 이어지도록 areaB·ar 만 따로 남긴다.
+    if (typeof v2aHomeActive === "function" && v2aHomeActive()) {
+      saveV2aAreaBands((typeof curAreaB !== "undefined" && curAreaB) ? curAreaB.slice() : []);
+      return;
+    }
     var st = { mode: curMode, reg: curRegion, cash: curCash, goal: curGoal, inc: curIncome, net: curNetMonthly, houses: curHouses, first: curFirstHome ? 1 : 0, hh300: curHh300 ? 1 : 0, sggs: (typeof curSggs !== "undefined" && curSggs) ? curSggs.slice() : [], areaB: (typeof curAreaB !== "undefined" && curAreaB) ? curAreaB.slice() : [] };
     localStorage.setItem("jikno_filter_state", JSON.stringify(st));
     var params = new URLSearchParams(location.search);
@@ -1345,18 +1369,23 @@ function areaBandSummaryText() {
   for (var i = 0; i < curAreaB.length; i++) out.push(areaBandLabel(curAreaB[i]));
   return "평형대 " + out.join("·");
 }
-function areaChipHtml() {
+function areaChipsInnerHtml() {
   var on = curAreaB.length > 0;
-  var h = '<div class="area-filter-head"><span class="area-filter-lbl">평형대</span><span class="area-filter-hint">전용면적 구간 · 여러 개 선택</span>';
-  if (on) h += '<button type="button" class="area-filter-clear" onclick="clearAreaBands()">초기화</button>';
-  h += '</div><div class="area-filter-chips">';
-  h += '<button type="button" class="area-chip area-chip-all' + (on ? "" : " on") + '" data-b="ALL" aria-pressed="' + (on ? "false" : "true") + '" onclick="toggleAreaBand(\'ALL\')">전체</button>';
+  var h = '<button type="button" class="area-chip area-chip-all' + (on ? "" : " on") + '" data-b="ALL" aria-pressed="' + (on ? "false" : "true") + '" onclick="toggleAreaBand(\'ALL\')">전체</button>';
   for (var i = 0; i < AREA_BANDS.length; i++) {
     var b = AREA_BANDS[i];
     var sel = curAreaB.indexOf(b.k) !== -1;
     h += '<button type="button" class="area-chip' + (sel ? " on" : "") + '" data-b="' + b.k + '" aria-pressed="' + (sel ? "true" : "false") + '" onclick="toggleAreaBand(\'' + b.k + '\')"><b>' + b.label + '</b><i>' + b.name + '</i></button>';
   }
-  return h + '</div>';
+  return h;
+}
+// 목록 상단 평형대 박스(헤드 + 칩). 칩 자체는 areaChipsInnerHtml() — '내 정보 입력' 03 평형대 섹션도 같은 칩을 쓴다.
+function areaChipHtml() {
+  var on = curAreaB.length > 0;
+  var h = '<div class="area-filter-head"><span class="area-filter-lbl">평형대</span><span class="area-filter-hint">전용면적 구간 · 여러 개 선택</span>';
+  if (on) h += '<button type="button" class="area-filter-clear" onclick="clearAreaBands()">초기화</button>';
+  h += '</div><div class="area-filter-chips">';
+  return h + areaChipsInnerHtml() + '</div>';
 }
 function renderAreaFilterUI() {
   var ids = ["areaFilterBar", "v2aSearchAreaFilter", "v2aWatchAreaFilter"];
@@ -1364,6 +1393,9 @@ function renderAreaFilterUI() {
     var el = document.getElementById(ids[i]);
     if (el) el.innerHTML = areaChipHtml();
   }
+  // '내 정보 입력' 다크 카드 03 평형대 섹션(같은 curAreaB — 결과·검색·관심 단지 칩과 양방향 동기화)
+  var inp = document.getElementById("inputAreaChips");
+  if (inp) inp.innerHTML = areaChipsInnerHtml();
 }
 function onAreaBandChange() {
   showLimit = 25;
@@ -6587,6 +6619,7 @@ function v2aPrepareInput() {
   var host = document.getElementById("v2aInputHost");
   var panel = document.getElementById("filterPanel");
   if (host && panel) v2aRelocate(panel, host);
+  try { if (typeof renderAreaFilterUI === "function") renderAreaFilterUI(); } catch (eArea) {}
   try { if (typeof setFilterCollapsed === "function") setFilterCollapsed(false); } catch (e) {}
   try { if (typeof pristineLanding !== "undefined") pristineLanding = false; } catch (e) {}
   try { if (typeof renderRegionPicker === "function") renderRegionPicker(); } catch (e2) {}
