@@ -8499,15 +8499,14 @@ function v2aRankDrawCanvas(cv, R) {
       var jTxt = R.jRatio > 0 ? ("전세가율 " + R.jRatio + "%") : "전세 데이터 없음";
       var s2Txt = jTxt + " · " + R.deal.date;
       rnkSetFont(ctx, 580, 21, "alphabetic"); ctx.fillStyle = "rgba(244,239,228,.55)";
-      var jw = ctx.measureText(jTxt).width;
       var tail = " · " + R.deal.date;
       var s2Size = rnkFitSize(ctx, s2Txt, cw2 - 44, 580, 21, 13, 0);
       rnkSetFont(ctx, 580, s2Size, "alphabetic");
-      var j2w = ctx.measureText(jTxt).width, t2w = ctx.measureText(tail).width;
-      var s2x = x2 + cw2 - 22 - (j2w + t2w);
-      if (s2x < x2 + 22) s2x = x2 + 22;
-      ctx.fillText(jTxt, s2x, s2Base);
-      ctx.fillText(tail, s2x + j2w, s2Base);
+      var j2w = ctx.measureText(jTxt).width;
+      /* 전세가율 · 실거래일 줄은 같은 칸의 다른 텍스트처럼 좌측 정렬(textAlign='left') */
+      ctx.textAlign = "left";
+      ctx.fillText(jTxt, x2 + 22, s2Base);
+      ctx.fillText(tail, x2 + 22 + j2w, s2Base);
     } else {
       rnkSetFont(ctx, 760, 30, "alphabetic"); ctx.fillStyle = "rgba(244,239,228,.6)";
       ctx.fillText("최근 실거래 없음", x2 + 22, v1Base);

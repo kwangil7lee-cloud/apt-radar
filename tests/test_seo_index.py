@@ -434,12 +434,12 @@ class SeoIndexRenderTest(unittest.TestCase):
                     self.assertEqual(m["scrollW"], width, label)
                     # 3) 히어로→도크→하단 보조 줄 간격·자리가 그대로 (0px 변화)
                     self.assertAlmostEqual(m["v2aIn"]["h"], height, delta=0.5, msg=str(label))
-                    dock_gap = 4.0 if width <= 380 else 5.0   # ≤380px 미디어에서 .v2a-dock margin-top 4px
-                    # [내집 순위] 전용 카드(#v2aRankEntry) 1칸이 히어로와 도크 사이에 들어온다 — 히어로 아래 4px, 카드 높이 42px(낮은 화면), 도크까지 dock_gap
+                    dock_gap = 4.0 if width <= 380 else 5.0   # ≤380px 미디어에서 .v2a-rank-entry margin-bottom 4px
+                    # [내집 순위] 전용 미니 티켓 카드(#v2aRankEntry) 1칸이 히어로(자연 높이) 아래 4px — 카드 높이 62px(≤380 은 58px), 도크는 margin-top:auto 로 첫 화면 하단 고정
                     self.assertIsNotNone(m["rankEntry"], label)
                     self.assertAlmostEqual(m["rankEntry"]["top"] - m["hero"]["bottom"], 4.0, delta=0.5, msg=str(label))
-                    self.assertAlmostEqual(m["rankEntry"]["h"], 42.0, delta=0.5, msg=str(label))
-                    self.assertAlmostEqual(m["dock"]["top"] - m["rankEntry"]["bottom"], dock_gap, delta=0.5, msg=str(label))
+                    self.assertAlmostEqual(m["rankEntry"]["h"], 58.0 if width <= 380 else 62.0, delta=0.5, msg=str(label))
+                    self.assertGreaterEqual(m["dock"]["top"] - m["rankEntry"]["bottom"], dock_gap - 0.5, msg=str(label))
                     self.assertAlmostEqual(m["links"]["top"] - m["dock"]["bottom"], 2.0, delta=0.5, msg=str(label))
                     self.assertAlmostEqual(m["links"]["bottom"], height - 6.0, delta=0.5, msg=str(label))
                     self.assertLessEqual(m["dock"]["bottom"], height, label)

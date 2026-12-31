@@ -4,7 +4,7 @@
 실행: python3 -m unittest tests.test_my_home_rank_card -v  (저장소 루트에서)
 
 - 정적: dist/index.html · dist/app.js · functions/api/event.js · docs/analytics-events.md
-  * 홈 메인: 기존 '내 조건' CTA와 구분되는 샴페인 골드 `내집` 배지 카드 1칸(#v2aRankEntry) — 도크 위, 문구 '내집 순위 확인' · '집 가진 사람 전용 · 연봉·현금 입력 없이 3초'
+  * 홈 메인: 기존 '내 조건' CTA와 구분되는 프리미엄 블랙·골드 미니 티켓 카드 1칸(#v2aRankEntry) — 도크 위, 문구 '우리 집, 상위 몇 %?' · '연봉·현금 입력 없이 3초 · 무료' · 골드 `내집` 배지 · 원형 화살표
   * 단지 상세 시트: 하단 버튼 근처 골드 `내집 순위 카드`(#shRankBtn) 1개 — 기존 '리서치 카드 저장'(downloadCardImage)과 다른 버튼·다른 함수, 시트 상단 중복 없음
   * [내집 순위] 전용 화면 #v2aViewRank(body[data-v2a-view="rank"]) — 다크+샴페인 골드 전용 뷰, 기존 내 조건 필터·요약 바 없음
   * 이벤트 rank_view · rank_card_save · rank_share_link — /api/event 허용 목록 + 문서(이벤트 27개)
@@ -12,7 +12,7 @@
 - 런타임(Playwright, 실제 브라우저·로컬 dist 서빙):
   * ?rank=46846 직행 — body[data-v2a-view="rank"] · Canvas 1080×1350 카드 · v2aRankCompute 값이 계산값과 정확히 일치 · 기존 리서치 카드/내 조건 요약 바 미노출
   * 이미지 저장 → 실제 1080×1350 PNG 다운로드 + rank_card_save · 링크 공유 → rank_share_link(copy/native)
-  * 홈 '내집 순위 확인' 클릭 → 랜딩 → 자동완성(최대 8) → 선택 → 카드 · 도크까지 첫 화면(360×800·390×844) · 360/390/412 가로 넘침 0
+  * 홈 '우리 집, 상위 몇 %?' 카드 클릭 → 랜딩 → 자동완성(최대 8) → 선택 → 카드 · 도크까지 첫 화면(360×800·390×844) · 360/390/412 가로 넘침 0
   * 시트 '내집 순위 카드' → 시트 닫힘 + 순위 화면(from=sheet) · ← 홈 → 홈 복귀 + ?rank 제거 · 티켓 바 → 기존 내 조건 화면(input)
 """
 import base64
@@ -143,17 +143,20 @@ class RankStaticTest(unittest.TestCase):
         self.assertEqual(home.count('id="v2aRankEntry"'), 1)
         self.assertIn("class=\"v2a-rank-entry\" id=\"v2aRankEntry\" onclick=\"v2aOpenRank('home')\"", home)
         self.assertIn('<span class="v2a-rank-badge" aria-hidden="true">내집</span>', home)
-        self.assertIn("<b>내집 순위 확인</b><small>집 가진 사람 전용 · 연봉·현금 입력 없이 3초</small>", home)
+        self.assertIn("<b>우리 집, 상위 몇 %?</b><small>연봉·현금 입력 없이 3초 · 무료</small>", home)
         # 기존 '내 조건' CTA(테라코타 .v2a-cta)와 다른 카드 — 히어로 밖, 도크 바로 위 1칸
         self.assertLess(home.index('class="v2a-hero v2a-hero-return"'), home.index('id="v2aRankEntry"'))
         self.assertLess(home.index('id="v2aRankEntry"'), home.index('<nav class="v2a-dock"'))
         entry = home[home.index('id="v2aRankEntry"'):home.index('<nav class="v2a-dock"')]
         self.assertNotIn("v2a-cta", entry)
-        # 시각 구분: 딥네이비+샴페인 골드 테두리, 골드 배지 그라디언트
-        self.assertIn(".v2a-rank-entry { flex: 0 0 auto; margin-top: 6px; display: flex; align-items: center; gap: 9px; width: 100%; height: 46px;", self.html)
-        self.assertIn("border: 1px solid rgba(216, 184, 120, .62);", self.html)
-        self.assertIn(".v2a-rank-badge { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; height: 26px; padding: 0 9px 1px; border-radius: 7px;", self.html)
-        self.assertIn("background: linear-gradient(180deg, #FAEBC5 0%, #E7C68A 44%, #CFA765 100%); color: #14100A; font-size: 13px; font-weight: 900;", self.html)
+        # 시각 구분: 프리미엄 블랙·골드 미니 티켓 — 옵시디언 그라디언트 + 샴페인 골드 테두리 + 좌/중앙/우 3열 균형 그리드
+        self.assertIn(".v2a-rank-entry { position: relative; overflow: hidden; flex: 0 0 auto; margin-top: 6px; margin-bottom: 5px; display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px;", self.html)
+        self.assertIn("border: 1px solid rgba(230, 198, 135, .55);", self.html)
+        self.assertIn("linear-gradient(135deg, #141923 0%, #0B0F17 100%);", self.html)
+        self.assertIn(".v2a-rank-badge { justify-self: center; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 40px; padding: 2px 0 0 1px; border-radius: 12px;", self.html)
+        self.assertIn("background: linear-gradient(180deg, #FAEBC5 0%, #E7C68A 44%, #CFA765 100%); color: #14100A; font-size: 14px; font-weight: 900;", self.html)
+        self.assertIn(".v2a-rank-copy { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }", self.html)
+        self.assertIn(".v2a-rank-go { justify-self: center; width: 34px; height: 34px; border-radius: 50%;", self.html)
 
     def test_sheet_has_single_gold_rank_button_bottom_not_top(self):
         sheet = self.sheet
@@ -533,10 +536,11 @@ class RankDomTest(unittest.TestCase):
               const e = document.getElementById('v2aRankEntry');
               const b = e.getBoundingClientRect();
               const d = document.querySelector('.v2a-dock').getBoundingClientRect();
-              return { text: e.innerText.replace(/\\s+/g, ' ').trim(), top: b.top, bottom: b.bottom, h: b.height, dockBottom: d.bottom, vh: innerHeight, overflow: e.scrollWidth > e.clientWidth + 1, docW: document.documentElement.scrollWidth, vw: innerWidth };
+              return { text: e.innerText.replace(/\\s+/g, ' ').trim(), top: b.top, bottom: b.bottom, h: b.height, left: b.left, rightGap: innerWidth - b.right, dockBottom: d.bottom, vh: innerHeight, overflow: e.scrollWidth > e.clientWidth + 1, docW: document.documentElement.scrollWidth, vw: innerWidth };
             }""")
-            self.assertIn("내집 순위 확인", home["text"])
-            self.assertIn("집 가진 사람 전용", home["text"])
+            self.assertIn("우리 집, 상위 몇 %?", home["text"])
+            self.assertIn("연봉·현금 입력 없이 3초 · 무료", home["text"])
+            self.assertAlmostEqual(home["left"], home["rightGap"], delta=0.5, msg="카드 좌우 여백 대칭")
             self.assertLessEqual(home["dockBottom"], home["vh"] + 0.5, "홈 첫 화면에 도크까지 남아야")
             self.assertFalse(home["overflow"])
             self.assertEqual(home["docW"], home["vw"])
@@ -642,6 +646,9 @@ class RankDomTest(unittest.TestCase):
                 self.assertLessEqual(res["links"]["b"], res["vh"] + 0.5)
                 self.assertEqual(res["heroScroll"], res["heroClient"], "히어로 내용이 잘리지 않아야")
                 self.assertLess(res["proof"]["b"], res["cta"]["t"] + 1)
+                # 예시 박스 ↔ 주황 CTA 사이 검은 빈칸은 12~16px 로 조인다(과거 60~80px 휑함 제거)
+                self.assertGreaterEqual(res["cta"]["t"] - res["proof"]["b"], 11.0, "%s:%s 예시↔CTA 빈칸 최소 12px" % (w, h))
+                self.assertLessEqual(res["cta"]["t"] - res["proof"]["b"], 16.0, "%s:%s 예시↔CTA 빈칸 최대 16px" % (w, h))
                 self.assertLess(res["cta"]["b"], res["tag"]["t"] + 1)
                 self.assertLess(res["tag"]["b"], res["entry"]["t"] + 1)
                 self.assertEqual(errs, [])

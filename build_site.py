@@ -12711,15 +12711,14 @@ function v2aRankDrawCanvas(cv, R) {
       var jTxt = R.jRatio > 0 ? ("전세가율 " + R.jRatio + "%") : "전세 데이터 없음";
       var s2Txt = jTxt + " · " + R.deal.date;
       rnkSetFont(ctx, 580, 21, "alphabetic"); ctx.fillStyle = "rgba(244,239,228,.55)";
-      var jw = ctx.measureText(jTxt).width;
       var tail = " · " + R.deal.date;
       var s2Size = rnkFitSize(ctx, s2Txt, cw2 - 44, 580, 21, 13, 0);
       rnkSetFont(ctx, 580, s2Size, "alphabetic");
-      var j2w = ctx.measureText(jTxt).width, t2w = ctx.measureText(tail).width;
-      var s2x = x2 + cw2 - 22 - (j2w + t2w);
-      if (s2x < x2 + 22) s2x = x2 + 22;
-      ctx.fillText(jTxt, s2x, s2Base);
-      ctx.fillText(tail, s2x + j2w, s2Base);
+      var j2w = ctx.measureText(jTxt).width;
+      /* 전세가율 · 실거래일 줄은 같은 칸의 다른 텍스트처럼 좌측 정렬(textAlign='left') */
+      ctx.textAlign = "left";
+      ctx.fillText(jTxt, x2 + 22, s2Base);
+      ctx.fillText(tail, x2 + 22 + j2w, s2Base);
     } else {
       rnkSetFont(ctx, 760, 30, "alphabetic"); ctx.fillStyle = "rgba(244,239,228,.6)";
       ctx.fillText("최근 실거래 없음", x2 + 22, v1Base);
@@ -13289,11 +13288,11 @@ def build_v2a_home_html(n_items, t, v2a_seo_links=None):
       <p class="v2a-tagline" id="v2aTaglineReturn">{BRAND_TAGLINE_HTML}</p>
     </section>
 
-    <!-- [내집 순위] 전용 입구 — 집이 이미 있는 사람용 · 기존 '내 조건' 버튼과 구분되는 샴페인 골드 배지 카드 1칸 -->
+    <!-- [내집 순위] 전용 입구 — 프리미엄 블랙·골드 미니 티켓 (좌: 내집 배지 · 중앙: 카피 · 우: 골드 원형 화살표) -->
     <button type="button" class="v2a-rank-entry" id="v2aRankEntry" onclick="v2aOpenRank('home')" aria-label="내집 순위 확인 · 집 가진 사람 전용 · 연봉·현금 입력 없이 3초">
       <span class="v2a-rank-badge" aria-hidden="true">내집</span>
-      <span class="v2a-rank-copy"><b>내집 순위 확인</b><small>집 가진 사람 전용 · 연봉·현금 입력 없이 3초</small></span>
-      <span class="v2a-rank-go" aria-hidden="true">→</span>
+      <span class="v2a-rank-copy"><b>우리 집, 상위 몇 %?</b><small>연봉·현금 입력 없이 3초 · 무료</small></span>
+      <span class="v2a-rank-go" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13"/><path d="m12.6 5.8 6.2 6.2-6.2 6.2"/></svg></span>
     </button>
 
     <!-- 4아이콘 도크: 성적표 카드는 입력 전 맨 뒤 비활성 → 저장 후 재방문에서 골드로 활성 -->
@@ -13668,7 +13667,7 @@ V2A_CSS = r'''
     text-shadow: 0 1px 1px rgba(96, 34, 18, .55); }
 
   /* ── 다크 히어로 카드 ── */
-  .v2a-hero { position: relative; overflow: hidden; flex: 1 1 auto; margin-top: 8px; display: flex; flex-direction: column;
+  .v2a-hero { position: relative; overflow: hidden; flex: 0 0 auto; margin-top: 8px; display: flex; flex-direction: column;
     padding: 16px 20px 10px; border-radius: 28px; color: #FFFFFF;
     background:
       radial-gradient(88% 56% at 100% 0%, rgba(198, 93, 59, .30), rgba(198, 93, 59, 0) 60%),
@@ -13761,7 +13760,7 @@ V2A_CSS = r'''
     font-size: 9.5px; font-weight: 900; letter-spacing: -0.1px; line-height: 1; }
 
   /* ── CTA ── */
-  .v2a-cta-wrap { margin-top: auto; padding-top: 4px; }
+  .v2a-cta-wrap { margin-top: 14px; padding-top: 0; }
   .v2a-cta { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 56px; border: none; border-radius: 17px;
     background: linear-gradient(180deg, #DB6E46 0%, #C65D3B 52%, #A9472A 100%);
     color: #FFF8F2; font-family: inherit; font-size: 17.5px; font-weight: 900; letter-spacing: -0.45px; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent;
@@ -13778,23 +13777,30 @@ V2A_CSS = r'''
   /* 뒷구절 '매달 마음이 편한 집.' — 히어로 강조색('버틸 수 있는 집')과 같은 샴페인 골드, 굵기·크기 변화 없이 색만 */
   .v2a-tagline-gold { color: var(--v2a-gold); }
 
-  /* ── [내집 순위] 홈 전용 입구 — 집이 이미 있는 사람용 · 기존 '내 조건' 버튼(테라코타·크림)과 구분되는 딥네이비+샴페인 골드 카드 1칸 ── */
-  .v2a-rank-entry { flex: 0 0 auto; margin-top: 6px; display: flex; align-items: center; gap: 9px; width: 100%; height: 46px; padding: 0 12px 0 10px; border-radius: 16px;
-    border: 1px solid rgba(216, 184, 120, .62);
-    background: linear-gradient(135deg, #1D3252 0%, #12233B 48%, #0A1526 100%);
+  /* ── [내집 순위] 홈 전용 입구 — 프리미엄 블랙·골드 미니 티켓 (좌: 내집 배지 · 중앙: 카피 · 우: 골드 원형 화살표) ── */
+  .v2a-rank-entry { position: relative; overflow: hidden; flex: 0 0 auto; margin-top: 6px; margin-bottom: 5px; display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; align-items: center; column-gap: 10px; width: 100%; height: 66px; padding: 0 12px; border-radius: 18px;
+    border: 1px solid rgba(230, 198, 135, .55);
+    background:
+      radial-gradient(120% 170% at 0% 0%, rgba(230, 198, 135, .16), rgba(230, 198, 135, 0) 58%),
+      linear-gradient(135deg, #141923 0%, #0B0F17 100%);
     color: #F6E7C6; font-family: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
-    box-shadow: 0 10px 22px -12px rgba(10, 18, 32, .7), inset 0 1px 0 rgba(246, 228, 188, .22); }
+    box-shadow: 0 16px 30px -18px rgba(8, 12, 20, .82), 0 3px 8px -4px rgba(8, 12, 20, .35), inset 0 1px 0 rgba(246, 228, 188, .20); }
+  .v2a-rank-entry::before { content: ""; position: absolute; left: 14px; right: 14px; top: 0; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, rgba(230, 198, 135, 0), rgba(246, 228, 188, .8) 50%, rgba(230, 198, 135, 0)); }
   .v2a-rank-entry:active { transform: scale(0.985); }
-  .v2a-rank-badge { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; height: 26px; padding: 0 9px 1px; border-radius: 7px;
-    background: linear-gradient(180deg, #FAEBC5 0%, #E7C68A 44%, #CFA765 100%); color: #14100A; font-size: 13px; font-weight: 900; letter-spacing: 0.03em; line-height: 1;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 2px 8px rgba(230, 198, 135, .25); }
-  .v2a-rank-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .v2a-rank-copy b { font-size: 13.5px; font-weight: 900; letter-spacing: -0.3px; color: #FBF4E2; line-height: 1.15; white-space: nowrap; }
-  .v2a-rank-copy small { font-size: 10px; font-weight: 600; letter-spacing: -0.15px; color: rgba(246, 231, 198, .62); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .v2a-rank-go { flex: 0 0 auto; font-size: 15px; font-weight: 900; color: #E6C687; }
+  .v2a-rank-badge { justify-self: center; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 40px; padding: 2px 0 0 1px; border-radius: 12px;
+    background: linear-gradient(180deg, #FAEBC5 0%, #E7C68A 44%, #CFA765 100%); color: #14100A; font-size: 14px; font-weight: 900; letter-spacing: 0.02em; line-height: 1;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 4px 12px -2px rgba(230, 198, 135, .35); }
+  .v2a-rank-copy { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
+  .v2a-rank-copy b { max-width: 100%; font-size: 15.5px; font-weight: 900; letter-spacing: -0.35px; color: #FBF4E2; line-height: 1.15; white-space: nowrap; }
+  .v2a-rank-copy small { max-width: 100%; font-size: 11px; font-weight: 600; letter-spacing: -0.15px; color: rgba(246, 231, 198, .66); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v2a-rank-go { justify-self: center; width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+    background: linear-gradient(180deg, #FAEBC5 0%, #E7C68A 46%, #CFA765 100%); color: #0B0F17;
+    box-shadow: 0 4px 12px -3px rgba(230, 198, 135, .55), inset 0 1px 0 rgba(255, 255, 255, .55); }
+  .v2a-rank-go svg { width: 17px; height: 17px; display: block; }
   /* 홈에 [내집 순위] 카드 1칸이 들어가도 낮은 화면(360×800·390×844)에서 도크까지 한 화면에 남도록 히어로를 조인다 */
   @media (max-height: 860px) {
-    .v2a-rank-entry { height: 42px; margin-top: 4px; }
+    .v2a-rank-entry { height: 62px; margin-top: 4px; }
     .v2a-hero { margin-top: 6px; padding-top: 11px; padding-bottom: 7px; }
     .v2a-hl { font-size: 27px; line-height: 1.22; margin-top: 4px; }
     .v2a-hl .v2a-hsub { font-size: 20px; }
@@ -13812,16 +13818,15 @@ V2A_CSS = r'''
     .v2a-abar { margin-top: 3px; }
     .v2a-acap { margin-top: 3px; font-size: 9.5px; }
     .v2a-pnote { margin-top: 3px; font-size: 9.5px; line-height: 1.38; }
-    .v2a-cta-wrap { padding-top: 2px; }
+    .v2a-cta-wrap { margin-top: 12px; }
     .v2a-cta { height: 50px; }
     .v2a-cta-sub { display: none; }
     .v2a-tagline { margin-top: 3px; }
-    .v2a-dock { margin-top: 4px; }
     .v2a-links { margin-top: 2px; }
   }
 
   /* ── 4아이콘 도크 ── */
-  .v2a-dock { flex: 0 0 auto; margin-top: 5px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+  .v2a-dock { flex: 0 0 auto; margin-top: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
   .v2a-d { position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; width: 100%; min-width: 0;
     padding: 10px 3px 9px; border-radius: 18px; border: 1px solid rgba(15, 27, 45, .11);
     background: linear-gradient(180deg, #FFFDF8 0%, #FBF7EE 100%); font-family: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
@@ -13900,9 +13905,14 @@ V2A_CSS = r'''
     .v2a-in { padding-top: calc(8px + env(safe-area-inset-top, 0px)); }
     .v2a-upd { margin-top: 3px; }
     .v2a-tday { margin-top: 3px; }
-    .v2a-hero { margin-top: 6px; padding: 11px 14px 7px; }
-    .v2a-cta-wrap { padding-top: 3px; }
-    .v2a-dock { margin-top: 4px; }
+    .v2a-hero { margin-top: 6px; padding: 10px 14px 4px; }
+    .v2a-proof { margin-top: 5px; }
+    .v2a-cta-wrap { margin-top: 12px; }
+    .v2a-rank-entry { height: 58px; margin-bottom: 4px; grid-template-columns: 44px minmax(0, 1fr) 44px; column-gap: 8px; padding: 0 10px; }
+    .v2a-rank-badge { width: 42px; height: 34px; padding: 2px 0 0 1px; font-size: 13px; }
+    .v2a-rank-copy b { font-size: 14.5px; }
+    .v2a-rank-copy small { font-size: 10.5px; }
+    .v2a-rank-go { width: 32px; height: 32px; }
     .v2a-links { margin-top: 2px; }
     .v2a-tagline { margin-top: 4px; font-size: 11.5px; }
     .v2a-acap { font-size: 9.5px; }
