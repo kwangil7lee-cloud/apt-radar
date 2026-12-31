@@ -547,7 +547,7 @@ class RealEstateNewsStaticTest(unittest.TestCase):
             "function v2aNewsBlogHtml(list)",
             "function v2aRenderNews()",
             'fetch("/news.json", { cache: "no-store" })',
-            "if (view !== \"news\" && [\"buy\", \"survive\", \"input\", \"card\", \"search\", \"watch\", \"feedback\"].indexOf(view) === -1 && view !== \"changes\") view = \"home\";",
+            "if (view !== \"news\" && [\"buy\", \"survive\", \"input\", \"card\", \"search\", \"watch\", \"feedback\", \"rank\"].indexOf(view) === -1 && view !== \"changes\") view = \"home\";",
             'else if (view === "news") v2aRenderNews();',
             'if (view === "news") { V2A_NEWS_CAT = "all"; }',
             "내 통장 체크",

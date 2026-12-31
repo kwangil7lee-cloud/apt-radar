@@ -92,7 +92,7 @@ class CpaSlotStaticTest(unittest.TestCase):
         self.assertIn('onclick="shareSheetLink()">🔗 이 단지·내 조건 공유하기</button>', bottom)
         self.assertIn("grid-template-columns:1fr 1.25fr", bottom)
         self.assertIn("가족·배우자 공유 및 블로그·스레드 첨부용 직노20퍼센트 리서치 카드가 저장됩니다", bottom)
-        self.assertEqual(bottom.count("<button"), 4)  # 관심 저장 · 리서치 카드 저장 · 비교 담기 · 공유하기
+        self.assertEqual(bottom.count("<button"), 5)  # 내집 순위 카드 · 관심 저장 · 리서치 카드 저장 · 비교 담기 · 공유하기
         # 모두이사 웜 크림 컴팩트 배너는 하단 맨 아래(버튼 4개·안내문 다음)
         self.assertLess(idx.index("직노20퍼센트 리서치 카드가 저장됩니다"), idx.index('id="shCpaBox"'))
         self.assertLess(idx.index('id="shImjangBox"'), idx.index('id="shCpaBox"'))
@@ -180,7 +180,7 @@ class CpaSlotStaticTest(unittest.TestCase):
         m = re.search(r"const EVENTS = new Set\(\[(.*?)\]\);", self.event_js, re.S)
         events = re.findall(r'"([a-z0-9_]+)"', m.group(1))
         self.assertIn("cpa_click", events)
-        self.assertIn("이벤트 24개", self.doc)
+        self.assertIn("이벤트 27개", self.doc)
         self.assertIn("`cpa_click`", self.doc)
         self.assertIn("modooisa", self.doc)
         self.assertIn("`imjang_below`", self.doc)
