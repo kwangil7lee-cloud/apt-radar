@@ -416,14 +416,13 @@
   .sh-cpa-note { margin-top: 5px; text-align: center; font-size: 11px; font-weight: 600; color: #7C8BA1; line-height: 1.4; letter-spacing: -0.15px; word-break: keep-all; }
   .sheet-save-btn.saved { background: #10B981; color: #FFFFFF; }
 
-/* 2026-12-31 PR #69: 상단 컨트롤 바(시·군·구 전체 · 세부 필터 · 기본 정렬) — 360px에서도 줄바꿈 없이 한 줄 칼각, 정렬은 우측 끝 */
+/* 2026-12-31 PR #69: 상단 컨트롤 바(시·군·구 전체 · 세부 필터 · 기본 정렬) — 360px에서도 줄바꿈 없이 한 줄, 간격 6px 균등 + 전체 너비를 세 버튼이 꽉 채움(비율 1.42:0.95:0.9) */
 .sub-filter-bar{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:nowrap;}
-.sub-filter-bar #sggSelect{flex:0 0 auto;}
+.sub-filter-bar #sggSelect{flex:1.42 1 0;min-width:0;}
 #areaFilterBar{margin-top:10px;}
-.sub-filter-bar .adv-toggle-btn{flex:0 0 auto;white-space:nowrap;}
-.sub-filter-bar #sortSelect{flex:0 1 auto;min-width:0;margin-left:auto;}
+.sub-filter-bar .adv-toggle-btn{flex:0.95 1 0;min-width:0;white-space:nowrap;text-align:center;}
+.sub-filter-bar #sortSelect{flex:0.9 1 0;min-width:0;}
 @media (max-width: 430px) {
-  .sub-filter-bar{gap:5px;}
   .sub-filter-bar .sub-sel{padding:8px 6px;font-size:12.5px;}
   .sub-filter-bar .adv-toggle-btn{padding:8px 8px;font-size:12.5px;}
 }

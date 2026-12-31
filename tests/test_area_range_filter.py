@@ -609,14 +609,19 @@ class AreaFilterBrowserTest(_BrowserBase):
                 ctx.close()
 
     def test_control_bar_single_row_aligned_360_390_412(self):
-        """PR #69 후속: 상단 컨트롤 바(시·군·구 전체 · 세부 필터 · 기본 정렬)가
-        360·390·412px에서 줄바꿈 없이 한 줄, 정렬은 우측 끝, 평형대 박스와 10px 간격."""
+        """PR #69 후속(간격 균등): 상단 컨트롤 바(시·군·구 전체 · 세부 필터 · 기본 정렬)가
+        360·390·412px에서 줄바꿈 없이 한 줄, 두 간격 모두 정확히 6px(차이 0), 세 버튼이
+        전체 너비를 꽉 채우고(양끝 0px 오차), 라벨이 잘리지 않으며, 평형대 박스와 10px 간격."""
         with open(os.path.join(DIST, "index.html"), encoding="utf-8") as f:
             html = f.read()
         self.assertIn(".sub-filter-bar{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:nowrap;}", html)
         self.assertIn("#areaFilterBar{margin-top:10px;}", html)
-        self.assertIn(".sub-filter-bar #sortSelect{flex:0 1 auto;min-width:0;margin-left:auto;}", html)
-        self.assertIn(".sub-filter-bar .adv-toggle-btn{flex:0 0 auto;white-space:nowrap;}", html)
+        self.assertIn(".sub-filter-bar #sggSelect{flex:1.42 1 0;min-width:0;}", html)
+        self.assertIn(".sub-filter-bar .adv-toggle-btn{flex:0.95 1 0;min-width:0;white-space:nowrap;text-align:center;}", html)
+        self.assertIn(".sub-filter-bar #sortSelect{flex:0.9 1 0;min-width:0;}", html)
+        # 우측 정렬용 margin-left:auto 제거됨(간격 불균형 원인)
+        bar_css = html[html.index(".sub-filter-bar{display:flex"):html.index("@media (max-width: 380px)", html.index(".sub-filter-bar{display:flex"))]
+        self.assertNotIn("margin-left:auto", bar_css)
         for width in (360, 390, 412):
             ctx, page = self._new(width)
             try:
@@ -628,16 +633,19 @@ class AreaFilterBrowserTest(_BrowserBase):
                       const sort = document.getElementById('sortSelect');
                       const af = document.getElementById('areaFilterBar');
                       const br = bar.getBoundingClientRect(), sr = sort.getBoundingClientRect(), gr = sgg.getBoundingClientRect(), ar = adv.getBoundingClientRect();
-                      // 같은 바 안에 복제해 이 폭에서의 정렬 select 자연 너비(가장 긴 옵션 기준)를 잰다
-                      const clone = sort.cloneNode(true);
-                      clone.style.cssText = 'position:absolute;visibility:hidden;flex:none;width:auto;';
-                      bar.appendChild(clone);
-                      const sortNat = clone.getBoundingClientRect().width;
-                      clone.remove();
+                      function nat(el, labelOnly) {
+                        const cl = el.cloneNode(true);
+                        cl.style.cssText = 'position:absolute;visibility:hidden;flex:none;width:auto;min-width:0;';
+                        if (labelOnly && el.tagName === 'SELECT') { const t = el.options[el.selectedIndex].text; cl.innerHTML = '<option>' + t + '</option>'; }
+                        bar.appendChild(cl); const w = cl.getBoundingClientRect().width; cl.remove(); return w;
+                      }
                       return { docW: document.documentElement.scrollWidth, vw: innerWidth,
                         barL: br.left, barR: br.right, barH: br.height,
                         sggTop: gr.top, advTop: ar.top, sortTop: sr.top,
-                        sggL: gr.left, sortR: sr.right, sortW: sr.width, sortNat,
+                        sggL: gr.left, sortR: sr.right, sortW: sr.width, sortLabelNat: nat(sort, true),
+                        sggW: gr.width, sggNat: nat(sgg), advW: ar.width, advNat: nat(adv),
+                        advText: adv.innerText, advScrollW: adv.scrollWidth, advClientW: adv.clientWidth,
+                        gap1: ar.left - gr.right, gap2: sr.left - ar.right,
                         gapAF: af.getBoundingClientRect().top - br.bottom };
                     }""")
                 m = measure()
@@ -646,23 +654,37 @@ class AreaFilterBrowserTest(_BrowserBase):
                 self.assertLessEqual(abs(m["sggTop"] - m["advTop"]), 2, (width, m))
                 self.assertLessEqual(abs(m["sortTop"] - m["sggTop"]), 2, (width, m))
                 self.assertLessEqual(m["barH"], 40, (width, m))
-                # 양끝 칼각: 시·군·구는 왼쪽 끝, 기본 정렬은 오른쪽 끝
+                # 두 간격 완전히 동일(0px 차이) + 각 6px
+                self.assertAlmostEqual(m["gap1"], m["gap2"], delta=0.5, msg=str((width, m)))
+                self.assertAlmostEqual(m["gap1"], 6, delta=0.5, msg=str((width, m)))
+                self.assertAlmostEqual(m["gap2"], 6, delta=0.5, msg=str((width, m)))
+                # 양끝 칼각: 시·군·구는 왼쪽 끝, 기본 정렬은 오른쪽 끝(전체 너비 채움)
                 self.assertAlmostEqual(m["sggL"], m["barL"], delta=0.5, msg=str((width, m)))
                 self.assertAlmostEqual(m["sortR"], m["barR"], delta=0.5, msg=str((width, m)))
-                # 기본 상태에서는 기본 정렬 라벨이 잘리지 않을 만큼 너비 확보
-                self.assertGreaterEqual(m["sortW"], m["sortNat"] - 1, (width, m))
+                # 라벨 잘림 없음: 시·군·구 전체 (16) 는 자연 너비 이상, 세부 필터는 내용 넘침 0
+                self.assertGreaterEqual(m["sggW"], m["sggNat"] - 1, (width, m))
+                self.assertGreaterEqual(m["advW"], m["advNat"] - 1, (width, m))
+                self.assertLessEqual(m["advScrollW"], m["advClientW"] + 1, (width, m))
+                # 기본 정렬은 선택된 라벨("기본 정렬")이 잘리지 않을 너비
+                self.assertGreaterEqual(m["sortW"], m["sortLabelNat"] - 1, (width, m))
                 # 평형대 박스와 10px 간격
                 self.assertTrue(9 <= m["gapAF"] <= 11, (width, m))
 
-                # 세부 필터를 펼쳐 개수 라벨("세부 필터 (1) ▾")이 붙어도 한 줄 유지
+                # 세부 필터를 펼쳐 개수 라벨("세부 필터 (1) ▾")이 붙어도 한 줄·균등 간격·라벨 유지
                 page.evaluate("() => toggleAdvPanel()")
                 page.wait_for_timeout(150)
                 page.select_option("#ageSelect", "10")
                 page.wait_for_timeout(300)
                 m2 = measure()
                 self.assertEqual(m2["docW"], m2["vw"], width)
+                self.assertIn("(1)", m2["advText"])
                 self.assertLessEqual(abs(m2["sortTop"] - m2["sggTop"]), 2, (width, m2))
+                self.assertAlmostEqual(m2["gap1"], m2["gap2"], delta=0.5, msg=str((width, m2)))
+                self.assertAlmostEqual(m2["gap1"], 6, delta=0.5, msg=str((width, m2)))
                 self.assertAlmostEqual(m2["sortR"], m2["barR"], delta=0.5, msg=str((width, m2)))
+                self.assertAlmostEqual(m2["sggL"], m2["barL"], delta=0.5, msg=str((width, m2)))
+                self.assertGreaterEqual(m2["advW"], m2["advNat"] - 1, (width, m2))
+                self.assertLessEqual(m2["advScrollW"], m2["advClientW"] + 1, (width, m2))
                 self.assertLessEqual(m2["barH"], 40, (width, m2))
             finally:
                 ctx.close()
