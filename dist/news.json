@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-31T08:47:29+09:00",
-  "updatedAtLabel": "2026-12-31 08:47 KST",
+  "updatedAt": "2027-01-01T08:20:28+09:00",
+  "updatedAtLabel": "2027-01-01 08:20 KST",
   "newsSource": "google_news_rss",
   "categories": [
     {
@@ -27,23 +27,35 @@
   ],
   "items": [
     {
-      "id": "970c1060be",
-      "title": "‘전세 매물’ 부족에 고액 보증금 폭증…내년 임대차 ‘갱신 쇼크’ 오나",
-      "url": "https://news.google.com/rss/articles/CBMiY0FVX3lxTE12Vktnb1RKaENLeEw5aUR5Sk5oRWJCeUstV1BMMXpOTks0dzlPYU1XSF9GSXZoU3c4SXdGNUMydTFIeDhWdHNpUzFPTzhTSEd1bnRIQWtTUUR3MElOWklKTndSNA?oc=5",
-      "source": "쿠키뉴스",
-      "publishedAt": "2026-12-31T06:00:10+09:00",
-      "category": "price",
-      "categoryLabel": "시세·전세",
-      "check": "전세가율·갭 변화가 실부담에 바로 반영됩니다",
-      "actionLabel": "내 예산에 드는 집 보기 →",
-      "actionView": "buy"
+      "id": "5c08f7cc09",
+      "title": "7개월 만에 내린 주담대 금리…얼어붙은 강남 녹일까",
+      "url": "https://news.google.com/rss/articles/CBMiTEFVX3lxTE8yRnhCeFVOT3BTc2dXLTd5VU9iYjdROFlDUEpnS3JkTEtyb0R0VjR4SmpqeGdDbGFyd1FKVEVVbkJWNFBVcmdyQUJSYmQ?oc=5",
+      "source": "아이뉴스24",
+      "publishedAt": "2027-01-01T06:00:00+09:00",
+      "category": "rate",
+      "categoryLabel": "금리·대출",
+      "check": "대출 한도·월 원리금 변화 여부를 내 조건에서 다시 확인해 보세요",
+      "actionLabel": "내 조건으로 버틸 수 있는 집 보기 →",
+      "actionView": "survive"
     },
     {
-      "id": "2c1db02577",
-      "title": "[2026 부동산 돌아보기] 거래 막히고 대출은 조이고…서울 주택시장 '이중고'",
-      "url": "https://news.google.com/rss/articles/CBMiXEFVX3lxTFB5SkRBU3lRb1pWQU45SkI1OUYwTnlpN3pfTUludXBqNWJ4anVyYVFfS095QWlvOTY0RDdwTWtZTFUxRGF2TnNTQUxyc0hGQWphbm9YM1NYRGd0ZFky?oc=5",
+      "id": "22b7134fef",
+      "title": "올해 반포·노량진·백사마을 잇단 분양…서울 공급 52% 늘어난다",
+      "url": "https://news.google.com/rss/articles/CBMiXEFVX3lxTE12MUZ5WklhZkYxY3RDNWRvdmI4V3NYRExzeFFfazNUc3dxbTBkb2NFVldDMjNfdWZpVXVTVEdjRGo4NVRsWEtWVE11T0ZLYnJvY3FlQTFPLUFlbFNt?oc=5",
       "source": "뉴스핌",
-      "publishedAt": "2026-12-31T06:00:00+09:00",
+      "publishedAt": "2027-01-01T06:00:00+09:00",
+      "category": "supply",
+      "categoryLabel": "청약·공급",
+      "check": "자금 계획·중도금 이자 조건을 먼저 체크해 보세요",
+      "actionLabel": "내 집 마련 자금 계획 보기 →",
+      "actionView": "input"
+    },
+    {
+      "id": "adf754d224",
+      "title": "주담대 금리 6%까지 오른다…대출 부담에 주택 매수세 위축[집값 3대 변수①]",
+      "url": "https://news.google.com/rss/articles/CBMiYEFVX3lxTFBRUzJ5RlFJUmhmUm9GVHNtUzI3WEFNRFlEbWFNZzhONGY4UUZHN3NSNEhFeGt6UDdZalF6ZlRqR3VodVE1NktMZEdWOGZPMFhVODFGU0hCSWtrdFFVNjQ4YdIBeEFVX3lxTE9ORmEtX0pIbHBkaVhPQnhlOEU5MWlSa20zZnN5eU5STDgzUGswcDMxWTllbGJmLVZxQ0NGNUtibU8xQWYzczZEZ1VLNVZTaVU1Si01MUFmRXZicEp3WENtbjhwZjNOM2RIdkoxTzZxU0pOQm9ydTY5WA?oc=5",
+      "source": "뉴시스",
+      "publishedAt": "2027-01-01T06:00:00+09:00",
       "category": "rate",
       "categoryLabel": "금리·대출",
       "check": "대출 한도·월 원리금 변화 여부를 내 조건에서 다시 확인해 보세요",
@@ -51,11 +63,35 @@
       "actionView": "survive"
     },
     {
-      "id": "6c0f0fd0e3",
-      "title": "이사 안 가도 전셋값 오른다…강원 아파트 전세 재계약 4건 중 3건 보증금 인상",
-      "url": "https://news.google.com/rss/articles/CBMiW0FVX3lxTFBDdlNOZndkUHRwNlQ5Z3JhZ1F2TzFIOU85ZHZEQ29WOXA3SGEyQ0hXZE5GSTFfdU14V0F5R1lOa2E1Q2pNaDZmYm5OZmZPVkZIN25pUW1DejFOZFE?oc=5",
-      "source": "강원일보",
-      "publishedAt": "2026-12-31T00:00:00+09:00",
+      "id": "b02e37cce3",
+      "title": "11월 예금은행 1년 만기 정기예금 금리 상승…주택담보대출 하락",
+      "url": "https://news.google.com/rss/articles/CBMiaEFVX3lxTE9qTUcydU5lWEFYMWdwM0hsNVZlaktNbUpsS1hsRGpvMi1CZE42YUg3ZDFiS2Z3MEdjbzA5UlYxUEFMcm1XaFZGWGFxTUl3YUJta3o3VEpnNnU5emt0MjZ1cG85eVAyUTdx?oc=5",
+      "source": "데일리팝",
+      "publishedAt": "2026-12-31T17:47:00+09:00",
+      "category": "rate",
+      "categoryLabel": "금리·대출",
+      "check": "대출 한도·월 원리금 변화 여부를 내 조건에서 다시 확인해 보세요",
+      "actionLabel": "내 조건으로 버틸 수 있는 집 보기 →",
+      "actionView": "survive"
+    },
+    {
+      "id": "35fef190a8",
+      "title": "[주간 캘린더] ’27년 1월 1째주 청약 특공/줍줍",
+      "url": "https://news.google.com/rss/articles/CBMiQEFVX3lxTFBjcXN4d2dBeE82TXRjS3hjRk5icWplN01ENWJWRmwtaDl5QlpvYjA5Xy1lSDh0c1FrdHpiMnpRUDg?oc=5",
+      "source": "홈두부",
+      "publishedAt": "2026-12-31T16:49:01+09:00",
+      "category": "supply",
+      "categoryLabel": "청약·공급",
+      "check": "자금 계획·중도금 이자 조건을 먼저 체크해 보세요",
+      "actionLabel": "내 집 마련 자금 계획 보기 →",
+      "actionView": "input"
+    },
+    {
+      "id": "d77f854bb4",
+      "title": "전셋집 50% 늘었는데 5억으로 서울 전세 구하기 더 어려워졌다 [부동산360]",
+      "url": "https://news.google.com/rss/articles/CBMiVkFVX3lxTE5xalgtekFxNWo4SW1mZVlJYXBORXNqclEtLUlMSU5wZE96ZHJSUW1VSFVpNXc1amp0ZTZ2UHMzQkhQU3pkN2VpWk9tQTU1MGFhSXdqWmln?oc=5",
+      "source": "헤럴드경제",
+      "publishedAt": "2026-12-31T16:30:00+09:00",
       "category": "price",
       "categoryLabel": "시세·전세",
       "check": "전세가율·갭 변화가 실부담에 바로 반영됩니다",
@@ -63,35 +99,47 @@
       "actionView": "buy"
     },
     {
-      "id": "da7d791fca",
-      "title": "[이슈&논란] 반포124 '부정청약' 전수조사한다…위장전입·위장미혼·자격매매·위장퇴사 '집중수사'",
-      "url": "https://news.google.com/rss/articles/CBMiYEFVX3lxTE9TZDBRUjZRMzNwdE5pVVFOVllrXzhhQ21NYUhsYjQ4MXRXdnBjcnhwWXo2X1VBVmpyZ1BxVkVXYk4zSWluakd0RnRmaG5WNEdNSWNDUE8wLWtOR2hWdHdOZg?oc=5",
-      "source": "뉴스스페이스",
-      "publishedAt": "2026-12-30T21:54:48+09:00",
-      "category": "supply",
-      "categoryLabel": "청약·공급",
-      "check": "자금 계획·중도금 이자 조건을 먼저 체크해 보세요",
-      "actionLabel": "내 집 마련 자금 계획 보기 →",
-      "actionView": "input"
-    },
-    {
-      "id": "03d01ac8ad",
-      "title": "'대기업 부도' 트라우마…은행들 30년간 주담대만 늘렸다",
-      "url": "https://news.google.com/rss/articles/CBMiWkFVX3lxTFBNVndDb3dOcmp1YWtOQkpsZ2YyZWxsLVpCUXViWmd0OFZGZURlWEpDMkdSY3pSYXRnUFE4V3dwUFg1cnY5aXFKb3BzelFNWGVVSGtjeXJweERTZw?oc=5",
+      "id": "eafb9b7769",
+      "title": "서울 집값 꺾이기 시작했는데…전문가가 콕 짚은 '반등 시점'",
+      "url": "https://news.google.com/rss/articles/CBMiWkFVX3lxTE9saHdiQVJFRXpYU3NZZFNGdHlXYkZidE5zb2dlaFZPaUtHQldBdGVlLWlZMTJJUUhSZDZrQWtVWU5jeXZqRlkyVnZNTHBKNHhsYks4REFzRTVZQQ?oc=5",
       "source": "한국경제",
-      "publishedAt": "2026-12-30T17:34:00+09:00",
-      "category": "rate",
-      "categoryLabel": "금리·대출",
-      "check": "대출 한도·월 원리금 변화 여부를 내 조건에서 다시 확인해 보세요",
-      "actionLabel": "내 조건으로 버틸 수 있는 집 보기 →",
-      "actionView": "survive"
+      "publishedAt": "2026-12-31T15:22:10+09:00",
+      "category": "price",
+      "categoryLabel": "시세·전세",
+      "check": "전세가율·갭 변화가 실부담에 바로 반영됩니다",
+      "actionLabel": "내 예산에 드는 집 보기 →",
+      "actionView": "buy"
     },
     {
-      "id": "86bb03232b",
-      "title": "당첨보다 자금계획⋯내 집 마련 청약 전략 다시 짜라 [새해 분양지도③]",
-      "url": "https://news.google.com/rss/articles/CBMiVEFVX3lxTE5VMlBkdlY5dThjbEo4WnJlNlAyU3ozc2trcUd2d3lMYlJIbk43Z244dDd5ZHFwejZXY3d0OVZ6cFEwQ3lkV1k0S2ZkbVdVMTBUY1pQVQ?oc=5",
-      "source": "이투데이",
-      "publishedAt": "2026-12-30T17:04:00+09:00",
+      "id": "065ba95fd1",
+      "title": "[기획] 격변의 임대차 시장…전세의 몰락",
+      "url": "https://news.google.com/rss/articles/CBMiZEFVX3lxTE9LVmg0Sk80eXVKMzNTbktoQm1GenZ6elB6WHhHRTE2ZjVnR3oyelQxdDlPZ3N6M0REN0x1Zlc3dHlJWTdnd3BsanpOaEp2UkdRZGwtSEtud3JaNlFUeDBHdWg1NVY?oc=5",
+      "source": "매일일보",
+      "publishedAt": "2026-12-31T14:00:00+09:00",
+      "category": "price",
+      "categoryLabel": "시세·전세",
+      "check": "전세가율·갭 변화가 실부담에 바로 반영됩니다",
+      "actionLabel": "내 예산에 드는 집 보기 →",
+      "actionView": "buy"
+    },
+    {
+      "id": "701bf6ea6d",
+      "title": "'전매·실거주 규제 없는 분상제' 서초 롯데캐슬 아트팰리스, 계약 돌입",
+      "url": "https://news.google.com/rss/articles/CBMiYEFVX3lxTE9oV3BnaWhjd3J2NHo3aU9ncWRkM1B1ZTVhU3M0cEdzd083S2pwanJlOGFIMWxWNW81M2NkUGRkN05iU19oZmd0RnRsVlpobE5oNWNEM2lDMUhTNnZiU2pKWQ?oc=5",
+      "source": "프라임경제",
+      "publishedAt": "2026-12-31T11:35:08+09:00",
+      "category": "policy",
+      "categoryLabel": "정책·규제",
+      "check": "LTV·DSR·취득세 적용 시점을 원문에서 확인하세요",
+      "actionLabel": "내 조건 다시 판정하기 →",
+      "actionView": "input"
+    },
+    {
+      "id": "05c799057c",
+      "title": "고양 창릉 첫 ′100% 신규 분양 단지′…지분적립형 아파트 첫선",
+      "url": "https://news.google.com/rss/articles/CBMid0FVX3lxTFBpUHIyZnpjdkNuT2s1VVlFQjRXVVRtUWk2M29Ra3pfVk5WcnlETXBnbHdheENuUDdRYjUxazRlSmVsektRMndJcEhPaVZqZllWQzRFOVJQaWZoQTJLSUVxeG5ib2Y2YWFWaUxFOTZiVHlKOTBSbDFF?oc=5",
+      "source": "데일리매거진",
+      "publishedAt": "2026-12-31T10:33:19+09:00",
       "category": "supply",
       "categoryLabel": "청약·공급",
       "check": "자금 계획·중도금 이자 조건을 먼저 체크해 보세요",
@@ -99,15 +147,15 @@
       "actionView": "input"
     },
     {
-      "id": "23c1797996",
-      "title": "강남 밖도 분양가 20억대···서울서 사라지는 15억 이하 ‘국평’",
-      "url": "https://news.google.com/rss/articles/CBMickFVX3lxTFBjZHRUQ0RqUnBaNjdkVk9xcXZHQ05kV08xSmlDeDc0cjltU29za3h0em9pZ2VjSXVqX3BqUy1pdGl5ZXVlYXFfUWdCY1RNbFhTNmEyQ0d2R19hd2xrdmQyUzJUU3E1NENETVR2ZVgxTmxIQdIBdkFVX3lxTFB1eGNEUUpVREtTQnp5Q2pTTHYtN2NKRXVUZ2l1X3JES1JzQTJPQ0RhaFVQS181enRaZlFvOHJydnJjdjFVZE1zMDdhbDQ4blVhNlJ5aElieENRY2xNR2VkR3RQbXhGZl9TbnFzaDd4bHpfSDJ1dXc?oc=5",
-      "source": "시사저널e",
-      "publishedAt": "2026-12-30T16:47:12+09:00",
-      "category": "supply",
-      "categoryLabel": "청약·공급",
-      "check": "자금 계획·중도금 이자 조건을 먼저 체크해 보세요",
-      "actionLabel": "내 집 마련 자금 계획 보기 →",
+      "id": "dfddfd7f0f",
+      "title": "수도권 부동산 규제 장기화···비규제지역으로 수요 이동",
+      "url": "https://news.google.com/rss/articles/CBMiakFVX3lxTE11dFhqYVNqUHpxa0w5djNrcFFIclVVQjZPTXJUd05samZ2NmNXajlKSG1lYWZiU2xOaUMteXpHamFyU1hId2ZyTEJyVlRIUmxCUElvNWczakdEb1hDUm4xaDhqN2hzYjdWaGc?oc=5",
+      "source": "뉴스웨이",
+      "publishedAt": "2026-12-31T07:00:52+09:00",
+      "category": "policy",
+      "categoryLabel": "정책·규제",
+      "check": "LTV·DSR·취득세 적용 시점을 원문에서 확인하세요",
+      "actionLabel": "내 조건 다시 판정하기 →",
       "actionView": "input"
     },
     {
@@ -121,68 +169,20 @@
       "check": "LTV·DSR·취득세 적용 시점을 원문에서 확인하세요",
       "actionLabel": "내 조건 다시 판정하기 →",
       "actionView": "input"
-    },
-    {
-      "id": "13e7f7bf81",
-      "title": "같은 8억 아파트인데 대출 2.4억 차이…비규제지역 청약 몰린다",
-      "url": "https://news.google.com/rss/articles/CBMie0FVX3lxTE1YOHRqcFJ0dDJSU0hnRnllZG8xUFdUTWVzbWVCeHVkcUI2WEVjcnFzMEdqQXEtLWRnRFNyR09jZzNDMkZKZ0I4ZTFCZkptQUFHenBjMmMtck1FTHpiWGRyUFJYZF9oeWI0OEItM3QwREpJVWNnWElwUlNlQQ?oc=5",
-      "source": "한국금융신문",
-      "publishedAt": "2026-12-30T15:48:03+09:00",
-      "category": "policy",
-      "categoryLabel": "정책·규제",
-      "check": "LTV·DSR·취득세 적용 시점을 원문에서 확인하세요",
-      "actionLabel": "내 조건 다시 판정하기 →",
-      "actionView": "input"
-    },
-    {
-      "id": "d6e81d57de",
-      "title": "새해 가계대출 한도 '리셋'…수요 높을까?",
-      "url": "https://news.google.com/rss/articles/CBMiaEFVX3lxTE5pOFNPSjR2WUVZeE5od3dwaUNxM3g4QXRXMEk4aGtzUGpRc2lrODFLemdZcGhCSkNDRTdnaW51aDFuU0pyLXhQeFYzMllrS2tfLWVscUdQM3JiQkI1UmVzaS1JdTdNQTlV?oc=5",
-      "source": "매일경제TV",
-      "publishedAt": "2026-12-30T15:45:00+09:00",
-      "category": "rate",
-      "categoryLabel": "금리·대출",
-      "check": "대출 한도·월 원리금 변화 여부를 내 조건에서 다시 확인해 보세요",
-      "actionLabel": "내 조건으로 버틸 수 있는 집 보기 →",
-      "actionView": "survive"
-    },
-    {
-      "id": "3ddbf12db0",
-      "title": "“같은 아파트 같은 평형인데 5억원 차이라니”…내년 임대차 ‘갱신 쇼크’ 오나",
-      "url": "https://news.google.com/rss/articles/CBMiRkFVX3lxTE9tU0czbUFSSGw5eHpLTUdPY09sTVpENTFwWlg3TEt5SFA5Nmd5b0FRdDQzbldJbWhIcFJQLVlsZENLTWV2c0E?oc=5",
-      "source": "매일경제",
-      "publishedAt": "2026-12-30T14:45:38+09:00",
-      "category": "price",
-      "categoryLabel": "시세·전세",
-      "check": "전세가율·갭 변화가 실부담에 바로 반영됩니다",
-      "actionLabel": "내 예산에 드는 집 보기 →",
-      "actionView": "buy"
-    },
-    {
-      "id": "b2a072a37e",
-      "title": "강남 대신 강북 뛰었다...규제 속 집값 양극화 심화",
-      "url": "https://news.google.com/rss/articles/CBMihAFBVV95cUxNd2pUOWRrSkg5d3VTc1A4NjItWTE4dTR1WVFxNVhuTG9qdkdWVXhfWHlndHU0ZmNMRTV3aXBPazNOM1dlNWdJLWNPQ2U4X2JESmdIaDktYW52cUNERVY0UkF3d0pjUzdtNm1tMTVYWkFBcGpGZjlPRlJNanVCeG1IMDUwTVg?oc=5",
-      "source": "글로벌이코노믹",
-      "publishedAt": "2026-12-30T10:30:17+09:00",
-      "category": "policy",
-      "categoryLabel": "정책·규제",
-      "check": "LTV·DSR·취득세 적용 시점을 원문에서 확인하세요",
-      "actionLabel": "내 조건 다시 판정하기 →",
-      "actionView": "input"
     }
   ],
   "blog": [
     {
-      "title": "주택담보대출 금리 그래프 2026년 총정리: 평균 4.96%, 코픽스 3.74% (고정·변동 비교)",
-      "url": "https://blog.naver.com/pois85/224537554447",
-      "publishedAt": "2026-12-31T06:44:34+09:00",
-      "category": "재테크"
+      "title": "연봉 9,000만 원·현금 3억 원, 은행은 8.1억이라는데 내 월급이 버티는 집은 4.5억인 이유",
+      "url": "https://blog.naver.com/pois85/224538988878",
+      "publishedAt": "2027-01-01T08:17:25+09:00",
+      "category": "내집컷 단지 분석"
     },
     {
-      "title": "2026년 12월 집값·전세 신호등, 전국 16개 지역 판정과 3가지 지표 해석법 (유리 6곳·주의 1곳 총정리)",
-      "url": "https://blog.naver.com/pois85/224537234999",
-      "publishedAt": "2026-12-30T22:10:09+09:00",
-      "category": "부동산뉴스"
+      "title": "전세가율 높은 아파트 2027 투자 기준, 갭투자 전 확인할 4가지",
+      "url": "https://blog.naver.com/pois85/224538956331",
+      "publishedAt": "2027-01-01T07:13:35+09:00",
+      "category": "재테크"
     }
   ]
 }
