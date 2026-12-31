@@ -8,7 +8,8 @@
   * 단지 상세 시트: 하단 버튼 근처 골드 `내집 순위 카드`(#shRankBtn) 1개 — 기존 '리서치 카드 저장'(downloadCardImage)과 다른 버튼·다른 함수, 시트 상단 중복 없음
   * [내집 순위] 전용 화면 #v2aViewRank(body[data-v2a-view="rank"]) — 다크+샴페인 골드 전용 뷰, 기존 내 조건 필터·요약 바 없음
   * 이벤트 rank_view · rank_card_save · rank_share_link — /api/event 허용 목록 + 문서(이벤트 27개)
-- 계산(실데이터 dist/data.js): 더샵남천프레스티지(46846) → 전국 2,666위/7.6% · 부산 23위/0.6% · 수영구 3위/0.9% · 남천자이 대비 83% · 최근 84㎡ 실거래 12억 8,500만(2026.11.27)
+- 계산(실데이터 dist/data.js): 더샵남천프레스티지(46846) → 전용 평당가(타입 평균) 4,799만 원(유효 타입 9개) · 전국 2,758위/7.8% · 부산 16위/0.4% · 수영구 3위/0.9% · 남천자이 대비 83% · 최근 84㎡ 실거래 12억 8,500만(2026.11.27)
+- 순위 기준: 단지별 전용 평당가(타입 평균) = types(r[28]) 중 전용㎡>0·매매시세>0인 유효 타입들의 (매매시세/전용㎡×3.3058) 평균 — 전국·시·도·시군구 모두 이 값 높은 순(동점은 앞 순위)
 - 런타임(Playwright, 실제 브라우저·로컬 dist 서빙):
   * ?rank=46846 직행 — body[data-v2a-view="rank"] · Canvas 1080×1350 카드 · v2aRankCompute 값이 계산값과 정확히 일치 · 기존 리서치 카드/내 조건 요약 바 미노출
   * 이미지 저장 → 실제 1080×1350 PNG 다운로드 + rank_card_save · 링크 공유 → rank_share_link(copy/native)
@@ -62,23 +63,49 @@ def _load_full_rows():
     return rows
 
 
-def _rank_in(universe, price):
+def _rank_in(universe, value, key=lambda r: r[6]):
     n = len(universe)
-    higher = sum(1 for r in universe if r[6] > price)
+    higher = sum(1 for r in universe if key(r) > value + 1e-6)
     rank = higher + 1
     return rank, n
 
 
+def _unit_py(row):
+    """v2aRankUnitPyeong(r) 미러 — 유효 타입 전용 평당가 평균(만 원/전용평), 없으면 대표 평형 대체."""
+    vals = []
+    for t in (row[28] or []):
+        try:
+            a = float(t[0] or 0); v = float(t[2] or 0)
+        except Exception:
+            continue
+        if a > 0 and v > 0:
+            vals.append(v / a * 3.3058)
+    if vals:
+        avg = sum(vals) / len(vals)
+        return (avg, len(vals)) if 0 < avg < 100000 else (0.0, 0)
+    try:
+        a = float(row[25] or 0); p = float(row[6] or 0)
+    except Exception:
+        return 0.0, 0
+    if a > 0 and p > 0:
+        v = p / a * 3.3058
+        return (v, 0) if 0 < v < 100000 else (0.0, 0)
+    return 0.0, 0
+
+
 def _expected_for_target():
-    """계산 로직(참고 시안 compute_rank.py)과 같은 공식 — dist/data.js 실데이터 기준."""
+    """계산 로직과 같은 공식 — dist/data.js 실데이터 기준(순위는 전용 평당가 타입 평균 높은 순)."""
     rows = _load_full_rows()
-    priced = [r for r in rows if (r[6] or 0) > 0]
+    ucache = {r[0]: _unit_py(r) for r in rows}
+    priced = [r for r in rows if ucache[r[0]][0] > 0]
     target = [r for r in rows if r[0] == TARGET_CID][0]
     assert target[4] == "더샵남천프레스티지" and target[1] == "BUSAN" and target[2] == "수영구"
     price = target[6]
-    nat = _rank_in(priced, price)
-    grp = _rank_in([r for r in priced if r[1] == "BUSAN"], price)
-    gu = _rank_in([r for r in priced if r[1] == "BUSAN" and r[2] == "수영구"], price)
+    unit_py, type_count = ucache[TARGET_CID]
+    key = lambda r: ucache[r[0]][0]
+    nat = _rank_in(priced, unit_py, key)
+    grp = _rank_in([r for r in priced if r[1] == "BUSAN"], unit_py, key)
+    gu = _rank_in([r for r in priced if r[1] == "BUSAN" and r[2] == "수영구"], unit_py, key)
     area = float(target[25])
     # 같은 평형대(전용 ±5㎡) · 분양권('(분)') 제외 구 대장
     best = (0, "", 0)
@@ -106,7 +133,8 @@ def _expected_for_target():
         if latest is None or dt > latest[0]:
             latest = (dt, int(amt), a)
     return {
-        "price": price, "area": area, "nat": nat, "grp": grp, "gu": gu,
+        "price": price, "area": area, "unit_py": int(round(unit_py)), "type_count": type_count,
+        "nat": nat, "grp": grp, "gu": gu,
         "leader": {"name": best[1], "sale": int(best[0]), "ratio": round(price / best[0] * 100)},
         "deal": {"date": latest[0], "amt": latest[1]},
         "j_ratio": target[8],
@@ -212,6 +240,10 @@ class RankStaticTest(unittest.TestCase):
         js = self.app
         for needle in [
             "function v2aRankCompute(cid)",
+            "function v2aRankUnitPyeong(r)",
+            "function v2aRankTypeCount(r)",
+            "var unitPy = v2aRankUnitPyeong(d);",
+            "var p = v2aRankUnitPyeong(r); if (!(p > 0)) continue;",
             "function v2aRankSuggest(q)",
             "function v2aRankDrawCanvas(cv, R)",
             "function v2aRenderRank()",
@@ -276,14 +308,16 @@ class RankComputeDataTest(unittest.TestCase):
             if v < 1:
                 return "%.1f%%" % v
             return ("%d%%" % round(v)) if round(v) == v else ("%.1f%%" % v)
-        self.assertEqual(pct(*self.exp["nat"]), "7.6%")
-        self.assertEqual(pct(*self.exp["grp"]), "0.6%")
+        self.assertEqual(pct(*self.exp["nat"]), "7.8%")
+        self.assertEqual(pct(*self.exp["grp"]), "0.4%")
         self.assertEqual(pct(*self.exp["gu"]), "0.9%")
 
     def test_target_rank_numbers_exact(self):
         e = self.exp
-        self.assertEqual((e["nat"][0], e["nat"][1]), (2666, 35182))
-        self.assertEqual((e["grp"][0], e["grp"][1]), (23, 4082))
+        self.assertEqual(e["unit_py"], 4799)
+        self.assertEqual(e["type_count"], 9)
+        self.assertEqual((e["nat"][0], e["nat"][1]), (2758, 35182))
+        self.assertEqual((e["grp"][0], e["grp"][1]), (16, 4082))
         self.assertEqual((e["gu"][0], e["gu"][1]), (3, 351))
         self.assertEqual(e["leader"]["name"], "남천자이")
         self.assertEqual(e["leader"]["sale"], 155000)
@@ -419,6 +453,8 @@ class RankDomTest(unittest.TestCase):
             self.assertEqual([R["nat"]["rank"], R["nat"]["n"]], list(e["nat"]))
             self.assertEqual([R["grp"]["rank"], R["grp"]["n"]], list(e["grp"]))
             self.assertEqual([R["gu"]["rank"], R["gu"]["n"]], list(e["gu"]))
+            self.assertEqual(R["unitPyRound"], e["unit_py"])
+            self.assertEqual(R["typeCount"], e["type_count"])
             self.assertEqual(R["leader"]["name"], "남천자이")
             self.assertEqual(R["leader"]["sale"], 155000)
             self.assertEqual(R["leader"]["ratio"], 83)
