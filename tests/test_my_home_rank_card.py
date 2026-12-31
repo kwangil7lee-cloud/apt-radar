@@ -184,7 +184,7 @@ class RankStaticTest(unittest.TestCase):
         self.assertIn("linear-gradient(135deg, #141923 0%, #0B0F17 100%);", self.html)
         self.assertIn(".v2a-rank-badge { justify-self: center; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 40px; padding: 2px 0 0 1px; border-radius: 12px;", self.html)
         self.assertIn("background: linear-gradient(180deg, #FAEBC5 0%, #E7C68A 44%, #CFA765 100%); color: #14100A; font-size: 14px; font-weight: 900;", self.html)
-        self.assertIn(".v2a-rank-copy { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }", self.html)
+        self.assertIn(".v2a-rank-copy { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }", self.html)
         self.assertIn(".v2a-rank-go { justify-self: center; width: 34px; height: 34px; border-radius: 50%;", self.html)
 
     def test_sheet_has_single_gold_rank_button_bottom_not_top(self):

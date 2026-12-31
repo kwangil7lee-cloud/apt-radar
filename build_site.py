@@ -14680,16 +14680,16 @@ V2A_CSS = r'''
   .v2a-rank-badge { justify-self: center; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 40px; padding: 2px 0 0 1px; border-radius: 12px;
     background: linear-gradient(180deg, #FAEBC5 0%, #E7C68A 44%, #CFA765 100%); color: #14100A; font-size: 14px; font-weight: 900; letter-spacing: 0.02em; line-height: 1;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 4px 12px -2px rgba(230, 198, 135, .35); }
-  .v2a-rank-copy { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
-  .v2a-rank-copy b { max-width: 100%; font-size: 15.5px; font-weight: 900; letter-spacing: -0.35px; color: #FBF4E2; line-height: 1.15; white-space: nowrap; }
-  .v2a-rank-copy small { max-width: 100%; font-size: 11px; font-weight: 600; letter-spacing: -0.15px; color: rgba(246, 231, 198, .66); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v2a-rank-copy { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+  .v2a-rank-copy b { max-width: 100%; font-size: 15.5px; font-weight: 900; letter-spacing: -0.2px; color: #FBF4E2; line-height: 1.25; white-space: nowrap; }
+  .v2a-rank-copy small { max-width: 100%; font-size: 12px; font-weight: 500; letter-spacing: 0; color: #E8D8B5; line-height: 1.35; white-space: nowrap; overflow: visible; }
   .v2a-rank-go { justify-self: center; width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
     background: linear-gradient(180deg, #FAEBC5 0%, #E7C68A 46%, #CFA765 100%); color: #0B0F17;
     box-shadow: 0 4px 12px -3px rgba(230, 198, 135, .55), inset 0 1px 0 rgba(255, 255, 255, .55); }
   .v2a-rank-go svg { width: 17px; height: 17px; display: block; }
   /* 광학 중심 보정(잉크 픽셀 실측) — 한글 글리프가 line-height:1 라인박스 위쪽에 붙어 배지·카피가 위로 떠 보이던 것: 윗 패딩으로 잉크 중심을 카드 중심선에 맞춘다 */
   .v2a-rank-badge { padding: 3.5px 0 0 2px; }
-  .v2a-rank-entry .v2a-rank-copy { padding-top: 3.5px; }
+  .v2a-rank-entry .v2a-rank-copy { padding-top: 1px; }
   /* 홈에 [내집 순위] 카드 1칸이 들어가도 낮은 화면(360×800·390×844)에서 도크까지 한 화면에 남도록 히어로 안쪽 여백만 조인다(글자 크기 유지)
      — 히어로가 25~35px 짧아진 만큼 칩↔히어로↔내집 티켓↔도크 최소 간격(12px)이 낮은 화면에서도 지켜진다 */
   @media (max-height: 860px) {
@@ -14805,7 +14805,8 @@ V2A_CSS = r'''
     .v2a-rank-entry { height: 60px; margin-bottom: 12px; grid-template-columns: 44px minmax(0, 1fr) 44px; column-gap: 8px; padding: 0 10px; }
     .v2a-rank-badge { width: 42px; height: 34px; padding: 3px 0 0 2px; font-size: 13px; }
     .v2a-rank-copy b { font-size: 14.5px; }
-    .v2a-rank-copy small { font-size: 10.5px; }
+    .v2a-rank-copy small { font-size: 11.5px; }
+    .v2a-rank-entry .v2a-rank-copy { padding-top: 1.5px; }
     .v2a-rank-go { width: 32px; height: 32px; }
     .v2a-links { margin-top: 6px; }
     .v2a-tagline { margin-top: 3px; font-size: 11.5px; }
@@ -15556,12 +15557,12 @@ V2A_CSS = r'''
     background: linear-gradient(90deg, rgba(230, 198, 135, 0), rgba(246, 228, 188, .8) 50%, rgba(230, 198, 135, 0)); }
   .v2a-mh-entry:active { transform: scale(0.985); }
   .v2a-mh-entry .v2a-mh-copy b { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-  .v2a-mh-entry .v2a-mh-copy { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
-  /* 광학 중심 보정(잉크 픽셀 실측) — 한글 글리프가 line-height:1.15 라인박스 위쪽에 붙어 두 줄 카피가 카드 중심보다 위로 떠 보이던 것 */
-  .v2a-mh-entry .v2a-mh-copy { padding-top: 3.5px; }
-  .v2a-mh-entry .v2a-mh-copy b { max-width: 100%; font-size: 15.5px; font-weight: 900; letter-spacing: -0.35px; color: #FBF4E2; line-height: 1.15; white-space: nowrap; }
-  .v2a-mh-entry .v2a-mh-copy small { max-width: 100%; font-size: 11px; font-weight: 600; letter-spacing: -0.15px; color: rgba(246, 231, 198, .66); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  @media (max-width: 380px) { .v2a-mh-entry .v2a-mh-copy b { font-size: 14.5px; } .v2a-mh-entry .v2a-mh-copy small { font-size: 10.5px; } }
+  .v2a-mh-entry .v2a-mh-copy { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+  /* 광학 중심 보정(잉크 픽셀 실측) — 두 줄 카피의 잉크 중심을 카드 중심선에 맞춘다(실측 후 필요 시 최소값만) */
+  .v2a-mh-entry .v2a-mh-copy { padding-top: 1px; }
+  .v2a-mh-entry .v2a-mh-copy b { max-width: 100%; font-size: 15.5px; font-weight: 900; letter-spacing: -0.2px; color: #FBF4E2; line-height: 1.25; white-space: nowrap; }
+  .v2a-mh-entry .v2a-mh-copy small { max-width: 100%; font-size: 12px; font-weight: 500; letter-spacing: 0; color: #E8D8B5; line-height: 1.35; white-space: nowrap; overflow: visible; }
+  @media (max-width: 380px) { .v2a-mh-entry .v2a-mh-copy b { font-size: 14.5px; } .v2a-mh-entry .v2a-mh-copy small { font-size: 11.5px; } .v2a-mh-entry .v2a-mh-copy { padding-top: 1.5px; } }
   @media (max-height: 860px) { .v2a-mh-entry { height: 66px; } }
   @media (max-width: 380px) { .v2a-mh-entry { height: 60px; margin-bottom: 12px; grid-template-columns: 44px minmax(0, 1fr) 44px; column-gap: 8px; padding: 0 10px; } }
   /* 내집 분석 전용 화면 */
