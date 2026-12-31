@@ -1438,7 +1438,8 @@ function setPresetCash(val) {
   document.getElementById("customCashLabel").innerText = fmtEok(val);
   document.getElementById("cashRange").value = clampCashValue(val);
   document.getElementById("customCashWrap").style.display = "none";
-  document.querySelectorAll(".bud-btn").forEach(function(el) {
+  // 현금 프리셋 버튼(.bud-btn[data-v])만 갱신한다 — .bud-btn 을 공유하는 주택 수(.house-btn)·연소득(.inc-btn)·생애최초(.first-home-btn) 선택 표시는 건드리지 않는다
+  document.querySelectorAll(".bud-btn[data-v]").forEach(function(el) {
     el.classList.toggle("active", parseInt(el.getAttribute("data-v"), 10) === val);
   });
   document.getElementById("btnCustomCash").classList.remove("active");
@@ -1451,7 +1452,7 @@ function toggleCustomCash() {
   var isOpen = wrap.style.display === "block";
   wrap.style.display = isOpen ? "none" : "block";
   if (!isOpen) {
-    document.querySelectorAll(".bud-btn").forEach(function(el) { el.classList.remove("active"); });
+    document.querySelectorAll(".bud-btn[data-v]").forEach(function(el) { el.classList.remove("active"); });
     document.getElementById("btnCustomCash").classList.add("active");
     document.getElementById("cashNum").value = curCash;
     document.getElementById("cashRange").value = clampCashValue(curCash);
@@ -1837,7 +1838,7 @@ function addExtraCash(addMan) {
   document.getElementById("cashRange").value = clampCashValue(curCash);
   document.getElementById("customCashLabel").innerText = fmtEok(curCash);
   document.getElementById("customCashWrap").style.display = "block";
-  document.querySelectorAll(".bud-btn").forEach(function(el) { el.classList.remove("active"); });
+  document.querySelectorAll(".bud-btn[data-v]").forEach(function(el) { el.classList.remove("active"); });
   document.getElementById("btnCustomCash").classList.add("active");
   showLimit = 25;
   renderAll();
@@ -5508,12 +5509,12 @@ function v2aInitUpdateChip() {
     var el = document.getElementById("v2aUpdChip");
     if (!el) return;
     var dismissed = false;
-    try { dismissed = localStorage.getItem("naejipcut_upd_43") === "1"; } catch (e) {}
+    try { dismissed = localStorage.getItem("naejipcut_upd_43_v2") === "1"; } catch (e) {}
     el.hidden = dismissed;
   } catch (e2) {}
 }
 function v2aDismissUpdateChip() {
-  try { localStorage.setItem("naejipcut_upd_43", "1"); } catch (e) {}
+  try { localStorage.setItem("naejipcut_upd_43_v2", "1"); } catch (e) {}
   var el = document.getElementById("v2aUpdChip");
   if (el) el.hidden = true;
 }
