@@ -224,7 +224,7 @@ class PR43StaticTest(unittest.TestCase):
             "function v2aInitUpdateChip()",
             "function v2aDismissUpdateChip()",
             'fetch("/api/feedback", { method: "POST"',
-            '["buy", "survive", "input", "card", "search", "watch", "feedback"].indexOf(view)',
+            '["buy", "survive", "input", "card", "search", "watch", "feedback", "rank"].indexOf(view)',
             'if (cond && cond.sggs && cond.sggs.length && typeof filterSggLabel === "function") extra = " · " + filterSggLabel(cond.sggs);',
         ]:
             self.assertIn(needle, js, needle)

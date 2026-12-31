@@ -537,12 +537,11 @@ class BrandTaglineRenderTest(unittest.TestCase):
             self.assertEqual(after["gold"]["color"], GOLD_RGB, label)
             self.assertEqual(after["tagText"], TAGLINE, label)
             self.assertEqual(after["scrollW"], width, label)
-            # 배너가 뜬 뒤에는 min-height 가 배너 높이만큼 줄지만, 내용 자체 높이가 그보다 커서
-            # 화면이 그만큼 늘어나고(스크롤 발생) 도크·하단 보조 줄이 화면 아래로 일부 내려간다 — 그 크기를 수치로 고정
+            # 배너가 뜨면 min-height 가 배너 높이만큼 줄어 문서가 그만큼 길어진다(스크롤 발생).
+            # [내집 순위] 카드가 도크 위에 들어오면서 낮은 화면(≤860px) 히어로가 조여 — 배너가 떠도 도크는 화면 안에 남는다
             self.assertGreaterEqual(after["scrollH"], height, label)
-            self.assertGreaterEqual(after["scrollH"] - before["scrollH"], 35.0, label)
-            self.assertGreater(after["links"]["bottom"], height, label)
-            self.assertLess(after["dock"]["top"], height, label)  # 도크는 화면 안에 걸쳐 보인다
+            self.assertLessEqual(after["dock"]["bottom"], height + 0.5, label)
+            self.assertLess(after["dock"]["top"], height, label)  # 도크는 화면 안에 들어온다
 
     def test_card_footer_tagline_split_fits_without_overlap_with_address(self):
         # 실제 Canvas 글자 폭으로 앞구절 + 골드 뒷구절이 주소(오른쪽 정렬)와 겹치지 않는지 확인

@@ -363,7 +363,7 @@ MEASURE_JS = """() => {
     visH1Text: visH1.length ? visH1[0].innerText.replace(/\\s+/g, ' ').trim() : null,
     retTag: retH ? retH.tagName : null, retDisplay: retH ? getComputedStyle(retH).display : null,
     hero: rect(hero), heroTag: hero && hero.querySelector('.v2a-hl') ? hero.querySelector('.v2a-hl').tagName : null,
-    dock: rect(q('.v2a-dock')), links: rect(q('.v2a-links')), v2aIn: rect(q('#v2aHome .v2a-in')),
+    dock: rect(q('.v2a-dock')), links: rect(q('.v2a-links')), v2aIn: rect(q('#v2aHome .v2a-in')), rankEntry: rect(q('#v2aRankEntry')),
     sc: sc ? { clientH: sc.clientHeight, scrollH: sc.scrollHeight, scrollTop: sc.scrollTop, overflowY: getComputedStyle(sc).overflowY } : null,
     seo: rect(q('.v2a-seo')), seoDisplay: q('.v2a-seo') ? getComputedStyle(q('.v2a-seo')).display : null,
     seoLinkCount: seoLinks.length,
@@ -435,7 +435,11 @@ class SeoIndexRenderTest(unittest.TestCase):
                     # 3) 히어로→도크→하단 보조 줄 간격·자리가 그대로 (0px 변화)
                     self.assertAlmostEqual(m["v2aIn"]["h"], height, delta=0.5, msg=str(label))
                     dock_gap = 4.0 if width <= 380 else 5.0   # ≤380px 미디어에서 .v2a-dock margin-top 4px
-                    self.assertAlmostEqual(m["dock"]["top"] - m["hero"]["bottom"], dock_gap, delta=0.5, msg=str(label))
+                    # [내집 순위] 전용 카드(#v2aRankEntry) 1칸이 히어로와 도크 사이에 들어온다 — 히어로 아래 4px, 카드 높이 42px(낮은 화면), 도크까지 dock_gap
+                    self.assertIsNotNone(m["rankEntry"], label)
+                    self.assertAlmostEqual(m["rankEntry"]["top"] - m["hero"]["bottom"], 4.0, delta=0.5, msg=str(label))
+                    self.assertAlmostEqual(m["rankEntry"]["h"], 42.0, delta=0.5, msg=str(label))
+                    self.assertAlmostEqual(m["dock"]["top"] - m["rankEntry"]["bottom"], dock_gap, delta=0.5, msg=str(label))
                     self.assertAlmostEqual(m["links"]["top"] - m["dock"]["bottom"], 2.0, delta=0.5, msg=str(label))
                     self.assertAlmostEqual(m["links"]["bottom"], height - 6.0, delta=0.5, msg=str(label))
                     self.assertLessEqual(m["dock"]["bottom"], height, label)
