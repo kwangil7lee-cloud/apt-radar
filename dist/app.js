@@ -7727,6 +7727,7 @@ function v2aRenderSignal() {
    카드는 Canvas 2D 1080×1350 한 장으로 그리고, 화면 미리보기와 '이미지 저장' PNG가 같은 그림(단일 소스)이다. */
 var V2A_RANK_CID = null;
 var V2A_RANK_FROM = "home";
+var V2A_RANK_EX_PRE = false;   /* [분양권 제외] 토글 — 기본 OFF(전체 포함). 켜면 순위 계산에서 분양권('(분)' 단지)을 뺀다 */
 var V2A_RANK_SUGG = [];
 var V2A_RANK_EXAMPLES = ["더샵남천프레스티지", "래미안대치팰리스", "반포자이", "헬리오시티"];
 var V2A_RANK_GROUP_CITY = { SEOUL: "서울", BUSAN: "부산", DAEGU: "대구", DAEJEON: "대전", GWANGJU: "광주", ULSAN: "울산", METRO: "수도권", LOCAL: "지방" };
@@ -7734,7 +7735,7 @@ var V2A_RANK_GROUP_LABEL = { SEOUL: "서울", BUSAN: "부산시", DAEGU: "대구
 var V2A_RANK_BASE = "https://apt-radar-5gh.pages.dev/";
 var V2A_RANK_W = 1080;
 var V2A_RANK_H = 1350;
-var __v2aRankCache = { rowsRef: null, fullRef: null, cid: "", data: null };
+var __v2aRankCache = { rowsRef: null, fullRef: null, cid: "", exPre: null, data: null };
 var __v2aRankTracked = {};
 var __rnkGrainCv = null;
 
@@ -7747,7 +7748,12 @@ function v2aRankAsOf() {
   var m = s.match(/^(\d{4})\.(\d{1,2})/);
   return m ? (m[1] + "." + ("0" + m[2]).slice(-2)) : "";
 }
-function v2aRankIsBunyang(nm) { return String(nm || "").indexOf("(분") !== -1; }
+/* 분양권 판별 — 단지명 끝이 '(분)'인 행만 분양권으로 본다. '분당·분수대'처럼 이름에 '분'이 들어간 일반 아파트는 건드리지 않는다. */
+function v2aRankIsPresale(r) {
+  var nm = (r && typeof r === "object") ? r[4] : r;
+  return /\(분(?:양권?)?\)\s*$/.test(String(nm == null ? "" : nm));
+}
+function v2aRankIsBunyang(nm) { return v2aRankIsPresale(nm); }
 function v2aRankPctText(rank, n) {
   rank = Number(rank) || 0; n = Number(n) || 0;
   if (!(n > 0) || !(rank > 0)) return "-";
@@ -7758,7 +7764,7 @@ function v2aRankPctText(rank, n) {
 }
 function v2aRankGroupCity(grp) { return V2A_RANK_GROUP_CITY[String(grp || "")] || ""; }
 function v2aRankGroupLabel(grp) { return V2A_RANK_GROUP_LABEL[String(grp || "")] || ""; }
-function v2aRankShareUrl(cid) { return V2A_RANK_BASE + "?rank=" + encodeURIComponent(String(cid)); }
+function v2aRankShareUrl(cid) { return V2A_RANK_BASE + "?rank=" + encodeURIComponent(String(cid)) + (V2A_RANK_EX_PRE ? "&ex_pre=1" : ""); }
 
 /* 전용 평당가(만 원/전용평) — 단지 타입(r[28]: [전용㎡, 평형, 매매시세, 전세시세, 최근실거래일, 최근실거래가]) 중
    전용㎡>0·매매시세>0인 유효 타입들의 (매매시세 / 전용㎡ × 3.3058) 평균. 반올림 전 실수로 비교한다.
@@ -7801,7 +7807,8 @@ function v2aRankCompute(cid) {
   if (!v2aDataReady()) return null;
   var key = String(cid == null ? "" : cid);
   var fullRef = (typeof window !== "undefined" && window.FULL_ROWS && window.FULL_ROWS.length) ? window.FULL_ROWS : null;
-  if (__v2aRankCache.cid === key && __v2aRankCache.rowsRef === ROWS && __v2aRankCache.fullRef === fullRef && __v2aRankCache.data) return __v2aRankCache.data;
+  var exPreWant = !!V2A_RANK_EX_PRE;
+  if (__v2aRankCache.cid === key && __v2aRankCache.exPre === exPreWant && __v2aRankCache.rowsRef === ROWS && __v2aRankCache.fullRef === fullRef && __v2aRankCache.data) return __v2aRankCache.data;
   var d = null;
   if (typeof ROW_MAP !== "undefined" && ROW_MAP && ROW_MAP.get) d = ROW_MAP.get(key);
   if (!d) { for (var q = 0; q < ROWS.length; q++) { if (ROWS[q] && String(ROWS[q][0]) === key) { d = ROWS[q]; break; } } }
@@ -7809,11 +7816,15 @@ function v2aRankCompute(cid) {
   var price = Number(d[6]) || 0;
   var unitPy = v2aRankUnitPyeong(d);
   if (!(unitPy > 0)) return null;
+  var isPre = v2aRankIsPresale(d);
+  /* 선택한 단지 자체가 분양권이면 빼면 순위가 없으니 전체 기준으로 계산하고 화면에서 안내한다 */
+  var exPre = exPreWant && !isPre;
   var grp = String(d[1] || ""), sgg = String(d[2] || ""), emd = String(d[3] || "");
-  var nNat = 0, hNat = 0, nGrp = 0, hGrp = 0, nSgg = 0, hSgg = 0;
+  var nNat = 0, hNat = 0, nGrp = 0, hGrp = 0, nSgg = 0, hSgg = 0, excNat = 0;
   for (var i = 0; i < ROWS.length; i++) {
     var r = ROWS[i]; if (!r) continue;
     var p = v2aRankUnitPyeong(r); if (!(p > 0)) continue;
+    if (exPre && v2aRankIsPresale(r)) { excNat++; continue; }
     nNat++; if (p > unitPy + 1e-6) hNat++;
     if (String(r[1]) === grp) {
       nGrp++; if (p > unitPy + 1e-6) hGrp++;
@@ -7828,6 +7839,7 @@ function v2aRankCompute(cid) {
     built: String(d[27] || ""), hh: Number(d[5]) || 0, price: price, jRatio: Number(d[8]) || 0,
     unitPy: unitPy, unitPyRound: Math.round(unitPy), typeCount: v2aRankTypeCount(d),
     nat: { rank: hNat + 1, n: nNat }, grp: { rank: hGrp + 1, n: nGrp }, gu: { rank: hSgg + 1, n: nSgg },
+    exPre: exPre, exPreWant: exPreWant, isPresale: isPre, excluded: excNat,
     full: !!fullRef, leader: null, deal: null
   };
   if (fullRef && area > 0) {
@@ -7863,7 +7875,7 @@ function v2aRankCompute(cid) {
     if (rdt && ramt > 0) latest = { date: rdt, amt: ramt, area: area, rep: true };
   }
   out.deal = latest;
-  __v2aRankCache = { rowsRef: ROWS, fullRef: fullRef, cid: key, data: out };
+  __v2aRankCache = { rowsRef: ROWS, fullRef: fullRef, cid: key, exPre: exPreWant, data: out };
   return out;
 }
 
@@ -7972,6 +7984,7 @@ function v2aRankUrlSync(cid) {
     if (typeof window === "undefined" || !window.history || !window.URL) return;
     var u = new window.URL(window.location.href);
     if (cid) u.searchParams.set("rank", String(cid)); else u.searchParams.delete("rank");
+    if (cid && V2A_RANK_EX_PRE) u.searchParams.set("ex_pre", "1"); else u.searchParams.delete("ex_pre");
     var next = u.pathname + (u.search ? u.search : "") + (u.hash || "");
     window.history.replaceState(window.history.state, "", next);
   } catch (e) {}
@@ -8003,12 +8016,23 @@ function v2aOpenRankFromSheet() {
   v2aRankOpenCid(cid, "sheet");
 }
 function v2aRankBootFromUrl() {
-  var rk = "";
-  try { rk = String(new URLSearchParams(location.search).get("rank") || "").trim(); } catch (e) { rk = ""; }
+  var rk = "", exPre = false;
+  try {
+    var sp = new URLSearchParams(location.search);
+    rk = String(sp.get("rank") || "").trim();
+    var xp = String(sp.get("ex_pre") || "").trim();
+    exPre = (xp === "1" || xp === "true");
+  } catch (e) { rk = ""; }
   if (!rk) return;
   V2A_RANK_CID = rk;
+  V2A_RANK_EX_PRE = exPre;
   V2A_RANK_FROM = "share";
   v2aOpenView("rank");
+}
+function v2aRankToggleExPre() {
+  V2A_RANK_EX_PRE = !V2A_RANK_EX_PRE;
+  v2aRankUrlSync(V2A_RANK_CID);
+  v2aRenderRank();
 }
 function v2aRankPick(cid) {
   cid = String(cid == null ? "" : cid);
@@ -8055,15 +8079,18 @@ function v2aRankEmptyHtml() {
 }
 
 function v2aRankCardHtml(R) {
-  var lbl = R.name + " 내집 순위 리포트 · " + (R.sgg || "") + " 상위 " + v2aRankPctText(R.gu.rank, R.gu.n);
-  return '<div class="rnk-cardwrap"><canvas id="rnkCanvas" class="rnk-canvas" width="' + V2A_RANK_W + '" height="' + V2A_RANK_H + '" role="img" aria-label="' + v2aEsc(lbl) + '"></canvas></div>' +
+  var lbl = R.name + " 내집 순위 리포트 · " + (R.sgg || "") + " 상위 " + v2aRankPctText(R.gu.rank, R.gu.n) + (R.exPre ? " · 분양권 제외" : "");
+  var preNote = (V2A_RANK_EX_PRE && R.isPresale)
+    ? '<div class="rnk-prenote" id="rnkPreNote" role="status">선택한 단지는 분양권이에요 — 분양권 제외 시 순위에서 빠집니다. 지금은 전체 기준 순위예요.</div>'
+    : '';
+  return preNote + '<div class="rnk-cardwrap"><canvas id="rnkCanvas" class="rnk-canvas" width="' + V2A_RANK_W + '" height="' + V2A_RANK_H + '" role="img" aria-label="' + v2aEsc(lbl) + '"></canvas></div>' +
     '<div class="rnk-acts">' +
       '<button type="button" class="rnk-btn rnk-btn-save" id="rnkSaveBtn" onclick="v2aRankSaveImage()">' + V2A_RANK_ICO_DL + '이미지 저장</button>' +
       '<button type="button" class="rnk-btn rnk-btn-share" id="rnkShareBtn" onclick="v2aRankShareLink()">' + V2A_RANK_ICO_SH + '링크 공유</button>' +
     '</div>' +
     '<button type="button" class="rnk-ticket" id="rnkTicketBtn" onclick="v2aRankGoCondition()">이 집 팔고 갈아탄다면? 내 조건으로 위 단계 보기 <span class="rnk-arrow" aria-hidden="true">→</span></button>' +
     '<button type="button" class="rnk-again" id="rnkAgainBtn" onclick="v2aRankFocusSearch()">우리 집도 무료로 확인하기</button>' +
-    '<p class="rnk-note">전국 아파트 ' + R.nat.n.toLocaleString() + '개 단지 · 타입 평균 전용 평당가 기준 · 상위 %는 해당 지역 단지 수 대비 순위 비율</p>';
+    '<p class="rnk-note">전국 아파트 ' + R.nat.n.toLocaleString() + '개 단지' + (R.exPre ? ' · 분양권 ' + R.excluded.toLocaleString() + '개 제외' : '') + ' · 타입 평균 전용 평당가 기준 · 상위 %는 해당 지역 단지 수 대비 순위 비율</p>';
 }
 
 function v2aRenderRank() {
@@ -8071,6 +8098,11 @@ function v2aRenderRank() {
   if (!host) return;
   var asofEl = document.getElementById("rnkAsofYm");
   if (asofEl) asofEl.textContent = v2aRankAsOf() || "-";
+  var tg = document.getElementById("rnkExPreToggle");
+  if (tg) {
+    if (V2A_RANK_EX_PRE) tg.classList.add("on"); else tg.classList.remove("on");
+    tg.setAttribute("aria-checked", V2A_RANK_EX_PRE ? "true" : "false");
+  }
   v2aRankRenderChips();
   if (!v2aDataReady()) { host.innerHTML = '<div class="rnk-loading">불러오는 중…</div>'; return; }
   if (!V2A_RANK_CID) { host.innerHTML = v2aRankEmptyHtml(); return; }
@@ -8103,7 +8135,7 @@ function v2aRankSaveImage() {
   }
 }
 function v2aRankShareText(R, link) {
-  return R.name + " · " + (R.sgg || "") + " " + R.gu.n.toLocaleString() + "개 단지 중 " + R.gu.rank.toLocaleString() + "위 (상위 " + v2aRankPctText(R.gu.rank, R.gu.n) + ")\n" +
+  return R.name + " · " + (R.sgg || "") + " " + R.gu.n.toLocaleString() + "개 단지 중 " + R.gu.rank.toLocaleString() + "위 (상위 " + v2aRankPctText(R.gu.rank, R.gu.n) + (R.exPre ? " · 분양권 제외" : "") + ")\n" +
     "전국 " + R.nat.n.toLocaleString() + "개 단지 중 " + R.nat.rank.toLocaleString() + "위 · 내집컷 내집 순위\n" + link;
 }
 function v2aRankShareLink() {
@@ -8294,6 +8326,19 @@ function v2aRankDrawCanvas(cv, R) {
   var repX = PAD + bW + 16;
   ctx.fillStyle = "rgba(244,239,228,.90)";
   var repEnd = rnkSpaced(ctx, "내집 순위 리포트", repX, topY + topH / 2 + 2, 1.4);
+  /* 분양권 제외 기준일 때만 — 상단 바에 작은 아웃라인 필(과하지 않게 1개) */
+  if (R.exPre) {
+    var prePillTxt = "분양권 제외";
+    rnkSetFont(ctx, 720, 19, "middle");
+    var prePillW = Math.round(rnkSpacedW(ctx, prePillTxt, 0.9) + 26);
+    var prePillH = 32, prePillX = repEnd + 16, prePillY = Math.round(topY + (topH - prePillH) / 2);
+    rnkRR(ctx, prePillX, prePillY, prePillW, prePillH, 16);
+    ctx.fillStyle = "rgba(230,198,135,.13)"; ctx.fill();
+    ctx.lineWidth = 1; ctx.strokeStyle = "rgba(230,198,135,.55)"; ctx.stroke();
+    ctx.fillStyle = "rgba(243,226,189,.96)";
+    rnkSpaced(ctx, prePillTxt, prePillX + 13, topY + topH / 2 + 2, 0.9);
+    repEnd = prePillX + prePillW;
+  }
   var asofTxt = "기준 " + asof;
   rnkSetFont(ctx, 650, 22, "middle");
   var asofW = rnkSpacedW(ctx, asofTxt, 0.6);
@@ -8562,7 +8607,7 @@ function v2aRankDrawCanvas(cv, R) {
   }
   /* 8) 티켓 CTA 바 + 푸터(하단 고정) */
   var footSize = 18, footLH = Math.round(footSize * 1.36);
-  var footTxt = "전국 아파트 " + R.nat.n.toLocaleString() + "개 단지 · 타입 평균 전용 평당가 기준 · 상위 %는 해당 지역 단지 수 대비 순위 비율" + (dateStr ? " · " + dateStr : "") + " 내집컷";
+  var footTxt = "전국 아파트 " + R.nat.n.toLocaleString() + "개 단지" + (R.exPre ? " · 분양권 제외 기준" : "") + " · 타입 평균 전용 평당가 기준 · 상위 %는 해당 지역 단지 수 대비 순위 비율" + (dateStr ? " · " + dateStr : "") + " 내집컷";
   rnkSetFont(ctx, 520, footSize, "alphabetic");
   var footLines = rnkWrapLines(ctx, footTxt, CW);
   while (footLines.length > 1 && footSize > 13) {
