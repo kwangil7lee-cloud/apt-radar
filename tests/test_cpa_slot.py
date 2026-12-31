@@ -7,7 +7,7 @@
 - 고정 제휴 링크(target=_blank, rel=noopener noreferrer sponsored) · 광고 · 제휴 링크 라벨 첫머리
 - 공정위 경제적 이해관계 문구·마케팅이즈 안내(12px 이상)·개인정보 미전달 한 줄을 같은 배너 안에 표시
 - 연봉·현금·지역·단지명 등 입력 정보를 제휴사로 넘기지 않음(URL·요청 본문·이벤트 props)
-- 클릭 시 cpa_click 이벤트(partner/slot=top_banner/campaign 태그만) 기록
+- 클릭 시 cpa_click 이벤트(partner/slot=imjang_below/campaign 태그만) 기록
 """
 import functools
 import http.server
@@ -67,37 +67,40 @@ class CpaSlotStaticTest(unittest.TestCase):
             cls.build_src = f.read()
         cls.card = _card_html(cls.index)
 
-    def test_single_slot_right_below_01_box_with_action_bar(self):
+    def test_single_slot_bottom_no_top_duplicates(self):
         idx = self.index
         self.assertEqual(idx.count('id="shCpaBox"'), 1)
         self.assertEqual(idx.count("dbdbdeep.com/ma/link.php"), 1)
         self.assertEqual(idx.count("trackCpaClick()"), 1)
-        # 결과 시트 01. 실부담금 내역(.sec-box) 바로 다음에 [리서치 카드 저장 · 공유] 2버튼 바 → 제휴 배너, 02. 급매 점수 앞
-        sheet_start = idx.index('id="sheetBackdrop"')
-        bar = idx.index('id="shTopActions"')
-        self.assertEqual(idx[sheet_start:bar].count('class="sec-box'), 1)  # 앞에 .sec-box는 01뿐
-        between = idx[idx.index("shRealNote"):bar]
-        self.assertEqual(between.count("</div>"), 3)  # real-cash-note · real-cash-box · 01 sec-box 닫힘
-        self.assertLess(bar, idx.index('id="shCpaBox"'))
-        self.assertLess(idx.index('id="shCpaBox"'), idx.index("02. 급매 점수"))
-        # 2버튼 바: 골드 리서치 카드 저장 + 다크 공유, 기존 저장·공유 함수 그대로 연결 · 높이 44px
-        bar_html = idx[bar:idx.index('id="shCpaBox"')]
-        self.assertIn("id=\"shTopSaveBtn\" onclick=\"downloadCardImage()\"", bar_html)
-        self.assertIn("리서치 카드 저장</button>", bar_html)
-        self.assertIn("id=\"shTopShareBtn\" onclick=\"shareSheetLink()\"", bar_html)
-        self.assertIn(">공유</button>", bar_html)
-        self.assertEqual(bar_html.count("<button"), 2)
-        self.assertNotIn("<a ", bar_html)
-        self.assertRegex(self.build_src, r"\.sh-top-btn\s*\{\{[^}]*height:\s*44px")
-        self.assertRegex(self.build_src, r"\.sh-top-save\s*\{\{[^}]*linear-gradient\(135deg, #FBBF24, #38BDF8\)")
-        self.assertRegex(self.build_src, r"\.sh-top-share\s*\{\{[^}]*background:\s*#1E293B")
-        # 짧은 버튼 바는 100px 상단 공유 칸 + 나머지 골드 저장 버튼
-        self.assertRegex(self.build_src, r"\.sh-top-actions\s*\{\{[^}]*grid-template-columns:\s*1fr 100px")
-        # 하단(07. 임장 준비팩 아래)에는 제휴 칸이 없다 — 중복 제거
-        below_imjang = idx[idx.index("shImjangSaveTxt"):idx.index('id="shSaveBtn"')]
-        self.assertNotIn("shCpaBox", below_imjang)
-        self.assertNotIn("dbdbdeep.com", below_imjang)
-        self.assertNotIn("trackCpaClick()", below_imjang)
+        # 2026-12-30 상단 2버튼 바·상단 배너는 2026-12-31 제거 — 흔적 없음
+        for gone in ('id="shTopActions"', 'id="shTopSaveBtn"', 'id="shTopShareBtn"',
+                     "sh-top-btn", "sh-top-actions", "sh-top-save", "sh-top-share"):
+            self.assertNotIn(gone, idx)
+            self.assertNotIn(gone, self.build_src)
+        # 01. 실부담금 내역(.sec-box) 바로 다음은 곧장 02. 급매 점수 (사이에 버튼·배너 없음)
+        after_01 = idx[idx.index("shRealNote"):idx.index("02. 급매 점수")]
+        self.assertEqual(after_01.count("</div>"), 3)  # real-cash-note · real-cash-box · 01 sec-box 닫힘
+        self.assertNotIn("<button", after_01)
+        self.assertNotIn("shCpaBox", after_01)
+        # 하단(07. 임장 준비팩 아래) 원래 버튼 4개 + 안내문이 PR #65 이전 그대로 남아 있다
+        bottom = idx[idx.index("shImjangSaveTxt"):idx.index('id="shCpaBox"')]
+        self.assertIn('id="shSaveBtn" onclick="toggleSheetFav()">관심 단지 저장</button>', bottom)
+        self.assertIn('onclick="downloadCardImage()">리서치 카드 저장</button>', bottom)
+        self.assertIn('id="shCompareBtn"', bottom)
+        self.assertIn('onclick="toggleSheetCompare()">⚖️ 이 단지 비교 담기</button>', bottom)
+        self.assertIn('id="shShareLinkBtn"', bottom)
+        self.assertIn('onclick="shareSheetLink()">🔗 이 단지·내 조건 공유하기</button>', bottom)
+        self.assertIn("grid-template-columns:1fr 1.25fr", bottom)
+        self.assertIn("가족·배우자 공유 및 블로그·스레드 첨부용 직노20퍼센트 리서치 카드가 저장됩니다", bottom)
+        self.assertEqual(bottom.count("<button"), 4)  # 관심 저장 · 리서치 카드 저장 · 비교 담기 · 공유하기
+        # 모두이사 웜 크림 컴팩트 배너는 하단 맨 아래(버튼 4개·안내문 다음)
+        self.assertLess(idx.index("직노20퍼센트 리서치 카드가 저장됩니다"), idx.index('id="shCpaBox"'))
+        self.assertLess(idx.index('id="shImjangBox"'), idx.index('id="shCpaBox"'))
+        tail = idx[idx.index('id="shCpaBox"'):idx.index('id="compareBackdrop"')]
+        self.assertEqual(tail.count("<button"), 0)
+        self.assertEqual(tail.count('class="sh-cpa-banner"'), 1)
+        self.assertEqual(tail.count("sh-cpa-note"), 1)
+        self.assertLess(tail.index("sh-cpa-note"), tail.index("<!-- 2개 단지 VS 비교 모달 -->"))
         # 상세 페이지에는 넣지 않는다(단 1칸)
         with open(os.path.join(DIST, "apt", "32148.html"), encoding="utf-8") as f:
             self.assertNotIn("shCpaBox", f.read())
@@ -164,25 +167,25 @@ class CpaSlotStaticTest(unittest.TestCase):
         self.assertTrue(line)
         call = line.group(0)
         self.assertIn('partner: "modooisa"', call)
-        self.assertIn('slot: "top_banner"', call)
+        self.assertIn('slot: "imjang_below"', call)
         self.assertIn('campaign: "naejipcut_cpa_2wk"', call)
-        self.assertNotIn('slot: "imjang_below"', self.app)
+        self.assertNotIn('slot: "top_banner"', self.app)
         props = re.findall(r'(\w+):\s*"([^"]*)"', call)
         self.assertEqual([k for k, _ in props], ["partner", "slot", "campaign"])
         for k, v in props:
             self.assertRegex(v, r"^[a-z0-9_-]{1,32}$", v)
             for banned in ("cash", "inc", "name", "price", "amount", "region", "sgg"):
                 self.assertNotIn(banned, k.lower())
-        # 허용 목록 · 문서(자리 구분 slot top_banner · 이전 자리 imjang_below 도 기록)
+        # 허용 목록 · 문서(자리 구분 slot imjang_below · 2026-12-31 하단 맨 아래로 되돌림)
         m = re.search(r"const EVENTS = new Set\(\[(.*?)\]\);", self.event_js, re.S)
         events = re.findall(r'"([a-z0-9_]+)"', m.group(1))
         self.assertIn("cpa_click", events)
         self.assertIn("이벤트 24개", self.doc)
         self.assertIn("`cpa_click`", self.doc)
         self.assertIn("modooisa", self.doc)
-        self.assertIn("`top_banner`", self.doc)
         self.assertIn("`imjang_below`", self.doc)
-        self.assertIn("`01. 실부담금 내역` 바로 아래", self.doc)
+        self.assertNotIn("`top_banner`", self.doc)
+        self.assertIn("결과 시트 맨 아래", self.doc)
         self.assertIn("리서치 카드 저장", self.doc)
 
     def test_privacy_partner_link_notice(self):
@@ -257,7 +260,7 @@ class CpaClickEventApiTest(unittest.TestCase):
         today = datetime.now(KST).strftime("%Y-%m-%d")
         res = self._post({
             "event": "cpa_click", "source": "threads", "device": "mobile", "anon": "anon-cpa-1",
-            "props": {"partner": "modooisa", "slot": "top_banner", "campaign": "naejipcut_cpa_2wk"},
+            "props": {"partner": "modooisa", "slot": "imjang_below", "campaign": "naejipcut_cpa_2wk"},
         })
         self.assertEqual(res["status"], 202, res)
         self.assertTrue(res["body"]["stored"])
@@ -265,7 +268,7 @@ class CpaClickEventApiTest(unittest.TestCase):
         self.assertEqual(store["cnt:%s:cpa_click" % today], "1")
         self.assertEqual(store["ucnt:%s:cpa_click" % today], "1")
         self.assertEqual(store["cnt:%s:cpa_click:partner:modooisa" % today], "1")
-        self.assertEqual(store["cnt:%s:cpa_click:slot:top_banner" % today], "1")
+        self.assertEqual(store["cnt:%s:cpa_click:slot:imjang_below" % today], "1")
         self.assertEqual(store["cnt:%s:cpa_click:campaign:naejipcut_cpa_2wk" % today], "1")
         self.assertEqual(store["cnt:%s:cpa_click:src:threads" % today], "1")
 
@@ -361,8 +364,8 @@ class CpaSlotDomTest(unittest.TestCase):
         page.wait_for_timeout(200)
         return ctx, page, events
 
-    def test_card_visible_below_01_box_with_action_bar_no_overflow(self):
-        for width in (390, 360):
+    def test_banner_visible_at_bottom_below_buttons_no_overflow(self):
+        for width in (412, 390, 360):
             ctx, page, _ = self._open_sheet(width)
             info = page.evaluate("""() => {
               const box = document.getElementById('shCpaBox');
@@ -370,57 +373,63 @@ class CpaSlotDomTest(unittest.TestCase):
               const disc = box.querySelector('.sh-cpa-disc');
               const sheet = document.querySelector('#sheetBackdrop .sheet');
               const b = box.getBoundingClientRect(), s = sheet.getBoundingClientRect();
-              const firstBox = sheet.querySelector(':scope > .sec-box').getBoundingClientRect();
-              const bar = document.getElementById('shTopActions').getBoundingClientRect();
-              const save = document.getElementById('shTopSaveBtn').getBoundingClientRect();
-              const share = document.getElementById('shTopShareBtn').getBoundingClientRect();
+              const share = document.getElementById('shShareLinkBtn').getBoundingClientRect();
+              const noteEl = document.getElementById('shShareLinkBtn').nextElementSibling;
+              const note = noteEl.getBoundingClientRect();
               const discR = disc.getBoundingClientRect();
+              const btns = Array.from(sheet.querySelectorAll('.sheet-save-btn'));
+              const sheetLast = sheet.lastElementChild;
               return {
                 visible: !!(box.offsetWidth && box.offsetHeight),
                 overflowX: box.scrollWidth > box.clientWidth + 1,
                 docW: document.documentElement.scrollWidth, vw: window.innerWidth,
+                sheetScrollW: sheet.scrollWidth, sheetClientW: sheet.clientWidth,
                 inSheet: b.left >= s.left - 0.5 && b.right <= s.right + 0.5,
-                barInSheet: bar.left >= s.left - 0.5 && bar.right <= s.right + 0.5,
-                barBelow01: bar.top >= firstBox.bottom - 0.5,
-                boxBelowBar: b.top >= bar.bottom - 0.5,
-                barH: Math.round(bar.height),
-                saveH: Math.round(save.height), shareH: Math.round(share.height),
-                shareW: Math.round(share.width),
+                belowShare: b.top >= share.bottom - 0.5,
+                belowNote: b.top >= note.bottom - 0.5,
+                lastInSheet: sheetLast.id === 'shCpaBox',
                 discInBanner: discR.left >= b.left - 0.5 && discR.right <= b.right + 0.5,
                 linkH: Math.round(link.getBoundingClientRect().height),
                 discFont: parseFloat(getComputedStyle(disc).fontSize),
                 href: link.href, target: link.target, rel: link.rel,
-                bottomHasCpa: !!document.querySelector('#shImjangBox ~ #shCpaBox')
+                hasCpaInBottom: !!document.querySelector('#shImjangBox ~ #shCpaBox'),
+                topBarGone: !document.getElementById('shTopActions') && !document.getElementById('shTopSaveBtn') && !document.getElementById('shTopShareBtn'),
+                btnLabels: btns.map(x => x.innerText.trim()),
+                btnCount: btns.length,
+                noteText: noteEl.innerText.trim()
               };
             }""")
             self.assertTrue(info["visible"], width)
             self.assertFalse(info["overflowX"], width)
             self.assertEqual(info["docW"], info["vw"], width)
+            self.assertLessEqual(info["sheetScrollW"], info["sheetClientW"] + 1, width)
             self.assertTrue(info["inSheet"], width)
-            self.assertTrue(info["barInSheet"], width)
-            self.assertTrue(info["barBelow01"], width)
-            self.assertTrue(info["boxBelowBar"], width)
-            self.assertEqual(info["barH"], 44, width)
-            self.assertEqual(info["saveH"], 44, width)
-            self.assertEqual(info["shareH"], 44, width)
-            self.assertEqual(info["shareW"], 100, width)
+            self.assertTrue(info["belowShare"], width)
+            self.assertTrue(info["belowNote"], width)
+            self.assertTrue(info["lastInSheet"], width)
             self.assertTrue(info["discInBanner"], width)
             self.assertGreaterEqual(info["linkH"], 44, width)
             self.assertGreaterEqual(info["discFont"], 12.0, width)
             self.assertEqual(info["href"], CPA_URL)
             self.assertEqual(info["target"], "_blank")
             self.assertEqual(info["rel"], "noopener noreferrer sponsored")
-            self.assertFalse(info["bottomHasCpa"], width)
+            self.assertTrue(info["hasCpaInBottom"], width)
+            self.assertTrue(info["topBarGone"], width)
+            # 하단 원래 버튼 4개가 그대로 (중복 없음)
+            self.assertEqual(info["btnCount"], 4, width)
+            self.assertEqual(info["btnLabels"], ["관심 단지 저장", "리서치 카드 저장", "⚖️ 이 단지 비교 담기", "🔗 이 단지·내 조건 공유하기"], width)
+            self.assertEqual(info["noteText"], "가족·배우자 공유 및 블로그·스레드 첨부용 직노20퍼센트 리서치 카드가 저장됩니다", width)
             ctx.close()
 
-    def test_top_action_bar_calls_existing_save_and_share(self):
+    def test_bottom_buttons_call_existing_save_and_share(self):
         ctx, page, events = self._open_sheet(390)
-        page.click("#shTopShareBtn")
+        page.click("#shShareLinkBtn")
         page.wait_for_timeout(400)
         evs = [json.loads(e) for e in events if e]
         self.assertTrue(any(e["event"] == "share_link" for e in evs), evs)
-        self.assertTrue(page.evaluate("document.getElementById('shTopSaveBtn').getAttribute('onclick')") == "downloadCardImage()")
-        page.click("#shTopSaveBtn")
+        card_btn = '#sheetBackdrop .sheet-save-btn[onclick="downloadCardImage()"]'
+        self.assertEqual(page.locator(card_btn).count(), 1)
+        page.click(card_btn)
         page.wait_for_timeout(600)
         evs = [json.loads(e) for e in events if e]
         self.assertTrue(any(e["event"] == "save_card" for e in evs), evs)
@@ -436,7 +445,7 @@ class CpaSlotDomTest(unittest.TestCase):
         self.assertEqual(len(cpa), 1)
         ev = cpa[0]
         self.assertEqual(ev["event"], "cpa_click")
-        self.assertEqual(ev["props"], {"partner": "modooisa", "slot": "top_banner", "campaign": "naejipcut_cpa_2wk"})
+        self.assertEqual(ev["props"], {"partner": "modooisa", "slot": "imjang_below", "campaign": "naejipcut_cpa_2wk"})
         raw = json.dumps(ev, ensure_ascii=False).lower()
         for banned in ("cash", "inc", "price", "amount", "name", "region", "sgg", "단지", "연봉", "현금"):
             self.assertNotIn(banned, raw)
