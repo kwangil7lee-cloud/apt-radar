@@ -4640,13 +4640,37 @@ var needsOwnConditionLanding = false; // cash·inc 없는 share·tax 유입: 대
 var pristineLanding = false; // cash·inc 없는 share·tax 유입 첫 화면: 사용자가 조건을 만지기 전에는 기본 조건을 저장·주소창에 써 넣지 않는다
 var compareList = [];
 
+function saveV2aAreaBands(curB) {
+  // V2A 홈·서브 화면 전용: 평형대 선택만 저장 상태(jikno_filter_state.areaB)와 주소창 ?ar= 에 남긴다.
+  // 조건 전체를 쓰지 않는다 — 주소창에 cash·inc 등이 실리면 새로고침 때 첫 화면(V2A)이 결과 화면으로 바뀐다.
+  // 바뀐 게 없으면 아무것도 쓰지 않는다 — 첫 방문 V2A 홈에 빈 저장 상태가 생기지 않게.
+  try {
+    var prev = null;
+    try { prev = JSON.parse(localStorage.getItem("jikno_filter_state") || "null"); } catch (e0) { prev = null; }
+    if (!prev || typeof prev !== "object" || Object.prototype.toString.call(prev) === "[object Array]") prev = null;
+    var prevB = (prev && Object.prototype.toString.call(prev.areaB) === "[object Array]") ? prev.areaB.map(function(x) { return String(x).toUpperCase(); }) : null;
+    if (!prevB && !curB.length) return;
+    if (prevB && prevB.join(",") === curB.join(",")) return;
+    var st = prev || {};
+    st.areaB = curB.slice();
+    localStorage.setItem("jikno_filter_state", JSON.stringify(st));
+    var params = new URLSearchParams(location.search);
+    if (curB.length) params.set("ar", curB.join(",")); else params.delete("ar");
+    var qs = params.toString();
+    history.replaceState(null, "", qs ? ("?" + qs) : (location.pathname + location.hash));
+  } catch (e) {}
+}
 function saveFilterState() {
   try {
     // 무입력 share·tax 랜딩 첫 화면: 사용자가 조건을 건드리기 전에는 저장 조건도 주소창도 기본값으로 채우지 않는다.
     // (주소창이 기본 조건 cash·inc로 덮이면 새로고침·북마크·주소 복사 때 자동 결과 랜딩으로 바뀌고 안내가 사라진다)
     if (typeof pristineLanding !== "undefined" && pristineLanding) return;
     // V2A 홈(첫화면)이 떠 있는 동안에는 기본 조건으로 주소창·저장 조건을 덮어쓰지 않는다 (새로고침해도 홈 유지)
-    if (typeof v2aHomeActive === "function" && v2aHomeActive()) return;
+    // 다만 평형대 선택은 결과·검색·관심 단지와 다음 방문에도 이어지도록 areaB·ar 만 따로 남긴다.
+    if (typeof v2aHomeActive === "function" && v2aHomeActive()) {
+      saveV2aAreaBands((typeof curAreaB !== "undefined" && curAreaB) ? curAreaB.slice() : []);
+      return;
+    }
     var st = { mode: curMode, reg: curRegion, cash: curCash, goal: curGoal, inc: curIncome, net: curNetMonthly, houses: curHouses, first: curFirstHome ? 1 : 0, hh300: curHh300 ? 1 : 0, sggs: (typeof curSggs !== "undefined" && curSggs) ? curSggs.slice() : [], areaB: (typeof curAreaB !== "undefined" && curAreaB) ? curAreaB.slice() : [] };
     localStorage.setItem("jikno_filter_state", JSON.stringify(st));
     var params = new URLSearchParams(location.search);
@@ -5515,18 +5539,23 @@ function areaBandSummaryText() {
   for (var i = 0; i < curAreaB.length; i++) out.push(areaBandLabel(curAreaB[i]));
   return "평형대 " + out.join("·");
 }
-function areaChipHtml() {
+function areaChipsInnerHtml() {
   var on = curAreaB.length > 0;
-  var h = '<div class="area-filter-head"><span class="area-filter-lbl">평형대</span><span class="area-filter-hint">전용면적 구간 · 여러 개 선택</span>';
-  if (on) h += '<button type="button" class="area-filter-clear" onclick="clearAreaBands()">초기화</button>';
-  h += '</div><div class="area-filter-chips">';
-  h += '<button type="button" class="area-chip area-chip-all' + (on ? "" : " on") + '" data-b="ALL" aria-pressed="' + (on ? "false" : "true") + '" onclick="toggleAreaBand(\'ALL\')">전체</button>';
+  var h = '<button type="button" class="area-chip area-chip-all' + (on ? "" : " on") + '" data-b="ALL" aria-pressed="' + (on ? "false" : "true") + '" onclick="toggleAreaBand(\'ALL\')">전체</button>';
   for (var i = 0; i < AREA_BANDS.length; i++) {
     var b = AREA_BANDS[i];
     var sel = curAreaB.indexOf(b.k) !== -1;
     h += '<button type="button" class="area-chip' + (sel ? " on" : "") + '" data-b="' + b.k + '" aria-pressed="' + (sel ? "true" : "false") + '" onclick="toggleAreaBand(\'' + b.k + '\')"><b>' + b.label + '</b><i>' + b.name + '</i></button>';
   }
-  return h + '</div>';
+  return h;
+}
+// 목록 상단 평형대 박스(헤드 + 칩). 칩 자체는 areaChipsInnerHtml() — '내 정보 입력' 03 평형대 섹션도 같은 칩을 쓴다.
+function areaChipHtml() {
+  var on = curAreaB.length > 0;
+  var h = '<div class="area-filter-head"><span class="area-filter-lbl">평형대</span><span class="area-filter-hint">전용면적 구간 · 여러 개 선택</span>';
+  if (on) h += '<button type="button" class="area-filter-clear" onclick="clearAreaBands()">초기화</button>';
+  h += '</div><div class="area-filter-chips">';
+  return h + areaChipsInnerHtml() + '</div>';
 }
 function renderAreaFilterUI() {
   var ids = ["areaFilterBar", "v2aSearchAreaFilter", "v2aWatchAreaFilter"];
@@ -5534,6 +5563,9 @@ function renderAreaFilterUI() {
     var el = document.getElementById(ids[i]);
     if (el) el.innerHTML = areaChipHtml();
   }
+  // '내 정보 입력' 다크 카드 03 평형대 섹션(같은 curAreaB — 결과·검색·관심 단지 칩과 양방향 동기화)
+  var inp = document.getElementById("inputAreaChips");
+  if (inp) inp.innerHTML = areaChipsInnerHtml();
 }
 function onAreaBandChange() {
   showLimit = 25;
@@ -10799,6 +10831,7 @@ function v2aPrepareInput() {
   var host = document.getElementById("v2aInputHost");
   var panel = document.getElementById("filterPanel");
   if (host && panel) v2aRelocate(panel, host);
+  try { if (typeof renderAreaFilterUI === "function") renderAreaFilterUI(); } catch (eArea) {}
   try { if (typeof setFilterCollapsed === "function") setFilterCollapsed(false); } catch (e) {}
   try { if (typeof pristineLanding !== "undefined") pristineLanding = false; } catch (e) {}
   try { if (typeof renderRegionPicker === "function") renderRegionPicker(); } catch (e2) {}
@@ -15070,6 +15103,19 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
   .area-chip.on i{{color:#C9B78D;}}
   .area-chip:focus-visible{{outline:2px solid #38BDF8;outline-offset:1px;}}
 
+  /* PR #69 후속: '내 정보 입력' 다크 카드 03 평형대 선택 — 01/02/04 칩과 같은 톤(비활성 다크 네이비 · 활성 골드) */
+  #filterPanel .step-area .area-filter-chips{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}}
+  #filterPanel .step-area .area-chip{{min-height:44px;padding:5px 4px;border-radius:10px;border:1px solid rgba(255,255,255,.13);background:rgba(255,255,255,.045);color:#DCE4EE;}}
+  #filterPanel .step-area .area-chip b{{font-size:12.5px;font-weight:900;color:#DCE4EE;}}
+  #filterPanel .step-area .area-chip i{{font-size:10px;font-weight:700;color:#8FA1B8;}}
+  #filterPanel .step-area .area-chip-all{{font-size:12.5px;font-weight:900;color:#DCE4EE;}}
+  #filterPanel .step-area .area-chip.on{{background:linear-gradient(135deg, #F0D9A8 0%, #D8B878 55%, #B78D46 100%);border-color:#E9CD96;color:#2A1C07;box-shadow:0 6px 14px -8px rgba(216,184,120,.6);}}
+  #filterPanel .step-area .area-chip.on b{{color:#2A1C07;}}
+  #filterPanel .step-area .area-chip.on i{{color:#4A3608;}}
+  @media (max-width: 380px) {{
+    #filterPanel .step-area .area-chip b{{font-size:12px;letter-spacing:-0.4px;}}
+  }}
+
   /* 300세대+ 환금성 토글 · 필터 요약 바(접기) · 카드 월 원리금 배지 · 외부 매물 링크 */
   .hh300-row{{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap;}}
   .hh300-toggle{{height:33px;border:1px solid rgba(255,255,255,0.12);border-radius:9px;background:rgba(255,255,255,0.04);color:#CBD5E1;font-size:12.5px;font-weight:800;cursor:pointer;padding:0 11px;display:inline-flex;align-items:center;gap:4px;}}
@@ -15474,8 +15520,14 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
           </div>
         </div>
 
+        <div class="step-block step-area" id="stepAreaBlock">
+          <div class="step-lbl"><span class="step-num">03</span>평형대 (전용면적 구간 · 여러 개 선택)</div>
+          <!-- PR #69 후속: 결과 화면 필터와 같은 curAreaB 를 쓰는 선택 칩 — 어디서 바꿔도 양방향으로 같이 켜진다 -->
+          <div class="area-filter-chips" id="inputAreaChips" role="group" aria-label="평형대·전용면적 구간 선택"></div>
+        </div>
+
         <div class="step-block">
-          <div class="step-lbl"><span class="step-num">03</span>보유 현금 (취득세·중개보수 포함 실부담)</div>
+          <div class="step-lbl"><span class="step-num">04</span>보유 현금 (취득세·중개보수 포함 실부담)</div>
           <div class="pill-grid-3">
             <button class="bud-btn" data-v="10000" onclick="setPresetCash(10000)">1억 이하</button>
             <button class="bud-btn active" data-v="20000" onclick="setPresetCash(20000)">2억 이하</button>
@@ -15496,7 +15548,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
           </div>
         </div>
         <div class="step-block" style="margin-top:12px;">
-          <div class="step-lbl"><span class="step-num">04</span>보유 주택 수 (LTV(집값 대비 대출한도) 자동반영)</div>
+          <div class="step-lbl"><span class="step-num">05</span>보유 주택 수 (LTV(집값 대비 대출한도) 자동반영)</div>
           <div class="pill-grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
             <button class="bud-btn house-btn active" data-h="1" onclick="setHouses(1)">무주택·1주택</button>
             <button class="bud-btn house-btn" data-h="2" onclick="setHouses(2)">2주택</button>
@@ -15510,7 +15562,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
         </div>
 
         <div class="step-block" style="margin-top:12px;">
-          <div class="step-lbl"><span class="step-num">05</span>연소득 기준 (DSR(연소득 대비 상환비율) 40% 반영)</div>
+          <div class="step-lbl"><span class="step-num">06</span>연소득 기준 (DSR(연소득 대비 상환비율) 40% 반영)</div>
           <!-- 디폴트 효과: 현금 2억 · 연봉 6천(사회초년·1인 대표 조건)이 미리 선택된 상태 — 6천만 칩 추가(3×2) -->
           <div class="pill-grid-3">
             <button class="bud-btn inc-btn" data-inc="5000" onclick="setIncome(5000)">5천만</button>
@@ -15523,7 +15575,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
         </div>
 
         <div class="step-block">
-          <div class="step-lbl"><span class="step-num">06</span>우선 볼 기준 (매매가 높은 상급지순)</div>
+          <div class="step-lbl"><span class="step-num">07</span>우선 볼 기준 (매매가 높은 상급지순)</div>
           <div class="seg-2">
             <button class="goal-btn active" data-g="MAX" onclick="setGoal('MAX')">최대 가능 (고가순)</button>
             <button class="goal-btn" data-g="REBOUND" onclick="setGoal('REBOUND')">알짜반등 (낙폭+전세)</button>

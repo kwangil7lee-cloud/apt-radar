@@ -157,6 +157,42 @@ class AreaFilterStaticTest(unittest.TestCase):
         self.assertIn("areaRangeParts(d)", ra)
         self.assertIn(".c-area {", self.html)
 
+    def test_input_screen_area_section_static(self):
+        # PR #69 후속: '내 정보 입력' 다크 카드 안 03 평형대 섹션 — 02 지역 선택(300세대+) 바로 아래 · 보유 현금(04) 앞
+        panel = self.html[self.html.index('id="filterPanel"'):self.html.index('id="viewSearch"')]
+        i02 = panel.index('<span class="step-num">02</span>지역 선택')
+        i_hh = panel.index('id="hh300Toggle"')
+        i_area = panel.index('id="stepAreaBlock"')
+        i_cash = panel.index('<span class="step-num">04</span>보유 현금')
+        self.assertLess(i02, i_hh)
+        self.assertLess(i_hh, i_area)
+        self.assertLess(i_area, i_cash)
+        self.assertIn('<div class="step-lbl"><span class="step-num">03</span>평형대 (전용면적 구간 · 여러 개 선택)</div>', panel)
+        self.assertIn('<div class="area-filter-chips" id="inputAreaChips" role="group" aria-label="평형대·전용면적 구간 선택"></div>', panel)
+        # 뒤 문항 번호는 하나씩 밀린다(05 보유 주택 수 · 06 연소득 · 07 우선 볼 기준)
+        for lbl in ('<span class="step-num">05</span>보유 주택 수', '<span class="step-num">06</span>연소득 기준',
+                    '<span class="step-num">07</span>우선 볼 기준'):
+            self.assertIn(lbl, panel)
+        # 칩은 결과 화면과 같은 마크업(areaChipsInnerHtml)을 쓰고 .bud-btn 은 쓰지 않는다(PR #68 회귀 방지)
+        inner = _fn_block(self.app, "areaChipsInnerHtml")
+        self.assertNotIn("bud-btn", inner)
+        self.assertIn("area-chip area-chip-all", inner)
+        self.assertIn("toggleAreaBand(", inner)
+        raf = _fn_block(self.app, "renderAreaFilterUI")
+        self.assertIn('document.getElementById("inputAreaChips")', raf)
+        self.assertIn("areaChipsInnerHtml()", raf)
+        # 다크 카드 안 칩: 비활성 다크 네이비 · 활성 골드(01/02/04 칩과 같은 톤)
+        self.assertIn("#filterPanel .step-area .area-filter-chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}", self.html)
+        self.assertIn("#filterPanel .step-area .area-chip{min-height:44px;padding:5px 4px;border-radius:10px;border:1px solid rgba(255,255,255,.13);background:rgba(255,255,255,.045);color:#DCE4EE;}", self.html)
+        self.assertIn("#filterPanel .step-area .area-chip.on{background:linear-gradient(135deg, #F0D9A8 0%, #D8B878 55%, #B78D46 100%);border-color:#E9CD96;color:#2A1C07;box-shadow:0 6px 14px -8px rgba(216,184,120,.6);}", self.html)
+        self.assertIn("#filterPanel .step-area .area-chip.on i{color:#4A3608;}", self.html)
+        # V2A 홈(서브 화면 포함)에서도 평형대 선택은 localStorage(areaB)·주소창(ar)에 남는다
+        self.assertIn("function saveV2aAreaBands(curB)", self.app)
+        sf = _fn_block(self.app, "saveFilterState")
+        self.assertIn("saveV2aAreaBands(", sf)
+        self.assertIn('params.set("ar", curB.join(","))', _fn_block(self.app, "saveV2aAreaBands"))
+        self.assertIn('st.areaB = curB.slice();', _fn_block(self.app, "saveV2aAreaBands"))
+
     def test_update_chip_and_log_announce_area_filter(self):
         home = self.html[self.html.index('id="v2aHome"'):self.html.index('id="v2aSub"')]
         self.assertIn(CHIP_TEXT, home)
@@ -686,6 +722,133 @@ class AreaFilterBrowserTest(_BrowserBase):
                 self.assertGreaterEqual(m2["advW"], m2["advNat"] - 1, (width, m2))
                 self.assertLessEqual(m2["advScrollW"], m2["advClientW"] + 1, (width, m2))
                 self.assertLessEqual(m2["barH"], 40, (width, m2))
+            finally:
+                ctx.close()
+
+    def test_input_screen_area_chips_sync_and_persist_in_v2a(self):
+        """PR #69 후속: '내 정보 입력' 다크 카드의 03 평형대 칩 — 결과·검색·관심 필터와 양방향 동기화,
+        현금 변경에도 유지(PR #68 회귀), V2A 홈에서도 localStorage·주소창 ?ar= 에 남아 새로고침 후 복원."""
+        ctx, page = self._new(390, url="/index.html")
+        try:
+            self.assertTrue(page.evaluate("() => V2A_ON === true"))
+            self.assertIsNone(page.evaluate("() => localStorage.getItem('jikno_filter_state')"))   # 첫 방문 V2A 홈에 빈 저장 상태를 만들지 않는다
+            page.evaluate("() => v2aOpenView('input')")
+            page.wait_for_timeout(450)
+            init = page.evaluate("""() => ({
+              inHost: !!document.querySelector('#v2aInputHost #inputAreaChips'),
+              buds: document.querySelectorAll('#inputAreaChips .bud-btn').length,
+              chips: Array.from(document.querySelectorAll('#inputAreaChips .area-chip')).map(c => c.getAttribute('data-b')),
+              labels: Array.from(document.querySelectorAll('#inputAreaChips .area-chip')).map(c => c.innerText.replace(/\\n/g, '|')),
+              on: Array.from(document.querySelectorAll('#inputAreaChips .area-chip.on')).map(c => c.getAttribute('data-b')),
+              steps: Array.from(document.querySelectorAll('#v2aInputHost .step-lbl')).map(e => e.innerText.replace(/\\n/g, ' ')),
+              docW: document.documentElement.scrollWidth, vw: innerWidth }) """)
+            self.assertTrue(init["inHost"])
+            self.assertEqual(init["buds"], 0)
+            self.assertEqual(init["chips"], ["ALL", "S", "M", "G", "L", "XL"])
+            self.assertEqual(init["labels"], ["전체", "~59㎡|소형", "60~83㎡|중소형", "84~85㎡|국민평형", "86~115㎡|중대형", "116㎡~|대형"])
+            self.assertEqual(init["on"], ["ALL"])
+            self.assertEqual([s for s in init["steps"] if s.startswith("03")], ["03 평형대 (전용면적 구간 · 여러 개 선택)"])
+            self.assertEqual(init["docW"], init["vw"])
+
+            # 1) 내 정보 입력에서 고르면 결과 화면 필터·저장 상태(localStorage)·주소창(?ar=)에 그대로
+            chip = page.locator('#inputAreaChips .area-chip[data-b="G"]')
+            chip.scroll_into_view_if_needed()
+            page.wait_for_timeout(120)
+            chip.click()
+            page.wait_for_timeout(400)
+            g = page.evaluate("""() => ({curAreaB: curAreaB.slice(),
+              on: Array.from(document.querySelectorAll('#inputAreaChips .area-chip.on')).map(c => c.getAttribute('data-b')),
+              stored: JSON.parse(localStorage.getItem('jikno_filter_state') || 'null'), url: location.search,
+              barOn: Array.from(document.querySelectorAll('#areaFilterBar .area-chip.on')).map(c => c.getAttribute('data-b'))}) """)
+            self.assertEqual(g["curAreaB"], ["G"])
+            self.assertEqual(g["on"], ["G"])
+            self.assertEqual(g["barOn"], ["G"])
+            self.assertEqual(g["stored"]["areaB"], ["G"])
+            self.assertIn("ar=G", g["url"])
+
+            # 2) 04 보유 현금을 바꿔도 평형대 선택이 유지된다 (PR #68 회귀)
+            bud = page.locator('button.bud-btn[data-v="30000"]')
+            bud.scroll_into_view_if_needed()
+            page.wait_for_timeout(120)
+            bud.click()
+            page.wait_for_timeout(350)
+            after = page.evaluate("""() => ({curAreaB: curAreaB.slice(), cash: curCash,
+              on: Array.from(document.querySelectorAll('#inputAreaChips .area-chip.on')).map(c => c.getAttribute('data-b')),
+              cashOn: Array.from(document.querySelectorAll('.bud-btn[data-v].active')).map(c => c.getAttribute('data-v'))}) """)
+            self.assertEqual(after["curAreaB"], ["G"])
+            self.assertEqual(after["cash"], 30000)
+            self.assertEqual(after["on"], ["G"])
+            self.assertEqual(after["cashOn"], ["30000"])
+
+            # 3) 여러 구간 선택(OR) → V2A 단지 검색 필터·요약에도 그대로
+            page.locator('#inputAreaChips .area-chip[data-b="S"]').click()
+            page.wait_for_timeout(300)
+            self.assertEqual(page.evaluate("() => curAreaB.slice()"), ["S", "G"])
+            page.evaluate("() => v2aOpenView('search')")
+            page.wait_for_timeout(400)
+            s1 = page.evaluate("() => ({on: Array.from(document.querySelectorAll('#v2aSearchAreaFilter .area-chip.on')).map(c => c.getAttribute('data-b')), meta: document.getElementById('v2aSearchMeta').innerText})")
+            self.assertEqual(s1["on"], ["S", "G"])
+            self.assertIn("평형대 ~59㎡·84~85㎡", s1["meta"])
+
+            # 4) 검색 화면에서 바꾼 평형대도 내 정보 입력을 다시 열면 그대로 체크돼 있다(양방향)
+            self._click_chip(page, "v2aSearchAreaFilter", "S")
+            page.wait_for_timeout(350)
+            page.evaluate("() => v2aOpenView('input')")
+            page.wait_for_timeout(400)
+            self.assertEqual(page.evaluate("() => Array.from(document.querySelectorAll('#inputAreaChips .area-chip.on')).map(c => c.getAttribute('data-b'))"), ["G"])
+
+            # 5) 새로고침해도 V2A 첫 화면 유지 + 주소창 ?ar= 로 평형대 선택 복원
+            page.reload(wait_until="load")
+            page.wait_for_timeout(1400)
+            r = page.evaluate("() => ({v2a: V2A_ON, view: V2A_VIEW, curAreaB: curAreaB.slice(), url: location.search})")
+            self.assertTrue(r["v2a"])
+            self.assertEqual(r["view"], "home")
+            self.assertEqual(r["curAreaB"], ["G"])
+            self.assertIn("ar=G", r["url"])
+            page.evaluate("() => v2aOpenView('input')")
+            page.wait_for_timeout(400)
+            self.assertEqual(page.evaluate("() => Array.from(document.querySelectorAll('#inputAreaChips .area-chip.on')).map(c => c.getAttribute('data-b'))"), ["G"])
+        finally:
+            ctx.close()
+
+    def test_input_screen_area_chips_layout_360_390_412(self):
+        for width in (360, 390, 412):
+            ctx, page = self._new(width, url="/index.html")
+            try:
+                page.evaluate("() => v2aOpenView('input')")
+                page.wait_for_timeout(450)
+                chip = page.locator('#inputAreaChips .area-chip[data-b="XL"]')
+                chip.scroll_into_view_if_needed()
+                page.wait_for_timeout(120)
+                chip.click()
+                page.wait_for_timeout(300)
+                m = page.evaluate("""() => {
+                  const c = document.getElementById('inputAreaChips');
+                  const r = c.getBoundingClientRect();
+                  const chips = Array.from(c.querySelectorAll('.area-chip'));
+                  const rects = chips.map(x => x.getBoundingClientRect());
+                  let overlap = 0;
+                  for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+                    const a = rects[i], b = rects[j];
+                    if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) overlap++;
+                  }
+                  const lbl = c.previousElementSibling;
+                  const cs = getComputedStyle(lbl);
+                  return { docW: document.documentElement.scrollWidth, vw: innerWidth,
+                    rows: Array.from(new Set(rects.map(r => Math.round(r.top)))).length, overlap,
+                    clipped: chips.filter(x => x.scrollWidth > x.clientWidth + 1 || x.scrollHeight > x.clientHeight + 1).map(x => x.innerText),
+                    minW: Math.min.apply(null, rects.map(r => r.width)), h: rects[0].height,
+                    inPanel: chips.every(x => { const b = x.getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5; }),
+                    lblH: lbl.getBoundingClientRect().height, lblLH: parseFloat(cs.lineHeight) || 16,
+                    panelW: document.getElementById('filterPanel').getBoundingClientRect().right };
+                }""")
+                self.assertEqual(m["docW"], m["vw"], width)
+                self.assertTrue(m["inPanel"], width)
+                self.assertEqual(m["rows"], 2, width)   # 3열 × 2줄
+                self.assertEqual(m["overlap"], 0, width)
+                self.assertEqual(m["clipped"], [], width)
+                self.assertGreater(m["minW"], 80, width)
+                self.assertLessEqual(m["lblH"], m["lblLH"] * 1.6, (width, m))   # 제목이 한 줄
             finally:
                 ctx.close()
 
