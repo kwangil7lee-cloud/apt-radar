@@ -5608,7 +5608,8 @@ function setPresetCash(val) {
   document.getElementById("customCashLabel").innerText = fmtEok(val);
   document.getElementById("cashRange").value = clampCashValue(val);
   document.getElementById("customCashWrap").style.display = "none";
-  document.querySelectorAll(".bud-btn").forEach(function(el) {
+  // 현금 프리셋 버튼(.bud-btn[data-v])만 갱신한다 — .bud-btn 을 공유하는 주택 수(.house-btn)·연소득(.inc-btn)·생애최초(.first-home-btn) 선택 표시는 건드리지 않는다
+  document.querySelectorAll(".bud-btn[data-v]").forEach(function(el) {
     el.classList.toggle("active", parseInt(el.getAttribute("data-v"), 10) === val);
   });
   document.getElementById("btnCustomCash").classList.remove("active");
@@ -5621,7 +5622,7 @@ function toggleCustomCash() {
   var isOpen = wrap.style.display === "block";
   wrap.style.display = isOpen ? "none" : "block";
   if (!isOpen) {
-    document.querySelectorAll(".bud-btn").forEach(function(el) { el.classList.remove("active"); });
+    document.querySelectorAll(".bud-btn[data-v]").forEach(function(el) { el.classList.remove("active"); });
     document.getElementById("btnCustomCash").classList.add("active");
     document.getElementById("cashNum").value = curCash;
     document.getElementById("cashRange").value = clampCashValue(curCash);
@@ -6007,7 +6008,7 @@ function addExtraCash(addMan) {
   document.getElementById("cashRange").value = clampCashValue(curCash);
   document.getElementById("customCashLabel").innerText = fmtEok(curCash);
   document.getElementById("customCashWrap").style.display = "block";
-  document.querySelectorAll(".bud-btn").forEach(function(el) { el.classList.remove("active"); });
+  document.querySelectorAll(".bud-btn[data-v]").forEach(function(el) { el.classList.remove("active"); });
   document.getElementById("btnCustomCash").classList.add("active");
   showLimit = 25;
   renderAll();
@@ -9720,12 +9721,12 @@ function v2aInitUpdateChip() {
     var el = document.getElementById("v2aUpdChip");
     if (!el) return;
     var dismissed = false;
-    try { dismissed = localStorage.getItem("naejipcut_upd_43") === "1"; } catch (e) {}
+    try { dismissed = localStorage.getItem("naejipcut_upd_43_v2") === "1"; } catch (e) {}
     el.hidden = dismissed;
   } catch (e2) {}
 }
 function v2aDismissUpdateChip() {
-  try { localStorage.setItem("naejipcut_upd_43", "1"); } catch (e) {}
+  try { localStorage.setItem("naejipcut_upd_43_v2", "1"); } catch (e) {}
   var el = document.getElementById("v2aUpdChip");
   if (el) el.hidden = true;
 }
@@ -12078,9 +12079,9 @@ def build_v2a_home_html(n_items, t, v2a_seo_links=None):
       <span class="v2a-sigbar-go"><span class="v2a-sigbar-go-t" id="v2aSigBarGoT">지도 보기</span> <i aria-hidden="true">›</i></span>
     </button>
 
-    <!-- 43행: 1회성 업데이트 칩 — 닫으면 localStorage(naejipcut_upd_43)로 기억 -->
+    <!-- 43행: 1회성 업데이트 칩 — 닫으면 localStorage(naejipcut_upd_43_v2)로 기억 · 문구가 바뀌면 키를 올려 다시 보이게 한다 -->
     <div class="v2a-upd" id="v2aUpdChip">
-      <button type="button" class="v2a-upd-go" onclick="v2aOpenView('feedback')"><span class="v2a-upd-dot" aria-hidden="true"></span><span class="v2a-upd-txt">새 업데이트 · 경기·인천 분리 &amp; 시·구 저장 반영</span><i aria-hidden="true">→</i></button>
+      <button type="button" class="v2a-upd-go" onclick="v2aOpenView('feedback')"><span class="v2a-upd-dot" aria-hidden="true"></span><span class="v2a-upd-txt">건의 반영 · 14:30 접수→14:41 개선 · 보유현금 유지</span><i aria-hidden="true">→</i></button>
       <button type="button" class="v2a-upd-x" onclick="v2aDismissUpdateChip()" aria-label="업데이트 안내 닫기">×</button>
     </div>
 
@@ -12307,6 +12308,7 @@ def build_v2a_views_html(n_items=0):
       <div class="v2a-fb-log" aria-label="반영된 건의">
         <div class="v2a-fb-log-h"><b>반영된 건의</b><span>실제 접수된 의견 중 반영한 내용</span></div>
         <ul class="v2a-fb-log-list">
+          <li><time datetime="2026-12-31T14:41+09:00">2026-12-31</time><p>보유현금 변경 시 아래 선택 조건 유지<span class="v2a-fb-times">14:30 접수 → 14:41 반영</span></p><span class="v2a-fb-done">반영 완료</span></li>
           <li><time datetime="2026-12-26">2026-12-26</time><p>경기·인천 분리 &amp; 시·군·구 다중 선택 저장</p><span class="v2a-fb-done">반영 완료</span></li>
           <li><time datetime="2026-12-23">2026-12-23</time><p>대표 조건 현금 6억~20억 바로 보기</p><span class="v2a-fb-done">반영 완료</span></li>
           <li><time datetime="2026-12-22">2026-12-22</time><p>생애최초 지방 80% · 수도권 70% LTV</p><span class="v2a-fb-done">반영 완료</span></li>
@@ -12992,6 +12994,7 @@ V2A_CSS = r'''
   .v2a-fb-log-list p { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: -0.25px; color: #1B2940; line-height: 1.4; word-break: keep-all; }
   .v2a-fb-done { flex: 0 0 auto; display: inline-flex; align-items: center; height: 21px; padding: 0 7px; border-radius: 999px; background: rgba(47, 158, 107, .12); border: 1px solid rgba(47, 158, 107, .32); color: #237E55; font-size: 10px; font-weight: 900; white-space: nowrap; }
   .v2a-fb-log-foot { margin-top: 8px; font-size: 10.5px; font-weight: 600; color: #7A8494; word-break: keep-all; }
+  .v2a-fb-log-list .v2a-fb-times { display: block; margin-top: 2px; font-size: 10.5px; font-weight: 700; letter-spacing: -0.1px; color: #7A8494; font-variant-numeric: tabular-nums; }
   .v2a-fb-log-foot [data-v2a-rows] { color: #0F1B2D; font-weight: 800; }
 
   /* ── 45행: 오늘의 변동 전용 화면 (변동된 단지만) ── */

@@ -121,11 +121,11 @@ class PR43StaticTest(unittest.TestCase):
         html = self.index
         home = html[html.index('id="v2aHome"'):html.index('id="v2aSub"')]
         self.assertIn('id="v2aUpdChip"', home)
-        self.assertIn("새 업데이트 · 경기·인천 분리 &amp; 시·구 저장 반영", home)
+        self.assertIn("건의 반영 · 14:30 접수→14:41 개선 · 보유현금 유지", home)
         self.assertIn('onclick="v2aOpenView(\'feedback\')"', home)
         self.assertIn('onclick="v2aDismissUpdateChip()" aria-label="업데이트 안내 닫기"', home)
-        self.assertIn('localStorage.getItem("naejipcut_upd_43") === "1"', self.app)
-        self.assertIn('localStorage.setItem("naejipcut_upd_43", "1")', self.app)
+        self.assertIn('localStorage.getItem("naejipcut_upd_43_v2") === "1"', self.app)
+        self.assertIn('localStorage.setItem("naejipcut_upd_43_v2", "1")', self.app)
         self.assertIn(".v2a-upd-go { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; height: 30px;", self.index)
 
     def test_sub_views_search_watch_feedback_and_state_machine(self):
@@ -878,7 +878,7 @@ class PR43ViewsRuntimeTest(unittest.TestCase):
           v2aHomeBoot();
           __out.first = { hidden: __mk("v2aUpdChip").hidden };
           v2aDismissUpdateChip();
-          __out.after = { hidden: __mk("v2aUpdChip").hidden, flag: localStorage.getItem("naejipcut_upd_43") };
+          __out.after = { hidden: __mk("v2aUpdChip").hidden, flag: localStorage.getItem("naejipcut_upd_43_v2") };
           __mk("v2aUpdChip").hidden = false;
           v2aHomeBoot();
           __out.secondBoot = { hidden: __mk("v2aUpdChip").hidden };
