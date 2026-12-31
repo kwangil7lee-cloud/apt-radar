@@ -8274,16 +8274,21 @@ function v2aRankDrawCanvas(cv, R) {
   var eyebrow = [[R.city, R.sgg].filter(Boolean).join(" "), R.emd].filter(Boolean).join(" · ");
   rnkSpaced(ctx, eyebrow, PAD + 19, y + 27, 1.4);
   y += 48;
-  var nameSize = rnkFitSize(ctx, R.name, CW, 900, 82, 44, -2.6);
+  var nameSize = 82;
+  while (nameSize > 44) {
+    ctx.font = rnkFont(900, nameSize);
+    if (rnkSpacedW(ctx, R.name, -nameSize * 0.03) <= CW) break;
+    nameSize -= 2;
+  }
   rnkSetFont(ctx, 900, nameSize, "alphabetic");
   ctx.fillStyle = "#F7F3EA";
-  ctx.fillText(R.name, PAD, y + Math.round(nameSize * 0.86));
+  rnkSpaced(ctx, R.name, PAD, y + Math.round(nameSize * 0.86), -nameSize * 0.03);
   y += Math.round(nameSize * 1.04) + 12;
   /* meta */
   var metaParts = [];
   if (R.area > 0) metaParts.push({ t: "전용 " + R.area + "㎡", b: true });
   if (R.pyeong > 0) metaParts.push({ t: "약 " + R.pyeong + "평형", b: false });
-  if (R.built) metaParts.push({ t: R.built + " 준공", b: false });
+  if (R.built) metaParts.push({ t: /^\d{4}/.test(R.built) ? (R.built + " 준공") : R.built, b: false });
   if (R.hh > 0) metaParts.push({ t: R.hh.toLocaleString() + "세대", b: true });
   var metaSize = 26;
   function metaW(sz) {
@@ -8306,7 +8311,7 @@ function v2aRankDrawCanvas(cv, R) {
   y += Math.round(metaSize * 1.3) + 30;
   /* 5) 히어로 — {시군구} 상위 X.X% + N개 단지 중 M위 + 골드 게이지 */
   var leadTxt = (R.sgg || R.grpLabel || "전국") + " 상위";
-  var leadSize = rnkFitSize(ctx, leadTxt, CW, 840, 74, 40, -1.4);
+  var leadSize = rnkFitSize(ctx, leadTxt, CW, 840, 74, 40, 0);
   rnkSetFont(ctx, 840, leadSize, "alphabetic"); ctx.fillStyle = "#F7F3EA";
   ctx.fillText(leadTxt, PAD, y + Math.round(leadSize * 0.86));
   y += Math.round(leadSize * 1.02) + 4;
@@ -8432,7 +8437,7 @@ function v2aRankDrawCanvas(cv, R) {
     ctx.fillStyle = ce.on ? "rgba(244,239,228,.74)" : "rgba(244,239,228,.66)";
     ctx.fillText("상위", ipx, vBase);
     var wPre = ctx.measureText("상위").width + 7;
-    var vSize = rnkFitSize(ctx, vTxt, cellW - 40 - wPre, 880, 50, 26, -1.4);
+    var vSize = rnkFitSize(ctx, vTxt, cellW - 40 - wPre, 880, 50, 26, 0);
     rnkSetFont(ctx, 880, vSize, "alphabetic");
     if (ce.on) ctx.fillStyle = rnkGoldGrad(ctx, vBase - Math.round(vSize * 0.8), vBase + 6);
     else ctx.fillStyle = "#F7F3EA";
@@ -8488,7 +8493,7 @@ function v2aRankDrawCanvas(cv, R) {
     ctx.fillText("실거래 데이터를 불러오는 중", x2 + 22, s2Base);
   } else {
     if (R.deal) {
-      var dSize = rnkFitSize(ctx, fmtEok(R.deal.amt), cw2 - 44, 880, 52, 30, -1.4);
+      var dSize = rnkFitSize(ctx, fmtEok(R.deal.amt), cw2 - 44, 880, 52, 30, 0);
       rnkSetFont(ctx, 880, dSize, "alphabetic"); ctx.fillStyle = "#F7F3EA";
       ctx.fillText(fmtEok(R.deal.amt), x2 + 22, v1Base + 2);
       var jTxt = R.jRatio > 0 ? ("전세가율 " + R.jRatio + "%") : "전세 데이터 없음";
