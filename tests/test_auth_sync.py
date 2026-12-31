@@ -587,7 +587,7 @@ class AuthStaticContractTest(unittest.TestCase):
         self.assertIn('if (typeof v2aAuthNickPrefix === "function") base = v2aAuthNickPrefix();', js)
         # 조건 저장·관심 단지 변경 시 자동 백업 훅
         self.assertIn('if (ok) { try { v2aAuthAutoPush(); } catch (e2) {} v2aOpenView("home"); return; }', js)
-        self.assertEqual(js.count("v2aAuthAutoPush()"), 4)  # 정의 1 + 호출 3(v2aSaveInput·v2aWatchRemove·toggleSheetFav)
+        self.assertEqual(js.count("v2aAuthAutoPush()"), 5)  # 정의 1 + 호출 4(v2aSaveInput·v2aWatchRemove·toggleSheetFav·v2aMhAutoPush 내집 저장/변경)
         # 부트에서 다음 틱에 providers 확인(첫 화면 그리기를 막지 않음)
         self.assertIn("try { setTimeout(function() { try { v2aAuthInit(); } catch (e) {} }, 0); } catch (e) {}", js)
         if esprima is not None:

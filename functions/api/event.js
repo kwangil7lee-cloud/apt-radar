@@ -17,6 +17,7 @@ const EVENTS = new Set([
   "cpa_click",
   "signal_bar_click", "signal_province_select",
   "rank_view", "rank_card_save", "rank_share_link",
+  "myhome_save", "myhome_analysis_view", "myhome_tradeup_click",
 ]);
 
 function json(obj, status) {

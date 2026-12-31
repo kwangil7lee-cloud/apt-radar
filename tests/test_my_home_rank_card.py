@@ -7,7 +7,7 @@
   * 홈 메인: 기존 '내 조건' CTA와 구분되는 프리미엄 블랙·골드 미니 티켓 카드 1칸(#v2aRankEntry) — 도크 위, 문구 '우리 집, 상위 몇 %?' · '연봉·현금 입력 없이 3초 · 무료' · 골드 `내집` 배지 · 원형 화살표
   * 단지 상세 시트: 하단 버튼 근처 골드 `내집 순위 카드`(#shRankBtn) 1개 — 기존 '리서치 카드 저장'(downloadCardImage)과 다른 버튼·다른 함수, 시트 상단 중복 없음
   * [내집 순위] 전용 화면 #v2aViewRank(body[data-v2a-view="rank"]) — 다크+샴페인 골드 전용 뷰, 기존 내 조건 필터·요약 바 없음
-  * 이벤트 rank_view · rank_card_save · rank_share_link — /api/event 허용 목록 + 문서(이벤트 27개)
+  * 이벤트 rank_view · rank_card_save · rank_share_link — /api/event 허용 목록 + 문서(이벤트 30개)
 - 계산(실데이터 dist/data.js): 더샵남천프레스티지(46846) → 전용 평당가(타입 평균) 4,799만 원(유효 타입 9개) · 전국 2,703위/7.7% · 부산 16위/0.4% · 수영구 3위/0.9% · 남천자이 대비 83% · 최근 84㎡ 실거래 12억 8,500만(2026.11.27)
 - 순위 기준: 단지별 전용 평당가(타입 평균) = types(r[28]) 중 전용㎡>0·매매시세>0인 유효 타입들의 (매매시세/전용㎡×3.3058) 평균 — 전국·시·도·시군구 모두 이 값 높은 순(동점은 앞 순위)
 - 런타임(Playwright, 실제 브라우저·로컬 dist 서빙):
@@ -184,7 +184,7 @@ class RankStaticTest(unittest.TestCase):
         self.assertIn("linear-gradient(135deg, #141923 0%, #0B0F17 100%);", self.html)
         self.assertIn(".v2a-rank-badge { justify-self: center; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 40px; padding: 2px 0 0 1px; border-radius: 12px;", self.html)
         self.assertIn("background: linear-gradient(180deg, #FAEBC5 0%, #E7C68A 44%, #CFA765 100%); color: #14100A; font-size: 14px; font-weight: 900;", self.html)
-        self.assertIn(".v2a-rank-copy { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }", self.html)
+        self.assertIn(".v2a-rank-copy { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }", self.html)
         self.assertIn(".v2a-rank-go { justify-self: center; width: 34px; height: 34px; border-radius: 50%;", self.html)
 
     def test_sheet_has_single_gold_rank_button_bottom_not_top(self):
@@ -324,7 +324,7 @@ class RankStaticTest(unittest.TestCase):
             self.assertIn(ev, events)
             self.assertIn("`%s`" % ev, self.doc)
         self.assertEqual(len(events), len(set(events)))
-        self.assertIn("이벤트 27개", self.doc)
+        self.assertIn("이벤트 30개", self.doc)
         self.assertIn("`home`", self.doc)
         self.assertIn("`sheet`", self.doc)
         self.assertIn("`share`", self.doc)
@@ -675,7 +675,7 @@ class RankDomTest(unittest.TestCase):
             self.assertEqual(ev[1]["mode"], "native")
             shared = page.evaluate("window.__shared")
             self.assertIn("?rank=46846", shared["url"])
-            self.assertIn("수영구 351개 단지 중 3위", shared["text"])
+            self.assertIn("수영구 348개 단지 중 3위", shared["text"])  # PR #75 중복 단지 정리로 수영구 분모 351→348
             # 공유 문구에는 현금·연봉 금액이 없다
             self.assertNotIn("현금", shared["text"])
             self.assertNotIn("연봉", shared["text"])
