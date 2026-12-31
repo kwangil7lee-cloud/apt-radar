@@ -8,7 +8,7 @@
   * 단지 상세 시트: 하단 버튼 근처 골드 `내집 순위 카드`(#shRankBtn) 1개 — 기존 '리서치 카드 저장'(downloadCardImage)과 다른 버튼·다른 함수, 시트 상단 중복 없음
   * [내집 순위] 전용 화면 #v2aViewRank(body[data-v2a-view="rank"]) — 다크+샴페인 골드 전용 뷰, 기존 내 조건 필터·요약 바 없음
   * 이벤트 rank_view · rank_card_save · rank_share_link — /api/event 허용 목록 + 문서(이벤트 27개)
-- 계산(실데이터 dist/data.js): 더샵남천프레스티지(46846) → 전용 평당가(타입 평균) 4,799만 원(유효 타입 9개) · 전국 2,758위/7.8% · 부산 16위/0.4% · 수영구 3위/0.9% · 남천자이 대비 83% · 최근 84㎡ 실거래 12억 8,500만(2026.11.27)
+- 계산(실데이터 dist/data.js): 더샵남천프레스티지(46846) → 전용 평당가(타입 평균) 4,799만 원(유효 타입 9개) · 전국 2,703위/7.7% · 부산 16위/0.4% · 수영구 3위/0.9% · 남천자이 대비 83% · 최근 84㎡ 실거래 12억 8,500만(2026.11.27)
 - 순위 기준: 단지별 전용 평당가(타입 평균) = types(r[28]) 중 전용㎡>0·매매시세>0인 유효 타입들의 (매매시세/전용㎡×3.3058) 평균 — 전국·시·도·시군구 모두 이 값 높은 순(동점은 앞 순위)
 - 런타임(Playwright, 실제 브라우저·로컬 dist 서빙):
   * ?rank=46846 직행 — body[data-v2a-view="rank"] · Canvas 1080×1350 카드 · v2aRankCompute 값이 계산값과 정확히 일치 · 기존 리서치 카드/내 조건 요약 바 미노출
@@ -346,7 +346,7 @@ class RankComputeDataTest(unittest.TestCase):
             if v < 1:
                 return "%.1f%%" % v
             return ("%d%%" % round(v)) if round(v) == v else ("%.1f%%" % v)
-        self.assertEqual(pct(*self.exp["nat"]), "7.8%")
+        self.assertEqual(pct(*self.exp["nat"]), "7.7%")
         self.assertEqual(pct(*self.exp["grp"]), "0.4%")
         self.assertEqual(pct(*self.exp["gu"]), "0.9%")
 
@@ -354,9 +354,9 @@ class RankComputeDataTest(unittest.TestCase):
         e = self.exp
         self.assertEqual(e["unit_py"], 4799)
         self.assertEqual(e["type_count"], 9)
-        self.assertEqual((e["nat"][0], e["nat"][1]), (2758, 35182))
-        self.assertEqual((e["grp"][0], e["grp"][1]), (16, 4082))
-        self.assertEqual((e["gu"][0], e["gu"][1]), (3, 351))
+        self.assertEqual((e["nat"][0], e["nat"][1]), (2703, 34998))
+        self.assertEqual((e["grp"][0], e["grp"][1]), (16, 4003))
+        self.assertEqual((e["gu"][0], e["gu"][1]), (3, 348))
         self.assertEqual(e["leader"]["name"], "남천자이")
         self.assertEqual(e["leader"]["sale"], 155000)
         self.assertEqual(e["leader"]["ratio"], 83)
@@ -411,32 +411,32 @@ class RankExPreDataTest(unittest.TestCase):
 
     def test_presale_universe_counts(self):
         e = self.exp
-        self.assertEqual(e["priced_total"], 35182)
+        self.assertEqual(e["priced_total"], 34998)
         self.assertEqual(e["presale_count"], 53, "전국 분양권('(분)') 단지 수")
-        self.assertEqual(e["kept_total"], 35129)
+        self.assertEqual(e["kept_total"], 34945)
 
     def test_busan_donggu_dusan_weave_off_on(self):
         e = self.exp["45796"]
         self.assertEqual(e["unit_py"], 2839)
-        # OFF(전체): 동구 2위 / 126개 (상위 1.6%)
-        self.assertEqual(e["off"]["gu"], (2, 126))
-        self.assertEqual(e["off"]["grp"], (172, 4082))
-        self.assertEqual(e["off"]["nat"], (7214, 35182))
-        # ON(분양권 제외): 1위로 올라서고 분모 126 → 124
-        self.assertEqual(e["on"]["gu"], (1, 124))
-        self.assertEqual(e["on"]["grp"], (159, 4051))
-        self.assertEqual(e["on"]["nat"], (7179, 35129))
+        # OFF(전체): 동구 2위 / 123개 (상위 1.6%)
+        self.assertEqual(e["off"]["gu"], (2, 123))
+        self.assertEqual(e["off"]["grp"], (167, 4003))
+        self.assertEqual(e["off"]["nat"], (7118, 34998))
+        # ON(분양권 제외): 1위로 올라서고 분모 123 → 121
+        self.assertEqual(e["on"]["gu"], (1, 121))
+        self.assertEqual(e["on"]["grp"], (154, 3972))
+        self.assertEqual(e["on"]["nat"], (7083, 34945))
 
     def test_haeundae_station_prugio_off_on(self):
         e = self.exp["haeundae"]
-        # OFF(전체): 해운대구 33위 / 435개 (상위 7.6%)
-        self.assertEqual(e["off"]["gu"], (33, 435))
-        self.assertEqual(e["off"]["grp"], (78, 4082))
-        self.assertEqual(e["off"]["nat"], (5039, 35182))
-        # ON(분양권 제외): 31위 / 433개
-        self.assertEqual(e["on"]["gu"], (31, 433))
-        self.assertEqual(e["on"]["grp"], (71, 4051))
-        self.assertEqual(e["on"]["nat"], (5015, 35129))
+        # OFF(전체): 해운대구 33위 / 429개 (상위 7.6%)
+        self.assertEqual(e["off"]["gu"], (33, 429))
+        self.assertEqual(e["off"]["grp"], (77, 4003))
+        self.assertEqual(e["off"]["nat"], (4963, 34998))
+        # ON(분양권 제외): 31위 / 427개
+        self.assertEqual(e["on"]["gu"], (31, 427))
+        self.assertEqual(e["on"]["grp"], (70, 3972))
+        self.assertEqual(e["on"]["nat"], (4939, 34945))
 
     def test_presale_matcher_ignores_plain_분_names(self):
         for nm in ("분당두산위브", "아이파크분당", "분수대아파트", "분평주공(7단지)", "분양권아파트"):
@@ -786,12 +786,12 @@ class RankDomTest(unittest.TestCase):
             self.assertFalse(st0["on"])
             self.assertEqual(st0["search"], "?rank=45796")
             self.assertEqual(st0["R"]["gu"], {"rank": exp["off"]["gu"][0], "n": exp["off"]["gu"][1]})
-            self.assertEqual((st0["R"]["gu"]["rank"], st0["R"]["gu"]["n"]), (2, 126))
+            self.assertEqual((st0["R"]["gu"]["rank"], st0["R"]["gu"]["n"]), (2, 123))
             self.assertFalse(st0["R"]["exPre"])
-            self.assertEqual(st0["note"], "전국 아파트 35,182개 단지 · 타입 평균 전용 평당가 기준 · 상위 %는 해당 지역 단지 수 대비 순위 비율")
+            self.assertEqual(st0["note"], "전국 아파트 34,998개 단지 · 타입 평균 전용 평당가 기준 · 상위 %는 해당 지역 단지 수 대비 순위 비율")
             self.assertFalse(st0["preNote"])
 
-            # 토글 ON — 즉시 재계산: 동구 1위 / 124개, URL 에 ex_pre=1
+            # 토글 ON — 즉시 재계산: 동구 1위 / 121개, URL 에 ex_pre=1
             page.click("#rnkExPreToggle")
             page.wait_for_timeout(350)
             st1 = page.evaluate("""() => {
@@ -810,7 +810,7 @@ class RankDomTest(unittest.TestCase):
             R1 = st1["R"]
             self.assertTrue(R1["exPre"])
             self.assertEqual(R1["excluded"], 53)
-            self.assertEqual((R1["gu"]["rank"], R1["gu"]["n"]), (1, 124))
+            self.assertEqual((R1["gu"]["rank"], R1["gu"]["n"]), (1, 121))
             self.assertEqual((R1["grp"]["rank"], R1["grp"]["n"]), tuple(exp["on"]["grp"]))
             self.assertEqual((R1["nat"]["rank"], R1["nat"]["n"]), tuple(exp["on"]["nat"]))
             self.assertEqual((R1["gu"]["rank"], R1["gu"]["n"]), tuple(exp["on"]["gu"]))
@@ -825,7 +825,7 @@ class RankDomTest(unittest.TestCase):
             st2 = page.evaluate("""() => ({ aria: document.getElementById('rnkExPreToggle').getAttribute('aria-checked'), search: decodeURIComponent(location.search), R: window.v2aRankCompute('45796') })""")
             self.assertEqual(st2["aria"], "false")
             self.assertEqual(st2["search"], "?rank=45796")
-            self.assertEqual((st2["R"]["gu"]["rank"], st2["R"]["gu"]["n"]), (2, 126))
+            self.assertEqual((st2["R"]["gu"]["rank"], st2["R"]["gu"]["n"]), (2, 123))
             self.assertEqual(errs, [])
         finally:
             ctx.close()
@@ -853,7 +853,7 @@ class RankDomTest(unittest.TestCase):
             }""")
             self.assertEqual(st["aria"], "true")
             self.assertTrue(st["on"])
-            self.assertEqual((st["R"]["gu"]["rank"], st["R"]["gu"]["n"]), (1, 124))
+            self.assertEqual((st["R"]["gu"]["rank"], st["R"]["gu"]["n"]), (1, 121))
             self.assertEqual(st["search"], "?rank=45796&ex_pre=1")
             self.assertEqual(st["docW"], st["vw"])
             self.assertEqual(st["over"], [], "360px 토글 ON 화면 가로 넘침·잘림 0")
@@ -879,7 +879,7 @@ class RankDomTest(unittest.TestCase):
             self.assertTrue(R2["isPresale"])
             self.assertTrue(R2["exPreWant"])
             self.assertFalse(R2["exPre"])
-            self.assertEqual((R2["gu"]["rank"], R2["gu"]["n"]), (1, 126), "분양권 본인은 빠지지 않고 전체 기준 126개로")
+            self.assertEqual((R2["gu"]["rank"], R2["gu"]["n"]), (1, 123), "분양권 본인은 빠지지 않고 전체 기준 123개로")
             self.assertEqual(st2["search"], "?rank=RT_동구_블랑써밋74&ex_pre=1")
             self.assertNotIn("분양권 53개 제외", st2["footNote"])
             self.assertNotIn("분양권 제외", st2["shareText"])

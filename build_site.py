@@ -14960,6 +14960,210 @@ def normalize_and_merge_items(items):
     return merged
 
 # ============================================================================
+# RT↔KB 표기 차이 중복 병합 (2026-12-31 · '사상중흥S-클래스' ↔ '사상중흥에스-클래스' 등 전수 제거)
+# ----------------------------------------------------------------------------
+# KB(부동산원 시세) 이름과 국토부 실거래 단지명은 같은 단지인데도 표기가 다르게 들어온다.
+#   · 영문↔한글 음차: S↔에스, SK↔에스케이, KCC↔케이씨씨, HDC↔에이치디씨, GS↔지에스,
+#     LH↔엘에이치, SH↔에스에이치, LG↔엘지, IPARK↔아이파크, THESHARP↔더샵,
+#     HILLSTATE↔힐스테이트, PRUGIO↔푸르지오, XI↔자이, SKVIEW↔에스케이뷰, e편한세상↔이편한세상
+#   · 괄호 부가표기: (영동한양)·(71,72동)·(주공)·(도)·(101동) 등 한쪽에만 붙은 보조 표기
+#   · 로마숫자(Ⅰ↔I), 마지막 'N차'↔'N', '마을' 유무
+# 안전장치(오병합 금지):
+#   1) 같은 (구, 동) 안에서만 비교한다.
+#   2) 핵심 이름이 같고, 양쪽 모두에 괄호 부가표기가 있으면 서로 충돌하지 않아야 한다
+#      (예: 향촌(현대4차)↔향촌마을현대5차, ○○(대림)↔○○(서안)은 부가표기가 달라 매칭하지 않는다).
+#   3) 세대수·준공연월이 실질적으로 같거나(±10%), 전용면적(±0.6㎡)·매매시세(±20%)가 겹치는 타입이 있어야 한다.
+#      준공연월이 양쪽 모두 실제 값인데 다르면 절대 병합하지 않는다.
+#   4) 증거가 맞는 KB 후보가 정확히 1개일 때만, 그리고 그 KB 후보에 다른 RT 행이 함께 몰리지 않을 때만 병합한다.
+# ============================================================================
+_APT_DUP_ROMAN_TRANS = str.maketrans({
+    "Ⅰ": "i", "Ⅱ": "ii", "Ⅲ": "iii", "Ⅳ": "iv", "Ⅴ": "v", "Ⅵ": "vi",
+    "Ⅶ": "vii", "Ⅷ": "viii", "Ⅸ": "ix", "Ⅹ": "x",
+    "ⅰ": "i", "ⅱ": "ii", "ⅲ": "iii", "ⅳ": "iv", "ⅴ": "v", "ⅵ": "vi",
+})
+_APT_DUP_BRAND_PRE = (
+    ("skview", "에스케이뷰"),
+    ("thesharp", "더샵"), ("the샵", "더샵"), ("더샾", "더샵"),
+)
+_APT_DUP_BRAND_REGEX = (
+    (re.compile(r"(?<![a-z])sk(?![a-z])"), "에스케이"),
+    (re.compile(r"(?<![a-z])kcc(?![a-z])"), "케이씨씨"),
+    (re.compile(r"(?<![a-z])hdc(?![a-z])"), "에이치디씨"),
+    (re.compile(r"(?<![a-z])gs(?![a-z])"), "지에스"),
+    (re.compile(r"(?<![a-z])lh(?![a-z])"), "엘에이치"),
+    (re.compile(r"(?<![a-z])sh(?![a-z])"), "에스에이치"),
+    (re.compile(r"(?<![a-z])lg(?![a-z])"), "엘지"),
+    (re.compile(r"(?<![a-z])ipark(?![a-z])"), "아이파크"),
+    (re.compile(r"(?<![a-z])hillstate(?![a-z])"), "힐스테이트"),
+    (re.compile(r"(?<![a-z])prugio(?![a-z])"), "푸르지오"),
+    (re.compile(r"(?<![a-z])xi(?![a-z])"), "자이"),
+    (re.compile(r"(?<![a-z])s(?![a-z])"), "에스"),
+)
+APT_DUP_AREA_TOL_M2 = 0.6   # ㎡ — 전용면적 비교 허용 오차 (KB 소수1자리 ↔ 실거래 소수2자리)
+APT_DUP_PRICE_TOL = 0.20    # 매매시세 상대 차이 허용 (20% 이내)
+APT_DUP_HH_TOL = 1.10       # 세대수 비율 허용 (10% 이내)
+
+
+def _apt_dup_clean(s):
+    """단지명 매칭용 정리: 로마숫자·음차 브랜드 통일 + 공백/구두점 제거."""
+    t = str(s or "").translate(_APT_DUP_ROMAN_TRANS)
+    t = t.replace("e편한세상", "이편한세상")
+    for a, b in _APT_DUP_BRAND_PRE:
+        t = t.replace(a, b)
+    for rx, rep in _APT_DUP_BRAND_REGEX:
+        t = rx.sub(rep, t)
+    return re.sub(r"[\s\[\]\.·\-_,~#:：]", "", t)
+
+
+def _apt_dup_name_parts(name):
+    """단지명 → (핵심 이름, 괄호 부가표기 집합).
+    괄호 안이라도 '차/단지/블록/블럭'은 단지 구분자라 핵심 이름에 남기고,
+    그 외(동·번지·브랜드 별칭·(도))는 부가표기로 분리한다."""
+    t = str(name or "").strip().lower()
+    quals = []
+
+    def _repl(m):
+        c = m.group(1)
+        if c == "분":
+            return ""
+        cc = _apt_dup_clean(c)
+        if re.search(r"(차|단지|블록|블럭)", c):
+            return cc
+        quals.append(cc)
+        return ""
+
+    t = re.sub(r"\(([^)]*)\)", _repl, t)
+    t = _apt_dup_clean(t)
+    t = re.sub(r"(아파트|주상복합|오피스텔)+$", "", t)
+    t = re.sub(r"(\d+)차$", r"\1", t)
+    return t, tuple(sorted(q for q in quals if q))
+
+
+def _apt_dup_names_compatible(pa, pb):
+    """(핵심, 부가표기) 쌍이 같은 단지의 표기 변형인지 — '마을' 유무 무시, 양쪽 부가표기는 충돌 불가."""
+    ca, qa = pa
+    cb, qb = pb
+    if not ca or not cb:
+        return False
+    if ca.replace("마을", "") != cb.replace("마을", ""):
+        return False
+    if qa and qb and not (set(qa) <= set(qb) or set(qb) <= set(qa)):
+        return False
+    return True
+
+
+def _apt_dup_evidence(kb, rt):
+    """세대수·준공연월(±10%·동일 연월) 또는 전용면적±0.6㎡·매매시세±20% 타입이 겹치면 True.
+    준공연월이 양쪽 모두 실제 값인데 다르면 즉시 False (예: 청담아이파크 1992 vs 청구 2014)."""
+    ya = str(kb.get("ym") or "").strip()
+    yb = str(rt.get("ym") or "").strip()
+    if not _is_placeholder_ym(ya) and not _is_placeholder_ym(yb) and ya != yb:
+        return False
+    try:
+        hha = int(kb.get("hh") or 0)
+        hhb = int(rt.get("hh") or 0)
+    except (TypeError, ValueError):
+        hha = hhb = 0
+    if (not _is_placeholder_ym(ya) and not _is_placeholder_ym(yb) and ya == yb
+            and hha > 0 and hhb > 0 and max(hha, hhb) / min(hha, hhb) <= APT_DUP_HH_TOL):
+        return True
+    for x in (kb.get("types") or []):
+        if not isinstance(x, dict):
+            continue
+        try:
+            xa = float(x.get("area") or 0)
+            xs = int(round(float(x.get("sale_avg") or 0)))
+        except (TypeError, ValueError):
+            continue
+        if xa <= 0 or xs <= 0:
+            continue
+        for y in (rt.get("types") or []):
+            if not isinstance(y, dict):
+                continue
+            try:
+                ya2 = float(y.get("area") or 0)
+                ys = int(round(float(y.get("sale_avg") or 0)))
+            except (TypeError, ValueError):
+                continue
+            if ya2 <= 0 or ys <= 0:
+                continue
+            if abs(xa - ya2) <= APT_DUP_AREA_TOL_M2 and abs(xs - ys) / max(xs, ys) <= APT_DUP_PRICE_TOL:
+                return True
+    return False
+
+
+def _rt_dup_signature(rec):
+    try:
+        area = round(float(rec.get("area_exact") if rec.get("area_exact") is not None else rec.get("area") or 0), 2)
+    except (TypeError, ValueError):
+        area = 0.0
+    try:
+        amt = int(rec.get("deal_amt") or 0)
+    except (TypeError, ValueError):
+        amt = 0
+    return (str(rec.get("deal_ymd") or ""), amt, area)
+
+
+def dedupe_rt_into_kb(items):
+    """RT_ 전용 행을 같은 (구, 동)의 '표기만 다른' KB 행에 — 증거가 유일하게 맞을 때만 — 흡수한다."""
+    items = items or []
+    by_area = {}
+    for it in items:
+        gu, dong, _p, _s = _item_match_keys(it)
+        by_area.setdefault((gu, dong), []).append(it)
+
+    merge_target = {}
+    for it in items:
+        if not _is_rt_item(it):
+            continue
+        gu, dong, _p, _s = _item_match_keys(it)
+        prt = _apt_dup_name_parts(it.get("nm"))
+        cands = []
+        for cand in by_area.get((gu, dong), []):
+            if cand is it or _is_rt_item(cand):
+                continue
+            if not _apt_dup_names_compatible(prt, _apt_dup_name_parts(cand.get("nm"))):
+                continue
+            if _apt_dup_evidence(cand, it):
+                cands.append(cand)
+        if len(cands) == 1:
+            merge_target[id(it)] = cands[0]
+
+    # 한 KB 행에 RT 행이 2개 이상 몰리면 어느 쪽이 그 단지인지 단정할 수 없어 모두 보류한다.
+    claim = {}
+    for rid, kb in merge_target.items():
+        claim.setdefault(id(kb), []).append(rid)
+    for kb_id, rids in claim.items():
+        if len(rids) > 1:
+            for rid in rids:
+                merge_target.pop(rid, None)
+
+    merged = 0
+    for rt in [x for x in items if id(x) in merge_target]:
+        kb = merge_target[id(rt)]
+        rows = list(kb.get("rt_rows") or [])
+        seen = {_rt_dup_signature(r) for r in rows}
+        for r in (rt.get("rt_rows") or []):
+            sig = _rt_dup_signature(r)
+            if sig in seen:
+                continue
+            seen.add(sig)
+            rows.append(r)
+        _merge_complex_group([kb, rt])
+        kb["rt_rows"] = rows
+        kb["rt"] = _latest_realtrade_rec(rows)
+        merged += 1
+        print(f"🧹 RT↔KB 표기 중복 병합: {rt.get('cid')} «{rt.get('nm')}» → {kb.get('cid')} «{kb.get('nm')}»", flush=True)
+
+    removed = set(merge_target.keys())
+    out = [x for x in items if id(x) not in removed]
+    if merged:
+        print(f"🧹 RT↔KB 표기 차이 중복 병합: {len(items):,}개 -> {len(out):,}개 ({merged}건 · 세대수/준공 또는 전용면적/시세 증거가 유일하게 맞는 경우만)", flush=True)
+    else:
+        print("🧹 RT↔KB 표기 차이 중복 병합: 0건", flush=True)
+    return out
+
+# ============================================================================
 # Phase 2: 세대수(hh)·준공연식(ym) 보강 — complex_meta_cache.json + 국토부 KAPT API
 # ----------------------------------------------------------------------------
 # - complex_meta_cache.json: 정규화 키 "(구)|(동키)|(정규화 단지명)" -> {"hh": int, "ym": "YYYY.MM"}
@@ -17604,6 +17808,9 @@ def main():
 
     # Phase 2: 0세대·준공연식 미상 단지 보강 (complex_meta_cache.json + 국토부 KAPT API)
     results = enrich_missing_meta(results, pool=pool, cached=cached)
+
+    # 표기만 다른 RT↔KB 중복 흡수 (세대수/준공·전용면적/시세 증거가 유일하게 맞을 때만)
+    results = dedupe_rt_into_kb(results)
 
     def _seo_sort_key(item):
         try:
