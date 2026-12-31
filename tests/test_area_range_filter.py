@@ -608,6 +608,65 @@ class AreaFilterBrowserTest(_BrowserBase):
             finally:
                 ctx.close()
 
+    def test_control_bar_single_row_aligned_360_390_412(self):
+        """PR #69 후속: 상단 컨트롤 바(시·군·구 전체 · 세부 필터 · 기본 정렬)가
+        360·390·412px에서 줄바꿈 없이 한 줄, 정렬은 우측 끝, 평형대 박스와 10px 간격."""
+        with open(os.path.join(DIST, "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn(".sub-filter-bar{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:nowrap;}", html)
+        self.assertIn("#areaFilterBar{margin-top:10px;}", html)
+        self.assertIn(".sub-filter-bar #sortSelect{flex:0 1 auto;min-width:0;margin-left:auto;}", html)
+        self.assertIn(".sub-filter-bar .adv-toggle-btn{flex:0 0 auto;white-space:nowrap;}", html)
+        for width in (360, 390, 412):
+            ctx, page = self._new(width)
+            try:
+                def measure():
+                    return page.evaluate("""() => {
+                      const bar = document.querySelector('.sub-filter-bar');
+                      const sgg = document.getElementById('sggSelect');
+                      const adv = document.getElementById('advToggleBtn');
+                      const sort = document.getElementById('sortSelect');
+                      const af = document.getElementById('areaFilterBar');
+                      const br = bar.getBoundingClientRect(), sr = sort.getBoundingClientRect(), gr = sgg.getBoundingClientRect(), ar = adv.getBoundingClientRect();
+                      // 같은 바 안에 복제해 이 폭에서의 정렬 select 자연 너비(가장 긴 옵션 기준)를 잰다
+                      const clone = sort.cloneNode(true);
+                      clone.style.cssText = 'position:absolute;visibility:hidden;flex:none;width:auto;';
+                      bar.appendChild(clone);
+                      const sortNat = clone.getBoundingClientRect().width;
+                      clone.remove();
+                      return { docW: document.documentElement.scrollWidth, vw: innerWidth,
+                        barL: br.left, barR: br.right, barH: br.height,
+                        sggTop: gr.top, advTop: ar.top, sortTop: sr.top,
+                        sggL: gr.left, sortR: sr.right, sortW: sr.width, sortNat,
+                        gapAF: af.getBoundingClientRect().top - br.bottom };
+                    }""")
+                m = measure()
+                self.assertEqual(m["docW"], m["vw"], width)
+                # 한 줄: 세 컨트롤 윗선이 같다(줄바꿈 없음)
+                self.assertLessEqual(abs(m["sggTop"] - m["advTop"]), 2, (width, m))
+                self.assertLessEqual(abs(m["sortTop"] - m["sggTop"]), 2, (width, m))
+                self.assertLessEqual(m["barH"], 40, (width, m))
+                # 양끝 칼각: 시·군·구는 왼쪽 끝, 기본 정렬은 오른쪽 끝
+                self.assertAlmostEqual(m["sggL"], m["barL"], delta=0.5, msg=str((width, m)))
+                self.assertAlmostEqual(m["sortR"], m["barR"], delta=0.5, msg=str((width, m)))
+                # 기본 상태에서는 기본 정렬 라벨이 잘리지 않을 만큼 너비 확보
+                self.assertGreaterEqual(m["sortW"], m["sortNat"] - 1, (width, m))
+                # 평형대 박스와 10px 간격
+                self.assertTrue(9 <= m["gapAF"] <= 11, (width, m))
+
+                # 세부 필터를 펼쳐 개수 라벨("세부 필터 (1) ▾")이 붙어도 한 줄 유지
+                page.evaluate("() => toggleAdvPanel()")
+                page.wait_for_timeout(150)
+                page.select_option("#ageSelect", "10")
+                page.wait_for_timeout(300)
+                m2 = measure()
+                self.assertEqual(m2["docW"], m2["vw"], width)
+                self.assertLessEqual(abs(m2["sortTop"] - m2["sggTop"]), 2, (width, m2))
+                self.assertAlmostEqual(m2["sortR"], m2["barR"], delta=0.5, msg=str((width, m2)))
+                self.assertLessEqual(m2["barH"], 40, (width, m2))
+            finally:
+                ctx.close()
+
 
 # ── 신호등 지도: 집 살 사람(매수자) 기준 문구 ─────────────────────────────
 class SignalBuyerWordingStaticTest(unittest.TestCase):
