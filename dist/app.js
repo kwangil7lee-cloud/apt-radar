@@ -4264,11 +4264,11 @@ function toggleSheetImjang() {
   if (Core && typeof Core.syncMainEntry === "function") Core.syncMainEntry();
   if (window.radarTrack) window.radarTrack("imjang_save", { action: nowSaved ? "add" : "remove", from: "main" });
 }
-// 생활 제휴 컴팩트 배너(모두이사 무료 견적 · 01 실부담금 바로 아래) 클릭 기록 — 업체·자리·캠페인 태그만 보낸다(연봉·현금·지역·단지명 금지)
-// 2026-12-29~2027-01-03 2주 테스트 때의 자리(07 임장 준비팩 아래)는 slot="imjang_below", 2026-12-30 하이브리드 개편 뒤 자리는 slot="top_banner"로 구분해 집계한다
+// 생활 제휴 컴팩트 배너(모두이사 무료 견적 · 결과 시트 하단 07 임장 준비팩 아래) 클릭 기록 — 업체·자리·캠페인 태그만 보낸다(연봉·현금·지역·단지명 금지)
+// 2026-12-29~2027-01-03 2주 테스트 때의 자리(07 임장 준비팩 아래) 그대로 slot="imjang_below"로 집계한다(2026-12-30 상단 이동 때만 top_banner였고 2026-12-31 하단으로 되돌림)
 function trackCpaClick() {
   try {
-    if (window.radarTrack) window.radarTrack("cpa_click", { partner: "modooisa", slot: "top_banner", campaign: "naejipcut_cpa_2wk" });
+    if (window.radarTrack) window.radarTrack("cpa_click", { partner: "modooisa", slot: "imjang_below", campaign: "naejipcut_cpa_2wk" });
   } catch (e) {}
 }
 
