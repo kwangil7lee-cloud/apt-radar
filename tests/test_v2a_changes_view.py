@@ -91,8 +91,8 @@ class V2AChangesStaticTest(unittest.TestCase):
         self.assertIn('class="v2a-tday-t v2a-only-return" id="v2aChgRetTxt"', home)
         self.assertIn('<span class="v2a-tday-k">오늘의 변동</span>', home)
         # 컴팩트 32px 한 줄 칩 — 첫 화면 알림 알약은 제거하고 칩이 줄 전체 100% 폭을 쓴다
-        # margin-bottom: 2px = 히어로 위 세로 여백 균등 배분(auto 마진)의 최소 간격
-        self.assertIn(".v2a-tday { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 4px; margin-bottom: 2px; padding: 0 11px;", self.html)
+        # margin-bottom: 12px = 히어로 위 '최소 간격'(남는 높이는 히어로의 margin-top:auto가 더해 준다)
+        self.assertIn(".v2a-tday { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 4px; margin-bottom: 12px; padding: 0 11px;", self.html)
         self.assertNotIn("v2a-tdayrow", self.html)
         self.assertNotIn("v2a-tpush", self.html)
         self.assertNotIn("v2aPushPill", home)

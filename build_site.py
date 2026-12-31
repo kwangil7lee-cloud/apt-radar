@@ -13283,7 +13283,6 @@ def build_v2a_home_html(n_items, t, v2a_seo_links=None):
 
       <div class="v2a-cta-wrap">
         <button type="button" class="v2a-cta" id="v2aCtaReturn" onclick="v2aOpenResults('list')">내 판정·가능 단지 자세히 보기 {V2A_ICO_ARROW}</button>
-        <div class="v2a-cta-sub">관심 조건 변경은 하단 <b>내 정보</b>에서</div>
       </div>
       <p class="v2a-tagline" id="v2aTaglineReturn">{BRAND_TAGLINE_HTML}</p>
     </section>
@@ -13618,8 +13617,9 @@ V2A_CSS = r'''
   .v2a-upd-txt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .v2a-upd-go i { font-style: normal; color: #C65D3B; font-weight: 900; flex: 0 0 auto; }
   .v2a-upd-x { width: 30px; height: 30px; flex: 0 0 auto; border: none; border-radius: 50%; background: transparent; color: #8A7A5E; font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1; cursor: pointer; padding: 0; }
-  /* 45행: 오늘의 변동 칩 — 히어로 위 한 줄, 높이 32px 컴팩트 · 100% 폭 */
-  .v2a-tday { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 4px; margin-bottom: 2px; padding: 0 11px;
+  /* 45행: 오늘의 변동 칩 — 히어로 위 한 줄, 높이 32px 컴팩트 · 100% 폭
+     margin-bottom: 12px = 칩 ↔ 히어로 '최소 간격'(남는 높이는 히어로의 margin-top:auto가 더해 준다) */
+  .v2a-tday { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 4px; margin-bottom: 12px; padding: 0 11px;
     border-radius: 999px; border: 1px solid rgba(15, 27, 45, .12); background: linear-gradient(180deg, #FFFDF8 0%, #FBF5E9 100%);
     font-family: inherit; color: #0F1B2D; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
     box-shadow: 0 6px 14px -12px rgba(15, 27, 45, .35), inset 0 1px 0 rgba(255, 255, 255, .85); }
@@ -13667,10 +13667,11 @@ V2A_CSS = r'''
     text-shadow: 0 1px 1px rgba(96, 34, 18, .55); }
 
   /* ── 다크 히어로 카드 ── */
-  /* 세로 여백 균등 배분: .v2a-in(flex column) 안에서 히어로·내집 티켓·도크의 margin-top:auto 세 곳이 남는 높이를 똑같이 나눠 갖는다
-     (앞 요소의 margin-bottom 2px + auto 몫 → 세 간격이 항상 같은 값). 도크가 margin-top:auto로 혼자 밀어내던 휑한 한 칸 제거. */
-  .v2a-hero { position: relative; overflow: hidden; flex: 0 0 auto; margin-top: auto; margin-bottom: 2px; display: flex; flex-direction: column;
-    padding: 18px 20px 12px; border-radius: 28px; color: #FFFFFF;
+  /* 세로 숨통: .v2a-in(flex column) 안에서 히어로·내집 티켓·도크의 margin-top:auto 세 곳이 남는 높이를 똑같이 나눠 갖는다.
+     앞 요소의 margin-bottom 12px은 '최소 간격' — 화면이 낮아 남는 높이가 없어도 칩↔히어로↔내집 티켓↔도크가 12px 이상 띄워지고,
+     그보다 내용이 길면(로그인 상태·안드로이드 실제 가용 높이) 억지로 구기지 않고 .v2a-scroll(overflow-y:auto)로 자연 스크롤한다. */
+  .v2a-hero { position: relative; overflow: hidden; flex: 0 0 auto; margin-top: auto; margin-bottom: 12px; display: flex; flex-direction: column;
+    padding: 16px 20px 10px; border-radius: 28px; color: #FFFFFF;
     background:
       radial-gradient(88% 56% at 100% 0%, rgba(198, 93, 59, .30), rgba(198, 93, 59, 0) 60%),
       radial-gradient(70% 48% at 0% 100%, rgba(216, 184, 120, .13), rgba(216, 184, 120, 0) 64%),
@@ -13688,12 +13689,12 @@ V2A_CSS = r'''
     background: radial-gradient(circle at 35% 30%, #A6E8C2 0%, #5FB98A 72%); box-shadow: 0 0 0 3px rgba(95, 185, 138, .16), 0 0 9px rgba(95, 185, 138, .65); }
   .v2a-hl { margin-top: 8px; font-size: 32px; line-height: 1.3; font-weight: 900; letter-spacing: -1.2px; color: #FFFFFF; word-break: keep-all; }
   .v2a-hl em { font-style: normal; color: var(--v2a-gold); }
-  /* 66행: 홈 1줄 신호등 바 자리 확보 — 히어로 제목 위 여백만 2px 조인다(글자 크기·줄바꿈 그대로) */
-  .v2a-on .v2a-hl { margin-top: 6px; }
-  .v2a-hl .v2a-hsub { display: block; margin-bottom: 3px; font-size: 24px; font-weight: 800; letter-spacing: -0.9px; color: #DCE4EE; }
+  /* 66행: 홈 1줄 신호등 바 자리 확보 — 히어로 제목 위 여백만 조인다(글자 크기·줄바꿈 그대로) */
+  .v2a-on .v2a-hl { margin-top: 4px; }
+  .v2a-hl .v2a-hsub { display: block; margin-bottom: 2px; font-size: 24px; font-weight: 800; letter-spacing: -0.9px; color: #DCE4EE; }
 
   /* ── 판정 박스 ── */
-  .v2a-proof { position: relative; margin-top: 8px; padding: 10px 14px 10px; border-radius: 20px;
+  .v2a-proof { position: relative; margin-top: 6px; padding: 8px 14px 8px; border-radius: 20px;
     background: linear-gradient(180deg, rgba(255, 255, 255, .085) 0%, rgba(255, 255, 255, .032) 100%);
     border: 1px solid rgba(216, 184, 120, .28);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .09), 0 12px 24px -16px rgba(0, 0, 0, .6); }
@@ -13711,14 +13712,14 @@ V2A_CSS = r'''
   .v2a-verdict svg { width: 12px; height: 12px; display: block; flex: 0 0 auto; }
   .v2a-v-safe { background: linear-gradient(180deg, #2F9E6B 0%, #237E55 60%, #1B6645 100%); box-shadow: 0 5px 12px -5px rgba(27, 102, 69, .85), inset 0 1px 0 rgba(197, 240, 219, .40); color: #F0FFF7; }
   .v2a-v-risk { background: linear-gradient(180deg, #B7362F 0%, #96261F 60%, #7A1A15 100%); box-shadow: 0 5px 12px -5px rgba(122, 26, 21, .85), inset 0 1px 0 rgba(255, 203, 196, .36); color: #FFF3F1; }
-  .v2a-pmid { margin-top: 6px; }
+  .v2a-pmid { margin-top: 4px; }
   .v2a-plbl { font-size: 12.5px; font-weight: 800; letter-spacing: -0.1px; color: #D8B878; line-height: 1.2; }
   .v2a-pval { margin-top: 2px; display: flex; align-items: baseline; gap: 9px; white-space: nowrap; }
   .v2a-num { font-size: 60px; font-weight: 900; letter-spacing: -2.4px; line-height: 0.94; color: #FFFFFF; font-feature-settings: "tnum"; font-variant-numeric: tabular-nums; }
   .v2a-num.is-sm { font-size: 46px; letter-spacing: -1.8px; }
   .v2a-unit { font-size: 18px; font-weight: 800; letter-spacing: -0.3px; color: #D8B878; }
-  .v2a-g { margin-top: 7px; }
-  .v2a-gh { display: flex; align-items: baseline; justify-content: space-between; font-size: 11.5px; font-weight: 600; letter-spacing: -0.1px; color: #94A5BC; }
+  .v2a-g { margin-top: 5px; }
+  .v2a-gh { display: flex; align-items: baseline; justify-content: space-between; font-size: 11.5px; font-weight: 600; letter-spacing: -0.1px; color: #94A5BC; line-height: 1.28; }
   .v2a-gh b { font-size: 12.5px; font-weight: 900; color: #FF9E7C; letter-spacing: 0; font-variant-numeric: tabular-nums; }
   .v2a-gb { position: relative; margin-top: 4px; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .12); }
   .v2a-gb i { position: absolute; left: 0; top: 0; bottom: 0; width: 38%; max-width: 100%; border-radius: 999px; background: linear-gradient(90deg, #B64C2D 0%, #E58A63 100%); box-shadow: 0 0 10px rgba(229, 138, 99, .45); }
@@ -13727,22 +13728,22 @@ V2A_CSS = r'''
   .v2a-is-safe .v2a-gb i { background: linear-gradient(90deg, #1F7A52 0%, #4FC08A 100%); box-shadow: 0 0 10px rgba(79, 192, 138, .45); }
   .v2a-is-risk .v2a-gh b { color: #FF8A7E; }
   .v2a-is-risk .v2a-gb i { background: linear-gradient(90deg, #8E231D 0%, #E0584D 100%); box-shadow: 0 0 10px rgba(224, 88, 77, .45); }
-  .v2a-ledger { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, .09);
+  .v2a-ledger { margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(255, 255, 255, .09);
     display: flex; align-items: baseline; justify-content: space-between; white-space: nowrap;
-    font-size: 11.5px; font-weight: 600; letter-spacing: -0.25px; color: #8FA1B8; }
+    font-size: 11.5px; font-weight: 600; letter-spacing: -0.25px; line-height: 1.3; color: #8FA1B8; }
   .v2a-ledger b { font-weight: 800; color: #E4EAF2; font-variant-numeric: tabular-nums; }
   .v2a-ledger .op { font-weight: 700; color: #5F7089; }
   .v2a-ledger .res { color: #EBCB93; font-weight: 800; font-variant-numeric: tabular-nums; }
-  .v2a-delta { margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, .09);
-    display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 10.5px; font-weight: 700; letter-spacing: -0.25px; color: #93A5BC; line-height: 1.3; }
+  .v2a-delta { margin-top: 3px; padding-top: 3px; border-top: 1px solid rgba(255, 255, 255, .09);
+    display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 10.5px; font-weight: 700; letter-spacing: -0.25px; color: #93A5BC; line-height: 1.22; }
   .v2a-delta b { font-weight: 900; color: #FFFFFF; font-size: 11.5px; letter-spacing: -0.1px; font-variant-numeric: tabular-nums; }
   .v2a-delta .v2a-dotsep { width: 3px; height: 3px; border-radius: 50%; background: #5F7089; flex: 0 0 auto; }
   .v2a-delta .v2a-dd { white-space: nowrap; }
   .v2a-delta .v2a-dd.v2a-new b { color: #8BD8AC; }
-  .v2a-pnote { margin-top: 5px; font-size: 10px; font-weight: 600; letter-spacing: -0.15px; line-height: 1.45; color: #7E90A8; word-break: keep-all; }
+  .v2a-pnote { margin-top: 3px; font-size: 10px; font-weight: 600; letter-spacing: -0.15px; line-height: 1.36; color: #7E90A8; word-break: keep-all; }
 
   /* ── 앵커링 대비: 은행 최대 한도 vs 월급이 편한 안전 컷 (실데이터·SSOT 계산값만) ── */
-  .v2a-anchor { margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, .09); }
+  .v2a-anchor { margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(255, 255, 255, .09); }
   .v2a-anchor[hidden] { display: none !important; }
   .v2a-anchor-sv { margin-top: 14px; }
   .v2a-arow { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
@@ -13752,17 +13753,17 @@ V2A_CSS = r'''
   .v2a-av-bank { font-size: 14px; color: #B4C2D6; }
   .v2a-arow-safe .v2a-ak { color: #8BD8AC; }
   .v2a-av-safe { font-size: 18px; color: #EAFBF2; }
-  .v2a-abar { position: relative; margin-top: 4px; height: 5px; border-radius: 999px; background: rgba(255, 255, 255, .13); overflow: hidden; }
+  .v2a-abar { position: relative; margin-top: 3px; height: 5px; border-radius: 999px; background: rgba(255, 255, 255, .13); overflow: hidden; }
   .v2a-abar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: linear-gradient(90deg, #1F7A52 0%, #4FC08A 100%); box-shadow: 0 0 8px rgba(79, 192, 138, .4); }
-  .v2a-acap { margin-top: 4px; font-size: 10px; font-weight: 700; letter-spacing: -0.15px; line-height: 1.35; color: #93A5BC; word-break: keep-all; }
+  .v2a-acap { margin-top: 3px; font-size: 10px; font-weight: 700; letter-spacing: -0.15px; line-height: 1.28; color: #93A5BC; word-break: keep-all; }
 
   /* 보유 효과: 재방문 홈 kick 옆 '저장됨' 알약 — 내 조건 저장됨 · 매일 08:30 실거래 변동 반영 */
-  .v2a-saved-tag { flex: 0 0 auto; display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 999px;
+  .v2a-saved-tag { flex: 0 0 auto; display: inline-flex; align-items: center; height: 16px; padding: 0 6px; border-radius: 999px;
     border: 1px solid rgba(79, 192, 138, .42); background: rgba(79, 192, 138, .12); color: #9CE3BD;
     font-size: 9.5px; font-weight: 900; letter-spacing: -0.1px; line-height: 1; }
 
   /* ── CTA ── */
-  .v2a-cta-wrap { margin-top: 14px; padding-top: 0; }
+  .v2a-cta-wrap { margin-top: 12px; padding-top: 0; }
   .v2a-cta { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 56px; border: none; border-radius: 17px;
     background: linear-gradient(180deg, #DB6E46 0%, #C65D3B 52%, #A9472A 100%);
     color: #FFF8F2; font-family: inherit; font-size: 17.5px; font-weight: 900; letter-spacing: -0.45px; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent;
@@ -13774,13 +13775,13 @@ V2A_CSS = r'''
   .v2a-cta-sub b { font-weight: 800; color: #EBCB93; }
 
   /* ── 브랜드 한 줄: 히어로 카드 맨 아래 조용한 서명 (강조 박스·테두리 없음) ── */
-  .v2a-tagline { flex: 0 0 auto; margin: 5px 0 0; text-align: center; font-size: 11.5px; font-weight: 600; letter-spacing: -0.15px; line-height: 1.5;
+  .v2a-tagline { flex: 0 0 auto; margin: 4px 0 0; text-align: center; font-size: 11.5px; font-weight: 600; letter-spacing: -0.15px; line-height: 1.42;
     color: rgba(248, 244, 236, .72); word-break: keep-all; text-wrap: balance; }
   /* 뒷구절 '매달 마음이 편한 집.' — 히어로 강조색('버틸 수 있는 집')과 같은 샴페인 골드, 굵기·크기 변화 없이 색만 */
   .v2a-tagline-gold { color: var(--v2a-gold); }
 
   /* ── [내집 순위] 홈 전용 입구 — 프리미엄 블랙·골드 미니 티켓 (좌: 내집 배지 · 중앙: 카피 · 우: 골드 원형 화살표) ── */
-  .v2a-rank-entry { position: relative; overflow: hidden; flex: 0 0 auto; margin-top: auto; margin-bottom: 2px; display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; align-items: center; column-gap: 10px; width: 100%; height: 68px; padding: 0 12px; border-radius: 18px;
+  .v2a-rank-entry { position: relative; overflow: hidden; flex: 0 0 auto; margin-top: auto; margin-bottom: 12px; display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; align-items: center; column-gap: 10px; width: 100%; height: 68px; padding: 0 12px; border-radius: 18px;
     border: 1px solid rgba(230, 198, 135, .55);
     background:
       radial-gradient(120% 170% at 0% 0%, rgba(230, 198, 135, .16), rgba(230, 198, 135, 0) 58%),
@@ -13800,31 +13801,33 @@ V2A_CSS = r'''
     background: linear-gradient(180deg, #FAEBC5 0%, #E7C68A 46%, #CFA765 100%); color: #0B0F17;
     box-shadow: 0 4px 12px -3px rgba(230, 198, 135, .55), inset 0 1px 0 rgba(255, 255, 255, .55); }
   .v2a-rank-go svg { width: 17px; height: 17px; display: block; }
-  /* 홈에 [내집 순위] 카드 1칸이 들어가도 낮은 화면(360×800·390×844)에서 도크까지 한 화면에 남도록 히어로를 조인다 */
+  /* 홈에 [내집 순위] 카드 1칸이 들어가도 낮은 화면(360×800·390×844)에서 도크까지 한 화면에 남도록 히어로 안쪽 여백만 조인다(글자 크기 유지)
+     — 히어로가 25~35px 짧아진 만큼 칩↔히어로↔내집 티켓↔도크 최소 간격(12px)이 낮은 화면에서도 지켜진다 */
   @media (max-height: 860px) {
     .v2a-rank-entry { height: 66px; }
-    .v2a-hero { padding-top: 13px; padding-bottom: 9px; }
-    .v2a-hl { font-size: 27px; line-height: 1.22; margin-top: 4px; }
+    .v2a-hero { padding-top: 11px; padding-bottom: 8px; }
+    .v2a-hl { font-size: 27px; line-height: 1.18; margin-top: 3px; }
+    .v2a-on .v2a-hl { margin-top: 3px; }
     .v2a-hl .v2a-hsub { font-size: 20px; }
-    .v2a-proof { margin-top: 6px; padding-top: 7px; padding-bottom: 7px; }
-    .v2a-pmid { margin-top: 3px; }
+    .v2a-proof { margin-top: 5px; padding-top: 6px; padding-bottom: 6px; }
+    .v2a-pmid { margin-top: 2px; }
     .v2a-num { font-size: 46px; }
     .v2a-num.is-sm { font-size: 38px; }
     .v2a-unit { font-size: 15px; }
-    .v2a-g { margin-top: 4px; }
-    .v2a-ledger { margin-top: 4px; padding-top: 4px; }
-    .v2a-delta { margin-top: 3px; padding-top: 3px; }
-    .v2a-anchor { margin-top: 4px; padding-top: 4px; }
+    .v2a-g { margin-top: 3px; }
+    .v2a-ledger { margin-top: 3px; padding-top: 3px; }
+    .v2a-delta { margin-top: 2px; padding-top: 2px; }
+    .v2a-anchor { margin-top: 3px; padding-top: 3px; }
     .v2a-arow-safe .v2a-av-safe, .v2a-av-safe { font-size: 15px; }
     .v2a-av-bank { font-size: 12.5px; }
-    .v2a-abar { margin-top: 3px; }
-    .v2a-acap { margin-top: 3px; font-size: 9.5px; }
-    .v2a-pnote { margin-top: 3px; font-size: 9.5px; line-height: 1.38; }
+    .v2a-abar { margin-top: 2px; }
+    .v2a-acap { margin-top: 2px; font-size: 9.5px; }
+    .v2a-pnote { margin-top: 2px; font-size: 9.5px; line-height: 1.32; }
     .v2a-cta-wrap { margin-top: 12px; }
-    .v2a-cta { height: 50px; }
+    .v2a-cta { height: 48px; }
     .v2a-cta-sub { display: none; }
-    .v2a-tagline { margin-top: 3px; }
-    .v2a-links { margin-top: 2px; }
+    .v2a-tagline { margin-top: 2px; }
+    .v2a-links { margin-top: 6px; }
   }
 
   /* ── 4아이콘 도크 — margin-top:auto는 히어로·내집 티켓과 함께 남는 높이를 3등분한다 ── */
@@ -13873,7 +13876,7 @@ V2A_CSS = r'''
   body.v2a-returning .v2a-unlock { display: grid; }
 
   /* ── 하단 보조 줄 ── */
-  .v2a-links { flex: 0 0 auto; margin-top: 2px; display: flex; flex-direction: column; align-items: center; }
+  .v2a-links { flex: 0 0 auto; margin-top: 6px; display: flex; flex-direction: column; align-items: center; }
   .v2a-l1 { display: flex; align-items: center; justify-content: center; gap: 6px; height: 18px; white-space: nowrap;
     font-size: 10.5px; font-weight: 600; letter-spacing: -0.25px; color: #5B6576; }
   .v2a-l1 i { font-style: normal; color: #9C7B3C; font-weight: 800; font-size: 9px; }
@@ -13907,16 +13910,16 @@ V2A_CSS = r'''
     .v2a-in { padding-top: calc(8px + env(safe-area-inset-top, 0px)); }
     .v2a-upd { margin-top: 3px; }
     .v2a-tday { margin-top: 3px; }
-    .v2a-hero { padding: 10px 14px 6px; }
-    .v2a-proof { margin-top: 5px; }
+    .v2a-hero { padding: 9px 14px 6px; }
+    .v2a-proof { margin-top: 4px; }
     .v2a-cta-wrap { margin-top: 12px; }
-    .v2a-rank-entry { height: 60px; margin-bottom: 2px; grid-template-columns: 44px minmax(0, 1fr) 44px; column-gap: 8px; padding: 0 10px; }
+    .v2a-rank-entry { height: 60px; margin-bottom: 12px; grid-template-columns: 44px minmax(0, 1fr) 44px; column-gap: 8px; padding: 0 10px; }
     .v2a-rank-badge { width: 42px; height: 34px; padding: 2px 0 0 1px; font-size: 13px; }
     .v2a-rank-copy b { font-size: 14.5px; }
     .v2a-rank-copy small { font-size: 10.5px; }
     .v2a-rank-go { width: 32px; height: 32px; }
-    .v2a-links { margin-top: 2px; }
-    .v2a-tagline { margin-top: 4px; font-size: 11.5px; }
+    .v2a-links { margin-top: 6px; }
+    .v2a-tagline { margin-top: 3px; font-size: 11.5px; }
     .v2a-acap { font-size: 9.5px; }
   }
   @media (max-width: 340px) {

@@ -432,7 +432,7 @@ class SeoIndexRenderTest(unittest.TestCase):
                     # 2) 첫 화면은 그대로 한 화면 — 문서 스크롤 0, 가로 넘침 0
                     self.assertEqual(m["scrollH"], height, label)
                     self.assertEqual(m["scrollW"], width, label)
-                    # 3) 세로 여백 균등 배분 — 오늘의 변동 칩 ↔ 히어로 ↔ 내집 티켓 ↔ 도크 세 간격이 같은 값, 하단 보조 줄은 도크 아래 2px
+                    # 3) 세로 숨통 — 오늘의 변동 칩 ↔ 히어로 ↔ 내집 티켓 ↔ 도크 세 간격이 같은 값이면서 최소 12px 이상, 하단 보조 줄은 도크 아래 6px
                     self.assertAlmostEqual(m["v2aIn"]["h"], height, delta=0.5, msg=str(label))
                     # [내집 순위] 전용 미니 티켓 카드(#v2aRankEntry) 1칸 — 카드 높이 66px(≤380 은 60px)
                     self.assertIsNotNone(m["rankEntry"], label)
@@ -442,8 +442,9 @@ class SeoIndexRenderTest(unittest.TestCase):
                     gap_ed = m["dock"]["top"] - m["rankEntry"]["bottom"]
                     self.assertAlmostEqual(gap_top, gap_he, delta=0.6, msg=str(label))
                     self.assertAlmostEqual(gap_he, gap_ed, delta=0.6, msg=str(label))
+                    self.assertGreaterEqual(gap_top, 11.5, str(label))   # 화면이 낮아도 최소 간격 12px 보장
                     self.assertLess(gap_top, 30.0, str(label))   # 휑하게 몰린 빈칸 없음
-                    self.assertAlmostEqual(m["links"]["top"] - m["dock"]["bottom"], 2.0, delta=0.5, msg=str(label))
+                    self.assertAlmostEqual(m["links"]["top"] - m["dock"]["bottom"], 6.0, delta=0.5, msg=str(label))
                     self.assertAlmostEqual(m["links"]["bottom"], height - 6.0, delta=0.5, msg=str(label))
                     self.assertLessEqual(m["dock"]["bottom"], height, label)
                     # 4) 스크롤 컨테이너는 100dvh, 첫 화면 바로 아래에 .v2a-seo 푸터가 display:block 으로 대기
