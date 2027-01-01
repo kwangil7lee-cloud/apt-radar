@@ -7236,6 +7236,91 @@ function v2aApplySteps(it) {
   for (var i = 0; i < s.length; i++) { if (s[i].v) out.push(s[i]); }
   return out;
 }
+// 2027-01-02 디자인 시각화: 세부 시트 '일정' = 가로 진행 스텝퍼(공고→특공→1순위→발표→계약 / 무순위는 공고→접수→발표→계약) + 세로 연결 타임라인 카드
+// 오늘(today) 기준으로 지나간 단계(done) · 오늘 단계(today) · 다음 단계(next, 가장 가까운 미래) · 남은 단계(upcoming)로 나눈다.
+var V2A_APPLY_ICO_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 6.8"/></svg>';
+function v2aApplyShortDate(d) {
+  var p = v2aApplyParse(d);
+  return p ? (p.m + "." + p.d) : "–";
+}
+function v2aApplyPlan(it, today) {
+  var steps = v2aApplySteps(it), i, d, nextIdx = -1, todayIdx = -1;
+  for (i = 0; i < steps.length; i++) {
+    d = v2aApplyDiffDays(steps[i].v, today);
+    steps[i].diff = d;
+    if (d < 0) steps[i].state = "done";
+    else if (d === 0) { steps[i].state = "today"; if (todayIdx === -1) todayIdx = i; }
+    else { steps[i].state = "upcoming"; if (nextIdx === -1) nextIdx = i; }
+  }
+  if (nextIdx >= 0) steps[nextIdx].state = "next";
+  var raw;
+  if (it.kind === "remndr") {
+    raw = [ { k: "공고", v: it.notice_date }, { k: "접수", v: it.rank1_date || it.end_date }, { k: "발표", v: it.winner_date }, { k: "계약", v: it.contract_start } ];
+  } else {
+    raw = [ { k: "공고", v: it.notice_date }, { k: "특공", v: it.special_date }, { k: "1순위", v: it.rank1_date }, { k: "발표", v: it.winner_date }, { k: "계약", v: it.contract_start } ];
+  }
+  var stages = [], sNext = -1;
+  for (i = 0; i < raw.length; i++) {
+    if (!raw[i].v) continue;
+    var st = { k: raw[i].k, v: raw[i].v, short: v2aApplyShortDate(raw[i].v), diff: v2aApplyDiffDays(raw[i].v, today), state: "upcoming" };
+    if (st.diff < 0) st.state = "done";
+    else if (st.diff === 0) st.state = "today";
+    else if (sNext === -1) sNext = stages.length;
+    stages.push(st);
+  }
+  if (sNext >= 0) stages[sNext].state = "next";
+  return { steps: steps, stages: stages, nextIdx: nextIdx, todayIdx: todayIdx };
+}
+function v2aApplyStepperHtml(plan) {
+  if (!plan || !plan.stages || !plan.stages.length) return "";
+  var stages = plan.stages, sp = v2aApplyParse(v2aApplyTodayStr()), out = [], i, s, cls, aria;
+  var base = "오늘 " + (sp ? (sp.m + "." + sp.d) : "") + " 기준";
+  var nowCls, nowHtml;
+  if (plan.todayIdx >= 0) {
+    nowCls = "is-today";
+    nowHtml = '<span>오늘</span><b>' + v2aApplyEsc(plan.steps[plan.todayIdx].k) + '</b>';
+  } else if (plan.nextIdx >= 0) {
+    nowCls = "is-next";
+    nowHtml = '<span>다음</span><b>' + v2aApplyEsc(plan.steps[plan.nextIdx].k) + '</b><i>D-' + plan.steps[plan.nextIdx].diff + '</i>';
+  } else {
+    nowCls = "is-done";
+    nowHtml = '<span>모든 일정 지남</span>';
+  }
+  out.push('<div class="v2a-ap-stpcard">');
+  out.push('<div class="v2a-ap-stp-top"><span class="v2a-ap-stp-base">' + v2aApplyEsc(base) + '</span>' +
+    '<span class="v2a-ap-stp-now ' + nowCls + '">' + nowHtml + '</span></div>');
+  out.push('<ol class="v2a-ap-stp" aria-label="청약 일정 진행 단계">');
+  for (i = 0; i < stages.length; i++) {
+    s = stages[i];
+    cls = s.state === "done" ? " is-done" : (s.state === "today" ? " is-today" : (s.state === "next" ? " is-next" : " is-upcoming"));
+    aria = " aria-label=\"" + v2aApplyEsc(s.k) + ' ' + (s.state === "done" ? '완료' : (s.state === "today" ? '오늘' : (s.state === "next" ? ('다음 단계 D-' + s.diff) : s.short))) + '\"';
+    out.push('<li class="v2a-ap-stp-i' + cls + '"' + aria + '>' +
+      '<span class="v2a-ap-stp-dot" aria-hidden="true">' + (s.state === "done" ? V2A_APPLY_ICO_CHECK : '') + '</span>' +
+      '<span class="v2a-ap-stp-k">' + v2aApplyEsc(s.k) + '</span>' +
+      '<span class="v2a-ap-stp-d">' + v2aApplyEsc(s.short) + '</span></li>');
+  }
+  out.push('</ol></div>');
+  return out.join("");
+}
+function v2aApplyTimelineHtml(plan) {
+  if (!plan || !plan.steps || !plan.steps.length) return "";
+  var steps = plan.steps, out = [], i, st, cls;
+  out.push('<ol class="v2a-ap-tl">');
+  for (i = 0; i < steps.length; i++) {
+    st = steps[i];
+    cls = st.state === "done" ? " is-done" : (st.state === "today" ? " is-today" : (st.state === "next" ? " is-next" : " is-upcoming"));
+    out.push('<li class="v2a-ap-tl-i' + cls + '">');
+    out.push('<i class="v2a-ap-tl-dot" aria-hidden="true">' + (st.state === "done" ? V2A_APPLY_ICO_CHECK : '') + '</i>');
+    out.push('<div class="v2a-ap-tl-card">');
+    out.push('<span class="v2a-ap-tl-k">' + v2aApplyEsc(st.k) + '</span>');
+    if (st.state === "today") out.push('<span class="v2a-ap-tl-b is-today">오늘</span>');
+    else if (st.state === "next") out.push('<span class="v2a-ap-tl-b is-next">다음</span><span class="v2a-ap-tl-b is-dd">D-' + st.diff + '</span>');
+    out.push('<b class="v2a-ap-tl-v">' + v2aApplyEsc(v2aApplyFullDate(st.v)) + '</b>');
+    out.push('</div></li>');
+  }
+  out.push('</ol>');
+  return out.join("");
+}
 function v2aApplyModelsTableHtml(it) {
   var models = Array.isArray(it && it.models) ? it.models : [];
   if (!models.length) return "";
@@ -7266,14 +7351,10 @@ function v2aApplySheetHtml(it, today) {
   if (it.address) out.push('<div class="v2a-apm-addr">' + v2aApplyEsc(String(it.address)) + '</div>');
 
   out.push('<div class="v2a-apm-sec-t">일정</div>');
-  var steps = v2aApplySteps(it);
-  if (steps.length) {
-    out.push('<ol class="v2a-ap-tl">');
-    for (i = 0; i < steps.length; i++) {
-      var on = (steps[i].v === today);
-      out.push('<li class="v2a-ap-tl-i' + (on ? ' is-today' : '') + '"><i class="v2a-ap-tl-dot" aria-hidden="true"></i><span class="v2a-ap-tl-k">' + v2aApplyEsc(steps[i].k) + '</span><b class="v2a-ap-tl-v">' + v2aApplyEsc(v2aApplyFullDate(steps[i].v)) + '</b></li>');
-    }
-    out.push('</ol>');
+  var plan = v2aApplyPlan(it, today);
+  if (plan.steps.length) {
+    out.push(v2aApplyStepperHtml(plan));
+    out.push(v2aApplyTimelineHtml(plan));
   } else {
     out.push('<div class="v2a-apm-none">일정 정보가 없어요. 모집공고 원문을 확인해 주세요.</div>');
   }

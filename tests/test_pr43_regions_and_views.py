@@ -96,15 +96,16 @@ class PR43StaticTest(unittest.TestCase):
         self.assertIn("border: none; border-radius: 999px; background: transparent;", self.index)
 
     def test_home_footer_links_and_dynamic_count(self):
+        # 2027-01-02 디자인 피드백 3): 관심 단지·임장 체크·청약 캘린더·부동산 뉴스는 4×2 아이콘 그리드 2행으로, 건의하기는 그리드 아래 링크 1개로
         html = self.index
         home = html[html.index('id="v2aHome"'):html.index('id="v2aSub"')]
+        dock = home[home.index('<nav class="v2a-dock"'):home.index('</nav>', home.index('<nav class="v2a-dock"'))]
         foot = home[home.index('<footer class="v2a-links">'):home.index("</footer>")]
-        self.assertEqual(foot.count(">관심 단지</button>"), 2)  # 첫 방문·재방문 두 벌
-        self.assertEqual(foot.count(">임장 체크</button>"), 2)
-        self.assertEqual(foot.count(">건의하기</button>"), 2)
-        self.assertIn("onclick=\"v2aOpenView('watch')\">관심 단지</button>", foot)
-        self.assertIn("onclick=\"v2aLink('imjang')\">임장 체크</button>", foot)
-        self.assertIn("onclick=\"v2aOpenView('feedback')\">건의하기</button>", foot)
+        self.assertEqual(dock.count('onclick="v2aOpenView(\'watch\')"'), 1)
+        self.assertEqual(dock.count('onclick="v2aLink(\'imjang\')"'), 1)
+        self.assertIn("onclick=\"v2aOpenView('watch')\"", dock)
+        self.assertIn("onclick=\"v2aLink('imjang')\"", dock)
+        self.assertIn("onclick=\"v2aOpenView('feedback')\">앱 건의·오류 제보 →</button>", foot)
         # 옛 급매 보기·임장 체크리스트·하드코딩 단지 수는 홈 하단에서 정리됐다
         self.assertNotIn("급매 보기", foot)
         self.assertNotIn("임장 체크리스트", foot)

@@ -174,25 +174,35 @@ class V2AStaticMarkupTest(unittest.TestCase):
         ret_hero = sec[sec.index('class="v2a-hero v2a-hero-return"'):sec.index('id="v2aRankEntry"')]
         self.assertNotIn("v2a-cta-sub", ret_hero)
         self.assertNotIn("관심 조건 변경은 하단", sec)
-        # 하단 보조 줄(43행): 관심 단지 · 임장 체크 · 건의하기 — 처음 방문·재방문 같은 3개 (단지 수는 살 수 있는 집·검색·건의하기에 동적 노출)
-        self.assertIn('<div class="v2a-l1 v2a-foot-first">', sec)
-        self.assertIn('<div class="v2a-l1 v2a-foot-return">', sec)
-        self.assertIn('onclick="v2aOpenView(\'watch\')">관심 단지</button>', sec)
-        self.assertIn('onclick="v2aLink(\'imjang\')">임장 체크</button>', sec)
-        self.assertIn('onclick="v2aOpenView(\'feedback\')">건의하기</button>', sec)
+        # 2027-01-02 디자인 피드백 3): 하단 텍스트 링크 → 4×2(8개) 아이콘 그리드 + 그리드 아래 작은 '앱 건의·오류 제보 →' 링크 1개
+        self.assertIn('onclick="v2aOpenView(\'watch\')">', sec)
+        self.assertIn('onclick="v2aLink(\'imjang\')">', sec)
+        self.assertIn('<div class="v2a-l1 v2a-foot-ask"><button type="button" class="v2a-lk v2a-lk-feedback" onclick="v2aOpenView(\'feedback\')">앱 건의·오류 제보 →</button></div>', sec)
+        # 2행 보조 4아이콘은 첫 방문·재방문 공통 한 벌(라벨이 같아 두 벌을 만들지 않는다)
+        self.assertEqual(sec.count('class="v2a-d v2a-d2 '), 2)   # apply · news (나머지 2개는 class="v2a-d v2a-d2")
+        self.assertEqual(sec.count('class="v2a-d v2a-d2'), 4)
+        self.assertNotIn("v2a-foot-first", sec)
         # 두 벌을 CSS 로 토글한다
         self.assertIn("body.v2a-returning .v2a-hero-first { display: none; }", self.index)
         self.assertIn("body.v2a-returning .v2a-hero-return { display: flex; }", self.index)
-        self.assertIn("body.v2a-returning .v2a-foot-return { display: flex; }", self.index)
 
     def test_dock_icons_and_report_card_lock_states(self):
         sec = self.sec
-        self.assertEqual(sec.count('class="v2a-d '), 2)  # core + rc (나머지 2개는 class="v2a-d")
-        self.assertEqual(sec.count("<button type=\"button\" class=\"v2a-d"), 4)
-        # 4아이콘 순서: 버틸 수 있는 집(테라코타) → 살 수 있는 집 → 내 정보 → 성적표 카드(맨 뒤)
+        # 4×2(8아이콘) 도크: 1행 4(core·rc + class="v2a-d" 2) + 2행 보조 4(class="v2a-d v2a-d2…")
+        self.assertEqual(sec.count('class="v2a-d v2a-d-core"'), 1)
+        self.assertEqual(sec.count('class="v2a-d v2a-d-rc"'), 1)
+        self.assertEqual(sec.count("<button type=\"button\" class=\"v2a-d\""), 2)  # 살 수 있는 집 · 내 정보
+        self.assertEqual(sec.count("<button type=\"button\" class=\"v2a-d v2a-d2"), 4)  # 관심·임장·청약·뉴스
+        # 1행 4아이콘 순서: 버틸 수 있는 집(테라코타) → 살 수 있는 집 → 내 정보 → 성적표 카드(맨 뒤)
         dock = sec[sec.index('<nav class="v2a-dock"'):sec.index('</nav>', sec.index('<nav class="v2a-dock"'))]
         order = [dock.index("버틸 수 있는 집"), dock.index("살 수 있는 집"), dock.index("내 정보 입력"), dock.index("성적표 카드")]
         self.assertEqual(order, sorted(order))
+        # 2행 4아이콘은 1행 아래에 순서대로: 관심 단지 → 임장 체크 → 청약 캘린더 → 부동산 뉴스
+        order2 = [dock.index("관심 단지"), dock.index("임장 체크"), dock.index("청약 캘린더"), dock.index("부동산 뉴스")]
+        self.assertEqual(order2, sorted(order2))
+        self.assertGreater(order2[0], order[3])
+        self.assertIn(".v2a-dock { flex: 0 0 auto; margin-top: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 7px; }", self.index)
+        self.assertIn(".v2a-d2 { gap: 3px; padding: 5px 2px 4px; border-radius: 15px; }", self.index)
         self.assertIn('onclick="v2aDock(\'survive\')"', sec)
         self.assertIn('onclick="v2aDock(\'buy\')"', sec)
         self.assertIn('onclick="v2aDock(\'info\')"', sec)

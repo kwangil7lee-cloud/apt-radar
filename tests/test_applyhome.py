@@ -518,20 +518,30 @@ class ApplyhomeStaticTest(unittest.TestCase):
         self.assertIn('{"updated_at": None, "items": []}', chunk)
 
     def test_home_footer_has_applyhome_link_in_both_rows(self):
+        # 2027-01-02 디자인 피드백 3): 홈 하단 4아이콘 아래 텍스트 링크 → 4×2(8개) 아이콘 그리드
         home = self.html[self.html.index('id="v2aHome"'):self.html.index('id="v2aSub"')]
+        dock = home[home.index('<nav class="v2a-dock"'):home.index('</nav>', home.index('<nav class="v2a-dock"'))]
+        # 1행 4개(기존 유지) + 2행 4개(관심 단지·임장 체크·청약 캘린더·부동산 뉴스) = 8아이콘
+        self.assertEqual(dock.count('<button type="button" class="v2a-d'), 8)
+        self.assertEqual(dock.count('<button type="button" class="v2a-d v2a-d2'), 4)
+        order = [dock.index(lb) for lb in ("버틸 수 있는 집", "살 수 있는 집", "내 정보 입력", "성적표 카드", "관심 단지", "임장 체크", "청약 캘린더", "부동산 뉴스")]
+        self.assertEqual(order, sorted(order))
+        self.assertIn('class="v2a-d v2a-d2" onclick="v2aOpenView(\'watch\')">', dock)
+        self.assertIn('class="v2a-d v2a-d2" onclick="v2aLink(\'imjang\')">', dock)
+        self.assertIn('class="v2a-d v2a-d2 v2a-d2-apply" onclick="v2aOpenView(\'apply\')">', dock)
+        self.assertIn('class="v2a-d v2a-d2 v2a-d2-news" onclick="v2aOpenView(\'news\')">', dock)
+        # 기존 건의하기는 그리드 바로 아래 작은 링크 1개로 유지
         foot = home[home.index('<footer class="v2a-links">'):home.index("</footer>")]
-        self.assertEqual(foot.count('class="v2a-lk v2a-lk-apply" onclick="v2aOpenView(\'apply\')">청약 캘린더</button>'), 2)
-        for row_cls in ("v2a-foot-first", "v2a-foot-return"):
-            row = foot[foot.index(row_cls):foot.index("</div>", foot.index(row_cls))]
-            order = [row.index(lb) for lb in ("관심 단지", "임장 체크", "청약 캘린더", "부동산 뉴스", "건의하기")]
-            self.assertEqual(order, sorted(order), row_cls)
+        self.assertEqual(foot.count('class="v2a-lk v2a-lk-feedback" onclick="v2aOpenView(\'feedback\')">'), 1)
         for block in (self.html, self.source):
-            self.assertIn(".v2a-lk.v2a-lk-apply { display: inline-flex; align-items: center; gap: 4px; color: #1B2E48; font-weight: 700; }", block)
-            self.assertIn('.v2a-lk.v2a-lk-apply::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #D8B878; flex: 0 0 auto; }', block)
+            self.assertIn(".v2a-d2 .v2a-ico { width: 30px; height: 30px; border-radius: 10px; }", block)
+            self.assertIn(".v2a-d2 { gap: 3px; padding: 5px 2px 4px; border-radius: 15px; }", block)
+            self.assertIn(".v2a-lk.v2a-lk-feedback { display: inline-flex; align-items: center; justify-content: center;", block)
         t = {"verdict_key": "risk", "verdict_txt": "위험", "sale_short": "5.8억", "net_man": 520,
              "pmt": 199, "mgmt": 60, "remain": 261, "pct": 38, "note": "n", "anchor": None}
         built = bs.build_v2a_home_html(10, t)
-        self.assertEqual(built.count('class="v2a-lk v2a-lk-apply" onclick="v2aOpenView(\'apply\')">청약 캘린더</button>'), 2)
+        self.assertEqual(built.count('<button type="button" class="v2a-d v2a-d2'), 4)
+        self.assertEqual(built.count("class=\"v2a-lk v2a-lk-feedback\" onclick=\"v2aOpenView('feedback')\">"), 1)
 
     def test_apply_view_markup(self):
         sub = self.sub
@@ -570,7 +580,22 @@ class ApplyhomeStaticTest(unittest.TestCase):
         for rule in [".v2a-ap-cal {", ".v2a-ap-day {", ".v2a-ap-day.is-sel {", ".v2a-ap-day.is-today {", ".v2a-ap-dot.is-special { background: #D97706; }",
                      ".v2a-ap-dot.is-rank1 { background: #C2410C; }", ".v2a-ap-dot.is-remndr { background: #15803D; }",
                      ".v2a-ap-dot.is-winner { background: #0F172A; }", ".v2a-ap-card {", ".v2a-ap-btn-orig {", ".v2a-ap-btn-judge {",
-                     ".v2a-apm {", ".v2a-apm-sh {", ".v2a-ap-tbl {", ".v2a-ap-tl-i {", ".v2a-apm-cash {"]:
+                     ".v2a-apm {", ".v2a-apm-sh {", ".v2a-ap-tbl {", ".v2a-ap-tl-i {", ".v2a-apm-cash {",
+                     # 2027-01-02 디자인 시각화: 가로 스텝퍼 + 세로 연결 타임라인 카드
+                     ".v2a-ap-stpcard {", ".v2a-ap-stp {", ".v2a-ap-stp-i {", ".v2a-ap-stp-dot {", ".v2a-ap-stp-i.is-next .v2a-ap-stp-dot {",
+                     ".v2a-ap-stp-i.is-today .v2a-ap-stp-dot {", ".v2a-ap-tl-i.is-next .v2a-ap-tl-dot {", ".v2a-ap-tl-card {", ".v2a-ap-tl-b.is-dd {"]:
+            self.assertIn(rule, html)
+        # 2027-01-02 디자인 피드백 1): 배지·칩·달력 칸 위아래 정중앙 정렬 교정 규칙
+        for rule in [".v2a-ap-badge { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; height: 21px; padding: 2.5px 7px 0;",
+                     ".v2a-ap-stat { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; height: 21px; padding: 2.5px 7px 0;",
+                     ".v2a-ap-mode { display: inline-flex; align-items: center; justify-content: center; height: 36px;",
+                     ".v2a-ap-chip { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; height: 32px;",
+                     ".v2a-ap-nav { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; height: 34px;",
+                     ".v2a-ap-today { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; height: 34px;",
+                     ".v2a-ap-wd span { display: flex; align-items: center; justify-content: center; height: 22px;",
+                     ".v2a-ap-day { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;",
+                     ".v2a-ap-dnum { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding-top: 2px;",
+                     ".v2a-ap-dcnt { position: absolute; right: 1px; top: 1px; display: inline-flex; align-items: center; justify-content: center;"]:
             self.assertIn(rule, html)
         # 날짜 칸 최소 높이 44px 이상
         m = re.search(r"\.v2a-ap-day \{[^}]*min-height: (\d+)px", html)
@@ -1084,6 +1109,75 @@ class ApplyhomeRuntimeTest(unittest.TestCase):
         self.assertEqual(out["remndrSteps"], 5)   # 공고일·접수 시작·접수 마감·당첨 발표·계약 시작(특공·1·2순위 없음)
         self.assertTrue(out["remndrNoTable"])
 
+    def test_detail_sheet_schedule_stepper_and_timeline_states(self):
+        # 2027-01-02 디자인 피드백 2): '일정' 시각화 — 가로 스텝퍼(오늘 기준 완료·다음·예정) + 세로 타임라인 카드(다음/오늘 칩·D-N)
+        out = _run_apply(r'''
+          v2aOpenView("apply");
+          function __plan() {
+            var h = __mk("v2aApplySheetBody").innerHTML;
+            function all(re) { return (h.match(re) || []).length; }
+            return {
+              stDone: all(/v2a-ap-stp-i is-done/g),
+              stNext: all(/v2a-ap-stp-i is-next/g),
+              stToday: all(/v2a-ap-stp-i is-today/g),
+              stUpcoming: all(/v2a-ap-stp-i is-upcoming/g),
+              stAll: all(/class="v2a-ap-stp-i /g),
+              tlDone: all(/v2a-ap-tl-i is-done/g),
+              tlNext: all(/v2a-ap-tl-i is-next/g),
+              tlToday: all(/v2a-ap-tl-i is-today/g),
+              tlUpcoming: all(/v2a-ap-tl-i is-upcoming/g),
+              tlDots: all(/v2a-ap-tl-dot/g),
+              stpDots: all(/v2a-ap-stp-dot/g),
+              nextChip: h.indexOf('v2a-ap-tl-b is-next">다음</span>') !== -1,
+              todayChip: h.indexOf('v2a-ap-tl-b is-today">오늘</span>') !== -1,
+              ddChip: (h.match(/v2a-ap-tl-b is-dd">D-\d+<\/span>/) || [""])[0],
+              nowPill: (h.match(/class="v2a-ap-stp-now (is-[a-z]+)">/) || [])[1] || "",
+              nowHtml: (h.match(/class="v2a-ap-stp-now is-[a-z]+">(.*?)<\/span><\/div>/) || [])[1] || "",
+              stages: Array.from(h.matchAll(/v2a-ap-stp-k">([^<]+)</g)).map(function (m) { return m[1]; }),
+              stpCard: h.indexOf("v2a-ap-stpcard") !== -1,
+              checkSvg: h.indexOf('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4"') !== -1
+            };
+          }
+          // 1) APT — 오늘(1/2) 기준 공고 완료 · 다음 특공 D-2 · 나머지 예정
+          v2aApplyOpenDetail("apt-1001");
+          __out.apt = __plan();
+          // 2) 무순위 — 4단계 스텝퍼(공고→접수→발표→계약), 5단계 타임라인
+          v2aApplyOpenDetail("remndr-1003");
+          __out.remndr = __plan();
+          // 3) 오늘이 1순위 접수일(1/2)인 공고 — 오늘 노드 + 다음 노드 공존
+          v2aApplyOpenDetail("apt-1004");
+          __out.today = __plan();
+          // 4) 모든 일정이 지난 공고 — 전부 완료
+          v2aApplyOpenDetail("apt-1006");
+          __out.closed = __plan();
+        ''', payload=_sample_apply_payload())
+        a = out["apt"]
+        self.assertTrue(a["stpCard"] and a["checkSvg"])
+        self.assertEqual(a["stages"], ["공고", "특공", "1순위", "발표", "계약"])
+        self.assertEqual((a["stDone"], a["stNext"], a["stToday"], a["stUpcoming"], a["stAll"]), (1, 1, 0, 3, 5))
+        self.assertEqual((a["tlDone"], a["tlNext"], a["tlToday"], a["tlUpcoming"]), (1, 1, 0, 5))
+        self.assertEqual((a["stpDots"], a["tlDots"]), (5, 7))
+        self.assertTrue(a["nextChip"] and not a["todayChip"])
+        self.assertEqual(a["ddChip"], 'v2a-ap-tl-b is-dd">D-2</span>')
+        self.assertEqual(a["nowPill"], "is-next")
+        self.assertIn("<b>특공</b>", a["nowHtml"])
+        self.assertIn("<i>D-2</i>", a["nowHtml"])
+        r = out["remndr"]
+        self.assertEqual(r["stages"], ["공고", "접수", "발표", "계약"])
+        self.assertEqual((r["stDone"], r["stNext"], r["stAll"]), (1, 1, 4))
+        self.assertEqual((r["tlDone"], r["tlNext"], r["tlUpcoming"], r["tlDots"]), (1, 1, 3, 5))
+        t = out["today"]
+        self.assertEqual(t["stages"], ["공고", "특공", "1순위", "발표"])   # 계약일 없는 공고 → 계약 단계 제외
+        self.assertEqual((t["stDone"], t["stToday"], t["stNext"], t["stAll"]), (2, 1, 1, 4))
+        self.assertEqual((t["tlDone"], t["tlToday"], t["tlNext"]), (2, 1, 1))
+        self.assertTrue(t["todayChip"] and t["nextChip"])
+        self.assertEqual(t["nowPill"], "is-today")
+        c = out["closed"]
+        self.assertEqual((c["stDone"], c["stNext"], c["stAll"]), (4, 0, 4))
+        self.assertEqual((c["tlDone"], c["tlNext"], c["tlDots"]), (5, 0, 5))
+        self.assertEqual(c["nowPill"], "is-done")
+        self.assertIn("모든 일정 지남", c["nowHtml"])
+
     def test_month_shift_today_button_and_auto_select(self):
         out = _run_apply(r'''
           v2aOpenView("apply");
@@ -1244,24 +1338,38 @@ class ApplyhomeDomTest(unittest.TestCase):
 
     def test_footer_link_opens_calendar_select_day_and_detail_sheet(self):
         ctx, page, errs = self._open()
-        # 홈 하단 링크 줄: 390·360 모두 한 줄, 가로 넘침 0
-        for w in (390, 360):
-            page.set_viewport_size({"width": w, "height": 844})
-            page.wait_for_timeout(200)
+        # 홈 하단 4×2 아이콘 그리드: 390·360 모두 두 줄(1행 4 + 2행 4) · 라벨 한 줄 · 가로 넘침 0, 그리드 아래 제보 링크
+        for w, h in ((390, 844), (360, 800)):
+            page.set_viewport_size({"width": w, "height": h})
+            page.wait_for_timeout(220)
             info = page.evaluate("""() => {
-              const row = document.querySelector('.v2a-foot-first');
-              const tops = Array.from(row.querySelectorAll('button')).map(b => Math.round(b.getBoundingClientRect().top));
-              return { n: row.querySelectorAll('button').length, oneLine: new Set(tops).size === 1, sw: row.scrollWidth, cw: row.clientWidth,
-                       docW: document.documentElement.scrollWidth, vw: innerWidth };
+              const dock = document.querySelector('.v2a-dock');
+              const btns = Array.from(dock.querySelectorAll('.v2a-d'));
+              const tops = btns.map(b => Math.round(b.getBoundingClientRect().top));
+              const rows = Array.from(new Set(tops));
+              const labels = btns.map(b => { const l = b.querySelector('.v2a-lb'); const r = l.getBoundingClientRect(); return { t: l.textContent.trim(), h: Math.round(r.height), sw: l.scrollWidth, cw: l.clientWidth }; });
+              const dr = dock.getBoundingClientRect();
+              const ask = document.querySelector('.v2a-links .v2a-lk-feedback');
+              const ar = ask.getBoundingClientRect();
+              return { n: btns.length, rows: rows.length, rowCounts: rows.map(t => tops.filter(x => x === t).length),
+                       onePerRow: rows.length === 2 && rows.every(t => tops.filter(x => x === t).length === 4),
+                       labels, dockBottom: dr.bottom, askTop: ar.top, askBottom: ar.bottom, askText: ask.textContent.trim(),
+                       docW: document.documentElement.scrollWidth, vw: innerWidth, vh: innerHeight };
             }""")
-            self.assertEqual(info["n"], 5, w)
-            self.assertTrue(info["oneLine"], (w, info))
-            self.assertLessEqual(info["sw"], info["cw"] + 1, (w, info))
+            self.assertEqual(info["n"], 8, w)
+            self.assertTrue(info["onePerRow"], (w, info))
+            for lb in info["labels"]:
+                self.assertLessEqual(lb["h"], 16, (w, lb))      # 라벨 한 줄
+                self.assertLessEqual(lb["sw"], lb["cw"] + 1, (w, lb))  # 잘림·넘침 없음
+            self.assertEqual([x["t"] for x in info["labels"][4:]], ["관심 단지", "임장 체크", "청약 캘린더", "부동산 뉴스"], w)
+            self.assertGreaterEqual(info["askTop"], info["dockBottom"] - 0.5, (w, info))
+            self.assertLessEqual(info["askBottom"], info["vh"] + 0.5, (w, info))
+            self.assertIn("건의", info["askText"])
             self.assertLessEqual(info["docW"], info["vw"], (w, info))
         page.set_viewport_size({"width": 390, "height": 844})
         page.wait_for_timeout(200)
-        # 하단 '청약 캘린더' 탭 → 전용 화면
-        page.evaluate("() => Array.from(document.querySelectorAll('.v2a-foot-first button')).find(b => b.textContent.trim() === '청약 캘린더').click()")
+        # 2행 '청약 캘린더' 아이콘 탭 → 전용 화면
+        page.evaluate("() => document.querySelector('.v2a-d2-apply').click()")
         page.wait_for_function("document.body.getAttribute('data-v2a-view') === 'apply' && __v2aApply.state === 'ready'", timeout=10000)
         page.wait_for_timeout(300)
         info = page.evaluate("""() => {
@@ -1300,23 +1408,35 @@ class ApplyhomeDomTest(unittest.TestCase):
         page.wait_for_timeout(250)
         det = page.evaluate("""() => {
           const m = document.getElementById('v2aApplyModal');
+          const acts = document.querySelector('#v2aApplySheetBody .v2a-apm-acts').getBoundingClientRect();
           return { hidden: m.hidden, title: document.getElementById('v2aApplySheetTitle').textContent,
                    steps: document.querySelectorAll('#v2aApplySheetBody .v2a-ap-tl-i').length,
+                   stpStages: document.querySelectorAll('#v2aApplySheetBody .v2a-ap-stp-i').length,
+                   stpNext: document.querySelectorAll('#v2aApplySheetBody .v2a-ap-stp-i.is-next').length,
+                   stpDone: document.querySelectorAll('#v2aApplySheetBody .v2a-ap-stp-i.is-done').length,
+                   tlNext: document.querySelectorAll('#v2aApplySheetBody .v2a-ap-tl-i.is-next').length,
+                   chips: Array.from(document.querySelectorAll('#v2aApplySheetBody .v2a-ap-tl-b')).map(e => e.textContent),
                    rows: document.querySelectorAll('#v2aApplySheetBody .v2a-ap-tbl tbody tr').length,
                    link: (function () { const a = document.querySelector('#v2aApplySheetBody a.v2a-ap-btn-orig');
                            return a ? { href: a.getAttribute('href'), target: a.getAttribute('target'), rel: a.getAttribute('rel'), text: a.textContent.trim() } : null; })(),
                    cash: document.querySelector('#v2aApplySheetBody .v2a-apm-cash').innerText,
                    judge: (document.querySelector('#v2aApplySheetBody .v2a-ap-btn-judge') || {}).textContent || '',
+                   actsTop: acts.top, actsBottom: acts.bottom, vh: innerHeight,
                    docW: document.documentElement.scrollWidth, vw: innerWidth };
         }""")
         self.assertFalse(det["hidden"])
         self.assertEqual(det["title"], "테스트 아파트 A")
         self.assertEqual(det["steps"], 7)
+        self.assertEqual(det["stpStages"], 5)          # 가로 스텝퍼: 공고→특공→1순위→발표→계약
+        self.assertEqual((det["stpDone"], det["stpNext"], det["tlNext"]), (1, 1, 1))
+        self.assertEqual(det["chips"], ["다음", "D-2"])
         self.assertEqual(det["rows"], 2)
         self.assertEqual(det["link"], {"href": "https://www.applyhome.co.kr/x", "target": "_blank", "rel": "noopener noreferrer", "text": "모집공고 원문 ↗"})
         self.assertIn("내 현금 2억", det["cash"])
         self.assertIn("부족", det["cash"])
         self.assertEqual(det["judge"], "내 조건 10초 판정")
+        # 390×844 한 화면 안에 버튼 2개가 보인다(스크롤 없이)
+        self.assertLessEqual(det["actsBottom"], det["vh"] + 0.5, det)
         self.assertLessEqual(det["docW"], det["vw"])
         # ESC 닫기
         page.keyboard.press("Escape")
