@@ -1,0 +1,37 @@
+name: 내집컷 청약 캘린더 일일 자동 수집
+
+on:
+  schedule:
+    # 매일 08:25 KST = UTC 23:25 (scripts/fetch_news.py 08:20 KST 직후)
+    - cron: '25 23 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fetch-applyhome:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout apt-radar repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Fetch applyhome announcements
+        env:
+          APPLYHOME_API_KEY: ${{ secrets.APPLYHOME_API_KEY }}
+          MOLIT_API_KEY: ${{ secrets.MOLIT_API_KEY }}
+        run: python scripts/fetch_applyhome.py --out dist/applyhome.json
+
+      - name: Commit and push dist/applyhome.json when changed
+        run: |
+          git config user.name "jikno20-bot"
+          git config user.email "bot@jikno20.local"
+          git add dist/applyhome.json
+          git diff --staged --quiet || git commit -m "chore: 청약 캘린더 일일 자동 갱신 (dist/applyhome.json)"
+          git pull --no-edit --rebase origin main
+          git push origin main
