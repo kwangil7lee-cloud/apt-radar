@@ -227,7 +227,7 @@ class HousingSignalStaticTest(unittest.TestCase):
         events = re.findall(r'"([a-z0-9_]+)"', m.group(1))
         self.assertIn("signal_bar_click", events)
         self.assertIn("signal_province_select", events)
-        self.assertIn("이벤트 30개", self.doc)
+        self.assertIn("이벤트 31개", self.doc)
         for needle in ("`signal_bar_click`", "`signal_province_select`", "housing_signal.json", "`region`", "`from`", "`map`", "`metro`", "`list`"):
             self.assertIn(needle, self.doc, needle)
 

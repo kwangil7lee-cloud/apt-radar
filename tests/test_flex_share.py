@@ -320,7 +320,7 @@ class FlexShareStaticTest(unittest.TestCase):
         for ev in ["flex_save", "flex_share", "flex_copy"]:
             self.assertIn('"%s"' % ev, self.event_js)
             self.assertIn("`%s`" % ev, self.doc)
-        self.assertIn("이벤트 30개", self.doc)
+        self.assertIn("이벤트 31개", self.doc)
         self.assertIn("utm_source=share&utm_campaign=max_card", self.doc)
         self.assertIn("src:share", self.doc)
         # utm_source=share가 기존 유입 출처 정규식(소문자·영숫자·_/- 24자 이내)을 통과하는지
@@ -482,7 +482,7 @@ class FlexCanvasAndShareBehaviorTest(unittest.TestCase):
         self.assertEqual(len(res["dlFirst"]), 1)
         self.assertEqual(res["dlFirst"][0]["download"], "내집컷_등급표_B.png")
         self.assertTrue(res["dlFirst"][0]["href"].startswith("data:image/png;base64,"))
-        self.assertEqual(res["trackedFirst"], [["flex_save", {"grade": "B", "amounts": "off"}]])
+        self.assertEqual(res["trackedFirst"], [["share_click", {"slot": "flex_report", "kind": "save_image"}], ["flex_save", {"grade": "B", "amounts": "off"}]])
         self.assertEqual(res["trackedAll"][-1], ["flex_save", {"grade": "B", "amounts": "on"}])
         self.assertEqual(len(res["downloads"]), 2)
         self.assertIn("성적표 이미지를 저장했어요", res["toastsFirst"][0])
@@ -508,7 +508,7 @@ class FlexCanvasAndShareBehaviorTest(unittest.TestCase):
         self.assertEqual(res["shared"]["type"], "image/png")
         self.assertEqual(res["shared"]["title"], "내집컷 · 내 조건 등급표")
         self.assertIn("경기·인천 단지 중 70% 선택 가능", res["shared"]["text"])
-        self.assertEqual(res["tracked"], [["flex_share", {"grade": "B", "mode": "native"}]])
+        self.assertEqual(res["tracked"], [["share_click", {"slot": "flex_report", "kind": "share_image"}], ["flex_share", {"grade": "B", "mode": "native"}]])
         self.assertEqual(res["downloads"], [])
 
         # 2) 공유 API 미지원: 즉시 PNG 다운로드 폴백 + flex_share mode=download
@@ -522,7 +522,7 @@ class FlexCanvasAndShareBehaviorTest(unittest.TestCase):
         res2 = _run_js(body_fallback)
         self.assertEqual(len(res2["downloads"]), 1)
         self.assertEqual(res2["downloads"][0]["download"], "내집컷_등급표_B.png")
-        self.assertEqual(res2["tracked"], [["flex_share", {"grade": "B", "mode": "download"}]])
+        self.assertEqual(res2["tracked"], [["share_click", {"slot": "flex_report", "kind": "share_image"}], ["flex_share", {"grade": "B", "mode": "download"}]])
 
         # 3) canShare가 파일 공유를 거부: 폴백 다운로드
         body_cant = self._prefix() + self._setup() + r'''
@@ -538,7 +538,7 @@ class FlexCanvasAndShareBehaviorTest(unittest.TestCase):
         res3 = _run_js(body_cant)
         self.assertEqual(res3["shareCalls"], 0)
         self.assertEqual(len(res3["downloads"]), 1)
-        self.assertEqual(res3["tracked"], [["flex_share", {"grade": "B", "mode": "download"}]])
+        self.assertEqual(res3["tracked"], [["share_click", {"slot": "flex_report", "kind": "share_image"}], ["flex_share", {"grade": "B", "mode": "download"}]])
 
     def test_share_cancel_does_not_download_and_other_error_falls_back(self):
         body_cancel = self._prefix() + self._setup() + r'''
@@ -551,7 +551,7 @@ class FlexCanvasAndShareBehaviorTest(unittest.TestCase):
         '''
         res = _run_js(body_cancel)
         self.assertEqual(res["downloads"], [])
-        self.assertEqual(res["tracked"], [])
+        self.assertEqual(res["tracked"], [["share_click", {"slot": "flex_report", "kind": "share_image"}]])
 
         body_fail = self._prefix() + self._setup() + r'''
         navigator.canShare = function () { return true; };
@@ -563,7 +563,7 @@ class FlexCanvasAndShareBehaviorTest(unittest.TestCase):
         '''
         res2 = _run_js(body_fail)
         self.assertEqual(len(res2["downloads"]), 1)
-        self.assertEqual(res2["tracked"], [["flex_share", {"grade": "B", "mode": "download"}]])
+        self.assertEqual(res2["tracked"], [["share_click", {"slot": "flex_report", "kind": "share_image"}], ["flex_share", {"grade": "B", "mode": "download"}]])
 
     def test_copy_buttons_copy_text_or_link_and_track_flex_copy(self):
         body = self._prefix() + self._setup() + r'''
@@ -579,7 +579,7 @@ class FlexCanvasAndShareBehaviorTest(unittest.TestCase):
         res = _run_js(body)
         self.assertEqual(len(res["textCopied"]), 1)
         self.assertEqual(res["textCopied"][0], "내집컷 등급 B · 탄탄한 선택권\n상위 30% 가격대까지 도달 · 경기·인천 단지 중 70% 선택 가능.")
-        self.assertEqual(res["trackedText"], [["flex_copy", {"grade": "B", "mode": "text"}]])
+        self.assertEqual(res["trackedText"], [["share_click", {"slot": "flex_report", "kind": "copy_text"}], ["flex_copy", {"grade": "B", "mode": "text"}]])
         self.assertEqual(res["linkCopied"][1], res["textCopied"][0] + "\n" + SHARE_URL)
         self.assertEqual(res["trackedLink"][-1], ["flex_copy", {"grade": "B", "mode": "link"}])
         self.assertIn("공유 문구를 복사했어요", res["toasts"][0])

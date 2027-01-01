@@ -129,7 +129,7 @@ class CpaSlotStaticTest(unittest.TestCase):
         card = self.card
         for needle in (
             "광고 · 제휴 링크",
-            "모두이사 무료 견적 →",
+            "계약 전 이사 견적 미리 확인 →",
             "이 링크로 상담을 신청하면 내집컷이 수수료를 받아요. (마케팅이즈 이벤트 참여)",
             "연봉·현금·지역·단지명 전달 없음 · 이름·연락처는 모두이사에서 직접 입력",
         ):
@@ -163,31 +163,53 @@ class CpaSlotStaticTest(unittest.TestCase):
 
     def test_tracking_event_only_tags(self):
         js = self.app
-        self.assertIn('function trackCpaClick()', js)
-        line = re.search(r'window\.radarTrack\("cpa_click", \{[^}]*\}\)', js)
-        self.assertTrue(line)
-        call = line.group(0)
-        self.assertIn('partner: "modooisa"', call)
-        self.assertIn('slot: "imjang_below"', call)
-        self.assertIn('campaign: "naejipcut_cpa_2wk"', call)
+        self.assertIn('function trackCpaClick(slot)', js)
+        calls = re.findall(r'window\.radarTrack\("cpa_click", \{[^}]*\}\)', js)
+        self.assertEqual(len(calls), 2, calls)
+        slots = []
+        for call in calls:
+            self.assertIn('partner: "modooisa"', call)
+            self.assertIn('campaign: "naejipcut_cpa_2wk"', call)
+            self.assertNotIn('slot: "top_banner"', call)
+            props = re.findall(r'(\w+):\s*"([^"]*)"', call)
+            self.assertEqual([k for k, _ in props], ["partner", "slot", "campaign"])
+            for k, v in props:
+                self.assertRegex(v, r"^[a-z0-9_-]{1,32}$", v)
+                for banned in ("cash", "inc", "name", "price", "amount", "region", "sgg"):
+                    self.assertNotIn(banned, k.lower())
+            slots.append(dict(props)["slot"])
+        self.assertEqual(sorted(slots), ["imjang_below", "myhome_tradeup_below"])
         self.assertNotIn('slot: "top_banner"', self.app)
-        props = re.findall(r'(\w+):\s*"([^"]*)"', call)
-        self.assertEqual([k for k, _ in props], ["partner", "slot", "campaign"])
-        for k, v in props:
-            self.assertRegex(v, r"^[a-z0-9_-]{1,32}$", v)
-            for banned in ("cash", "inc", "name", "price", "amount", "region", "sgg"):
-                self.assertNotIn(banned, k.lower())
         # 허용 목록 · 문서(자리 구분 slot imjang_below · 2026-12-31 하단 맨 아래로 되돌림)
         m = re.search(r"const EVENTS = new Set\(\[(.*?)\]\);", self.event_js, re.S)
         events = re.findall(r'"([a-z0-9_]+)"', m.group(1))
         self.assertIn("cpa_click", events)
-        self.assertIn("이벤트 30개", self.doc)
+        self.assertIn("이벤트 31개", self.doc)
         self.assertIn("`cpa_click`", self.doc)
         self.assertIn("modooisa", self.doc)
         self.assertIn("`imjang_below`", self.doc)
+        self.assertIn("`myhome_tradeup_below`", self.doc)
         self.assertNotIn("`top_banner`", self.doc)
         self.assertIn("결과 시트 맨 아래", self.doc)
         self.assertIn("리서치 카드 저장", self.doc)
+        self.assertIn("계약 전 이사 견적 미리 확인 →", self.doc)
+
+    def test_myhome_tradeup_banner_reuses_compact_banner_with_own_slot(self):
+        js = self.app
+        # 내집 분석 갈아타기 아래에도 같은 컴팩트 배너를 ids 없이 복제해 붙이고, 클릭은 별도 slot으로 집계
+        self.assertIn('<div class="mh-cpa" id="mhCpaHost"></div>', js)
+        start = js.index("function v2aMhCloneCpa()")
+        block = js[start:js.index("function v2aMhRender()", start)]
+        self.assertIn('clone.querySelector("a.sh-cpa-banner")', block)
+        self.assertIn("trackCpaClick('myhome_tradeup_below')", block)
+        self.assertIn('removeAttribute("id")', block)
+        self.assertIn("for (var i = 0; i < withId.length; i++) withId[i].removeAttribute(\"id\");", block)
+        self.assertGreaterEqual(js.count("v2aMhCloneCpa()"), 2)
+        # 원본 배너의 고정 링크·공정위 문구·개인정보 미전달 한 줄은 복제에 그대로 따라온다
+        self.assertIn('rel="noopener noreferrer sponsored"', self.card)
+        self.assertIn("광고 · 제휴 링크", self.card)
+        self.assertIn("이 링크로 상담을 신청하면 내집컷이 수수료를 받아요. (마케팅이즈 이벤트 참여)", self.card)
+        self.assertIn("연봉·현금·지역·단지명 전달 없음 · 이름·연락처는 모두이사에서 직접 입력", self.card)
 
     def test_privacy_partner_link_notice(self):
         pv = self.privacy

@@ -540,12 +540,12 @@ class ImjangStage2StaticTest(unittest.TestCase):
         m = re.search(r"const EVENTS = new Set\(\[(.*?)\]\);", self.event_js, re.S)
         self.assertTrue(m)
         events = re.findall(r'"([a-z0-9_]+)"', m.group(1))
-        self.assertEqual(len(events), 30)
-        self.assertEqual(len(set(events)), 30)
+        self.assertEqual(len(events), 31)
+        self.assertEqual(len(set(events)), 31)
         for ev in ("imjang_save", "imjang_compare_open", "imjang_judge_copy"):
             self.assertIn(ev, events)
             self.assertIn("`%s`" % ev, self.doc)
-        self.assertIn("이벤트 30개", self.doc)
+        self.assertIn("이벤트 31개", self.doc)
         self.assertIn("메모 문구·현금·금액·단지명은 보내지 않는다", self.doc)
         self.assertIn("규칙 기반 참고 분류", self.doc)
 
