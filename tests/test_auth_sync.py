@@ -1393,7 +1393,7 @@ def _front_auth_js():
 
 def _upd_label_js():
     """실제 dist/app.js 의 v2aUpdLabel() 원문(닉네임 접두사 포함)을 그대로 떼어 와 런타임 테스트에서 함께 평가한다."""
-    s = bs.APP_JS_CODE.index("function v2aUpdLabel()")
+    s = bs.APP_JS_CODE.index("function v2aUpdLabel(")
     e = bs.APP_JS_CODE.index("function v2aEsc(", s)
     return bs.APP_JS_CODE[s:e]
 

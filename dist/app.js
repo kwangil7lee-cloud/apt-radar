@@ -4998,7 +4998,8 @@ if (__thrEl && __thrEl.addEventListener) {
 
 /* ── V2A 홈(첫 화면 A안): 처음 방문 판정 티저 · 저장 후 재방문 대시보드 ──
    37행 3인 합의: ① 담백한 '내 월급 기준 컷' 톤 ② 성적표 카드 닥은 입력·저장 전 맨 뒤 비활성 → 저장 후 골드 활성
-   ③ 단지 수는 ROWS.length 실데이터 바인딩(하드코딩 금지). 조건 쿼리·share/tax 무입력 랜딩·검색(q) 유입은 기존 흐름 유지.
+   ③ 단지 수는 ROWS.length 실데이터 바인딩(하드코딩 금지). q 검색과 조건만 미리 채운 결과 직행 링크(단지 상세·SEO 랜딩·조건 링크)는 기존 결과 화면 흐름 유지.
+   2027-01-01: 유튜브 프리셋·공유·세금/월급 유입(v2aSoftLanding)은 최신 V2-A 홈으로 열고, URL로 미리 채운 조건이 있으면 첫 방문이어도 그 조건으로 판정한다(상단 1줄 안내 띠 #v2aLandingBand).
    42행: 도크 4개는 body[data-v2a-view] 전용 화면(home | buy | survive | input | card)으로만 열고,
    모든 서브 화면에 ← 홈(#v2aSubBar) 고정 · history.pushState/popstate 로 폰 물리 뒤로가기도 홈 복귀.
    43행: 단지 검색(search) · 관심 단지(watch) · 건의하기(feedback) 전용 화면과 홈 돋보기 · 하단 관심/임장/건의 · 1회성 업데이트 칩.
@@ -5033,7 +5034,52 @@ function v2aAreaBandMeta() { return (typeof areaBandSummaryText === "function") 
 function v2aDataReady() {
   return (typeof isFullLoaded !== "undefined" && isFullLoaded) || (typeof isLiteLoaded !== "undefined" && isLiteLoaded);
 }
+// ── 2027-01-01 유입 랜딩(유튜브 프리셋·공유·세금/월급) → 최신 V2-A 홈 ──
+// URL로 미리 채운 조건(현금·연봉)을 첫 호출 때 한 번만 기억해 두고, 사용자가 숫자를 바꾸기 전까지는 그 조건으로 판정을 보여 준다.
+var __v2aLandSeed = null, __v2aLandSeedDone = false;
+function v2aLandingCondSeed() {
+  if (__v2aLandSeedDone) return __v2aLandSeed;
+  __v2aLandSeedDone = true;
+  try {
+    if (typeof v2aSoftLanding === "undefined" || !v2aSoftLanding) return null;
+    var hasBudget = (typeof hasBudgetQuery !== "undefined" && hasBudgetQuery) || (typeof hasPresetQuery !== "undefined" && hasPresetQuery);
+    if (!hasBudget || typeof currentCond !== "function" || typeof condKey !== "function") return null;
+    __v2aLandSeed = condKey(currentCond());
+  } catch (e) { __v2aLandSeed = null; }
+  return __v2aLandSeed;
+}
+function v2aLandingCond() {
+  var seed = v2aLandingCondSeed();
+  if (!seed) return null;
+  try {
+    var cur = currentCond();
+    if (!cur || condKey(cur) !== seed) return null; // 사용자가 숫자를 바꾸면 '미리 채운 조건' 판정·안내를 걷어낸다
+    return cur;
+  } catch (e2) { return null; }
+}
+// 저장을 마치면 유입 랜딩(미리 채운 조건) 상태를 끝내고 저장한 내 조건의 재방문 대시보드로 돌아간다
+function v2aLandingConsume() { __v2aLandSeed = null; __v2aLandSeedDone = true; }
+function v2aLandingSourceLabel() {
+  try {
+    if (typeof ytPresetLanding !== "undefined" && ytPresetLanding) return "영상에서 본";
+    if (typeof isShareLanding !== "undefined" && isShareLanding) return "공유 링크의";
+    if (typeof isTaxLanding !== "undefined" && isTaxLanding) return "월급 성적표의";
+    if (typeof isSalaryLanding !== "undefined" && isSalaryLanding) return "월급 성적표의";
+  } catch (e) {}
+  return "링크에서 가져온";
+}
+function v2aLandingTagText() {
+  try {
+    if (typeof ytPresetLanding !== "undefined" && ytPresetLanding) return "영상 조건";
+    if (typeof isShareLanding !== "undefined" && isShareLanding) return "공유 조건";
+    if (typeof isTaxLanding !== "undefined" && isTaxLanding) return "성적표 조건";
+    if (typeof isSalaryLanding !== "undefined" && isSalaryLanding) return "성적표 조건";
+  } catch (e) {}
+  return "미리 채움";
+}
 function v2aShouldShow() {
+  // 유튜브 프리셋·공유·세금/월급 랜딩(v2aSoftLanding)은 조건 쿼리가 있어도 구버전 랜딩 대신 최신 V2-A 홈으로 연다(q 검색만 기존 흐름 유지)
+  if (typeof v2aSoftLanding !== "undefined" && v2aSoftLanding) return !(typeof initQ !== "undefined" && initQ);
   if (typeof hasFilterQuery !== "undefined" && hasFilterQuery) return false;
   if (typeof needsOwnConditionLanding !== "undefined" && needsOwnConditionLanding) return false;
   if (typeof initQ !== "undefined" && initQ) return false;
@@ -5053,11 +5099,11 @@ function v2aNetRatePct(a) {
   a = Number(a) || 0;
   return a <= 4000 ? 88 : (a <= 6000 ? 84 : (a <= 8000 ? 81 : (a <= 10000 ? 78 : (a <= 15000 ? 73 : 68))));
 }
-function v2aUpdLabel() {
+function v2aUpdLabel(baseOverride) {
   var ds = (typeof window !== "undefined" && window.DATA_DATE) ? String(window.DATA_DATE) : "";
   var m = ds.match(/^(\d{4})\.(\d{1,2})\.(\d{1,2})$/);
-  var base = "내 조건 기준";
-  try { if (typeof v2aAuthNickPrefix === "function") base = v2aAuthNickPrefix(); } catch (e) {}
+  var base = baseOverride || "내 조건 기준";
+  if (!baseOverride) { try { if (typeof v2aAuthNickPrefix === "function") base = v2aAuthNickPrefix(); } catch (e) {} }
   return m ? (base + " · " + parseInt(m[2], 10) + "/" + parseInt(m[3], 10) + " 08:30 갱신") : (base + " · 실데이터 갱신");
 }
 function v2aEsc(s) {
@@ -5196,10 +5242,29 @@ function v2aRender() {
 function v2aRenderHome() {
   var sv = null;
   try { sv = getSavedCondition(); } catch (e) { sv = null; }
-  var isRet = !!sv;
-  try { if (document.body && document.body.classList) document.body.classList.toggle("v2a-returning", isRet); } catch (e) {}
+  // 유입 랜딩(유튜브 프리셋·공유·세금/월급)으로 URL에서 미리 채운 조건 — 있으면 첫 방문이어도 예시 대신 그 조건으로 바로 판정한다
+  var lc = null;
+  try { if (typeof v2aLandingCond === "function") lc = v2aLandingCond(); } catch (eLc) { lc = null; }
+  var isPreset = !!lc;
+  var isRet = !!sv && !isPreset;
+  try { if (document.body && document.body.classList) {
+    document.body.classList.toggle("v2a-returning", isRet);
+    document.body.classList.toggle("v2a-preset", isPreset);
+  } } catch (e) {}
   var rc = document.getElementById("v2aDockRc");
   if (rc) rc.setAttribute("aria-disabled", isRet ? "false" : "true");
+  v2aRenderLandingBand();
+  // 재방문 대시보드는 '내 조건 저장됨', 유입 랜딩의 미리 채운 조건은 '미리 채움'·'영상 조건'으로 표시한다
+  try {
+    if (document.querySelector) {
+      var tagEl = document.querySelector("#v2aHome .v2a-saved-tag");
+      if (tagEl) { tagEl.textContent = isPreset ? "미리 채움" : "저장됨"; tagEl.setAttribute("aria-label", isPreset ? "유입 링크에서 미리 채운 조건 · 매일 08:30 실거래 반영" : "내 조건 저장됨 · 매일 08:30 실거래 변동 반영"); }
+      var mineEl = document.querySelector("#v2aProof .v2a-mine");
+      if (mineEl) mineEl.textContent = isPreset ? v2aLandingTagText() : "내 기준";
+      var heroRetEl = document.querySelector("#v2aHome .v2a-hero-return");
+      if (heroRetEl) heroRetEl.setAttribute("aria-label", isPreset ? "미리 채운 조건 판정" : "저장한 조건 재방문 판정");
+    }
+  } catch (eTag) {}
   if (!v2aDataReady()) return;
   var nTotal = (typeof ROWS !== "undefined" && ROWS) ? ROWS.length : 0;
   var nodes = document.querySelectorAll ? document.querySelectorAll("[data-v2a-rows]") : [];
@@ -5213,10 +5278,10 @@ function v2aRenderHome() {
       chgTxt.textContent = v2aChgChipLabel(chg);
     }
   }
-  if (!isRet) return;
-  var d = v2aReturningData(sv);
+  if (!isRet && !isPreset) return;
+  var d = v2aReturningData(isPreset ? { cond: lc } : sv);
   function setTxt(id, txt) { var el = document.getElementById(id); if (el) el.textContent = txt; }
-  setTxt("v2aUpdTxt", v2aUpdLabel());
+  setTxt("v2aUpdTxt", isPreset ? v2aUpdLabel("미리 채운 조건 기준") : v2aUpdLabel());
   setTxt("v2aCondLine", "현금 " + shortCashText(d.cond.cash) + (d.netMan > 0 ? (" · 월 " + d.netMan.toLocaleString() + "만") : " · 소득 미입력"));
   setTxt("v2aNote", d.note);
   // 앵커링 대비(재방문): 저장한 내 조건의 은행 최대 한도 vs 월급이 편한 안전 컷 — 실제 계산값만
@@ -5266,6 +5331,37 @@ function v2aRenderHome() {
   }
 }
 
+// 유입별 1줄 안내 띠(최신 V2-A 홈 상단) — 유튜브 프리셋·공유 랜딩에서만 보인다. 누르면 조건이 채워진 '내 정보 입력' 화면으로 간다.
+function v2aRenderLandingBand() {
+  var el = document.getElementById("v2aLandingBand");
+  if (!el) return;
+  var txtEl = document.getElementById("v2aLandingBandTxt");
+  var actEl = document.getElementById("v2aLandingBandAct");
+  var show = false, txt = "", act = "";
+  try {
+    var sv = null; try { sv = getSavedCondition(); } catch (e1) { sv = null; }
+    if (typeof v2aSoftLanding !== "undefined" && v2aSoftLanding && !sv) {
+      var lc = (typeof v2aLandingCond === "function") ? v2aLandingCond() : null;
+      if (typeof ytPresetLanding !== "undefined" && ytPresetLanding) {
+        if (lc) {
+          show = true;
+          txt = "영상에서 본 조건 미리 채움 (현금 " + shortCashText(lc.cash) + "·" + shortIncomeText(lc.inc) + ")";
+          act = " · 내 숫자로 바꿔보기";
+        }
+      } else if (typeof isShareLanding !== "undefined" && isShareLanding) {
+        show = true;
+        txt = "방금 본 단지·성적표와 내 조건 3초 비교하기";
+      }
+    }
+  } catch (e2) {}
+  if (txtEl) txtEl.textContent = txt;
+  if (actEl) { actEl.textContent = act; actEl.hidden = !act; }
+  el.hidden = !show;
+}
+function v2aBandGo() {
+  // 띠 클릭: 영상·공유에서 미리 채운 조건 그대로 '내 정보 입력' 화면을 열어 숫자만 바꾸게 한다
+  v2aOpenView("input");
+}
 /* ── 42행 전용 화면: 조건·데이터·3단 판정 계산 ── */
 function v2aHasSaved() {
   try { return !!getSavedCondition(); } catch (e) { return false; }
@@ -6686,13 +6782,21 @@ function v2aPrepareInput() {
   var host = document.getElementById("v2aInputHost");
   var panel = document.getElementById("filterPanel");
   if (host && panel) v2aRelocate(panel, host);
-  /* 내집 분석 04 [윗급지 보기]로 들어온 경우에만 상단에 'N채 매도 전제 · 주택 수 · 현금' 안내 1줄 */
+  /* 내집 분석 04 [윗급지 보기] · 유입 링크(유튜브 프리셋·공유·세금)로 미리 채운 경우에만 상단 안내 1줄 */
   var notice = document.getElementById("v2aInputNotice");
+  var lcIn = null;
+  if (typeof v2aLandingCond === "function") { try { lcIn = v2aLandingCond(); } catch (eLcIn) { lcIn = null; } }
   if (notice) {
     var msg = (V2A_MH_VIEW && V2A_MH_VIEW.prefilled) ? String(V2A_MH_VIEW.prefillNote || "") : "";
+    if (!msg && lcIn) msg = "현금 " + shortCashText(lcIn.cash) + " · " + shortIncomeText(lcIn.inc) + " 적용됨 — 아래에서 숫자를 바꾸면 바로 다시 계산돼요";
     notice.textContent = msg;
     notice.hidden = !msg;
   }
+  // 기본 문구는 '가장 흔한 조건으로 미리 채워 뒀어요' — 유입 링크의 조건을 미리 채웠으면 그 조건이라고 밝힌다
+  try {
+    var leadP = document.querySelector ? document.querySelector("#v2aViewInput .v2a-inlead p") : null;
+    if (leadP) leadP.textContent = lcIn ? (v2aLandingSourceLabel() + " 조건으로 미리 채워 뒀어요. 내 숫자 하나만 바꿔도 바로 판정돼요.") : "가장 흔한 조건으로 미리 채워 뒀어요. 내 숫자 하나만 바꿔도 바로 판정돼요.";
+  } catch (eLead) {}
   try { if (typeof renderAreaFilterUI === "function") renderAreaFilterUI(); } catch (eArea) {}
   try { if (typeof setFilterCollapsed === "function") setFilterCollapsed(false); } catch (e) {}
   try { if (typeof pristineLanding !== "undefined") pristineLanding = false; } catch (e) {}
@@ -6709,6 +6813,8 @@ function v2aPrepareCard() {
 }
 // 저장 조건이 있으면 항상 저장 조건 기준으로 맞춘다(전용 화면의 숫자 = 저장한 내 조건)
 function v2aApplySavedForView() {
+  // 유입 링크로 미리 채운 조건이 화면 기준이면 저장 조건으로 덮지 않는다
+  try { if (typeof v2aLandingCond === "function" && v2aLandingCond()) return; } catch (eLc0) {}
   var sv = null; try { sv = getSavedCondition(); } catch (e) { sv = null; }
   if (!sv) return;
   if (typeof pristineLanding !== "undefined") pristineLanding = false;
@@ -6839,6 +6945,8 @@ function v2aSaveInput() {
   var ok = false;
   try { ok = saveMyCondition(); } catch (e) { ok = false; }
   try { if (typeof collapseFilterPanel === "function") collapseFilterPanel(); } catch (e) {}
+  // 저장을 마치면 유입 랜딩(미리 채운 조건) 상태를 끝낸다 — 저장한 내 조건의 재방문 대시보드로 돌아간다
+  try { if (ok && typeof v2aLandingConsume === "function") v2aLandingConsume(); } catch (e3) {}
   if (ok) { try { v2aAuthAutoPush(); } catch (e2) {} v2aOpenView("home"); return; }
   v2aOpenView("survive");
 }
@@ -6856,6 +6964,7 @@ function v2aExitHome() {
     if (document.body && document.body.classList) {
       document.body.classList.remove("v2a-on");
       document.body.classList.remove("v2a-returning");
+      document.body.classList.remove("v2a-preset");
     }
   } catch (e) {}
   var sub = document.getElementById("v2aSub");
@@ -6867,6 +6976,8 @@ function v2aHomeBoot() {
   if (!v2aShouldShow()) return;
   V2A_ON = true;
   document.body.classList.add("v2a-on");
+  // 조건 쿼리·유입 랜딩이어도 V2-A 홈이 떴으면 구버전 결과로 자동 스크롤·포커스하지 않는다
+  try { if (typeof landingFocusPending !== "undefined") landingFocusPending = false; } catch (eLF) {}
   v2aSetView("home", { noScroll: true });
   v2aResetScroll();
   v2aInitUpdateChip();
@@ -9732,8 +9843,12 @@ var initUtmSource = String(initParams.get("utm_source") || "").toLowerCase();
 var initUtmCampaign = String(initParams.get("utm_campaign") || "").toLowerCase();
 var isShareLanding = initUtmSource === "share" || initUtmCampaign === "max_card" || initUtmCampaign === "compare_link";
 var isTaxLanding = initUtmSource === "tax" || initUtmCampaign === "salary_to_tier";
-// 유튜브 쇼츠 유입 + 프리셋·금액 파라미터: 영상에서 본 조건이 미리 채워졌다는 1줄 안내를 띄운다
+// 월급 성적표 유입(utm_source=salary)도 같은 랜딩으로 묶는다
+var isSalaryLanding = initUtmSource === "salary";
+// 유튜브 쇼츠 유입 + 프리셋·금액 파라미터: 영상에서 본 조건이 미리 채워졌다는 1줄 안내 띠를 V2-A 홈 위에 띄운다
 var ytPresetLanding = initUtmSource === "youtube" && (hasPresetQuery || hasBudgetQuery);
+// 2027-01-01: 유튜브 프리셋·공유·세금/월급 성적표 유입은 구버전('2027, 내 현금 컷부터 다시') 랜딩 대신 최신 V2-A 홈(상단 1줄 안내 띠 + 미리 채운 조건 판정)으로 맞이한다
+var v2aSoftLanding = isShareLanding || isTaxLanding || isSalaryLanding || ytPresetLanding;
 // cash·inc 없는 share·tax 유입(compare_link·max_card·단순 share·tax): 대표 프리셋 + "내 조건 10초 비교하기" 안내를 먼저 보여 준다
 needsOwnConditionLanding = (isShareLanding || isTaxLanding) && !hasBudgetQuery;
 // 무입력 랜딩은 사용자가 조건을 건드리기 전까지 주소창·저장 조건을 기본값으로 덮어쓰지 않는다 (새로고침해도 안내·프리셋 유지)
@@ -9751,15 +9866,18 @@ if (initQ) {
   document.getElementById("qInput").value = initQ;
   setView("SEARCH");
 } else {
-  if (needsOwnConditionLanding) showLandingGuide();
-  if (ytPresetLanding) showLandingGuide();
-  // 쿼리 조건 랜딩은 펼쳐진 조건 패널이 접히는 애니메이션 없이 바로 접힌 상태로 시작한다
+  // V2A 홈은 첫 renderAll()보다 먼저 켠다 — 기본 조건으로 주소창·저장 조건을 덮어쓰지 않도록(saveFilterState 가드)
+  try { v2aHomeBoot(); } catch (e) {}
+  // 유튜브 프리셋·공유·세금/월급 유입은 최신 V2-A 홈(1줄 안내 띠 + 미리 채운 조건)으로 맞이한다 — 구버전 랜딩 안내(#landingGuide)는 V2-A 홈이 뜨지 않을 때만 쓴다
+  if (!(typeof v2aHomeActive === "function" && v2aHomeActive())) {
+    if (needsOwnConditionLanding) showLandingGuide();
+    if (ytPresetLanding) showLandingGuide();
+  }
+  // 조건 쿼리 랜딩은 펼쳐진 조건 패널이 접히는 애니메이션 없이 바로 접힌 상태로 시작한다
   var __fw = document.getElementById("filterPanelWrap");
   if (autoResultLanding && __fw && __fw.style) __fw.style.transition = "none";
   curFilterCollapsed = autoResultLanding;
   updateFilterSummary();
   if (autoResultLanding && __fw && __fw.style) setTimeout(function() { __fw.style.transition = ""; }, 60);
-  // V2A 홈은 첫 renderAll()보다 먼저 켠다 — 기본 조건으로 주소창·저장 조건을 덮어쓰지 않도록(saveFilterState 가드)
-  try { v2aHomeBoot(); } catch (e) {}
   renderAll();
 }

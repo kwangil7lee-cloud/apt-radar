@@ -418,6 +418,17 @@ class V2ARuntimeTest(unittest.TestCase):
         """)
         self.assertEqual(out, {"a": True, "b": False, "c": False, "d": False, "e": True})
 
+    def test_soft_landing_opens_v2a_home_despite_filter_query(self):
+        # 2027-01-01: 유튜브 프리셋·공유·세금/월급 유입(v2aSoftLanding)은 조건 쿼리가 있어도 V2-A 홈으로 연다(q 검색만 예외)
+        out = _run_v2a("""
+          hasFilterQuery = true;
+          v2aSoftLanding = true; __out.a = v2aShouldShow();
+          needsOwnConditionLanding = true; __out.b = v2aShouldShow();
+          initQ = "해운대"; __out.c = v2aShouldShow(); initQ = null;
+          v2aSoftLanding = false; __out.d = v2aShouldShow();
+        """)
+        self.assertEqual(out, {"a": True, "b": True, "c": False, "d": False})
+
     def test_verdict_and_rate(self):
         out = _run_v2a("""
           __out.v = [v2aVerdictFor(0), v2aVerdictFor(25), v2aVerdictFor(26), v2aVerdictFor(42), v2aVerdictFor(43)];

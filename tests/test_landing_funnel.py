@@ -146,7 +146,7 @@ class LandingFunnelStaticTest(unittest.TestCase):
 
     def test_docs_describe_landing_honesty_and_presets(self):
         for needle in [
-            "조건 쿼리(`cash`·`inc`·`mode`·`reg` 등)로 들어온 방문",
+            "조건 쿼리(`cash`·`inc`·`mode`·`reg` 등)로 들어오는 결과 직행 링크",
             "이 자동 표시는 `input_start`·`input_complete`·`result_view`로 집계하지 않는다",
             "내 조건 10초 비교하기",
             "`compare_link`·`max_card`·단순 `utm_source=share`·`tax` 유입",
