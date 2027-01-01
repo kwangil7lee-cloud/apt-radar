@@ -456,43 +456,41 @@ class RealEstateNewsStaticTest(unittest.TestCase):
             esprima.parseScript(self.app)
 
     def test_home_footer_secondary_row_has_news_button_in_both_rows(self):
+        # 2027-01-02 디자인 피드백 3): 하단 텍스트 링크 → 4×2(8개) 아이콘 그리드, 2행에 부동산 뉴스 포함
         html = self.index
         home = html[html.index('id="v2aHome"'):html.index('id="v2aSub"')]
+        dock = home[home.index('<nav class="v2a-dock"'):home.index('</nav>', home.index('<nav class="v2a-dock"'))]
         foot = home[home.index('<footer class="v2a-links">'):home.index("</footer>")]
-        self.assertEqual(foot.count(">관심 단지</button>"), 2)
-        self.assertEqual(foot.count(">임장 체크</button>"), 2)
-        self.assertEqual(foot.count(">부동산 뉴스</button>"), 2)
-        self.assertEqual(foot.count(">건의하기</button>"), 2)
-        self.assertEqual(foot.count("onclick=\"v2aOpenView('news')\">부동산 뉴스</button>"), 2)
-        for row_cls in ("v2a-foot-first", "v2a-foot-return"):
-            row = foot[foot.index(row_cls):foot.index("</div>", foot.index(row_cls))]
-            order = [row.index("관심 단지"), row.index("임장 체크"), row.index("부동산 뉴스"), row.index("건의하기")]
-            self.assertEqual(order, sorted(order), row_cls)
-        # 360~390px 한 줄: nowrap 유지 + 부동산 뉴스가 들어가도 줄바꿈/넘침 없도록 줄바꿈 금지 스타일 유지
-        self.assertIn(".v2a-l1 { display: flex; align-items: center; justify-content: center; gap: 6px; height: 18px; white-space: nowrap;", self.index)
+        self.assertEqual(dock.count("class=\"v2a-d v2a-d2\" onclick=\"v2aOpenView('watch')\"" ), 1)
+        self.assertEqual(dock.count("class=\"v2a-d v2a-d2\" onclick=\"v2aLink('imjang')\"" ), 1)
+        self.assertEqual(dock.count("class=\"v2a-d v2a-d2 v2a-d2-news\" onclick=\"v2aOpenView('news')\""), 1)
+        order = [dock.index("관심 단지"), dock.index("임장 체크"), dock.index("청약 캘린더"), dock.index("부동산 뉴스")]
+        self.assertEqual(order, sorted(order))
+        self.assertIn("onclick=\"v2aOpenView('feedback')\">앱 건의·오류 제보 →</button>", foot)
+        # 2행 보조 아이콘은 1행 아래 컴팩트 라운드 스퀘어 아이콘 박스 공통 스타일
+        self.assertIn(".v2a-d2 .v2a-ico { width: 30px; height: 30px; border-radius: 10px; }", self.index)
+        self.assertIn(".v2a-d2 .v2a-ico svg { width: 16px; height: 16px; }", self.index)
 
     def test_home_footer_news_button_highlighted_terracotta_with_dot(self):
-        """하단 보조 줄 '부동산 뉴스'만 테라코타 글자 + 5px 점으로 강조, 나머지 3개 버튼은 그대로."""
+        """2행 '부동산 뉴스'만 테라코타 글자 + 점으로 강조, 나머지 보조 3개는 그대로."""
         html = self.index
         home = html[html.index('id="v2aHome"'):html.index('id="v2aSub"')]
-        foot = home[home.index('<footer class="v2a-links">'):home.index("</footer>")]
-        # 첫 방문·재방문 두 벌 모두 '부동산 뉴스' 버튼에만 v2a-lk-news 클래스
-        self.assertEqual(foot.count("class=\"v2a-lk v2a-lk-news\" onclick=\"v2aOpenView('news')\">부동산 뉴스</button>"), 2)
-        self.assertEqual(foot.count("v2a-lk-news"), 2)
-        self.assertEqual(foot.count('class="v2a-lk"'), 6)  # 관심 단지·임장 체크·건의하기 × 2벌
-        for label, handler in (("관심 단지", "v2aOpenView('watch')"), ("임장 체크", "v2aLink('imjang')"), ("건의하기", "v2aOpenView('feedback')")):
-            self.assertEqual(foot.count('class="v2a-lk" onclick="%s">%s</button>' % (handler, label)), 2)
-        # 전용 CSS(테라코타 #C85D37 + 700 + 5px 원형 점) — build_site.py 원본과 dist/index.html 모두 동일, 줄 높이 18px 유지
+        dock = home[home.index('<nav class="v2a-dock"'):home.index('</nav>', home.index('<nav class="v2a-dock"'))]
+        self.assertEqual(dock.count('v2a-d2-news'), 1)
+        self.assertIn('class="v2a-d v2a-d2 v2a-d2-news" onclick="v2aOpenView(\'news\')">', dock)
+        self.assertIn('<span class="v2a-dot"></span>청약 캘린더</span>', dock)
+        self.assertIn('<span class="v2a-dot"></span>부동산 뉴스</span>', dock)
+        # 전용 CSS(테라코타 글자 + 점, 청약 캘린더는 네이비 글자 + 골드 점) — build_site.py 원본과 dist/index.html 모두 동일
         for block in (html, self.source):
-            self.assertIn(".v2a-lk.v2a-lk-news { display: inline-flex; align-items: center; gap: 4px; color: #C85D37; font-weight: 700; }", block)
-            self.assertIn('.v2a-lk.v2a-lk-news::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #C85D37; flex: 0 0 auto; }', block)
-            self.assertIn(".v2a-l1 { display: flex; align-items: center; justify-content: center; gap: 6px; height: 18px; white-space: nowrap;", block)
+            self.assertIn(".v2a-d2-news .v2a-lb { color: #B4502F; }", block)
+            self.assertIn(".v2a-d2-news .v2a-dot { display: inline-block; background: #C65D3B; }", block)
+            self.assertIn(".v2a-d2-apply .v2a-dot { display: inline-block; background: #D8B878; }", block)
         # 빌더 원본 출력(build_v2a_home_html)도 같은 마크업
         t = {"verdict_key": "risk", "verdict_txt": "위험", "sale_short": "5.8억", "net_man": 520,
              "pmt": 199, "mgmt": 60, "remain": 261, "pct": 38, "note": "n", "anchor": None}
         built = bs.build_v2a_home_html(10, t)
-        self.assertEqual(built.count("class=\"v2a-lk v2a-lk-news\" onclick=\"v2aOpenView('news')\">부동산 뉴스</button>"), 2)
-        self.assertEqual(built.count("v2a-lk-news"), 2)
+        self.assertEqual(built.count('v2a-d2-news'), 1)
+        self.assertIn('<span class="v2a-dot"></span>부동산 뉴스</span>', built)
 
     def test_news_view_markup(self):
         sub = self.sub

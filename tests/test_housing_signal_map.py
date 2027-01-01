@@ -132,6 +132,11 @@ class HousingSignalStaticTest(unittest.TestCase):
         self.assertNotIn("관망", bar)
         self.assertNotIn("주의", bar)
         self.assertIn(".v2a-sigbar { flex: 0 0 auto; display: flex; align-items: center; gap: 5px; width: 100%; height: 36px;", self.index)
+        # 2027-01-02 디자인 피드백 4): 색 점·라벨·숫자가 한 줄 베이스라인 위에서 수직 정렬 일치 — 숫자를 flex 가운데 정렬(인라인-flex)로 두지 않는다
+        self.assertIn(".v2a-sigbar-i { display: inline; font-weight: 900; white-space: nowrap; }", self.index)
+        self.assertIn('.v2a-sigbar-i::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 3px; vertical-align: middle; }', self.index)
+        self.assertIn(".v2a-sigbar-i b { font-weight: 900; font-variant-numeric: tabular-nums; }", self.index)
+        self.assertNotIn(".v2a-sigbar-i { display: inline-flex;", self.index)
 
     def test_snapshot_script_embedded_and_valid(self):
         m = re.search(r'<script type="application/json" id="v2aSigSnap">(.*?)</script>', self.index, re.S)
