@@ -9,7 +9,7 @@
 
 const EVENTS = new Set([
   "visit", "input_start", "input_complete", "result_view", "empty_result",
-  "card_click", "save_condition", "save_card", "share_link",
+  "card_click", "save_condition", "save_card", "share_link", "share_click",
   "return_visit", "new_homes_view", "preset_click",
   "flex_save", "flex_share", "flex_copy",
   "imjang_open", "imjang_check", "imjang_copy_msg",

@@ -7,7 +7,7 @@
   * 홈 첫 화면: 저장된 내 집이 1채 이상이면 [내집 순위] 티켓(#v2aRankEntry) 자리를 같은 높이의 '내 집' 요약 미니 티켓(#v2aMyHomesCard, 기본 hidden)이 대신한다
   * 내집 분석 전용 화면 #v2aViewMyHomes(body[data-v2a-view="myhomes"]) — 다크+샴페인 골드, 분양권 제외 토글 · + 내집 추가
   * [내집 순위] 카드 아래 평형 선택 + [내집으로 저장] / [저장됨 · 내집 관리], 단지 상세 시트 [내집으로 저장](#shMyHomeBtn)
-  * 이벤트 myhome_save · myhome_analysis_view · myhome_tradeup_click — /api/event 허용 목록 + 문서(이벤트 30개)
+  * 이벤트 myhome_save · myhome_analysis_view · myhome_tradeup_click — /api/event 허용 목록 + 문서(이벤트 31개)
 - 실데이터(dist/data.js): 해운대역푸르지오더원(84.9㎡) + 두산위브더제니스하버시티(84.9㎡) 2채
   * 자산 합계(16억 500만 / 실거래 15억 8,000만 / 주담대 1억 5,000만 / 순자산 14억 5,500만) · 순위·괴리율·같은 구 1위 격차·전세가율·갈아타기 현금·보유 성과(CAGR)
   * 같은 시·군·구 이름이 다른 시·도에 있어도 구 1위는 group|sgg 로 맞춘다(부산 동구 1위 = 블랑 써밋 74(분), 분양권 제외 시 = 두산위브더제니스하버시티)
@@ -337,7 +337,7 @@ class MyHomesStaticTest(unittest.TestCase):
             self.assertIn(ev, events)
             self.assertIn("`%s`" % ev, self.doc)
         self.assertEqual(len(events), len(set(events)))
-        self.assertIn("이벤트 30개", self.doc)
+        self.assertIn("이벤트 31개", self.doc)
         self.assertIn("내집 등록·분석", self.doc)
 
     def test_sheet_has_my_home_button_below_rank_button(self):
