@@ -534,8 +534,11 @@ class ApplyhomeStaticTest(unittest.TestCase):
         foot = home[home.index('<footer class="v2a-links">'):home.index("</footer>")]
         self.assertEqual(foot.count('class="v2a-lk v2a-lk-feedback" onclick="v2aOpenView(\'feedback\')">'), 1)
         for block in (self.html, self.source):
-            self.assertIn(".v2a-d2 .v2a-ico { width: 30px; height: 30px; border-radius: 10px; }", block)
-            self.assertIn(".v2a-d2 { gap: 3px; padding: 5px 2px 4px; border-radius: 15px; }", block)
+            # 2027-01-02: 8카드 높이·폭·아이콘·글자 기준선 통일 — 1행·2행 같은 카드 규격(grid-auto-rows:1fr + 세로 가운데 정렬), 2행 축소 규격 제거
+            self.assertIn(".v2a-dock { flex: 0 0 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 6px 7px; }", block)
+            self.assertIn("justify-content: center; gap: 7px; width: 100%; height: 100%; min-width: 0;", block)
+            self.assertNotIn(".v2a-d2 .v2a-ico { width: 30px", block)
+            self.assertNotIn(".v2a-d2 { gap: 3px; padding: 5px 2px 4px;", block)
             self.assertIn(".v2a-lk.v2a-lk-feedback { display: inline-flex; align-items: center; justify-content: center;", block)
         t = {"verdict_key": "risk", "verdict_txt": "위험", "sale_short": "5.8억", "net_man": 520,
              "pmt": 199, "mgmt": 60, "remain": 261, "pct": 38, "note": "n", "anchor": None}
@@ -1348,16 +1351,32 @@ class ApplyhomeDomTest(unittest.TestCase):
               const tops = btns.map(b => Math.round(b.getBoundingClientRect().top));
               const rows = Array.from(new Set(tops));
               const labels = btns.map(b => { const l = b.querySelector('.v2a-lb'); const r = l.getBoundingClientRect(); return { t: l.textContent.trim(), h: Math.round(r.height), sw: l.scrollWidth, cw: l.clientWidth }; });
+              const geom = btns.map(b => { const br = b.getBoundingClientRect(), ico = b.querySelector('.v2a-ico'), lb = b.querySelector('.v2a-lb');
+                const ir = ico.getBoundingClientRect(), lr = lb.getBoundingClientRect();
+                return { w: +br.width.toFixed(2), h: +br.height.toFixed(2), icoW: +ir.width.toFixed(2), icoH: +ir.height.toFixed(2),
+                  icoTop: +(ir.top - br.top).toFixed(2), lbTop: +(lr.top - br.top).toFixed(2), fs: getComputedStyle(lb).fontSize };
+              });
+              const badge = btns[3].querySelector('.v2a-unlock');
               const dr = dock.getBoundingClientRect();
               const ask = document.querySelector('.v2a-links .v2a-lk-feedback');
               const ar = ask.getBoundingClientRect();
               return { n: btns.length, rows: rows.length, rowCounts: rows.map(t => tops.filter(x => x === t).length),
-                       onePerRow: rows.length === 2 && rows.every(t => tops.filter(x => x === t).length === 4),
+                       onePerRow: rows.length === 2 && rows.every(t => tops.filter(x => x === t).length === 4), geom,
+                       badgePos: badge ? getComputedStyle(badge).position : null,
                        labels, dockBottom: dr.bottom, askTop: ar.top, askBottom: ar.bottom, askText: ask.textContent.trim(),
                        docW: document.documentElement.scrollWidth, vw: innerWidth, vh: innerHeight };
             }""")
             self.assertEqual(info["n"], 8, w)
             self.assertTrue(info["onePerRow"], (w, info))
+            # 2027-01-02: 8카드 폭·높이·아이콘 크기·아이콘/라벨 기준선이 전부 같은가(1행 4 + 2행 4)
+            g = info["geom"]
+            self.assertEqual(max(x["h"] for x in g) - min(x["h"] for x in g), 0, (w, g))
+            self.assertEqual(max(x["w"] for x in g) - min(x["w"] for x in g), 0, (w, g))
+            self.assertEqual(len(set((x["icoW"], x["icoH"]) for x in g)), 1, (w, g))
+            self.assertLessEqual(max(x["icoTop"] for x in g) - min(x["icoTop"] for x in g), 0.05, (w, g))
+            self.assertLessEqual(max(x["lbTop"] for x in g) - min(x["lbTop"] for x in g), 0.05, (w, g))
+            self.assertEqual(len(set(x["fs"] for x in g)), 1, (w, g))
+            self.assertEqual(info["badgePos"], "absolute", w)   # 체크 배지가 높이를 밀지 않음
             for lb in info["labels"]:
                 self.assertLessEqual(lb["h"], 16, (w, lb))      # 라벨 한 줄
                 self.assertLessEqual(lb["sw"], lb["cw"] + 1, (w, lb))  # 잘림·넘침 없음

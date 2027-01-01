@@ -201,8 +201,12 @@ class V2AStaticMarkupTest(unittest.TestCase):
         order2 = [dock.index("관심 단지"), dock.index("임장 체크"), dock.index("청약 캘린더"), dock.index("부동산 뉴스")]
         self.assertEqual(order2, sorted(order2))
         self.assertGreater(order2[0], order[3])
-        self.assertIn(".v2a-dock { flex: 0 0 auto; margin-top: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 7px; }", self.index)
-        self.assertIn(".v2a-d2 { gap: 3px; padding: 5px 2px 4px; border-radius: 15px; }", self.index)
+        # 2027-01-02: 8카드 높이·폭·아이콘·라벨 기준선 통일 — grid-auto-rows:1fr + 카드 세로 가운데 정렬, 2행만의 축소 규격 제거
+        self.assertIn(".v2a-dock { flex: 0 0 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 6px 7px; }", self.index)
+        self.assertIn(".v2a-d { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; width: 100%; height: 100%; min-width: 0;", self.index)
+        self.assertNotIn(".v2a-d2 .v2a-ico", self.index)
+        self.assertNotIn(".v2a-d2 .v2a-lb", self.index)
+        self.assertNotIn(".v2a-d2 { gap:", self.index)
         self.assertIn('onclick="v2aDock(\'survive\')"', sec)
         self.assertIn('onclick="v2aDock(\'buy\')"', sec)
         self.assertIn('onclick="v2aDock(\'info\')"', sec)

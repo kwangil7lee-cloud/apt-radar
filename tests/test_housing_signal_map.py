@@ -457,8 +457,10 @@ class HousingSignalDomTest(unittest.TestCase):
                     self.assertIn("오늘의 신호등 · 유리 6 · 관망 9 · 주의 1(서울)", m["aria"] or "", lbl)
                     self.assertEqual(m["goT"], "지도 보기", lbl)
                     # 첫 화면 그대로: 도크·하단 줄이 뷰포트 안 · 히어로 글자 잘림 0
+                    # 2027-01-02: 세 간격 10px 고정으로 내용이 촘촘히 쌓이고 남는 높이는 맨 아래에 둠(보조 줄은 도크 아래 6px)
                     self.assertLessEqual(m["dock"]["b"], height + 0.5, lbl)
-                    self.assertAlmostEqual(m["links"]["b"], height - 6.0, delta=0.6, msg=str(lbl))
+                    self.assertAlmostEqual(m["links"]["t"] - m["dock"]["b"], 6.0, delta=0.5, msg=str(lbl))
+                    self.assertLessEqual(m["links"]["b"], height - 5.5, lbl)
                     self.assertAlmostEqual(m["inn"]["h"], height, delta=0.6, msg=str(lbl))
                     self.assertLessEqual(m["heroScrollH"], m["heroClientH"] + 0.5, lbl)
                     self.assertLessEqual(m["tag"]["b"], m["hero"]["b"] - 1, lbl)

@@ -467,9 +467,10 @@ class RealEstateNewsStaticTest(unittest.TestCase):
         order = [dock.index("관심 단지"), dock.index("임장 체크"), dock.index("청약 캘린더"), dock.index("부동산 뉴스")]
         self.assertEqual(order, sorted(order))
         self.assertIn("onclick=\"v2aOpenView('feedback')\">앱 건의·오류 제보 →</button>", foot)
-        # 2행 보조 아이콘은 1행 아래 컴팩트 라운드 스퀘어 아이콘 박스 공통 스타일
-        self.assertIn(".v2a-d2 .v2a-ico { width: 30px; height: 30px; border-radius: 10px; }", self.index)
-        self.assertIn(".v2a-d2 .v2a-ico svg { width: 16px; height: 16px; }", self.index)
+        # 2027-01-02: 2행만 작게 만들던 규격을 없애 1행과 같은 카드·아이콘·글자 크기를 쓴다(8카드 동일 크기)
+        self.assertNotIn(".v2a-d2 .v2a-ico { width: 30px", self.index)
+        self.assertNotIn(".v2a-d2 .v2a-lb { font-size: 10px", self.index)
+        self.assertIn("grid-auto-rows: 1fr; gap: 6px 7px; }", self.index)
 
     def test_home_footer_news_button_highlighted_terracotta_with_dot(self):
         """2행 '부동산 뉴스'만 테라코타 글자 + 점으로 강조, 나머지 보조 3개는 그대로."""

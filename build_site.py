@@ -15642,8 +15642,8 @@ V2A_CSS = r'''
   .v2a-upd-go i { font-style: normal; color: #C65D3B; font-weight: 900; flex: 0 0 auto; }
   .v2a-upd-x { width: 30px; height: 30px; flex: 0 0 auto; border: none; border-radius: 50%; background: transparent; color: #8A7A5E; font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1; cursor: pointer; padding: 0; }
   /* 45행: 오늘의 변동 칩 — 히어로 위 한 줄, 높이 32px 컴팩트 · 100% 폭
-     margin-bottom: 12px = 칩 ↔ 히어로 '최소 간격'(남는 높이는 히어로의 margin-top:auto가 더해 준다) */
-  .v2a-tday { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 4px; margin-bottom: 12px; padding: 0 11px;
+     2027-01-02 세로 리듬: 신호등 바 ↔ 칩 8px(업데이트 칩이 떠 있으면 4px+4px) · 칩 ↔ 히어로 8px 고정 */
+  .v2a-tday { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 8px; margin-bottom: 8px; padding: 0 11px;
     border-radius: 999px; border: 1px solid rgba(15, 27, 45, .12); background: linear-gradient(180deg, #FFFDF8 0%, #FBF5E9 100%);
     font-family: inherit; color: #0F1B2D; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
     box-shadow: 0 6px 14px -12px rgba(15, 27, 45, .35), inset 0 1px 0 rgba(255, 255, 255, .85); }
@@ -15652,6 +15652,8 @@ V2A_CSS = r'''
   .v2a-tday-k { flex: 0 0 auto; font-size: 11px; font-weight: 900; letter-spacing: -0.2px; color: #9A3E24; white-space: nowrap; }
   .v2a-tday-t { flex: 1 1 auto; min-width: 0; font-size: 11px; font-weight: 700; letter-spacing: -0.2px; color: #5B6576; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .v2a-tday-ar { flex: 0 0 auto; font-size: 12px; font-weight: 900; color: #9C7B3C; }
+  /* 1회성 업데이트 칩이 보일 때: 신호등 바 ↔ 칩 ↔ 오늘의 변동 을 4px+4px 로 나눠 같은 리듬 유지 */
+  .v2a-upd:not([hidden]) + .v2a-tday { margin-top: 4px; }
   @keyframes v2aPushSpin { to { transform: rotate(360deg); } }
   .v2a-brand { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; overflow: hidden; }
   .v2a-mark { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex: 0 0 auto;
@@ -15691,10 +15693,10 @@ V2A_CSS = r'''
     text-shadow: 0 1px 1px rgba(96, 34, 18, .55); }
 
   /* ── 다크 히어로 카드 ── */
-  /* 세로 숨통: .v2a-in(flex column) 안에서 히어로·내집 티켓·도크의 margin-top:auto 세 곳이 남는 높이를 똑같이 나눠 갖는다.
-     앞 요소의 margin-bottom 12px은 '최소 간격' — 화면이 낮아 남는 높이가 없어도 칩↔히어로↔내집 티켓↔도크가 12px 이상 띄워지고,
-     그보다 내용이 길면(로그인 상태·안드로이드 실제 가용 높이) 억지로 구기지 않고 .v2a-scroll(overflow-y:auto)로 자연 스크롤한다. */
-  .v2a-hero { position: relative; overflow: hidden; flex: 0 0 auto; margin-top: auto; margin-bottom: 12px; display: flex; flex-direction: column;
+  /* 세로 리듬(2027-01-02): 오늘의 변동 ↔ 히어로 ↔ 내집 티켓 ↔ 도크 세 간격을 8px로 고정·통일한다(신호등 바 ↔ 오늘의 변동 8px과 같은 리듬).
+     예전에는 남는 높이를 margin-top:auto 세 곳이 똑같이 나눠 가져 화면이 클수록 간격이 38~61px로 벌어졌다(띄엄띄엄).
+     이제 내용은 위에서부터 촘촘히 쌓고 남는 높이는 화면 맨 아래에 둔다. 내용이 길면 .v2a-scroll(overflow-y:auto)로 자연 스크롤. */
+  .v2a-hero { position: relative; overflow: hidden; flex: 0 0 auto; margin-bottom: 8px; display: flex; flex-direction: column;
     padding: 16px 20px 10px; border-radius: 28px; color: #FFFFFF;
     background:
       radial-gradient(88% 56% at 100% 0%, rgba(198, 93, 59, .30), rgba(198, 93, 59, 0) 60%),
@@ -15809,7 +15811,7 @@ V2A_CSS = r'''
   .v2a-tagline-gold { color: var(--v2a-gold); }
 
   /* ── [내집 순위] 홈 전용 입구 — 프리미엄 블랙·골드 미니 티켓 (좌: 내집 배지 · 중앙: 카피 · 우: 골드 원형 화살표) ── */
-  .v2a-rank-entry { position: relative; overflow: hidden; flex: 0 0 auto; margin-top: auto; margin-bottom: 12px; display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; align-items: center; column-gap: 10px; width: 100%; height: 68px; padding: 0 12px; border-radius: 18px;
+  .v2a-rank-entry { position: relative; overflow: hidden; flex: 0 0 auto; margin-bottom: 8px; display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; align-items: center; column-gap: 10px; width: 100%; height: 68px; padding: 0 12px; border-radius: 18px;
     border: 1px solid rgba(230, 198, 135, .55);
     background:
       radial-gradient(120% 170% at 0% 0%, rgba(230, 198, 135, .16), rgba(230, 198, 135, 0) 58%),
@@ -15861,9 +15863,12 @@ V2A_CSS = r'''
     .v2a-links { margin-top: 6px; }
   }
 
-  /* ── 4×2 아이콘 도크(8개) — margin-top:auto는 히어로·내집 티켓과 함께 남는 높이를 3등분한다 ── */
-  .v2a-dock { flex: 0 0 auto; margin-top: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 7px; }
-  .v2a-d { position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; width: 100%; min-width: 0;
+  /* ── 4×2 아이콘 도크(8개) — 2027-01-02: 8개 카드 높이·폭·아이콘·글자 기준선을 픽셀까지 똑같이 맞춘다.
+     grid-auto-rows: 1fr 로 1행·2행 높이를 같게 하고, 카드 안 내용은 justify-content:center 로 세로 가운데 정렬.
+     테두리 두께(1px ↔ 1.5px 강조)는 box-sizing:border-box 라 카드 바깥 높이에 영향이 없고,
+     잠금/체크 배지(.v2a-lock·.v2a-unlock)는 position:absolute 라 높이를 밀지 않는다. ── */
+  .v2a-dock { flex: 0 0 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 6px 7px; }
+  .v2a-d { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; width: 100%; height: 100%; min-width: 0;
     padding: 10px 3px 9px; border-radius: 18px; border: 1px solid rgba(15, 27, 45, .11);
     background: linear-gradient(180deg, #FFFDF8 0%, #FBF7EE 100%); font-family: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
     box-shadow: 0 8px 18px -13px rgba(15, 27, 45, .28), inset 0 1px 0 rgba(255, 255, 255, .85); }
@@ -15905,11 +15910,8 @@ V2A_CSS = r'''
   body.v2a-returning .v2a-d-rc .v2a-dot { display: inline-block; background: #D8B878; }
   body.v2a-returning .v2a-lock { display: none; }
   body.v2a-returning .v2a-unlock { display: grid; }
-  /* 2행 보조 4아이콘(관심 단지·임장 체크·청약 캘린더·부동산 뉴스): 1행과 같은 라운드 스퀘어 아이콘 박스 · 세로 높이는 컴팩트 */
-  .v2a-d2 { gap: 3px; padding: 5px 2px 4px; border-radius: 15px; }
-  .v2a-d2 .v2a-ico { width: 30px; height: 30px; border-radius: 10px; }
-  .v2a-d2 .v2a-ico svg { width: 16px; height: 16px; }
-  .v2a-d2 .v2a-lb { font-size: 10px; letter-spacing: -0.65px; word-spacing: 0.3px; }
+  /* 2행 보조 4아이콘(관심 단지·임장 체크·청약 캘린더·부동산 뉴스): 1행과 같은 카드 크기·라운드·아이콘 박스·글자 크기를 그대로 쓴다
+     (예전에는 2행만 30px 아이콘·10px 글자·낮은 패딩이라 카드 높이가 51px vs 67.6px 로 달라 보였다 → 8개 동일 크기로 통일) */
   .v2a-d2-apply .v2a-lb { color: #1B2E48; }
   .v2a-d2-apply .v2a-dot { display: inline-block; background: #D8B878; }
   .v2a-d2-news .v2a-lb { color: #B4502F; }
@@ -15945,12 +15947,12 @@ V2A_CSS = r'''
     .v2a-ram { width: 19px; height: 19px; }
     /* 45행: 오늘의 변동 칩이 한 줄 늘어도 작은 화면(360×800) 한 화면 유지 · 앵커링 대비 블록까지 한 화면에 들어오게 조인다 */
     .v2a-in { padding-top: calc(8px + env(safe-area-inset-top, 0px)); }
-    .v2a-upd { margin-top: 3px; }
-    .v2a-tday { margin-top: 3px; }
+    .v2a-upd { margin-top: 4px; }
+    .v2a-tday { margin-top: 8px; }
     .v2a-hero { padding: 9px 14px 6px; }
     .v2a-proof { margin-top: 4px; }
     .v2a-cta-wrap { margin-top: 12px; }
-    .v2a-rank-entry { height: 60px; margin-bottom: 12px; grid-template-columns: 44px minmax(0, 1fr) 44px; column-gap: 8px; padding: 0 10px; }
+    .v2a-rank-entry { height: 60px; margin-bottom: 8px; grid-template-columns: 44px minmax(0, 1fr) 44px; column-gap: 8px; padding: 0 10px; }
     .v2a-rank-badge { width: 42px; height: 34px; padding: 3px 0 0 2px; font-size: 13px; }
     .v2a-rank-copy b { font-size: 14.5px; }
     .v2a-rank-copy small { font-size: 11.5px; }
@@ -16013,8 +16015,8 @@ V2A_CSS = r'''
      히어로 카드 + 내집 순위 배너 + 8아이콘 + 제보 링크가 한 화면에 들어오도록 컴팩트.
      다른 @media(폭) 규칙보다 뒤에 두어 높이 기준 컴팩트가 우선 적용된다. ══ */
   @media (max-height: 940px) {
-    .v2a-upd { margin-top: 2px; }
-    .v2a-tday { margin-top: 2px; }
+    .v2a-upd { margin-top: 4px; }
+    .v2a-tday { margin-top: 8px; }
     .v2a-hero { padding: 9px 18px 6px; }
     .v2a-hl { font-size: 25px; line-height: 1.16; margin-top: 3px; }
     .v2a-on .v2a-hl { margin-top: 3px; }
@@ -16046,10 +16048,6 @@ V2A_CSS = r'''
     .v2a-ico-wrap, .v2a-ico { width: 36px; height: 36px; }
     .v2a-ico { border-radius: 11px; }
     .v2a-ico svg { width: 19px; height: 19px; }
-    .v2a-d2 { gap: 2px; padding: 4px 2px 3px; border-radius: 14px; }
-    .v2a-d2 .v2a-ico { width: 28px; height: 28px; border-radius: 9px; }
-    .v2a-d2 .v2a-ico svg { width: 15px; height: 15px; }
-    .v2a-d2 .v2a-lb { font-size: 10px; }
   }
 
   /* ══ V2A 전용 서브 화면(42행): body[data-v2a-view] 상태 머신 · ← 홈 고정 상단 바 ══ */
@@ -16739,7 +16737,7 @@ V2A_CSS = r'''
   #v2aViewMyHomes.v2a-view { padding: 0; }
   #v2aRankEntry[hidden], .v2a-mh-entry[hidden] { display: none !important; }
   /* 홈 첫 화면 — 저장된 내 집 요약 미니 티켓(같은 자리·같은 높이·같은 여백으로 [내집 순위] 티켓을 대신한다) */
-  .v2a-mh-entry { position: relative; overflow: hidden; flex: 0 0 auto; margin-top: auto; margin-bottom: 12px; display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; align-items: center; column-gap: 10px; width: 100%; height: 68px; padding: 0 12px; border-radius: 18px;
+  .v2a-mh-entry { position: relative; overflow: hidden; flex: 0 0 auto; margin-bottom: 8px; display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; align-items: center; column-gap: 10px; width: 100%; height: 68px; padding: 0 12px; border-radius: 18px;
     border: 1px solid rgba(230, 198, 135, .62);
     background:
       radial-gradient(120% 170% at 0% 0%, rgba(230, 198, 135, .20), rgba(230, 198, 135, 0) 58%),
@@ -16757,7 +16755,7 @@ V2A_CSS = r'''
   .v2a-mh-entry .v2a-mh-copy small { max-width: 100%; font-size: 12px; font-weight: 500; letter-spacing: 0; color: #E8D8B5; line-height: 1.35; white-space: nowrap; overflow: visible; }
   @media (max-width: 380px) { .v2a-mh-entry .v2a-mh-copy b { font-size: 14.5px; } .v2a-mh-entry .v2a-mh-copy small { font-size: 11.5px; } .v2a-mh-entry .v2a-mh-copy { padding-top: 1.5px; } }
   @media (max-height: 860px) { .v2a-mh-entry { height: 66px; } }
-  @media (max-width: 380px) { .v2a-mh-entry { height: 60px; margin-bottom: 12px; grid-template-columns: 44px minmax(0, 1fr) 44px; column-gap: 8px; padding: 0 10px; } }
+  @media (max-width: 380px) { .v2a-mh-entry { height: 60px; margin-bottom: 8px; grid-template-columns: 44px minmax(0, 1fr) 44px; column-gap: 8px; padding: 0 10px; } }
   /* 내집 분석 전용 화면 */
   .mh, .mh * { box-sizing: border-box; }
   .mh { max-width: 480px; margin: 0 auto; padding: 0 16px calc(34px + env(safe-area-inset-bottom, 0px)); color: #F4EFE4; }

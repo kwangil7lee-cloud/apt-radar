@@ -314,7 +314,7 @@ class WebPushStaticTest(unittest.TestCase):
             ".v2a-push-note {",
             ".v2a-push-note.to-ok {",
             # 첫 화면 '오늘의 변동' 칩 한 줄(100% 폭, 32px) — 알림 알약 없음
-            ".v2a-tday { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 4px; margin-bottom: 12px; padding: 0 11px;",
+            ".v2a-tday { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 8px; margin-bottom: 8px; padding: 0 11px;",
             ".app-toast.is-err{",
         ]:
             self.assertIn(needle, self.html, needle)
