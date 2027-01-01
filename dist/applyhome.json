@@ -1,4 +1,3806 @@
 {
-  "updated_at": null,
-  "items": []
+  "version": 1,
+  "updated_at": "2027-01-02T08:03:21+09:00",
+  "updated_at_label": "2027-01-02 08:03 KST",
+  "source": "ApplyhomeInfoDetailSvc",
+  "items": [
+    {
+      "id": "apt-2026000644-2026000644",
+      "kind": "apt",
+      "name": "시흥거모지구 A-10블록 공공분양주택(본청약)",
+      "region": "경기",
+      "address": "경기도 시흥시 거모동, 군자동 일원 시흥거모 공공주택지구내 A-10블록",
+      "total_supply": 301,
+      "notice_date": "2026-12-11",
+      "special_date": null,
+      "rank1_date": "2026-12-21",
+      "rank2_date": "2027-01-05",
+      "end_date": "2027-01-05",
+      "winner_date": "2027-01-15",
+      "contract_start": "2027-04-06",
+      "move_in": "2030-04",
+      "min_price_man": 40534,
+      "max_price_man": 47048,
+      "price84_man": null,
+      "deposit20_man": 9410,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000644&pblancNo=2026000644",
+      "models": [
+        {
+          "type": "051.0000A",
+          "area": 51.0,
+          "supply_area": 73.31,
+          "households": 17,
+          "price_man": 40534,
+          "deposit20_man": 8107
+        },
+        {
+          "type": "059.0000A",
+          "area": 59.0,
+          "supply_area": 84.31,
+          "households": 48,
+          "price_man": 46665,
+          "deposit20_man": 9333
+        },
+        {
+          "type": "059.0000B",
+          "area": 59.0,
+          "supply_area": 83.59,
+          "households": 45,
+          "price_man": 47048,
+          "deposit20_man": 9410
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000613-2026000613",
+      "kind": "apt",
+      "name": "장안 솔렌시아 아파트",
+      "region": "서울",
+      "address": "서울특별시 동대문구 장안동 330.-6,10번지",
+      "total_supply": 39,
+      "notice_date": "2026-12-21",
+      "special_date": "2026-12-31",
+      "rank1_date": "2027-01-04",
+      "rank2_date": "2027-01-06",
+      "end_date": "2027-01-06",
+      "winner_date": "2027-01-12",
+      "contract_start": "2027-01-24",
+      "move_in": "2027-01",
+      "min_price_man": 78700,
+      "max_price_man": 87200,
+      "price84_man": null,
+      "deposit20_man": 17440,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000613&pblancNo=2026000613",
+      "models": [
+        {
+          "type": "054.0800",
+          "area": 54.08,
+          "supply_area": 73.66,
+          "households": 1,
+          "price_man": 80700,
+          "deposit20_man": 16140
+        },
+        {
+          "type": "055.1600",
+          "area": 55.16,
+          "supply_area": 76.35,
+          "households": 1,
+          "price_man": 78700,
+          "deposit20_man": 15740
+        },
+        {
+          "type": "058.5000C",
+          "area": 58.5,
+          "supply_area": 79.22,
+          "households": 1,
+          "price_man": 81700,
+          "deposit20_man": 16340
+        },
+        {
+          "type": "058.8300B",
+          "area": 58.83,
+          "supply_area": 79.73,
+          "households": 1,
+          "price_man": 81700,
+          "deposit20_man": 16340
+        },
+        {
+          "type": "058.9300A",
+          "area": 58.93,
+          "supply_area": 79.73,
+          "households": 12,
+          "price_man": 86700,
+          "deposit20_man": 17340
+        },
+        {
+          "type": "059.1600C",
+          "area": 59.16,
+          "supply_area": 80.12,
+          "households": 11,
+          "price_man": 87200,
+          "deposit20_man": 17440
+        },
+        {
+          "type": "059.6200B",
+          "area": 59.62,
+          "supply_area": 82.47,
+          "households": 11,
+          "price_man": 87200,
+          "deposit20_man": 17440
+        },
+        {
+          "type": "059.6300A",
+          "area": 59.63,
+          "supply_area": 82.5,
+          "households": 1,
+          "price_man": 79700,
+          "deposit20_man": 15940
+        }
+      ]
+    },
+    {
+      "id": "remndr-2026910329-2026910329",
+      "kind": "remndr",
+      "name": "구미 파크원 데시앙",
+      "region": "경북",
+      "address": "경상북도 구미시 도량동 산40-4번지 일원",
+      "total_supply": 217,
+      "notice_date": "2026-12-28",
+      "special_date": null,
+      "rank1_date": "2027-01-04",
+      "rank2_date": null,
+      "end_date": "2027-01-04",
+      "winner_date": "2027-01-07",
+      "contract_start": "2027-01-14",
+      "move_in": "2030-02",
+      "min_price_man": null,
+      "max_price_man": null,
+      "price84_man": null,
+      "deposit20_man": null,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTRemndrLttotPblancDetailView.do?houseManageNo=2026910329&pblancNo=2026910329",
+      "models": []
+    },
+    {
+      "id": "remndr-2026910333-2026910333",
+      "kind": "remndr",
+      "name": "더샵 천안라크원",
+      "region": "충남",
+      "address": "충청남도 천안시 서북구 부대동 354번지 일원",
+      "total_supply": 458,
+      "notice_date": "2026-12-30",
+      "special_date": null,
+      "rank1_date": "2027-01-04",
+      "rank2_date": null,
+      "end_date": "2027-01-04",
+      "winner_date": "2027-01-07",
+      "contract_start": "2027-01-09",
+      "move_in": "2030-02",
+      "min_price_man": null,
+      "max_price_man": null,
+      "price84_man": null,
+      "deposit20_man": null,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTRemndrLttotPblancDetailView.do?houseManageNo=2026910333&pblancNo=2026910333",
+      "models": []
+    },
+    {
+      "id": "apt-2026000608-2026000608",
+      "kind": "apt",
+      "name": "디에이치 반포124",
+      "region": "서울",
+      "address": "서울특별시 서초구 반포동 810번지 일대",
+      "total_supply": 1801,
+      "notice_date": "2026-12-24",
+      "special_date": "2027-01-04",
+      "rank1_date": "2027-01-05",
+      "rank2_date": "2027-01-07",
+      "end_date": "2027-01-07",
+      "winner_date": "2027-01-13",
+      "contract_start": "2027-01-30",
+      "move_in": "2027-12",
+      "min_price_man": 244760,
+      "max_price_man": 480780,
+      "price84_man": 346790,
+      "deposit20_man": 69358,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000608&pblancNo=2026000608",
+      "models": [
+        {
+          "type": "059.9800A",
+          "area": 59.98,
+          "supply_area": 81.41,
+          "households": 125,
+          "price_man": 244760,
+          "deposit20_man": 48952
+        },
+        {
+          "type": "080.6200B",
+          "area": 80.62,
+          "supply_area": 108.39,
+          "households": 18,
+          "price_man": 319330,
+          "deposit20_man": 63866
+        },
+        {
+          "type": "084.9600C",
+          "area": 84.96,
+          "supply_area": 114.18,
+          "households": 25,
+          "price_man": 345020,
+          "deposit20_man": 69004
+        },
+        {
+          "type": "084.9800A",
+          "area": 84.98,
+          "supply_area": 113.07,
+          "households": 512,
+          "price_man": 346790,
+          "deposit20_man": 69358
+        },
+        {
+          "type": "099.9800A",
+          "area": 99.98,
+          "supply_area": 133.33,
+          "households": 81,
+          "price_man": 400900,
+          "deposit20_man": 80180
+        },
+        {
+          "type": "114.9700B",
+          "area": 114.97,
+          "supply_area": 154.7,
+          "households": 31,
+          "price_man": 453460,
+          "deposit20_man": 90692
+        },
+        {
+          "type": "114.9800C",
+          "area": 114.98,
+          "supply_area": 153.86,
+          "households": 4,
+          "price_man": 423110,
+          "deposit20_man": 84622
+        },
+        {
+          "type": "130.9600A",
+          "area": 130.96,
+          "supply_area": 173.86,
+          "households": 12,
+          "price_man": 480780,
+          "deposit20_man": 96156
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000652-2026000652",
+      "kind": "apt",
+      "name": "서대문포레스트힐 중앙하이츠",
+      "region": "서울",
+      "address": "서울특별시 서대문구 홍은동 322-1 일원",
+      "total_supply": 77,
+      "notice_date": "2026-12-24",
+      "special_date": "2027-01-04",
+      "rank1_date": "2027-01-05",
+      "rank2_date": "2027-01-07",
+      "end_date": "2027-01-07",
+      "winner_date": "2027-01-13",
+      "contract_start": "2027-01-25",
+      "move_in": "2029-05",
+      "min_price_man": 53900,
+      "max_price_man": 156200,
+      "price84_man": 156200,
+      "deposit20_man": 31240,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000652&pblancNo=2026000652",
+      "models": [
+        {
+          "type": "036.8514G",
+          "area": 36.8514,
+          "supply_area": 46.7,
+          "households": 2,
+          "price_man": 53900,
+          "deposit20_man": 10780
+        },
+        {
+          "type": "059.9569A",
+          "area": 59.9569,
+          "supply_area": 75.29,
+          "households": 28,
+          "price_man": 99600,
+          "deposit20_man": 19920
+        },
+        {
+          "type": "073.0211D",
+          "area": 73.0211,
+          "supply_area": 90.94,
+          "households": 5,
+          "price_man": 112200,
+          "deposit20_man": 22440
+        },
+        {
+          "type": "073.0879C",
+          "area": 73.0879,
+          "supply_area": 91.22,
+          "households": 3,
+          "price_man": 115600,
+          "deposit20_man": 23120
+        },
+        {
+          "type": "073.1482H",
+          "area": 73.1482,
+          "supply_area": 91.09,
+          "households": 3,
+          "price_man": 117100,
+          "deposit20_man": 23420
+        },
+        {
+          "type": "079.0764F",
+          "area": 79.0764,
+          "supply_area": 98.26,
+          "households": 7,
+          "price_man": 115100,
+          "deposit20_man": 23020
+        },
+        {
+          "type": "084.9768E",
+          "area": 84.9768,
+          "supply_area": 105.28,
+          "households": 16,
+          "price_man": 129700,
+          "deposit20_man": 25940
+        },
+        {
+          "type": "084.9768P",
+          "area": 84.9768,
+          "supply_area": 105.28,
+          "households": 2,
+          "price_man": 156200,
+          "deposit20_man": 31240
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000651-2026000651",
+      "kind": "apt",
+      "name": "영등포자이 디그니티(조합원 취소분)",
+      "region": "서울",
+      "address": "서울특별시 영등포구 양평동1가 265-1 일원",
+      "total_supply": 4,
+      "notice_date": "2026-12-23",
+      "special_date": null,
+      "rank1_date": "2027-01-04",
+      "rank2_date": "2027-01-06",
+      "end_date": "2027-01-06",
+      "winner_date": "2027-01-12",
+      "contract_start": "2027-01-25",
+      "move_in": "2027-01",
+      "min_price_man": 183400,
+      "max_price_man": 239400,
+      "price84_man": 239400,
+      "deposit20_man": 47880,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000651&pblancNo=2026000651",
+      "models": [
+        {
+          "type": "059.9318C",
+          "area": 59.9318,
+          "supply_area": 80.65,
+          "households": 1,
+          "price_man": 183400,
+          "deposit20_man": 36680
+        },
+        {
+          "type": "059.9921A",
+          "area": 59.9921,
+          "supply_area": 80.52,
+          "households": 1,
+          "price_man": 183400,
+          "deposit20_man": 36680
+        },
+        {
+          "type": "084.8353B",
+          "area": 84.8353,
+          "supply_area": 113.26,
+          "households": 1,
+          "price_man": 234600,
+          "deposit20_man": 46920
+        },
+        {
+          "type": "084.9087A",
+          "area": 84.9087,
+          "supply_area": 112.94,
+          "households": 1,
+          "price_man": 239400,
+          "deposit20_man": 47880
+        }
+      ]
+    },
+    {
+      "id": "remndr-2026910322-2026910322",
+      "kind": "remndr",
+      "name": "청계 노르웨이숲(15차)",
+      "region": "서울",
+      "address": "서울특별시 중구 황학동 1756번지 일원",
+      "total_supply": 10,
+      "notice_date": "2026-12-28",
+      "special_date": null,
+      "rank1_date": "2027-01-04",
+      "rank2_date": null,
+      "end_date": "2027-01-05",
+      "winner_date": "2027-01-08",
+      "contract_start": "2027-01-14",
+      "move_in": "2028-07",
+      "min_price_man": null,
+      "max_price_man": null,
+      "price84_man": null,
+      "deposit20_man": null,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTRemndrLttotPblancDetailView.do?houseManageNo=2026910322&pblancNo=2026910322",
+      "models": []
+    },
+    {
+      "id": "apt-2026000636-2026000636",
+      "kind": "apt",
+      "name": "진위역 서희스타힐스 더 파크뷰(조합원 취소분)",
+      "region": "경기",
+      "address": "경기도 평택시 진위면 갈곶리 239-60번지 일원",
+      "total_supply": 52,
+      "notice_date": "2026-12-28",
+      "special_date": "2027-01-07",
+      "rank1_date": "2027-01-08",
+      "rank2_date": "2027-01-11",
+      "end_date": "2027-01-11",
+      "winner_date": "2027-01-18",
+      "contract_start": "2027-02-04",
+      "move_in": "2027-02",
+      "min_price_man": 49300,
+      "max_price_man": 66000,
+      "price84_man": 66000,
+      "deposit20_man": 13200,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000636&pblancNo=2026000636",
+      "models": [
+        {
+          "type": "059.7537A",
+          "area": 59.7537,
+          "supply_area": 79.3,
+          "households": 9,
+          "price_man": 49400,
+          "deposit20_man": 9880
+        },
+        {
+          "type": "059.7718B",
+          "area": 59.7718,
+          "supply_area": 79.14,
+          "households": 10,
+          "price_man": 49300,
+          "deposit20_man": 9860
+        },
+        {
+          "type": "071.4998D",
+          "area": 71.4998,
+          "supply_area": 94.65,
+          "households": 3,
+          "price_man": 57800,
+          "deposit20_man": 11560
+        },
+        {
+          "type": "071.7007B",
+          "area": 71.7007,
+          "supply_area": 93.85,
+          "households": 14,
+          "price_man": 58500,
+          "deposit20_man": 11700
+        },
+        {
+          "type": "071.8200C",
+          "area": 71.82,
+          "supply_area": 94.15,
+          "households": 2,
+          "price_man": 58600,
+          "deposit20_man": 11720
+        },
+        {
+          "type": "084.7233B",
+          "area": 84.7233,
+          "supply_area": 110.27,
+          "households": 8,
+          "price_man": 66000,
+          "deposit20_man": 13200
+        },
+        {
+          "type": "084.7927C",
+          "area": 84.7927,
+          "supply_area": 111.2,
+          "households": 1,
+          "price_man": 62700,
+          "deposit20_man": 12540
+        },
+        {
+          "type": "084.8277A",
+          "area": 84.8277,
+          "supply_area": 110.37,
+          "households": 4,
+          "price_man": 64100,
+          "deposit20_man": 12820
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000647-2026000647",
+      "kind": "apt",
+      "name": "구리갈매역세권 S-1블록 우미 린 더 시그니처",
+      "region": "경기",
+      "address": "경기도 구리시 구리갈매역세권 공공주택지구 S1BL",
+      "total_supply": 734,
+      "notice_date": "2026-12-30",
+      "special_date": "2027-01-11",
+      "rank1_date": "2027-01-12",
+      "rank2_date": "2027-01-13",
+      "end_date": "2027-01-13",
+      "winner_date": "2027-01-19",
+      "contract_start": "2027-02-01",
+      "move_in": "2029-11",
+      "min_price_man": 79500,
+      "max_price_man": 91300,
+      "price84_man": 80400,
+      "deposit20_man": 16080,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000647&pblancNo=2026000647",
+      "models": [
+        {
+          "type": "084.9902A",
+          "area": 84.9902,
+          "supply_area": 109.41,
+          "households": 167,
+          "price_man": 80400,
+          "deposit20_man": 16080
+        },
+        {
+          "type": "084.9940B",
+          "area": 84.994,
+          "supply_area": 110.6,
+          "households": 145,
+          "price_man": 80400,
+          "deposit20_man": 16080
+        },
+        {
+          "type": "084.9949C",
+          "area": 84.9949,
+          "supply_area": 111.4,
+          "households": 55,
+          "price_man": 79500,
+          "deposit20_man": 15900
+        },
+        {
+          "type": "101.9912A",
+          "area": 101.9912,
+          "supply_area": 131.57,
+          "households": 198,
+          "price_man": 90500,
+          "deposit20_man": 18100
+        },
+        {
+          "type": "101.9930B",
+          "area": 101.993,
+          "supply_area": 131.76,
+          "households": 152,
+          "price_man": 89500,
+          "deposit20_man": 17900
+        },
+        {
+          "type": "111.8262B",
+          "area": 111.8262,
+          "supply_area": 143.56,
+          "households": 17,
+          "price_man": 91300,
+          "deposit20_man": 18260
+        }
+      ]
+    },
+    {
+      "id": "apt-2026820016-2026820016",
+      "kind": "apt",
+      "name": "안산신길2 A-1블록 신혼희망타운(공공분양)(본청약)",
+      "region": "경기",
+      "address": "경기도 안산시 단원구 신길동 일원 안산신길2 공공주택지구 내 A-1블록",
+      "total_supply": 357,
+      "notice_date": "2026-12-30",
+      "special_date": null,
+      "rank1_date": "2027-01-11",
+      "rank2_date": "2027-01-19",
+      "end_date": "2027-01-19",
+      "winner_date": "2027-01-29",
+      "contract_start": "2027-05-19",
+      "move_in": "2030-04",
+      "min_price_man": 45906,
+      "max_price_man": 45914,
+      "price84_man": null,
+      "deposit20_man": 9183,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026820016&pblancNo=2026820016",
+      "models": [
+        {
+          "type": "055.0000A",
+          "area": 55.0,
+          "supply_area": 82.67,
+          "households": 215,
+          "price_man": 45914,
+          "deposit20_man": 9183
+        },
+        {
+          "type": "055.0000B",
+          "area": 55.0,
+          "supply_area": 82.42,
+          "households": 65,
+          "price_man": 45906,
+          "deposit20_man": 9181
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000534-2026000534",
+      "kind": "apt",
+      "name": "천안역 파크드림 리센트",
+      "region": "충남",
+      "address": "충청남도 천안시 서북구 성정동 212-1번지 일원",
+      "total_supply": 267,
+      "notice_date": "2026-12-24",
+      "special_date": "2027-01-18",
+      "rank1_date": "2027-01-19",
+      "rank2_date": "2027-01-20",
+      "end_date": "2027-01-20",
+      "winner_date": "2027-01-26",
+      "contract_start": "2027-02-11",
+      "move_in": "2028-11",
+      "min_price_man": 59000,
+      "max_price_man": 60000,
+      "price84_man": 60000,
+      "deposit20_man": 12000,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000534&pblancNo=2026000534",
+      "models": [
+        {
+          "type": "084.7610C",
+          "area": 84.761,
+          "supply_area": 119.94,
+          "households": 43,
+          "price_man": 60000,
+          "deposit20_man": 12000
+        },
+        {
+          "type": "084.9840A",
+          "area": 84.984,
+          "supply_area": 120.26,
+          "households": 154,
+          "price_man": 59000,
+          "deposit20_man": 11800
+        },
+        {
+          "type": "084.9950B",
+          "area": 84.995,
+          "supply_area": 120.27,
+          "households": 70,
+          "price_man": 59000,
+          "deposit20_man": 11800
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000656-2026000656",
+      "kind": "apt",
+      "name": "고양창릉지구 S-2블록 공공분양주택",
+      "region": "경기",
+      "address": "경기도 고양시 덕양구 도내동 일원 고양창릉 공공주택지구내 S-2블록",
+      "total_supply": 773,
+      "notice_date": "2026-12-30",
+      "special_date": null,
+      "rank1_date": "2027-01-25",
+      "rank2_date": "2027-01-26",
+      "end_date": "2027-01-27",
+      "winner_date": "2027-02-17",
+      "contract_start": "2027-05-17",
+      "move_in": "2030-01",
+      "min_price_man": 60290,
+      "max_price_man": 86703,
+      "price84_man": 86703,
+      "deposit20_man": 17341,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000656&pblancNo=2026000656",
+      "models": [
+        {
+          "type": "059.4400E",
+          "area": 59.44,
+          "supply_area": 83.66,
+          "households": 102,
+          "price_man": 60290,
+          "deposit20_man": 12058
+        },
+        {
+          "type": "059.9300D",
+          "area": 59.93,
+          "supply_area": 84.35,
+          "households": 424,
+          "price_man": 60787,
+          "deposit20_man": 12157
+        },
+        {
+          "type": "084.5100B",
+          "area": 84.51,
+          "supply_area": 118.95,
+          "households": 95,
+          "price_man": 84571,
+          "deposit20_man": 16914
+        },
+        {
+          "type": "084.9500C",
+          "area": 84.95,
+          "supply_area": 119.57,
+          "households": 35,
+          "price_man": 86703,
+          "deposit20_man": 17341
+        },
+        {
+          "type": "084.9600D",
+          "area": 84.96,
+          "supply_area": 119.58,
+          "households": 117,
+          "price_man": 85022,
+          "deposit20_man": 17004
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000655-2026000655",
+      "kind": "apt",
+      "name": "고양창릉지구 S-2블록 지분적립형 분양주택",
+      "region": "경기",
+      "address": "경기도 고양시 덕양구 도내동 일원 고양창릉 공공주택지구내 S-2블록",
+      "total_supply": 284,
+      "notice_date": "2026-12-30",
+      "special_date": null,
+      "rank1_date": "2027-01-25",
+      "rank2_date": "2027-01-27",
+      "end_date": "2027-01-27",
+      "winner_date": "2027-02-18",
+      "contract_start": "2027-06-16",
+      "move_in": "2030-01",
+      "min_price_man": 59668,
+      "max_price_man": 84208,
+      "price84_man": 84208,
+      "deposit20_man": 16842,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000655&pblancNo=2026000655",
+      "models": [
+        {
+          "type": "059.4100B",
+          "area": 59.41,
+          "supply_area": 83.62,
+          "households": 24,
+          "price_man": 59668,
+          "deposit20_man": 11934
+        },
+        {
+          "type": "059.9200C",
+          "area": 59.92,
+          "supply_area": 84.34,
+          "households": 75,
+          "price_man": 60181,
+          "deposit20_man": 12036
+        },
+        {
+          "type": "059.9300A",
+          "area": 59.93,
+          "supply_area": 84.35,
+          "households": 131,
+          "price_man": 60191,
+          "deposit20_man": 12038
+        },
+        {
+          "type": "084.9800A",
+          "area": 84.98,
+          "supply_area": 119.61,
+          "households": 54,
+          "price_man": 84208,
+          "deposit20_man": 16842
+        }
+      ]
+    },
+    {
+      "id": "remndr-2026910326-2026910326",
+      "kind": "remndr",
+      "name": "아르뮤제자이",
+      "region": "경기",
+      "address": "경기도 안산시 상록구 성포동 586번지 일원",
+      "total_supply": 156,
+      "notice_date": "2026-12-21",
+      "special_date": null,
+      "rank1_date": "2026-12-28",
+      "rank2_date": null,
+      "end_date": "2026-12-28",
+      "winner_date": "2027-01-04",
+      "contract_start": "2027-01-05",
+      "move_in": "2031-03",
+      "min_price_man": null,
+      "max_price_man": null,
+      "price84_man": null,
+      "deposit20_man": null,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTRemndrLttotPblancDetailView.do?houseManageNo=2026910326&pblancNo=2026910326",
+      "models": []
+    },
+    {
+      "id": "remndr-2026930052-2026930052",
+      "kind": "remndr",
+      "name": "평택지제역자이",
+      "region": "경기",
+      "address": "경기도 평택시 지제동삭3로 11(영신지구 도시개발사업구역 A3BL)",
+      "total_supply": 1,
+      "notice_date": "2026-12-23",
+      "special_date": "2026-12-28",
+      "rank1_date": "2026-12-28",
+      "rank2_date": null,
+      "end_date": "2026-12-28",
+      "winner_date": "2027-01-04",
+      "contract_start": "2027-01-12",
+      "move_in": "2027-03",
+      "min_price_man": null,
+      "max_price_man": null,
+      "price84_man": null,
+      "deposit20_man": null,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTRemndrLttotPblancDetailView.do?houseManageNo=2026930052&pblancNo=2026930052",
+      "models": []
+    },
+    {
+      "id": "remndr-2026910327-2026910327",
+      "kind": "remndr",
+      "name": "해링턴 플레이스 문래",
+      "region": "서울",
+      "address": "서울특별시 영등포구 문래동3가 27-1번지 일원",
+      "total_supply": 128,
+      "notice_date": "2026-12-23",
+      "special_date": null,
+      "rank1_date": "2026-12-28",
+      "rank2_date": null,
+      "end_date": "2026-12-28",
+      "winner_date": "2027-01-04",
+      "contract_start": "2027-01-09",
+      "move_in": "2030-03",
+      "min_price_man": null,
+      "max_price_man": null,
+      "price84_man": null,
+      "deposit20_man": null,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTRemndrLttotPblancDetailView.do?houseManageNo=2026910327&pblancNo=2026910327",
+      "models": []
+    },
+    {
+      "id": "apt-2026000646-2026000646",
+      "kind": "apt",
+      "name": "힐스테이트 고덕엘리스트 A35BL",
+      "region": "경기",
+      "address": "경기도 평택시 고덕동 고덕면 일원(평택고덕국제화계획지구 A35BL)",
+      "total_supply": 753,
+      "notice_date": "2026-12-17",
+      "special_date": "2026-12-22",
+      "rank1_date": "2026-12-23",
+      "rank2_date": "2026-12-24",
+      "end_date": "2026-12-24",
+      "winner_date": "2027-01-04",
+      "contract_start": "2027-02-15",
+      "move_in": "2030-06",
+      "min_price_man": 57261,
+      "max_price_man": 57936,
+      "price84_man": 57936,
+      "deposit20_man": 11587,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000646&pblancNo=2026000646",
+      "models": [
+        {
+          "type": "084.9700A",
+          "area": 84.97,
+          "supply_area": 109.68,
+          "households": 515,
+          "price_man": 57936,
+          "deposit20_man": 11587
+        },
+        {
+          "type": "084.9700B",
+          "area": 84.97,
+          "supply_area": 109.97,
+          "households": 159,
+          "price_man": 57261,
+          "deposit20_man": 11452
+        },
+        {
+          "type": "084.9700C",
+          "area": 84.97,
+          "supply_area": 110.04,
+          "households": 79,
+          "price_man": 57267,
+          "deposit20_man": 11453
+        }
+      ]
+    },
+    {
+      "id": "remndr-2026930054-2026930054",
+      "kind": "remndr",
+      "name": "동작 보라매역 프리센트",
+      "region": "서울",
+      "address": "서울특별시 동작구 신대방동 377-1",
+      "total_supply": 2,
+      "notice_date": "2026-12-24",
+      "special_date": "2026-12-29",
+      "rank1_date": "2026-12-29",
+      "rank2_date": null,
+      "end_date": "2026-12-30",
+      "winner_date": "2027-01-05",
+      "contract_start": "2027-01-19",
+      "move_in": "2027-01",
+      "min_price_man": null,
+      "max_price_man": null,
+      "price84_man": null,
+      "deposit20_man": null,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTRemndrLttotPblancDetailView.do?houseManageNo=2026930054&pblancNo=2026930054",
+      "models": []
+    },
+    {
+      "id": "apt-2026000617-2026000617",
+      "kind": "apt",
+      "name": "의정부법조타운지구 S3블록 공공분양주택",
+      "region": "경기",
+      "address": "경기도 의정부시 고산동 536번지 일원 의정부법조타운 공공주택지구 내 S3블록",
+      "total_supply": 544,
+      "notice_date": "2026-12-04",
+      "special_date": null,
+      "rank1_date": "2026-12-15",
+      "rank2_date": "2026-12-17",
+      "end_date": "2026-12-18",
+      "winner_date": "2027-01-05",
+      "contract_start": "2027-03-25",
+      "move_in": "2030-01",
+      "min_price_man": 44794,
+      "max_price_man": 59374,
+      "price84_man": 59374,
+      "deposit20_man": 11875,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000617&pblancNo=2026000617",
+      "models": [
+        {
+          "type": "059.0000A",
+          "area": 59.0,
+          "supply_area": 81.47,
+          "households": 269,
+          "price_man": 44831,
+          "deposit20_man": 8966
+        },
+        {
+          "type": "059.0000B",
+          "area": 59.0,
+          "supply_area": 81.41,
+          "households": 143,
+          "price_man": 44794,
+          "deposit20_man": 8959
+        },
+        {
+          "type": "081.0000A",
+          "area": 81.0,
+          "supply_area": 111.2,
+          "households": 86,
+          "price_man": 59352,
+          "deposit20_man": 11870
+        },
+        {
+          "type": "081.0000B",
+          "area": 81.0,
+          "supply_area": 111.24,
+          "households": 46,
+          "price_man": 59374,
+          "deposit20_man": 11875
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000645-2026000645",
+      "kind": "apt",
+      "name": "힐스테이트 고덕엘리스트 A34BL",
+      "region": "경기",
+      "address": "경기도 평택시 고덕동 고덕면 일원(평택고덕구제화계획지구 34BL)",
+      "total_supply": 679,
+      "notice_date": "2026-12-17",
+      "special_date": "2026-12-22",
+      "rank1_date": "2026-12-23",
+      "rank2_date": "2026-12-24",
+      "end_date": "2026-12-24",
+      "winner_date": "2027-01-05",
+      "contract_start": "2027-02-15",
+      "move_in": "2030-06",
+      "min_price_man": 44725,
+      "max_price_man": 45398,
+      "price84_man": null,
+      "deposit20_man": 9080,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000645&pblancNo=2026000645",
+      "models": [
+        {
+          "type": "058.1400A",
+          "area": 58.14,
+          "supply_area": 81.02,
+          "households": 446,
+          "price_man": 45398,
+          "deposit20_man": 9080
+        },
+        {
+          "type": "058.1600C",
+          "area": 58.16,
+          "supply_area": 81.13,
+          "households": 104,
+          "price_man": 44725,
+          "deposit20_man": 8945
+        },
+        {
+          "type": "058.4900B",
+          "area": 58.49,
+          "supply_area": 81.56,
+          "households": 129,
+          "price_man": 44989,
+          "deposit20_man": 8998
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000623-2026000623",
+      "kind": "apt",
+      "name": "대전도안 라온프라이빗",
+      "region": "대전",
+      "address": "대전광역시 서구 도안동 1573 번지 일원",
+      "total_supply": 264,
+      "notice_date": "2026-12-17",
+      "special_date": "2026-12-28",
+      "rank1_date": "2026-12-29",
+      "rank2_date": "2026-12-30",
+      "end_date": "2026-12-30",
+      "winner_date": "2027-01-06",
+      "contract_start": "2027-01-18",
+      "move_in": "2029-12",
+      "min_price_man": 69440,
+      "max_price_man": 70060,
+      "price84_man": 70060,
+      "deposit20_man": 14012,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000623&pblancNo=2026000623",
+      "models": [
+        {
+          "type": "084.2492C",
+          "area": 84.2492,
+          "supply_area": 109.73,
+          "households": 33,
+          "price_man": 69440,
+          "deposit20_man": 13888
+        },
+        {
+          "type": "084.4602B",
+          "area": 84.4602,
+          "supply_area": 109.83,
+          "households": 58,
+          "price_man": 70060,
+          "deposit20_man": 14012
+        },
+        {
+          "type": "084.7671A",
+          "area": 84.7671,
+          "supply_area": 109.93,
+          "households": 173,
+          "price_man": 69980,
+          "deposit20_man": 13996
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000641-2026000641",
+      "kind": "apt",
+      "name": "엘리프 진주",
+      "region": "경남",
+      "address": "경상남도 진주시 판문동 242-1 일원",
+      "total_supply": 588,
+      "notice_date": "2026-12-18",
+      "special_date": "2026-12-28",
+      "rank1_date": "2026-12-29",
+      "rank2_date": "2026-12-30",
+      "end_date": "2026-12-30",
+      "winner_date": "2027-01-06",
+      "contract_start": "2027-01-18",
+      "move_in": "2029-11",
+      "min_price_man": 53200,
+      "max_price_man": 56300,
+      "price84_man": 55800,
+      "deposit20_man": 11160,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000641&pblancNo=2026000641",
+      "models": [
+        {
+          "type": "084.9077B",
+          "area": 84.9077,
+          "supply_area": 109.66,
+          "households": 257,
+          "price_man": 53600,
+          "deposit20_man": 10720
+        },
+        {
+          "type": "084.9584C",
+          "area": 84.9584,
+          "supply_area": 110.01,
+          "households": 130,
+          "price_man": 55800,
+          "deposit20_man": 11160
+        },
+        {
+          "type": "084.9773A",
+          "area": 84.9773,
+          "supply_area": 109.99,
+          "households": 196,
+          "price_man": 55200,
+          "deposit20_man": 11040
+        },
+        {
+          "type": "093.6377T",
+          "area": 93.6377,
+          "supply_area": 120.26,
+          "households": 2,
+          "price_man": 53200,
+          "deposit20_man": 10640
+        },
+        {
+          "type": "098.0804T",
+          "area": 98.0804,
+          "supply_area": 125.95,
+          "households": 1,
+          "price_man": 56300,
+          "deposit20_man": 11260
+        },
+        {
+          "type": "098.0993T",
+          "area": 98.0993,
+          "supply_area": 125.92,
+          "households": 2,
+          "price_man": 55700,
+          "deposit20_man": 11140
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000621-2026000621",
+      "kind": "apt",
+      "name": "의정부법조타운지구 S1블록 공공분양주택",
+      "region": "경기",
+      "address": "경기도 의정부시 고산동 698번지 일원 의정부법조타운 공공주택지구 내 S1블록",
+      "total_supply": 354,
+      "notice_date": "2026-12-04",
+      "special_date": null,
+      "rank1_date": "2026-12-15",
+      "rank2_date": "2026-12-17",
+      "end_date": "2026-12-18",
+      "winner_date": "2027-01-06",
+      "contract_start": "2027-03-25",
+      "move_in": "2030-08",
+      "min_price_man": 44770,
+      "max_price_man": 61581,
+      "price84_man": 61581,
+      "deposit20_man": 12316,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000621&pblancNo=2026000621",
+      "models": [
+        {
+          "type": "059.0000A",
+          "area": 59.0,
+          "supply_area": 83.37,
+          "households": 193,
+          "price_man": 44807,
+          "deposit20_man": 8961
+        },
+        {
+          "type": "059.0000B",
+          "area": 59.0,
+          "supply_area": 83.3,
+          "households": 73,
+          "price_man": 44770,
+          "deposit20_man": 8954
+        },
+        {
+          "type": "074.0000A",
+          "area": 74.0,
+          "supply_area": 104.13,
+          "households": 38,
+          "price_man": 54283,
+          "deposit20_man": 10857
+        },
+        {
+          "type": "084.0000A",
+          "area": 84.0,
+          "supply_area": 118.13,
+          "households": 50,
+          "price_man": 61581,
+          "deposit20_man": 12316
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000642-2026000642",
+      "kind": "apt",
+      "name": "지웰 엘리움 양주 덕계역(2회차)",
+      "region": "경기",
+      "address": "경기도 양주시 덕계동 152번지 일원(양주 덕계공업지구 특별계획구역 복합용지2BL)",
+      "total_supply": 240,
+      "notice_date": "2026-12-18",
+      "special_date": "2026-12-28",
+      "rank1_date": "2026-12-29",
+      "rank2_date": "2026-12-30",
+      "end_date": "2026-12-30",
+      "winner_date": "2027-01-06",
+      "contract_start": "2027-01-18",
+      "move_in": "2029-04",
+      "min_price_man": 35100,
+      "max_price_man": 35100,
+      "price84_man": null,
+      "deposit20_man": 7020,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000642&pblancNo=2026000642",
+      "models": [
+        {
+          "type": "049.9922",
+          "area": 49.9922,
+          "supply_area": 67.95,
+          "households": 240,
+          "price_man": 35100,
+          "deposit20_man": 7020
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000640-2026000640",
+      "kind": "apt",
+      "name": "힐스테이트 고덕엘리스트 A31BL",
+      "region": "경기",
+      "address": "경기도 평택시 고덕동 고덕면 일원(평택고덕국제화계획지구 A31BL)",
+      "total_supply": 690,
+      "notice_date": "2026-12-17",
+      "special_date": "2026-12-22",
+      "rank1_date": "2026-12-23",
+      "rank2_date": "2026-12-24",
+      "end_date": "2026-12-24",
+      "winner_date": "2027-01-06",
+      "contract_start": "2027-02-15",
+      "move_in": "2029-07",
+      "min_price_man": 56578,
+      "max_price_man": 57146,
+      "price84_man": 57146,
+      "deposit20_man": 11429,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000640&pblancNo=2026000640",
+      "models": [
+        {
+          "type": "084.9700A",
+          "area": 84.97,
+          "supply_area": 110.71,
+          "households": 462,
+          "price_man": 57146,
+          "deposit20_man": 11429
+        },
+        {
+          "type": "084.9700B",
+          "area": 84.97,
+          "supply_area": 111.12,
+          "households": 153,
+          "price_man": 56578,
+          "deposit20_man": 11316
+        },
+        {
+          "type": "084.9700C",
+          "area": 84.97,
+          "supply_area": 111.13,
+          "households": 75,
+          "price_man": 56657,
+          "deposit20_man": 11331
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000616-2026000616",
+      "kind": "apt",
+      "name": "검단 서해그랑블 라비에",
+      "region": "인천",
+      "address": "인천광역시 검단구 왕길동 산136번지 일원",
+      "total_supply": 620,
+      "notice_date": "2026-12-18",
+      "special_date": "2026-12-28",
+      "rank1_date": "2026-12-29",
+      "rank2_date": "2026-12-30",
+      "end_date": "2026-12-30",
+      "winner_date": "2027-01-07",
+      "contract_start": "2027-01-18",
+      "move_in": "2030-10",
+      "min_price_man": 59180,
+      "max_price_man": 59980,
+      "price84_man": 59980,
+      "deposit20_man": 11996,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000616&pblancNo=2026000616",
+      "models": [
+        {
+          "type": "084.4859A",
+          "area": 84.4859,
+          "supply_area": 111.92,
+          "households": 229,
+          "price_man": 59980,
+          "deposit20_man": 11996
+        },
+        {
+          "type": "084.8261C",
+          "area": 84.8261,
+          "supply_area": 113.16,
+          "households": 167,
+          "price_man": 59940,
+          "deposit20_man": 11988
+        },
+        {
+          "type": "084.9966B",
+          "area": 84.9966,
+          "supply_area": 112.24,
+          "households": 224,
+          "price_man": 59180,
+          "deposit20_man": 11836
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000620-2026000620",
+      "kind": "apt",
+      "name": "괴정역 푸르지오 더 센트럴",
+      "region": "부산",
+      "address": "부산광역시 사하구 괴정동 530-13번지 일원",
+      "total_supply": 228,
+      "notice_date": "2026-12-18",
+      "special_date": "2026-12-28",
+      "rank1_date": "2026-12-29",
+      "rank2_date": "2026-12-30",
+      "end_date": "2026-12-30",
+      "winner_date": "2027-01-07",
+      "contract_start": "2027-01-18",
+      "move_in": "2030-02",
+      "min_price_man": 55300,
+      "max_price_man": 56300,
+      "price84_man": null,
+      "deposit20_man": 11260,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000620&pblancNo=2026000620",
+      "models": [
+        {
+          "type": "059.8566A",
+          "area": 59.8566,
+          "supply_area": 81.47,
+          "households": 68,
+          "price_man": 56300,
+          "deposit20_man": 11260
+        },
+        {
+          "type": "059.9787B",
+          "area": 59.9787,
+          "supply_area": 81.69,
+          "households": 160,
+          "price_man": 55300,
+          "deposit20_man": 11060
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000628-2026000628",
+      "kind": "apt",
+      "name": "영종에테르자이르네",
+      "region": "인천",
+      "address": "인천광역시 영종구 운남동 1695-1번지 (영종하늘도시 A18BL)",
+      "total_supply": 438,
+      "notice_date": "2026-12-18",
+      "special_date": "2026-12-28",
+      "rank1_date": "2026-12-29",
+      "rank2_date": "2026-12-30",
+      "end_date": "2026-12-30",
+      "winner_date": "2027-01-07",
+      "contract_start": "2027-01-18",
+      "move_in": "2029-09",
+      "min_price_man": 58670,
+      "max_price_man": 78078,
+      "price84_man": 59370,
+      "deposit20_man": 11874,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000628&pblancNo=2026000628",
+      "models": [
+        {
+          "type": "084.7256A",
+          "area": 84.7256,
+          "supply_area": 109.18,
+          "households": 161,
+          "price_man": 59370,
+          "deposit20_man": 11874
+        },
+        {
+          "type": "084.7448C",
+          "area": 84.7448,
+          "supply_area": 110.19,
+          "households": 60,
+          "price_man": 58960,
+          "deposit20_man": 11792
+        },
+        {
+          "type": "084.8561D",
+          "area": 84.8561,
+          "supply_area": 110.68,
+          "households": 19,
+          "price_man": 58670,
+          "deposit20_man": 11734
+        },
+        {
+          "type": "084.9468B",
+          "area": 84.9468,
+          "supply_area": 109.17,
+          "households": 118,
+          "price_man": 59090,
+          "deposit20_man": 11818
+        },
+        {
+          "type": "107.9914A",
+          "area": 107.9914,
+          "supply_area": 138.51,
+          "households": 80,
+          "price_man": 78078,
+          "deposit20_man": 15616
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000569-2026000569",
+      "kind": "apt",
+      "name": "에르노 클래식 청주",
+      "region": "충북",
+      "address": "충청북도 청주시 청원구 오창읍 양청리 801번지 일원",
+      "total_supply": 612,
+      "notice_date": "2026-12-18",
+      "special_date": "2026-12-28",
+      "rank1_date": "2026-12-30",
+      "rank2_date": "2026-12-31",
+      "end_date": "2026-12-31",
+      "winner_date": "2027-01-08",
+      "contract_start": "2027-01-19",
+      "move_in": "2031-03",
+      "min_price_man": 54835,
+      "max_price_man": 66267,
+      "price84_man": 56079,
+      "deposit20_man": 11216,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000569&pblancNo=2026000569",
+      "models": [
+        {
+          "type": "084.8100B",
+          "area": 84.81,
+          "supply_area": 119.93,
+          "households": 45,
+          "price_man": 54835,
+          "deposit20_man": 10967
+        },
+        {
+          "type": "084.9700C",
+          "area": 84.97,
+          "supply_area": 120.34,
+          "households": 42,
+          "price_man": 55571,
+          "deposit20_man": 11114
+        },
+        {
+          "type": "084.9800A",
+          "area": 84.98,
+          "supply_area": 120.84,
+          "households": 357,
+          "price_man": 56079,
+          "deposit20_man": 11216
+        },
+        {
+          "type": "096.8700B",
+          "area": 96.87,
+          "supply_area": 136.84,
+          "households": 84,
+          "price_man": 65992,
+          "deposit20_man": 13198
+        },
+        {
+          "type": "096.9000A",
+          "area": 96.9,
+          "supply_area": 137.41,
+          "households": 84,
+          "price_man": 66267,
+          "deposit20_man": 13253
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000648-2026000648",
+      "kind": "apt",
+      "name": "수원당수지구 B-3블록 공공분양주택",
+      "region": "경기",
+      "address": "경기도 수원시 권선구 금곡동, 당수동 일원 수원당수 공공주택지구 내 B-3블록",
+      "total_supply": 394,
+      "notice_date": "2026-12-18",
+      "special_date": null,
+      "rank1_date": "2026-12-28",
+      "rank2_date": "2026-12-30",
+      "end_date": "2026-12-30",
+      "winner_date": "2027-01-14",
+      "contract_start": "2027-04-06",
+      "move_in": "2029-07",
+      "min_price_man": 50801,
+      "max_price_man": 72515,
+      "price84_man": 72515,
+      "deposit20_man": 14503,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000648&pblancNo=2026000648",
+      "models": [
+        {
+          "type": "059.0000A",
+          "area": 59.0,
+          "supply_area": 82.7,
+          "households": 146,
+          "price_man": 50801,
+          "deposit20_man": 10160
+        },
+        {
+          "type": "074.0000A",
+          "area": 74.0,
+          "supply_area": 103.34,
+          "households": 150,
+          "price_man": 61976,
+          "deposit20_man": 12395
+        },
+        {
+          "type": "084.0000A",
+          "area": 84.0,
+          "supply_area": 116.88,
+          "households": 98,
+          "price_man": 72515,
+          "deposit20_man": 14503
+        }
+      ]
+    },
+    {
+      "id": "remndr-2026910325-2026910325",
+      "kind": "remndr",
+      "name": "더샵 트리센트(조합원 자격상실 세대분)",
+      "region": "부산",
+      "address": "부산광역시 남구 문현동 334번지 일원",
+      "total_supply": 2,
+      "notice_date": "2026-12-22",
+      "special_date": null,
+      "rank1_date": "2026-12-28",
+      "rank2_date": null,
+      "end_date": "2026-12-28",
+      "winner_date": "2026-12-31",
+      "contract_start": "2027-01-08",
+      "move_in": "2029-12",
+      "min_price_man": null,
+      "max_price_man": null,
+      "price84_man": null,
+      "deposit20_man": null,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTRemndrLttotPblancDetailView.do?houseManageNo=2026910325&pblancNo=2026910325",
+      "models": []
+    },
+    {
+      "id": "remndr-2026910330-2026910330",
+      "kind": "remndr",
+      "name": "호반써밋 초량",
+      "region": "부산",
+      "address": "부산광역시 동구 초량3동 659번지 일원",
+      "total_supply": 45,
+      "notice_date": "2026-12-21",
+      "special_date": null,
+      "rank1_date": "2026-12-28",
+      "rank2_date": null,
+      "end_date": "2026-12-28",
+      "winner_date": "2026-12-31",
+      "contract_start": "2027-01-06",
+      "move_in": "2029-08",
+      "min_price_man": null,
+      "max_price_man": null,
+      "price84_man": null,
+      "deposit20_man": null,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTRemndrLttotPblancDetailView.do?houseManageNo=2026910330&pblancNo=2026910330",
+      "models": []
+    },
+    {
+      "id": "remndr-2026910323-2026910323",
+      "kind": "remndr",
+      "name": "동탄신도시 금강펜테리움 6차 센트럴파크(A59BL)(4차)",
+      "region": "경기",
+      "address": "경기도 화성시 동탄구 동탄신리천로8길 46, 동탄신도시 금강펜테리움 6차 센트럴파크",
+      "total_supply": 7,
+      "notice_date": "2026-12-18",
+      "special_date": null,
+      "rank1_date": "2026-12-23",
+      "rank2_date": null,
+      "end_date": "2026-12-23",
+      "winner_date": "2026-12-29",
+      "contract_start": "2027-01-11",
+      "move_in": "2027-02",
+      "min_price_man": null,
+      "max_price_man": null,
+      "price84_man": null,
+      "deposit20_man": null,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTRemndrLttotPblancDetailView.do?houseManageNo=2026910323&pblancNo=2026910323",
+      "models": []
+    },
+    {
+      "id": "remndr-2026910324-2026910324",
+      "kind": "remndr",
+      "name": "두산위브더제니스 센트럴 사하",
+      "region": "부산",
+      "address": "부산광역시 사하구 장림로 199 (장림동 1154번지)",
+      "total_supply": 1,
+      "notice_date": "2026-12-17",
+      "special_date": null,
+      "rank1_date": "2026-12-22",
+      "rank2_date": null,
+      "end_date": "2026-12-22",
+      "winner_date": "2026-12-28",
+      "contract_start": "2027-01-05",
+      "move_in": "2027-01",
+      "min_price_man": null,
+      "max_price_man": null,
+      "price84_man": null,
+      "deposit20_man": null,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTRemndrLttotPblancDetailView.do?houseManageNo=2026910324&pblancNo=2026910324",
+      "models": []
+    },
+    {
+      "id": "apt-2026000634-2026000634",
+      "kind": "apt",
+      "name": "영등 해모로 에클라임",
+      "region": "전북",
+      "address": "전북특별자치도 익산시 영등동 530-1번지",
+      "total_supply": 393,
+      "notice_date": "2026-12-16",
+      "special_date": "2026-12-21",
+      "rank1_date": "2026-12-22",
+      "rank2_date": "2026-12-23",
+      "end_date": "2026-12-23",
+      "winner_date": "2026-12-30",
+      "contract_start": "2027-01-11",
+      "move_in": "2030-03",
+      "min_price_man": 25400,
+      "max_price_man": 51000,
+      "price84_man": 51000,
+      "deposit20_man": 10200,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000634&pblancNo=2026000634",
+      "models": [
+        {
+          "type": "045.9917",
+          "area": 45.9917,
+          "supply_area": 62.48,
+          "households": 39,
+          "price_man": 25400,
+          "deposit20_man": 5080
+        },
+        {
+          "type": "059.9620",
+          "area": 59.962,
+          "supply_area": 80.93,
+          "households": 81,
+          "price_man": 34500,
+          "deposit20_man": 6900
+        },
+        {
+          "type": "075.9907",
+          "area": 75.9907,
+          "supply_area": 102.15,
+          "households": 67,
+          "price_man": 44400,
+          "deposit20_man": 8880
+        },
+        {
+          "type": "084.9530A",
+          "area": 84.953,
+          "supply_area": 113.78,
+          "households": 163,
+          "price_man": 50700,
+          "deposit20_man": 10140
+        },
+        {
+          "type": "084.9935B",
+          "area": 84.9935,
+          "supply_area": 113.19,
+          "households": 43,
+          "price_man": 51000,
+          "deposit20_man": 10200
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000624-2026000624",
+      "kind": "apt",
+      "name": "e편한세상 센텀 리버루체",
+      "region": "부산",
+      "address": "부산광역시 해운대구 반여동 668-1번지 일원",
+      "total_supply": 259,
+      "notice_date": "2026-12-11",
+      "special_date": "2026-12-21",
+      "rank1_date": "2026-12-22",
+      "rank2_date": "2026-12-23",
+      "end_date": "2026-12-23",
+      "winner_date": "2026-12-30",
+      "contract_start": "2027-01-11",
+      "move_in": "2029-07",
+      "min_price_man": 49930,
+      "max_price_man": 89020,
+      "price84_man": 89020,
+      "deposit20_man": 17804,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000624&pblancNo=2026000624",
+      "models": [
+        {
+          "type": "047.9837",
+          "area": 47.9837,
+          "supply_area": 68.85,
+          "households": 46,
+          "price_man": 49930,
+          "deposit20_man": 9986
+        },
+        {
+          "type": "059.9716B",
+          "area": 59.9716,
+          "supply_area": 85.74,
+          "households": 84,
+          "price_man": 64610,
+          "deposit20_man": 12922
+        },
+        {
+          "type": "059.9899A",
+          "area": 59.9899,
+          "supply_area": 85.27,
+          "households": 36,
+          "price_man": 65570,
+          "deposit20_man": 13114
+        },
+        {
+          "type": "084.9732B",
+          "area": 84.9732,
+          "supply_area": 113.45,
+          "households": 32,
+          "price_man": 89020,
+          "deposit20_man": 17804
+        },
+        {
+          "type": "084.9761C",
+          "area": 84.9761,
+          "supply_area": 111.33,
+          "households": 42,
+          "price_man": 85610,
+          "deposit20_man": 17122
+        },
+        {
+          "type": "084.9804A",
+          "area": 84.9804,
+          "supply_area": 111.49,
+          "households": 19,
+          "price_man": 85830,
+          "deposit20_man": 17166
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000610-2026000610",
+      "kind": "apt",
+      "name": "남한산성입구역 한신더휴 아르크엘",
+      "region": "경기",
+      "address": "경기도 성남시 중원구 금광동 4071번지 일원",
+      "total_supply": 140,
+      "notice_date": "2026-12-11",
+      "special_date": "2026-12-21",
+      "rank1_date": "2026-12-22",
+      "rank2_date": "2026-12-24",
+      "end_date": "2026-12-24",
+      "winner_date": "2026-12-31",
+      "contract_start": "2027-01-12",
+      "move_in": "2030-05",
+      "min_price_man": 19540,
+      "max_price_man": 149330,
+      "price84_man": 140380,
+      "deposit20_man": 28076,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000610&pblancNo=2026000610",
+      "models": [
+        {
+          "type": "015.9900",
+          "area": 15.99,
+          "supply_area": 22.5,
+          "households": 1,
+          "price_man": 19540,
+          "deposit20_man": 3908
+        },
+        {
+          "type": "059.9900",
+          "area": 59.99,
+          "supply_area": 82.5,
+          "households": 21,
+          "price_man": 116310,
+          "deposit20_man": 23262
+        },
+        {
+          "type": "075.9900A",
+          "area": 75.99,
+          "supply_area": 102.7,
+          "households": 17,
+          "price_man": 129270,
+          "deposit20_man": 25854
+        },
+        {
+          "type": "075.9900B",
+          "area": 75.99,
+          "supply_area": 102.19,
+          "households": 40,
+          "price_man": 126700,
+          "deposit20_man": 25340
+        },
+        {
+          "type": "084.9900A",
+          "area": 84.99,
+          "supply_area": 114.5,
+          "households": 7,
+          "price_man": 138360,
+          "deposit20_man": 27672
+        },
+        {
+          "type": "084.9900B",
+          "area": 84.99,
+          "supply_area": 113.8,
+          "households": 38,
+          "price_man": 140380,
+          "deposit20_man": 28076
+        },
+        {
+          "type": "104.9900",
+          "area": 104.99,
+          "supply_area": 140.39,
+          "households": 16,
+          "price_man": 149330,
+          "deposit20_man": 29866
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000609-2026000609",
+      "kind": "apt",
+      "name": "대신 해모로 클래시움",
+      "region": "부산",
+      "address": "부산광역시 서구 서대신동3가 662번지 일원",
+      "total_supply": 258,
+      "notice_date": "2026-12-11",
+      "special_date": "2026-12-21",
+      "rank1_date": "2026-12-22",
+      "rank2_date": "2026-12-23",
+      "end_date": "2026-12-23",
+      "winner_date": "2026-12-30",
+      "contract_start": "2027-01-11",
+      "move_in": "2029-03",
+      "min_price_man": 58200,
+      "max_price_man": 77400,
+      "price84_man": 77400,
+      "deposit20_man": 15480,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000609&pblancNo=2026000609",
+      "models": [
+        {
+          "type": "059.8200",
+          "area": 59.82,
+          "supply_area": 84.15,
+          "households": 33,
+          "price_man": 58200,
+          "deposit20_man": 11640
+        },
+        {
+          "type": "073.8600",
+          "area": 73.86,
+          "supply_area": 99.12,
+          "households": 23,
+          "price_man": 66800,
+          "deposit20_man": 13360
+        },
+        {
+          "type": "084.9200B",
+          "area": 84.92,
+          "supply_area": 112.16,
+          "households": 43,
+          "price_man": 77400,
+          "deposit20_man": 15480
+        },
+        {
+          "type": "084.9400A",
+          "area": 84.94,
+          "supply_area": 110.96,
+          "households": 136,
+          "price_man": 76200,
+          "deposit20_man": 15240
+        },
+        {
+          "type": "084.9600C",
+          "area": 84.96,
+          "supply_area": 112.75,
+          "households": 23,
+          "price_man": 77400,
+          "deposit20_man": 15480
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000447-2026000447",
+      "kind": "apt",
+      "name": "더루나스535",
+      "region": "광주",
+      "address": "전남광주통합특별시 북구 용두동 296-1 번지 일원",
+      "total_supply": 173,
+      "notice_date": "2026-12-11",
+      "special_date": "2026-12-21",
+      "rank1_date": "2026-12-22",
+      "rank2_date": "2026-12-23",
+      "end_date": "2026-12-23",
+      "winner_date": "2026-12-30",
+      "contract_start": "2027-01-11",
+      "move_in": "2029-12",
+      "min_price_man": 52080,
+      "max_price_man": 72310,
+      "price84_man": 72310,
+      "deposit20_man": 14462,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000447&pblancNo=2026000447",
+      "models": [
+        {
+          "type": "059.7790",
+          "area": 59.779,
+          "supply_area": 84.38,
+          "households": 14,
+          "price_man": 52080,
+          "deposit20_man": 10416
+        },
+        {
+          "type": "074.9536",
+          "area": 74.9536,
+          "supply_area": 103.78,
+          "households": 76,
+          "price_man": 64570,
+          "deposit20_man": 12914
+        },
+        {
+          "type": "084.5556B",
+          "area": 84.5556,
+          "supply_area": 116.56,
+          "households": 12,
+          "price_man": 72030,
+          "deposit20_man": 14406
+        },
+        {
+          "type": "084.6824A",
+          "area": 84.6824,
+          "supply_area": 116.46,
+          "households": 71,
+          "price_man": 72310,
+          "deposit20_man": 14462
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000635-2026000635",
+      "kind": "apt",
+      "name": "시흥 은계 에피트(조합원 취소분)(2회차)",
+      "region": "경기",
+      "address": "경기도 시흥시 은행동 289-31번지 일원",
+      "total_supply": 3,
+      "notice_date": "2026-12-11",
+      "special_date": null,
+      "rank1_date": "2026-12-21",
+      "rank2_date": "2026-12-22",
+      "end_date": "2026-12-22",
+      "winner_date": "2026-12-29",
+      "contract_start": "2027-01-09",
+      "move_in": "2027-01",
+      "min_price_man": 30977,
+      "max_price_man": 44600,
+      "price84_man": null,
+      "deposit20_man": 8920,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000635&pblancNo=2026000635",
+      "models": [
+        {
+          "type": "039.1570",
+          "area": 39.157,
+          "supply_area": 54.9,
+          "households": 1,
+          "price_man": 30977,
+          "deposit20_man": 6195
+        },
+        {
+          "type": "048.8190",
+          "area": 48.819,
+          "supply_area": 68.71,
+          "households": 1,
+          "price_man": 36500,
+          "deposit20_man": 7300
+        },
+        {
+          "type": "059.0050B",
+          "area": 59.005,
+          "supply_area": 83.55,
+          "households": 1,
+          "price_man": 44600,
+          "deposit20_man": 8920
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000606-2026000606",
+      "kind": "apt",
+      "name": "양정엘리온",
+      "region": "부산",
+      "address": "부산광역시 부산진구 양정동 320-1번지 일원(양정1가로구역가로주택정비사업)",
+      "total_supply": 70,
+      "notice_date": "2026-12-11",
+      "special_date": "2026-12-21",
+      "rank1_date": "2026-12-22",
+      "rank2_date": "2026-12-23",
+      "end_date": "2026-12-23",
+      "winner_date": "2026-12-31",
+      "contract_start": "2027-01-11",
+      "move_in": "2027-03",
+      "min_price_man": 50145,
+      "max_price_man": 50145,
+      "price84_man": null,
+      "deposit20_man": 10029,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000606&pblancNo=2026000606",
+      "models": [
+        {
+          "type": "059.8218B",
+          "area": 59.8218,
+          "supply_area": 79.05,
+          "households": 52,
+          "price_man": 50145,
+          "deposit20_man": 10029
+        },
+        {
+          "type": "059.9958A",
+          "area": 59.9958,
+          "supply_area": 79.56,
+          "households": 18,
+          "price_man": 50145,
+          "deposit20_man": 10029
+        }
+      ]
+    },
+    {
+      "id": "remndr-2026910317-2026910317",
+      "kind": "remndr",
+      "name": "형곡 센트럴 아테라",
+      "region": "경북",
+      "address": "경상북도 구미시 형곡동 141-11번지 외 3필지",
+      "total_supply": 72,
+      "notice_date": "2026-12-11",
+      "special_date": null,
+      "rank1_date": "2026-12-16",
+      "rank2_date": null,
+      "end_date": "2026-12-16",
+      "winner_date": "2026-12-21",
+      "contract_start": "2026-12-29",
+      "move_in": "2028-12",
+      "min_price_man": null,
+      "max_price_man": null,
+      "price84_man": null,
+      "deposit20_man": null,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTRemndrLttotPblancDetailView.do?houseManageNo=2026910317&pblancNo=2026910317",
+      "models": []
+    },
+    {
+      "id": "apt-2026000629-2026000629",
+      "kind": "apt",
+      "name": "힐스테이트 울산역리버포레",
+      "region": "울산",
+      "address": "울산광역시 울주군 삼남읍 신화리 1625번지 일원",
+      "total_supply": 436,
+      "notice_date": "2026-12-11",
+      "special_date": "2026-12-21",
+      "rank1_date": "2026-12-22",
+      "rank2_date": "2026-12-23",
+      "end_date": "2026-12-23",
+      "winner_date": "2026-12-30",
+      "contract_start": "2027-01-11",
+      "move_in": "2030-04",
+      "min_price_man": 70600,
+      "max_price_man": 71400,
+      "price84_man": 71400,
+      "deposit20_man": 14280,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000629&pblancNo=2026000629",
+      "models": [
+        {
+          "type": "084.2762D",
+          "area": 84.2762,
+          "supply_area": 116.63,
+          "households": 66,
+          "price_man": 70600,
+          "deposit20_man": 14120
+        },
+        {
+          "type": "084.3514A",
+          "area": 84.3514,
+          "supply_area": 113.88,
+          "households": 148,
+          "price_man": 71400,
+          "deposit20_man": 14280
+        },
+        {
+          "type": "084.4135B",
+          "area": 84.4135,
+          "supply_area": 113.84,
+          "households": 74,
+          "price_man": 70600,
+          "deposit20_man": 14120
+        },
+        {
+          "type": "084.5560C",
+          "area": 84.556,
+          "supply_area": 114.2,
+          "households": 148,
+          "price_man": 70900,
+          "deposit20_man": 14180
+        }
+      ]
+    },
+    {
+      "id": "remndr-2026910319-2026910319",
+      "kind": "remndr",
+      "name": "남춘천 센트레빌",
+      "region": "강원",
+      "address": "강원특별자치도 춘천시 효자동 681-12 일원",
+      "total_supply": 119,
+      "notice_date": "2026-12-10",
+      "special_date": null,
+      "rank1_date": "2026-12-15",
+      "rank2_date": null,
+      "end_date": "2026-12-15",
+      "winner_date": "2026-12-18",
+      "contract_start": "2026-12-24",
+      "move_in": "2030-10",
+      "min_price_man": null,
+      "max_price_man": null,
+      "price84_man": null,
+      "deposit20_man": null,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTRemndrLttotPblancDetailView.do?houseManageNo=2026910319&pblancNo=2026910319",
+      "models": []
+    },
+    {
+      "id": "remndr-2026910316-2026910316",
+      "kind": "remndr",
+      "name": "연산 센텀 월드메르디앙",
+      "region": "부산",
+      "address": "부산광역시 연제구 연산동 418-8(외1필지)",
+      "total_supply": 10,
+      "notice_date": "2026-12-10",
+      "special_date": null,
+      "rank1_date": "2026-12-15",
+      "rank2_date": null,
+      "end_date": "2026-12-15",
+      "winner_date": "2026-12-18",
+      "contract_start": "2026-12-22",
+      "move_in": "2029-04",
+      "min_price_man": null,
+      "max_price_man": null,
+      "price84_man": null,
+      "deposit20_man": null,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTRemndrLttotPblancDetailView.do?houseManageNo=2026910316&pblancNo=2026910316",
+      "models": []
+    },
+    {
+      "id": "remndr-2026910314-2026910314",
+      "kind": "remndr",
+      "name": "천왕역 모아엘가 트레뷰(12차)",
+      "region": "서울",
+      "address": "서울특별시 구로구 오리로 1165",
+      "total_supply": 18,
+      "notice_date": "2026-12-10",
+      "special_date": null,
+      "rank1_date": "2026-12-15",
+      "rank2_date": null,
+      "end_date": "2026-12-15",
+      "winner_date": "2026-12-18",
+      "contract_start": "2026-12-21",
+      "move_in": "2027-03",
+      "min_price_man": null,
+      "max_price_man": null,
+      "price84_man": null,
+      "deposit20_man": null,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTRemndrLttotPblancDetailView.do?houseManageNo=2026910314&pblancNo=2026910314",
+      "models": []
+    },
+    {
+      "id": "remndr-2026910315-2026910315",
+      "kind": "remndr",
+      "name": "중앙하이츠 구성 플랫폼시티",
+      "region": "경기",
+      "address": "경기도 용인시 기흥구 마북동 298-1번지 일원",
+      "total_supply": 21,
+      "notice_date": "2026-12-09",
+      "special_date": null,
+      "rank1_date": "2026-12-14",
+      "rank2_date": null,
+      "end_date": "2026-12-14",
+      "winner_date": "2026-12-17",
+      "contract_start": "2026-12-22",
+      "move_in": "2028-06",
+      "min_price_man": null,
+      "max_price_man": null,
+      "price84_man": null,
+      "deposit20_man": null,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTRemndrLttotPblancDetailView.do?houseManageNo=2026910315&pblancNo=2026910315",
+      "models": []
+    },
+    {
+      "id": "remndr-2026910321-2026910321",
+      "kind": "remndr",
+      "name": "청라 아크원 푸르지오",
+      "region": "인천",
+      "address": "인천광역시 서해구 청라동 86-1번지 (청라국제업무단지 M5BL)",
+      "total_supply": 324,
+      "notice_date": "2026-12-08",
+      "special_date": null,
+      "rank1_date": "2026-12-14",
+      "rank2_date": null,
+      "end_date": "2026-12-14",
+      "winner_date": "2026-12-17",
+      "contract_start": "2026-12-23",
+      "move_in": "2031-08",
+      "min_price_man": null,
+      "max_price_man": null,
+      "price84_man": null,
+      "deposit20_man": null,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTRemndrLttotPblancDetailView.do?houseManageNo=2026910321&pblancNo=2026910321",
+      "models": []
+    },
+    {
+      "id": "remndr-2026910320-2026910320",
+      "kind": "remndr",
+      "name": "평택 고덕 우미 린 더 프리미어",
+      "region": "경기",
+      "address": "경기도 평택시 고덕 국제화계획지구 내 Abc-33블록",
+      "total_supply": 5,
+      "notice_date": "2026-12-08",
+      "special_date": null,
+      "rank1_date": "2026-12-14",
+      "rank2_date": null,
+      "end_date": "2026-12-14",
+      "winner_date": "2026-12-17",
+      "contract_start": "2026-12-22",
+      "move_in": "2029-05",
+      "min_price_man": null,
+      "max_price_man": null,
+      "price84_man": null,
+      "deposit20_man": null,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTRemndrLttotPblancDetailView.do?houseManageNo=2026910320&pblancNo=2026910320",
+      "models": []
+    },
+    {
+      "id": "remndr-2026910310-2026910310",
+      "kind": "remndr",
+      "name": "계양신도시 카이브 유보라(AC3BL)",
+      "region": "인천",
+      "address": "인천광역시 계양구 동양동 458-3번지 일원 (인천계양 테크노밸리 공공주택지구 AC3블록)",
+      "total_supply": 190,
+      "notice_date": "2026-12-04",
+      "special_date": null,
+      "rank1_date": "2026-12-09",
+      "rank2_date": null,
+      "end_date": "2026-12-09",
+      "winner_date": "2026-12-14",
+      "contract_start": "2026-12-17",
+      "move_in": "2029-08",
+      "min_price_man": null,
+      "max_price_man": null,
+      "price84_man": null,
+      "deposit20_man": null,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTRemndrLttotPblancDetailView.do?houseManageNo=2026910310&pblancNo=2026910310",
+      "models": []
+    },
+    {
+      "id": "remndr-2026910309-2026910309",
+      "kind": "remndr",
+      "name": "계양신도시 카이브 유보라(AC4BL)",
+      "region": "인천",
+      "address": "인천광역시 계양구 동양동 420-3번지 일원 (인천계양 테크노밸리 공공주택지구 AC4블록)",
+      "total_supply": 176,
+      "notice_date": "2026-12-04",
+      "special_date": null,
+      "rank1_date": "2026-12-09",
+      "rank2_date": null,
+      "end_date": "2026-12-09",
+      "winner_date": "2026-12-14",
+      "contract_start": "2026-12-17",
+      "move_in": "2029-08",
+      "min_price_man": null,
+      "max_price_man": null,
+      "price84_man": null,
+      "deposit20_man": null,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTRemndrLttotPblancDetailView.do?houseManageNo=2026910309&pblancNo=2026910309",
+      "models": []
+    },
+    {
+      "id": "apt-2026000595-2026000595",
+      "kind": "apt",
+      "name": "용인반도체클러스터 라온프라이빗 파크원",
+      "region": "경기",
+      "address": "경기도 용인시 처인구 원삼면 용인반도체클러스터 일반산업단지 D2BL",
+      "total_supply": 564,
+      "notice_date": "2026-12-04",
+      "special_date": "2026-12-14",
+      "rank1_date": "2026-12-16",
+      "rank2_date": "2026-12-17",
+      "end_date": "2026-12-17",
+      "winner_date": "2026-12-23",
+      "contract_start": "2027-01-04",
+      "move_in": "2029-08",
+      "min_price_man": 43000,
+      "max_price_man": 56130,
+      "price84_man": 56130,
+      "deposit20_man": 11226,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000595&pblancNo=2026000595",
+      "models": [
+        {
+          "type": "059.9800A",
+          "area": 59.98,
+          "supply_area": 80.58,
+          "households": 210,
+          "price_man": 43950,
+          "deposit20_man": 8790
+        },
+        {
+          "type": "059.9800B",
+          "area": 59.98,
+          "supply_area": 80.77,
+          "households": 136,
+          "price_man": 43000,
+          "deposit20_man": 8600
+        },
+        {
+          "type": "084.9800",
+          "area": 84.98,
+          "supply_area": 112.66,
+          "households": 218,
+          "price_man": 56130,
+          "deposit20_man": 11226
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000547-2026000547",
+      "kind": "apt",
+      "name": "서초 롯데캐슬 아트팰리스",
+      "region": "서울",
+      "address": "서울특별시 서초구 서초동 1448번지",
+      "total_supply": 146,
+      "notice_date": "2026-12-03",
+      "special_date": "2026-12-14",
+      "rank1_date": "2026-12-15",
+      "rank2_date": "2026-12-17",
+      "end_date": "2026-12-17",
+      "winner_date": "2026-12-23",
+      "contract_start": "2027-01-04",
+      "move_in": "2027-02",
+      "min_price_man": 88350,
+      "max_price_man": 117340,
+      "price84_man": null,
+      "deposit20_man": 23468,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000547&pblancNo=2026000547",
+      "models": [
+        {
+          "type": "035.3230",
+          "area": 35.323,
+          "supply_area": 61.15,
+          "households": 24,
+          "price_man": 88350,
+          "deposit20_man": 17670
+        },
+        {
+          "type": "037.6645C",
+          "area": 37.6645,
+          "supply_area": 65.07,
+          "households": 22,
+          "price_man": 100480,
+          "deposit20_man": 20096
+        },
+        {
+          "type": "037.8344B",
+          "area": 37.8344,
+          "supply_area": 65.71,
+          "households": 31,
+          "price_man": 101970,
+          "deposit20_man": 20394
+        },
+        {
+          "type": "037.9190A",
+          "area": 37.919,
+          "supply_area": 66.26,
+          "households": 24,
+          "price_man": 101820,
+          "deposit20_man": 20364
+        },
+        {
+          "type": "039.9628B",
+          "area": 39.9628,
+          "supply_area": 68.42,
+          "households": 31,
+          "price_man": 109260,
+          "deposit20_man": 21852
+        },
+        {
+          "type": "046.7159",
+          "area": 46.7159,
+          "supply_area": 80.21,
+          "households": 14,
+          "price_man": 117340,
+          "deposit20_man": 23468
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000619-2026000619",
+      "kind": "apt",
+      "name": "용인 양지 서희스타힐스 하이뷰(조합원취소분)(2회차)",
+      "region": "경기",
+      "address": "경기도 용인시 처인구 양지읍 양지리 산105-8번지 일원",
+      "total_supply": 5,
+      "notice_date": "2026-12-03",
+      "special_date": null,
+      "rank1_date": "2026-12-14",
+      "rank2_date": "2026-12-15",
+      "end_date": "2026-12-15",
+      "winner_date": "2026-12-21",
+      "contract_start": "2027-01-04",
+      "move_in": "2030-09",
+      "min_price_man": 41900,
+      "max_price_man": 56200,
+      "price84_man": 56200,
+      "deposit20_man": 11240,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000619&pblancNo=2026000619",
+      "models": [
+        {
+          "type": "059.9671A",
+          "area": 59.9671,
+          "supply_area": 82.46,
+          "households": 2,
+          "price_man": 43100,
+          "deposit20_man": 8620
+        },
+        {
+          "type": "059.9960B",
+          "area": 59.996,
+          "supply_area": 83.08,
+          "households": 1,
+          "price_man": 41900,
+          "deposit20_man": 8380
+        },
+        {
+          "type": "069.9865A",
+          "area": 69.9865,
+          "supply_area": 95.63,
+          "households": 1,
+          "price_man": 47000,
+          "deposit20_man": 9400
+        },
+        {
+          "type": "084.9999A",
+          "area": 84.9999,
+          "supply_area": 115.79,
+          "households": 1,
+          "price_man": 56200,
+          "deposit20_man": 11240
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000618-2026000618",
+      "kind": "apt",
+      "name": "의왕역 한신더휴(조합원 취소분)",
+      "region": "경기",
+      "address": "경기도 의왕시 삼동 244-1번지 일원",
+      "total_supply": 16,
+      "notice_date": "2026-12-02",
+      "special_date": "2026-12-14",
+      "rank1_date": "2026-12-15",
+      "rank2_date": "2026-12-17",
+      "end_date": "2026-12-17",
+      "winner_date": "2026-12-23",
+      "contract_start": "2027-01-04",
+      "move_in": "2029-06",
+      "min_price_man": 55700,
+      "max_price_man": 96200,
+      "price84_man": 96200,
+      "deposit20_man": 19240,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000618&pblancNo=2026000618",
+      "models": [
+        {
+          "type": "049.9881",
+          "area": 49.9881,
+          "supply_area": 70.28,
+          "households": 3,
+          "price_man": 55700,
+          "deposit20_man": 11140
+        },
+        {
+          "type": "059.9942A",
+          "area": 59.9942,
+          "supply_area": 84.09,
+          "households": 4,
+          "price_man": 73500,
+          "deposit20_man": 14700
+        },
+        {
+          "type": "074.9930",
+          "area": 74.993,
+          "supply_area": 104.25,
+          "households": 3,
+          "price_man": 86200,
+          "deposit20_man": 17240
+        },
+        {
+          "type": "084.9956A",
+          "area": 84.9956,
+          "supply_area": 118.16,
+          "households": 6,
+          "price_man": 96200,
+          "deposit20_man": 19240
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000592-2026000592",
+      "kind": "apt",
+      "name": "경북도청 푸르지오 퍼스티온",
+      "region": "경북",
+      "address": "경상북도 예천군 호명읍 경북도청신도시 2단계 B-10BL",
+      "total_supply": 1165,
+      "notice_date": "2026-11-27",
+      "special_date": "2026-12-07",
+      "rank1_date": "2026-12-08",
+      "rank2_date": "2026-12-09",
+      "end_date": "2026-12-09",
+      "winner_date": "2026-12-15",
+      "contract_start": "2026-12-28",
+      "move_in": "2029-08",
+      "min_price_man": 43610,
+      "max_price_man": 44960,
+      "price84_man": 44960,
+      "deposit20_man": 8992,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000592&pblancNo=2026000592",
+      "models": [
+        {
+          "type": "084.7139C",
+          "area": 84.7139,
+          "supply_area": 111.2,
+          "households": 146,
+          "price_man": 44960,
+          "deposit20_man": 8992
+        },
+        {
+          "type": "084.8903A",
+          "area": 84.8903,
+          "supply_area": 111.19,
+          "households": 500,
+          "price_man": 44610,
+          "deposit20_man": 8922
+        },
+        {
+          "type": "084.9376B",
+          "area": 84.9376,
+          "supply_area": 111.08,
+          "households": 290,
+          "price_man": 44120,
+          "deposit20_man": 8824
+        },
+        {
+          "type": "084.9858D",
+          "area": 84.9858,
+          "supply_area": 112.04,
+          "households": 229,
+          "price_man": 43610,
+          "deposit20_man": 8722
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000573-2026000573",
+      "kind": "apt",
+      "name": "세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지)",
+      "region": "세종",
+      "address": "세종특별자치시 합강동 40번지 일원(행정중심복합도시 5-1생활권 L11BL)",
+      "total_supply": 507,
+      "notice_date": "2026-11-27",
+      "special_date": "2026-12-07",
+      "rank1_date": "2026-12-08",
+      "rank2_date": "2026-12-09",
+      "end_date": "2026-12-09",
+      "winner_date": "2026-12-16",
+      "contract_start": "2026-12-28",
+      "move_in": "2029-11",
+      "min_price_man": 63830,
+      "max_price_man": 65790,
+      "price84_man": 65790,
+      "deposit20_man": 13158,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000573&pblancNo=2026000573",
+      "models": [
+        {
+          "type": "084.0000B",
+          "area": 84.0,
+          "supply_area": 112.36,
+          "households": 113,
+          "price_man": 65780,
+          "deposit20_man": 13156
+        },
+        {
+          "type": "084.9442A",
+          "area": 84.9442,
+          "supply_area": 110.12,
+          "households": 315,
+          "price_man": 65790,
+          "deposit20_man": 13158
+        },
+        {
+          "type": "084.9652C",
+          "area": 84.9652,
+          "supply_area": 110.75,
+          "households": 79,
+          "price_man": 63830,
+          "deposit20_man": 12766
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000570-2026000570",
+      "kind": "apt",
+      "name": "세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L6블록, 꽃나루마을 16단지)",
+      "region": "세종",
+      "address": "세종특별자치시 합강동 171-3번지 일원 (행정중심복합도시 5-1생활권 L6BL)",
+      "total_supply": 818,
+      "notice_date": "2026-11-27",
+      "special_date": "2026-12-07",
+      "rank1_date": "2026-12-08",
+      "rank2_date": "2026-12-09",
+      "end_date": "2026-12-09",
+      "winner_date": "2026-12-15",
+      "contract_start": "2026-12-27",
+      "move_in": "2030-01",
+      "min_price_man": 65470,
+      "max_price_man": 68060,
+      "price84_man": 68060,
+      "deposit20_man": 13612,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000570&pblancNo=2026000570",
+      "models": [
+        {
+          "type": "084.0000A",
+          "area": 84.0,
+          "supply_area": 112.22,
+          "households": 392,
+          "price_man": 68060,
+          "deposit20_man": 13612
+        },
+        {
+          "type": "084.0000D",
+          "area": 84.0,
+          "supply_area": 115.47,
+          "households": 90,
+          "price_man": 67480,
+          "deposit20_man": 13496
+        },
+        {
+          "type": "084.9582B",
+          "area": 84.9582,
+          "supply_area": 114.49,
+          "households": 185,
+          "price_man": 66810,
+          "deposit20_man": 13362
+        },
+        {
+          "type": "084.9652C",
+          "area": 84.9652,
+          "supply_area": 112.94,
+          "households": 151,
+          "price_man": 65470,
+          "deposit20_man": 13094
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000571-2026000571",
+      "kind": "apt",
+      "name": "세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L7블록, 꽃나루마을 24단지)",
+      "region": "세종",
+      "address": "세종특별자치시 합강동 산74-1번지 일원(행정중심복합도시 5-1생활권 L7BL)",
+      "total_supply": 648,
+      "notice_date": "2026-11-27",
+      "special_date": "2026-12-07",
+      "rank1_date": "2026-12-08",
+      "rank2_date": "2026-12-09",
+      "end_date": "2026-12-09",
+      "winner_date": "2026-12-15",
+      "contract_start": "2026-12-27",
+      "move_in": "2029-10",
+      "min_price_man": 65660,
+      "max_price_man": 65670,
+      "price84_man": 65670,
+      "deposit20_man": 13134,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000571&pblancNo=2026000571",
+      "models": [
+        {
+          "type": "084.0000A",
+          "area": 84.0,
+          "supply_area": 109.77,
+          "households": 390,
+          "price_man": 65670,
+          "deposit20_man": 13134
+        },
+        {
+          "type": "084.0000B",
+          "area": 84.0,
+          "supply_area": 111.83,
+          "households": 187,
+          "price_man": 65660,
+          "deposit20_man": 13132
+        },
+        {
+          "type": "084.0000C",
+          "area": 84.0,
+          "supply_area": 110.42,
+          "households": 29,
+          "price_man": 65660,
+          "deposit20_man": 13132
+        },
+        {
+          "type": "084.0000D",
+          "area": 84.0,
+          "supply_area": 112.95,
+          "households": 42,
+          "price_man": 65660,
+          "deposit20_man": 13132
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000572-2026000572",
+      "kind": "apt",
+      "name": "세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L8블록, 꽃나루마을 26단지)",
+      "region": "세종",
+      "address": "세종특별자치시 합강동 산74-1번지 일원(행정중심복합도시 5-1생활권 L8BL)",
+      "total_supply": 218,
+      "notice_date": "2026-11-27",
+      "special_date": "2026-12-07",
+      "rank1_date": "2026-12-08",
+      "rank2_date": "2026-12-09",
+      "end_date": "2026-12-09",
+      "winner_date": "2026-12-17",
+      "contract_start": "2026-12-29",
+      "move_in": "2029-05",
+      "min_price_man": 64400,
+      "max_price_man": 66380,
+      "price84_man": 66380,
+      "deposit20_man": 13276,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000572&pblancNo=2026000572",
+      "models": [
+        {
+          "type": "084.0000A",
+          "area": 84.0,
+          "supply_area": 110.84,
+          "households": 129,
+          "price_man": 66380,
+          "deposit20_man": 13276
+        },
+        {
+          "type": "084.9582B",
+          "area": 84.9582,
+          "supply_area": 113.07,
+          "households": 32,
+          "price_man": 65720,
+          "deposit20_man": 13144
+        },
+        {
+          "type": "084.9652C",
+          "area": 84.9652,
+          "supply_area": 111.46,
+          "households": 57,
+          "price_man": 64400,
+          "deposit20_man": 12880
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000574-2026000574",
+      "kind": "apt",
+      "name": "송도 대광로제비앙 모아엘가",
+      "region": "인천",
+      "address": "인천광역시 연수구 송도동 544 (송도국제도시 11공구 RC2BL)",
+      "total_supply": 592,
+      "notice_date": "2026-11-27",
+      "special_date": "2026-12-07",
+      "rank1_date": "2026-12-08",
+      "rank2_date": "2026-12-09",
+      "end_date": "2026-12-09",
+      "winner_date": "2026-12-15",
+      "contract_start": "2026-12-28",
+      "move_in": "2030-01",
+      "min_price_man": 88200,
+      "max_price_man": 88800,
+      "price84_man": 88800,
+      "deposit20_man": 17760,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000574&pblancNo=2026000574",
+      "models": [
+        {
+          "type": "084.8040E",
+          "area": 84.804,
+          "supply_area": 111.3,
+          "households": 96,
+          "price_man": 88800,
+          "deposit20_man": 17760
+        },
+        {
+          "type": "084.8052C",
+          "area": 84.8052,
+          "supply_area": 111.1,
+          "households": 96,
+          "price_man": 88200,
+          "deposit20_man": 17640
+        },
+        {
+          "type": "084.8150B",
+          "area": 84.815,
+          "supply_area": 111.5,
+          "households": 48,
+          "price_man": 88800,
+          "deposit20_man": 17760
+        },
+        {
+          "type": "084.8890A",
+          "area": 84.889,
+          "supply_area": 110.24,
+          "households": 160,
+          "price_man": 88800,
+          "deposit20_man": 17760
+        },
+        {
+          "type": "084.8959D",
+          "area": 84.8959,
+          "supply_area": 110.11,
+          "households": 192,
+          "price_man": 88800,
+          "deposit20_man": 17760
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000612-2026000612",
+      "kind": "apt",
+      "name": "용인반도체클러스터 동일하이빌 파크밸리 2단지(D1-2블록)",
+      "region": "경기",
+      "address": "경기도 용인시 처인구 원삼면 용인 반도체 클러스터 일반산업단지 D1-2BL",
+      "total_supply": 661,
+      "notice_date": "2026-11-27",
+      "special_date": "2026-12-07",
+      "rank1_date": "2026-12-09",
+      "rank2_date": "2026-12-10",
+      "end_date": "2026-12-10",
+      "winner_date": "2026-12-16",
+      "contract_start": "2026-12-28",
+      "move_in": "2029-05",
+      "min_price_man": 43200,
+      "max_price_man": 56800,
+      "price84_man": 56800,
+      "deposit20_man": 11360,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000612&pblancNo=2026000612",
+      "models": [
+        {
+          "type": "059.8977B",
+          "area": 59.8977,
+          "supply_area": 80.45,
+          "households": 119,
+          "price_man": 43200,
+          "deposit20_man": 8640
+        },
+        {
+          "type": "059.9390A",
+          "area": 59.939,
+          "supply_area": 80.82,
+          "households": 250,
+          "price_man": 44300,
+          "deposit20_man": 8860
+        },
+        {
+          "type": "071.8211B",
+          "area": 71.8211,
+          "supply_area": 95.66,
+          "households": 116,
+          "price_man": 49500,
+          "deposit20_man": 9900
+        },
+        {
+          "type": "084.7577A",
+          "area": 84.7577,
+          "supply_area": 112.64,
+          "households": 176,
+          "price_man": 56800,
+          "deposit20_man": 11360
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000588-2026000588",
+      "kind": "apt",
+      "name": "일광 THE S",
+      "region": "부산",
+      "address": "부산광역시 기장군 일광읍 이천리 345-1번지 일원",
+      "total_supply": 1968,
+      "notice_date": "2026-11-27",
+      "special_date": "2026-12-07",
+      "rank1_date": "2026-12-08",
+      "rank2_date": "2026-12-09",
+      "end_date": "2026-12-09",
+      "winner_date": "2026-12-15",
+      "contract_start": "2026-12-28",
+      "move_in": "2029-07",
+      "min_price_man": 97000,
+      "max_price_man": 410000,
+      "price84_man": 97000,
+      "deposit20_man": 19400,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000588&pblancNo=2026000588",
+      "models": [
+        {
+          "type": "084.3558",
+          "area": 84.3558,
+          "supply_area": 117.4,
+          "households": 656,
+          "price_man": 97000,
+          "deposit20_man": 19400
+        },
+        {
+          "type": "103.2343",
+          "area": 103.2343,
+          "supply_area": 143.17,
+          "households": 640,
+          "price_man": 129500,
+          "deposit20_man": 25900
+        },
+        {
+          "type": "111.8587",
+          "area": 111.8587,
+          "supply_area": 154.95,
+          "households": 640,
+          "price_man": 146800,
+          "deposit20_man": 29360
+        },
+        {
+          "type": "189.9735",
+          "area": 189.9735,
+          "supply_area": 262.5,
+          "households": 16,
+          "price_man": 320000,
+          "deposit20_man": 64000
+        },
+        {
+          "type": "217.2962",
+          "area": 217.2962,
+          "supply_area": 303.45,
+          "households": 16,
+          "price_man": 410000,
+          "deposit20_man": 82000
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000589-2026000589",
+      "kind": "apt",
+      "name": "트리븐 가흥",
+      "region": "경북",
+      "address": "경상북도 영주시 가흥동 1059-10 일원",
+      "total_supply": 765,
+      "notice_date": "2026-11-27",
+      "special_date": "2026-12-02",
+      "rank1_date": "2026-12-03",
+      "rank2_date": "2026-12-04",
+      "end_date": "2026-12-04",
+      "winner_date": "2026-12-10",
+      "contract_start": "2026-12-21",
+      "move_in": "2030-02",
+      "min_price_man": 49900,
+      "max_price_man": 76100,
+      "price84_man": 55700,
+      "deposit20_man": 11140,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000589&pblancNo=2026000589",
+      "models": [
+        {
+          "type": "084.8065B",
+          "area": 84.8065,
+          "supply_area": 108.32,
+          "households": 113,
+          "price_man": 49900,
+          "deposit20_man": 9980
+        },
+        {
+          "type": "084.8894D",
+          "area": 84.8894,
+          "supply_area": 109.89,
+          "households": 23,
+          "price_man": 55700,
+          "deposit20_man": 11140
+        },
+        {
+          "type": "084.8909C",
+          "area": 84.8909,
+          "supply_area": 109.34,
+          "households": 271,
+          "price_man": 55600,
+          "deposit20_man": 11120
+        },
+        {
+          "type": "084.9772A",
+          "area": 84.9772,
+          "supply_area": 109.15,
+          "households": 301,
+          "price_man": 52700,
+          "deposit20_man": 10540
+        },
+        {
+          "type": "113.9804",
+          "area": 113.9804,
+          "supply_area": 144.46,
+          "households": 57,
+          "price_man": 76100,
+          "deposit20_man": 15220
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000611-2026000611",
+      "kind": "apt",
+      "name": "병점복합타운 주복1블록 공공분양",
+      "region": "경기",
+      "address": "경기도 화성시 병점구 병점동, 진안동 일원 병점복합타운 내 주복1블록",
+      "total_supply": 726,
+      "notice_date": "2026-11-26",
+      "special_date": null,
+      "rank1_date": "2026-12-07",
+      "rank2_date": "2026-12-09",
+      "end_date": "2026-12-10",
+      "winner_date": "2026-12-23",
+      "contract_start": "2027-03-09",
+      "move_in": "2030-06",
+      "min_price_man": 50089,
+      "max_price_man": 69218,
+      "price84_man": 69218,
+      "deposit20_man": 13844,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000611&pblancNo=2026000611",
+      "models": [
+        {
+          "type": "061.9800A",
+          "area": 61.98,
+          "supply_area": 85.88,
+          "households": 36,
+          "price_man": 50089,
+          "deposit20_man": 10018
+        },
+        {
+          "type": "063.8300A",
+          "area": 63.83,
+          "supply_area": 88.45,
+          "households": 54,
+          "price_man": 51584,
+          "deposit20_man": 10317
+        },
+        {
+          "type": "065.9900A",
+          "area": 65.99,
+          "supply_area": 91.44,
+          "households": 78,
+          "price_man": 53858,
+          "deposit20_man": 10772
+        },
+        {
+          "type": "066.9700A",
+          "area": 66.97,
+          "supply_area": 92.8,
+          "households": 38,
+          "price_man": 54657,
+          "deposit20_man": 10931
+        },
+        {
+          "type": "072.9800A",
+          "area": 72.98,
+          "supply_area": 101.12,
+          "households": 120,
+          "price_man": 59562,
+          "deposit20_man": 11912
+        },
+        {
+          "type": "072.9800B",
+          "area": 72.98,
+          "supply_area": 101.12,
+          "households": 120,
+          "price_man": 59562,
+          "deposit20_man": 11912
+        },
+        {
+          "type": "073.9900A",
+          "area": 73.99,
+          "supply_area": 102.52,
+          "households": 119,
+          "price_man": 60388,
+          "deposit20_man": 12078
+        },
+        {
+          "type": "084.8100A",
+          "area": 84.81,
+          "supply_area": 117.52,
+          "households": 42,
+          "price_man": 69218,
+          "deposit20_man": 13844
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000568-2026000568",
+      "kind": "apt",
+      "name": "사천선인지구 S4블록(한림풀에버)",
+      "region": "경남",
+      "address": "경상남도 사천시 사천선인 공공주택지구 S-4BL",
+      "total_supply": 562,
+      "notice_date": "2026-11-26",
+      "special_date": "2026-12-07",
+      "rank1_date": "2026-12-08",
+      "rank2_date": "2026-12-09",
+      "end_date": "2026-12-09",
+      "winner_date": "2026-12-15",
+      "contract_start": "2026-12-28",
+      "move_in": "2029-11",
+      "min_price_man": 46625,
+      "max_price_man": 115188,
+      "price84_man": 46625,
+      "deposit20_man": 9325,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000568&pblancNo=2026000568",
+      "models": [
+        {
+          "type": "084.7700",
+          "area": 84.77,
+          "supply_area": 112.09,
+          "households": 321,
+          "price_man": 46625,
+          "deposit20_man": 9325
+        },
+        {
+          "type": "096.7100",
+          "area": 96.71,
+          "supply_area": 127.27,
+          "households": 237,
+          "price_man": 55056,
+          "deposit20_man": 11011
+        },
+        {
+          "type": "105.9500",
+          "area": 105.95,
+          "supply_area": 141.73,
+          "households": 1,
+          "price_man": 85746,
+          "deposit20_man": 17149
+        },
+        {
+          "type": "137.8600",
+          "area": 137.86,
+          "supply_area": 185.75,
+          "households": 3,
+          "price_man": 115188,
+          "deposit20_man": 23038
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000598-2026000598",
+      "kind": "apt",
+      "name": "고창 데시앙 2블록(공공분양)",
+      "region": "전북",
+      "address": "전북특별자치도 고창군 덕산지구 도시개발구역 내 공동주택 BL2",
+      "total_supply": 180,
+      "notice_date": "2026-11-20",
+      "special_date": "2026-11-30",
+      "rank1_date": "2026-12-01",
+      "rank2_date": "2026-12-02",
+      "end_date": "2026-12-02",
+      "winner_date": "2026-12-08",
+      "contract_start": "2027-02-15",
+      "move_in": "2030-02",
+      "min_price_man": 42440,
+      "max_price_man": 42620,
+      "price84_man": 42620,
+      "deposit20_man": 8524,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000598&pblancNo=2026000598",
+      "models": [
+        {
+          "type": "084.9022C",
+          "area": 84.9022,
+          "supply_area": 107.94,
+          "households": 48,
+          "price_man": 42620,
+          "deposit20_man": 8524
+        },
+        {
+          "type": "084.9076A",
+          "area": 84.9076,
+          "supply_area": 107.67,
+          "households": 104,
+          "price_man": 42440,
+          "deposit20_man": 8488
+        },
+        {
+          "type": "084.9589B",
+          "area": 84.9589,
+          "supply_area": 109.72,
+          "households": 28,
+          "price_man": 42450,
+          "deposit20_man": 8490
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000596-2026000596",
+      "kind": "apt",
+      "name": "고창 데시앙 2블록(민영)",
+      "region": "전북",
+      "address": "전북특별자치도 고창군 덕산지구 도시개발구역 내 공동주택 BL2",
+      "total_supply": 177,
+      "notice_date": "2026-11-20",
+      "special_date": "2026-11-30",
+      "rank1_date": "2026-12-01",
+      "rank2_date": "2026-12-02",
+      "end_date": "2026-12-02",
+      "winner_date": "2026-12-08",
+      "contract_start": "2027-02-15",
+      "move_in": "2030-02",
+      "min_price_man": 55870,
+      "max_price_man": 67060,
+      "price84_man": null,
+      "deposit20_man": 13412,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000596&pblancNo=2026000596",
+      "models": [
+        {
+          "type": "104.9069A",
+          "area": 104.9069,
+          "supply_area": 132.73,
+          "households": 83,
+          "price_man": 56170,
+          "deposit20_man": 11234
+        },
+        {
+          "type": "104.9904B",
+          "area": 104.9904,
+          "supply_area": 132.42,
+          "households": 18,
+          "price_man": 55870,
+          "deposit20_man": 11174
+        },
+        {
+          "type": "125.1302A",
+          "area": 125.1302,
+          "supply_area": 157.97,
+          "households": 76,
+          "price_man": 67060,
+          "deposit20_man": 13412
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000597-2026000597",
+      "kind": "apt",
+      "name": "고창 데시앙 3블록(공공분양)",
+      "region": "전북",
+      "address": "전북특별자치도 고창군 덕산지구 도시개발구역 내 공동주택 BL3",
+      "total_supply": 531,
+      "notice_date": "2026-11-20",
+      "special_date": "2026-11-30",
+      "rank1_date": "2026-12-01",
+      "rank2_date": "2026-12-02",
+      "end_date": "2026-12-02",
+      "winner_date": "2026-12-08",
+      "contract_start": "2027-02-15",
+      "move_in": "2030-02",
+      "min_price_man": 42910,
+      "max_price_man": 43030,
+      "price84_man": 43030,
+      "deposit20_man": 8606,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000597&pblancNo=2026000597",
+      "models": [
+        {
+          "type": "084.9022C",
+          "area": 84.9022,
+          "supply_area": 110.06,
+          "households": 107,
+          "price_man": 42910,
+          "deposit20_man": 8582
+        },
+        {
+          "type": "084.9076A",
+          "area": 84.9076,
+          "supply_area": 109.79,
+          "households": 351,
+          "price_man": 42940,
+          "deposit20_man": 8588
+        },
+        {
+          "type": "084.9295D",
+          "area": 84.9295,
+          "supply_area": 109.82,
+          "households": 10,
+          "price_man": 43010,
+          "deposit20_man": 8602
+        },
+        {
+          "type": "084.9589B",
+          "area": 84.9589,
+          "supply_area": 111.84,
+          "households": 63,
+          "price_man": 43030,
+          "deposit20_man": 8606
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000590-2026000590",
+      "kind": "apt",
+      "name": "두산위브 시그니처 광양",
+      "region": "전남",
+      "address": "전남광주통합특별시 광양시 중동 1294, 1294-1번지",
+      "total_supply": 120,
+      "notice_date": "2026-11-20",
+      "special_date": "2026-11-30",
+      "rank1_date": "2026-12-01",
+      "rank2_date": "2026-12-02",
+      "end_date": "2026-12-02",
+      "winner_date": "2026-12-08",
+      "contract_start": "2026-12-21",
+      "move_in": "2028-08",
+      "min_price_man": 32580,
+      "max_price_man": 57990,
+      "price84_man": 42290,
+      "deposit20_man": 8458,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000590&pblancNo=2026000590",
+      "models": [
+        {
+          "type": "066.8147B",
+          "area": 66.8147,
+          "supply_area": 89.09,
+          "households": 1,
+          "price_man": 33240,
+          "deposit20_man": 6648
+        },
+        {
+          "type": "066.8577A",
+          "area": 66.8577,
+          "supply_area": 87.87,
+          "households": 1,
+          "price_man": 32580,
+          "deposit20_man": 6516
+        },
+        {
+          "type": "084.7406C",
+          "area": 84.7406,
+          "supply_area": 109.83,
+          "households": 26,
+          "price_man": 41280,
+          "deposit20_man": 8256
+        },
+        {
+          "type": "084.8557A",
+          "area": 84.8557,
+          "supply_area": 110.97,
+          "households": 9,
+          "price_man": 41880,
+          "deposit20_man": 8376
+        },
+        {
+          "type": "084.8862B",
+          "area": 84.8862,
+          "supply_area": 112.17,
+          "households": 1,
+          "price_man": 42290,
+          "deposit20_man": 8458
+        },
+        {
+          "type": "084.9311D",
+          "area": 84.9311,
+          "supply_area": 110.11,
+          "households": 10,
+          "price_man": 41810,
+          "deposit20_man": 8362
+        },
+        {
+          "type": "110.6731A",
+          "area": 110.6731,
+          "supply_area": 142.81,
+          "households": 61,
+          "price_man": 57990,
+          "deposit20_man": 11598
+        },
+        {
+          "type": "110.8802B",
+          "area": 110.8802,
+          "supply_area": 143.41,
+          "households": 11,
+          "price_man": 57990,
+          "deposit20_man": 11598
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000591-2026000591",
+      "kind": "apt",
+      "name": "소사 휴먼빌",
+      "region": "경기",
+      "address": "경기도 부천시 소사구 소사본동 277-30번지 일원",
+      "total_supply": 45,
+      "notice_date": "2026-11-20",
+      "special_date": "2026-11-30",
+      "rank1_date": "2026-12-01",
+      "rank2_date": "2026-12-02",
+      "end_date": "2026-12-02",
+      "winner_date": "2026-12-08",
+      "contract_start": "2026-12-21",
+      "move_in": "2028-05",
+      "min_price_man": 49355,
+      "max_price_man": 78847,
+      "price84_man": 78847,
+      "deposit20_man": 15769,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000591&pblancNo=2026000591",
+      "models": [
+        {
+          "type": "059.1615D",
+          "area": 59.1615,
+          "supply_area": 80.96,
+          "households": 1,
+          "price_man": 49355,
+          "deposit20_man": 9871
+        },
+        {
+          "type": "059.2599C",
+          "area": 59.2599,
+          "supply_area": 81.1,
+          "households": 2,
+          "price_man": 55051,
+          "deposit20_man": 11010
+        },
+        {
+          "type": "059.2735B",
+          "area": 59.2735,
+          "supply_area": 81.1,
+          "households": 12,
+          "price_man": 54986,
+          "deposit20_man": 10997
+        },
+        {
+          "type": "059.9906A",
+          "area": 59.9906,
+          "supply_area": 80.34,
+          "households": 9,
+          "price_man": 55932,
+          "deposit20_man": 11186
+        },
+        {
+          "type": "084.5869A",
+          "area": 84.5869,
+          "supply_area": 112.33,
+          "households": 10,
+          "price_man": 78256,
+          "deposit20_man": 15651
+        },
+        {
+          "type": "084.6433B",
+          "area": 84.6433,
+          "supply_area": 113.73,
+          "households": 10,
+          "price_man": 78307,
+          "deposit20_man": 15661
+        },
+        {
+          "type": "084.9848C",
+          "area": 84.9848,
+          "supply_area": 114.42,
+          "households": 1,
+          "price_man": 78847,
+          "deposit20_man": 15769
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000510-2026000510",
+      "kind": "apt",
+      "name": "연산역 수자인 센트리오",
+      "region": "부산",
+      "address": "부산광역시 연제구 연산동 580-4번지 일원",
+      "total_supply": 139,
+      "notice_date": "2026-11-20",
+      "special_date": "2026-11-30",
+      "rank1_date": "2026-12-01",
+      "rank2_date": "2026-12-02",
+      "end_date": "2026-12-02",
+      "winner_date": "2026-12-08",
+      "contract_start": "2026-12-21",
+      "move_in": "2029-12",
+      "min_price_man": 65357,
+      "max_price_man": 91562,
+      "price84_man": 91562,
+      "deposit20_man": 18312,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000510&pblancNo=2026000510",
+      "models": [
+        {
+          "type": "059.9795A",
+          "area": 59.9795,
+          "supply_area": 80.99,
+          "households": 44,
+          "price_man": 65357,
+          "deposit20_man": 13071
+        },
+        {
+          "type": "059.9795B",
+          "area": 59.9795,
+          "supply_area": 80.99,
+          "households": 18,
+          "price_man": 65487,
+          "deposit20_man": 13097
+        },
+        {
+          "type": "074.9946",
+          "area": 74.9946,
+          "supply_area": 104.87,
+          "households": 56,
+          "price_man": 85940,
+          "deposit20_man": 17188
+        },
+        {
+          "type": "084.9796B",
+          "area": 84.9796,
+          "supply_area": 114.0,
+          "households": 21,
+          "price_man": 91562,
+          "deposit20_man": 18312
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000585-2026000585",
+      "kind": "apt",
+      "name": "고양 한신더휴 퍼스트원",
+      "region": "경기",
+      "address": "경기도 고양시 덕양구 행신동 173-1번지 일원",
+      "total_supply": 102,
+      "notice_date": "2026-11-19",
+      "special_date": "2026-11-30",
+      "rank1_date": "2026-12-01",
+      "rank2_date": "2026-12-02",
+      "end_date": "2026-12-02",
+      "winner_date": "2026-12-09",
+      "contract_start": "2026-12-21",
+      "move_in": "2029-05",
+      "min_price_man": 64472,
+      "max_price_man": 84579,
+      "price84_man": 84579,
+      "deposit20_man": 16916,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000585&pblancNo=2026000585",
+      "models": [
+        {
+          "type": "059.8728",
+          "area": 59.8728,
+          "supply_area": 79.73,
+          "households": 26,
+          "price_man": 64472,
+          "deposit20_man": 12894
+        },
+        {
+          "type": "071.9348",
+          "area": 71.9348,
+          "supply_area": 92.71,
+          "households": 45,
+          "price_man": 72944,
+          "deposit20_man": 14589
+        },
+        {
+          "type": "084.9614",
+          "area": 84.9614,
+          "supply_area": 106.61,
+          "households": 31,
+          "price_man": 84579,
+          "deposit20_man": 16916
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000521-2026000521",
+      "kind": "apt",
+      "name": "더샵 천안라크원",
+      "region": "충남",
+      "address": "충청남도 천안시 서북구 부대동 354번지 일원",
+      "total_supply": 1032,
+      "notice_date": "2026-11-19",
+      "special_date": "2026-11-30",
+      "rank1_date": "2026-12-01",
+      "rank2_date": "2026-12-02",
+      "end_date": "2026-12-02",
+      "winner_date": "2026-12-09",
+      "contract_start": "2026-12-20",
+      "move_in": "2030-02",
+      "min_price_man": 66180,
+      "max_price_man": 93560,
+      "price84_man": 67870,
+      "deposit20_man": 13574,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000521&pblancNo=2026000521",
+      "models": [
+        {
+          "type": "084.9800A",
+          "area": 84.98,
+          "supply_area": 116.22,
+          "households": 232,
+          "price_man": 67870,
+          "deposit20_man": 13574
+        },
+        {
+          "type": "084.9800B",
+          "area": 84.98,
+          "supply_area": 115.65,
+          "households": 190,
+          "price_man": 66180,
+          "deposit20_man": 13236
+        },
+        {
+          "type": "102.7700",
+          "area": 102.77,
+          "supply_area": 139.58,
+          "households": 408,
+          "price_man": 80690,
+          "deposit20_man": 16138
+        },
+        {
+          "type": "118.7400",
+          "area": 118.74,
+          "supply_area": 160.23,
+          "households": 202,
+          "price_man": 93560,
+          "deposit20_man": 18712
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000575-2026000575",
+      "kind": "apt",
+      "name": "왕숙 한신더휴 센텀(남양주 왕숙 A-17BL) 공공분양주택",
+      "region": "경기",
+      "address": "경기도 남양주시 진건읍 진관리 일원 남양주 왕숙 공공주택지구 A-17BL",
+      "total_supply": 379,
+      "notice_date": "2026-11-19",
+      "special_date": "2026-11-30",
+      "rank1_date": "2026-12-01",
+      "rank2_date": "2026-12-02",
+      "end_date": "2026-12-02",
+      "winner_date": "2026-12-08",
+      "contract_start": "2027-02-15",
+      "move_in": "2029-07",
+      "min_price_man": 59919,
+      "max_price_man": 60750,
+      "price84_man": null,
+      "deposit20_man": 12150,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000575&pblancNo=2026000575",
+      "models": [
+        {
+          "type": "059.1400C",
+          "area": 59.14,
+          "supply_area": 81.36,
+          "households": 75,
+          "price_man": 59919,
+          "deposit20_man": 11984
+        },
+        {
+          "type": "059.7100B",
+          "area": 59.71,
+          "supply_area": 82.15,
+          "households": 63,
+          "price_man": 60496,
+          "deposit20_man": 12099
+        },
+        {
+          "type": "059.9600A",
+          "area": 59.96,
+          "supply_area": 82.49,
+          "households": 241,
+          "price_man": 60750,
+          "deposit20_man": 12150
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000536-2026000536",
+      "kind": "apt",
+      "name": "구미 파크원 데시앙",
+      "region": "경북",
+      "address": "경상북도 구미시 도량동 산40-4번지 일원",
+      "total_supply": 1355,
+      "notice_date": "2026-11-18",
+      "special_date": "2026-11-23",
+      "rank1_date": "2026-11-24",
+      "rank2_date": "2026-11-25",
+      "end_date": "2026-11-25",
+      "winner_date": "2026-12-02",
+      "contract_start": "2026-12-14",
+      "move_in": "2030-02",
+      "min_price_man": 52100,
+      "max_price_man": 70800,
+      "price84_man": 52600,
+      "deposit20_man": 10520,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000536&pblancNo=2026000536",
+      "models": [
+        {
+          "type": "084.7279A",
+          "area": 84.7279,
+          "supply_area": 114.9,
+          "households": 614,
+          "price_man": 52600,
+          "deposit20_man": 10520
+        },
+        {
+          "type": "084.9950B",
+          "area": 84.995,
+          "supply_area": 115.64,
+          "households": 40,
+          "price_man": 52100,
+          "deposit20_man": 10420
+        },
+        {
+          "type": "098.8582B",
+          "area": 98.8582,
+          "supply_area": 134.91,
+          "households": 200,
+          "price_man": 59400,
+          "deposit20_man": 11880
+        },
+        {
+          "type": "098.9841A",
+          "area": 98.9841,
+          "supply_area": 133.3,
+          "households": 264,
+          "price_man": 59800,
+          "deposit20_man": 11960
+        },
+        {
+          "type": "110.7800",
+          "area": 110.78,
+          "supply_area": 148.84,
+          "households": 237,
+          "price_man": 70800,
+          "deposit20_man": 14160
+        }
+      ]
+    },
+    {
+      "id": "apt-2026000559-2026000559",
+      "kind": "apt",
+      "name": "두산위브 트레지움 익산",
+      "region": "전북",
+      "address": "전북특별자치도 익산시 동산동 1057번지 일원",
+      "total_supply": 251,
+      "notice_date": "2026-11-18",
+      "special_date": "2026-11-23",
+      "rank1_date": "2026-11-24",
+      "rank2_date": "2026-11-25",
+      "end_date": "2026-11-25",
+      "winner_date": "2026-12-01",
+      "contract_start": "2026-12-14",
+      "move_in": "2030-02",
+      "min_price_man": 35289,
+      "max_price_man": 48422,
+      "price84_man": 48422,
+      "deposit20_man": 9684,
+      "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000559&pblancNo=2026000559",
+      "models": [
+        {
+          "type": "059.8500A",
+          "area": 59.85,
+          "supply_area": 81.52,
+          "households": 23,
+          "price_man": 37807,
+          "deposit20_man": 7561
+        },
+        {
+          "type": "059.8500B",
+          "area": 59.85,
+          "supply_area": 81.16,
+          "households": 68,
+          "price_man": 35289,
+          "deposit20_man": 7058
+        },
+        {
+          "type": "084.8800",
+          "area": 84.88,
+          "supply_area": 111.23,
+          "households": 160,
+          "price_man": 48422,
+          "deposit20_man": 9684
+        }
+      ]
+    }
+  ]
 }
