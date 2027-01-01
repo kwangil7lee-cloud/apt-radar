@@ -5009,7 +5009,7 @@ var V2A_ON = false;
 var V2A_MGMT_MAN = 60; // 관리비 월 가정(만 원) — build_site.py V2A_MGMT_MAN과 같은 값
 var __v2aCache = { rowsRef: null, key: "", data: null };
 var V2A_VIEW = "home"; // home | buy | survive | input | card | search | watch | feedback — body[data-v2a-view] 단일 뷰 상태 머신
-var V2A_VIEW_TITLES = { buy: "살 수 있는 집", survive: "버틸 수 있는 집", input: "내 정보 입력", card: "성적표 카드", search: "단지 검색", watch: "관심 단지", feedback: "건의하기", changes: "오늘의 변동", news: "부동산 뉴스", signal: "전국 시·도 신호등 지도", rank: "내집 순위", myhomes: "내집 분석" };
+var V2A_VIEW_TITLES = { buy: "살 수 있는 집", survive: "버틸 수 있는 집", input: "내 정보 입력", card: "성적표 카드", search: "단지 검색", watch: "관심 단지", feedback: "건의하기", changes: "오늘의 변동", news: "부동산 뉴스", signal: "전국 시·도 신호등 지도", rank: "내집 순위", myhomes: "내집 분석", apply: "청약 캘린더" };
 var V2A_SEARCH_LIMIT = 20;
 var __v2aSearchCache = { rowsRef: null, q: null, data: null };
 var V2A_FB_CAT = "feature";
@@ -5641,6 +5641,7 @@ function v2aRenderView(view) {
   else if (view === "feedback") v2aRenderFeedback();
   else if (view === "changes") v2aRenderChanges();
   else if (view === "news") v2aRenderNews();
+  else if (view === "apply") v2aRenderApply();
   else if (view === "signal") v2aRenderSignal();
   else if (view === "rank") v2aRenderRank();
   else if (view === "myhomes") v2aRenderMyHomes();
@@ -6754,6 +6755,588 @@ function v2aRenderNews() {
   }
 }
 
+/* ── 2027-01-02 청약 캘린더 전용 화면 — dist/applyhome.json (매일 08:25 KST 자동 수집: scripts/fetch_applyhome.py) ──
+   월간 달력(기본) · 목록 보기 전환 · 유형(전체·APT 분양·무순위·접수 임박/진행) / 지역(전체·서울·경기·인천·지방) 칩 공통
+   · 날짜를 누르면 그날 청약 일정 목록이 바로 갱신 · 단지 카드를 누르면 세부 바텀시트(일정 타임라인·주택형별 분양가 표·내 현금 비교)
+   · 데이터 없음/실패 안내 + 부동산 뉴스 청약·공급 탭 이동. */
+var V2A_APPLY_URL = "/applyhome.json";
+var V2A_APPLY_MODE = "cal";     // cal(달력, 기본) | list(목록)
+var V2A_APPLY_KIND = "all";    // all | apt | remndr | soon
+var V2A_APPLY_REGION = "ALL";  // ALL | SEOUL | METRO | LOCAL
+var V2A_APPLY_YM = "";         // "2027-01" 현재 보여 주는 달
+var V2A_APPLY_SEL = "";        // "2027-01-04" 선택한 날짜
+var V2A_APPLY_DETAIL = "";     // 세부 시트를 연 공고 id
+var V2A_APPLY_TODAY = "";      // 테스트·고정용(빈 문자열이면 오늘 KST)
+var V2A_APPLY_KINDS = ["all", "apt", "remndr", "soon"];
+var V2A_APPLY_REGIONS = ["ALL", "SEOUL", "METRO", "LOCAL"];
+var V2A_APPLY_WD = ["일", "월", "화", "수", "목", "금", "토"];
+var V2A_APPLY_EVT = ["special", "rank1", "remndr", "winner"];
+var __v2aApply = { state: "idle", data: null }; // idle | loading | ready | error
+function v2aApplyPad2(n) { return (n < 10 ? "0" : "") + n; }
+function v2aApplyEsc(s) { return v2aEsc(s); }
+function v2aApplySafeUrl(u) { u = String(u == null ? "" : u); return /^https?:\/\//i.test(u) ? u : ""; }
+function v2aApplyTodayStr() {
+  if (V2A_APPLY_TODAY) return V2A_APPLY_TODAY;
+  var k = new Date((new Date()).getTime() + 9 * 3600 * 1000);
+  return k.getUTCFullYear() + "-" + v2aApplyPad2(k.getUTCMonth() + 1) + "-" + v2aApplyPad2(k.getUTCDate());
+}
+function v2aApplyParse(d) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d == null ? "" : d));
+  if (!m) return null;
+  var y = Number(m[1]), mo = Number(m[2]), da = Number(m[3]);
+  var dow = new Date(Date.UTC(y, mo - 1, da)).getUTCDay();
+  return { y: y, m: mo, d: da, dow: dow };
+}
+function v2aApplyDiffDays(a, b) {
+  var pa = v2aApplyParse(a), pb = v2aApplyParse(b);
+  if (!pa || !pb) return 0;
+  return Math.round((Date.UTC(pa.y, pa.m - 1, pa.d) - Date.UTC(pb.y, pb.m - 1, pb.d)) / 86400000);
+}
+function v2aApplyManText(man) {
+  man = Math.max(0, Math.round(Number(man) || 0));
+  if (man <= 0) return "-";
+  if (man >= 10000) {
+    var eok = Math.floor(man / 10000), rest = man % 10000;
+    return rest ? (eok + "억 " + rest.toLocaleString() + "만") : (eok + "억");
+  }
+  return man.toLocaleString() + "만";
+}
+function v2aApplyEok1(man) {
+  man = Number(man) || 0;
+  if (man <= 0) return "-";
+  if (man >= 10000) { var v = Math.round(man / 1000) / 10; return (Math.round(v) === v ? String(Math.round(v)) : v.toFixed(1)) + "억"; }
+  return Math.round(man).toLocaleString() + "만";
+}
+function v2aApplyMd(d) {
+  var p = v2aApplyParse(d);
+  return p ? (p.m + "." + p.d) : "";
+}
+function v2aApplyFullDate(d) {
+  var p = v2aApplyParse(d);
+  if (!p) return "-";
+  return p.y + "." + v2aApplyPad2(p.m) + "." + v2aApplyPad2(p.d) + " (" + V2A_APPLY_WD[p.dow] + ")";
+}
+function v2aApplyRegionKey(r) {
+  r = String(r == null ? "" : r);
+  if (r.indexOf("서울") === 0) return "SEOUL";
+  if (r.indexOf("경기") === 0 || r.indexOf("인천") === 0) return "METRO";
+  return "LOCAL";
+}
+function v2aApplyItems() {
+  var data = __v2aApply.data || {};
+  return Array.isArray(data.items) ? data.items : [];
+}
+// 접수 시작일 = 특공·1순위·2순위 중 가장 이른 날(무순위는 접수 시작일)
+function v2aApplyStartDate(it) {
+  if (!it) return "";
+  if (it.kind === "remndr") return it.rank1_date || it.special_date || it.end_date || "";
+  var xs = [];
+  if (it.special_date) xs.push(it.special_date);
+  if (it.rank1_date) xs.push(it.rank1_date);
+  if (it.rank2_date) xs.push(it.rank2_date);
+  xs.sort();
+  return xs.length ? xs[0] : (it.end_date || "");
+}
+function v2aApplyStatus(it, today) {
+  today = today || v2aApplyTodayStr();
+  var start = v2aApplyStartDate(it);
+  var end = (it && it.end_date) || start;
+  if (!start && !end) return { key: "unknown", label: "일정 확인", dday: null };
+  if (today < start) { var n = v2aApplyDiffDays(start, today); return { key: "upcoming", label: "D-" + n, dday: n }; }
+  if (today <= end) return { key: "receiving", label: "접수중", dday: 0 };
+  if (it && it.winner_date && today <= it.winner_date) return { key: "awaiting", label: "발표대기", dday: null };
+  return { key: "closed", label: "마감", dday: null };
+}
+function v2aApplyStatusClass(key) {
+  if (key === "receiving") return "v2a-ap-st-receiving";
+  if (key === "upcoming") return "v2a-ap-st-upcoming";
+  if (key === "awaiting") return "v2a-ap-st-awaiting";
+  if (key === "closed") return "v2a-ap-st-closed";
+  return "v2a-ap-st-unknown";
+}
+// 달력 이벤트: 특공(special) · 1순위(rank1) · 무순위(remndr) · 발표(winner)
+function v2aApplyEvents(it) {
+  var out = [];
+  if (!it) return out;
+  if (it.kind === "remndr") {
+    if (it.rank1_date) out.push({ date: it.rank1_date, type: "remndr" });
+    if (it.winner_date) out.push({ date: it.winner_date, type: "winner" });
+  } else {
+    if (it.special_date) out.push({ date: it.special_date, type: "special" });
+    if (it.rank1_date) out.push({ date: it.rank1_date, type: "rank1" });
+    if (it.winner_date) out.push({ date: it.winner_date, type: "winner" });
+  }
+  return out;
+}
+function v2aApplyPassKind(it, today) {
+  var st = v2aApplyStatus(it, today);
+  if (V2A_APPLY_KIND === "apt") return it.kind === "apt";
+  if (V2A_APPLY_KIND === "remndr") return it.kind === "remndr";
+  if (V2A_APPLY_KIND === "soon") return st.key === "receiving" || (st.key === "upcoming" && st.dday != null && st.dday <= 7);
+  return true;
+}
+function v2aApplyPassRegion(it) {
+  if (V2A_APPLY_REGION === "ALL") return true;
+  return v2aApplyRegionKey(it.region) === V2A_APPLY_REGION;
+}
+function v2aApplyFiltered() {
+  var today = v2aApplyTodayStr();
+  var list = v2aApplyItems(), out = [];
+  for (var i = 0; i < list.length; i++) {
+    var it = list[i];
+    if (!it) continue;
+    if (!v2aApplyPassKind(it, today)) continue;
+    if (!v2aApplyPassRegion(it)) continue;
+    out.push(it);
+  }
+  return out;
+}
+function v2aApplyFind(id) {
+  var list = v2aApplyItems();
+  for (var i = 0; i < list.length; i++) { if (list[i] && String(list[i].id) === String(id)) return list[i]; }
+  return null;
+}
+function v2aApplyLoad(force) {
+  if (__v2aApply.state === "loading") return;
+  if (__v2aApply.state === "ready" && !force) { if (V2A_VIEW === "apply") v2aRenderApply(); return; }
+  __v2aApply.state = "loading";
+  if (V2A_VIEW === "apply") v2aRenderApply();
+  try {
+    if (typeof fetch !== "function") throw new Error("no_fetch");
+    fetch(V2A_APPLY_URL, { cache: "no-store" })
+      .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
+      .then(function(data) { v2aApplyApply(data); })
+      .catch(function() { v2aApplyFail(); });
+  } catch (e) { v2aApplyFail(); }
+}
+function v2aApplyApply(data) {
+  if (!data || !Array.isArray(data.items)) { v2aApplyFail(); return; }
+  __v2aApply.data = data;
+  __v2aApply.state = "ready";
+  if (V2A_VIEW === "apply") v2aRenderApply();
+}
+function v2aApplyFail() {
+  __v2aApply.state = "error";
+  if (V2A_VIEW === "apply") v2aRenderApply();
+}
+function v2aApplyReload() { __v2aApply.state = "idle"; v2aApplyLoad(true); }
+function v2aApplyReset() {
+  V2A_APPLY_MODE = "cal";
+  V2A_APPLY_KIND = "all";
+  V2A_APPLY_REGION = "ALL";
+  var today = v2aApplyTodayStr();
+  V2A_APPLY_YM = today.slice(0, 7);
+  V2A_APPLY_SEL = today;
+  v2aApplyCloseDetail();
+}
+function v2aApplySetMode(mode) {
+  V2A_APPLY_MODE = (mode === "list") ? "list" : "cal";
+  if (V2A_VIEW === "apply") v2aRenderApply();
+}
+function v2aApplySetKind(kind) {
+  if (V2A_APPLY_KINDS.indexOf(kind) === -1) kind = "all";
+  V2A_APPLY_KIND = kind;
+  if (V2A_VIEW === "apply") v2aRenderApply();
+}
+function v2aApplySetRegion(reg) {
+  if (V2A_APPLY_REGIONS.indexOf(reg) === -1) reg = "ALL";
+  V2A_APPLY_REGION = reg;
+  if (V2A_VIEW === "apply") v2aRenderApply();
+}
+function v2aApplyClearFilter() {
+  V2A_APPLY_KIND = "all";
+  V2A_APPLY_REGION = "ALL";
+  if (V2A_VIEW === "apply") v2aRenderApply();
+}
+function v2aApplySelectDay(date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) return;
+  V2A_APPLY_SEL = String(date);
+  V2A_APPLY_YM = V2A_APPLY_SEL.slice(0, 7);
+  if (V2A_VIEW === "apply") v2aRenderApply();
+}
+function v2aApplyFirstDay(ym) {
+  var today = v2aApplyTodayStr();
+  if (today.slice(0, 7) === ym) return today;
+  var list = v2aApplyFiltered(), best = "";
+  for (var i = 0; i < list.length; i++) {
+    var evs = v2aApplyEvents(list[i]);
+    for (var j = 0; j < evs.length; j++) {
+      if (evs[j].date.slice(0, 7) === ym && (!best || evs[j].date < best)) best = evs[j].date;
+    }
+  }
+  return best || (ym + "-01");
+}
+function v2aApplyMonthShift(delta) {
+  var ym = V2A_APPLY_YM || v2aApplyTodayStr().slice(0, 7);
+  var y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)) + Number(delta || 0);
+  y += Math.floor((m - 1) / 12);
+  m = ((m - 1) % 12 + 12) % 12 + 1;
+  V2A_APPLY_YM = y + "-" + v2aApplyPad2(m);
+  V2A_APPLY_SEL = v2aApplyFirstDay(V2A_APPLY_YM);
+  if (V2A_VIEW === "apply") v2aRenderApply();
+}
+function v2aApplyGoToday() {
+  var today = v2aApplyTodayStr();
+  V2A_APPLY_YM = today.slice(0, 7);
+  V2A_APPLY_SEL = today;
+  if (V2A_VIEW === "apply") v2aRenderApply();
+}
+function v2aApplySyncChips() {
+  var i, k, el, on;
+  for (i = 0; i < V2A_APPLY_KINDS.length; i++) {
+    k = V2A_APPLY_KINDS[i];
+    el = document.getElementById("v2aApplyKind_" + k);
+    if (!el || !el.classList) continue;
+    on = (k === V2A_APPLY_KIND);
+    if (el.classList.toggle) el.classList.toggle("on", on); else if (on) el.classList.add("on"); else el.classList.remove("on");
+    try { el.setAttribute("aria-pressed", on ? "true" : "false"); } catch (e) {}
+  }
+  for (i = 0; i < V2A_APPLY_REGIONS.length; i++) {
+    k = V2A_APPLY_REGIONS[i];
+    el = document.getElementById("v2aApplyRegion_" + k);
+    if (!el || !el.classList) continue;
+    on = (k === V2A_APPLY_REGION);
+    if (el.classList.toggle) el.classList.toggle("on", on); else if (on) el.classList.add("on"); else el.classList.remove("on");
+    try { el.setAttribute("aria-pressed", on ? "true" : "false"); } catch (e2) {}
+  }
+  var mc = document.getElementById("v2aApplyMode_btn_cal"), ml = document.getElementById("v2aApplyMode_btn_list");
+  var isList = V2A_APPLY_MODE === "list";
+  if (mc && mc.classList) { if (mc.classList.toggle) mc.classList.toggle("on", !isList); try { mc.setAttribute("aria-pressed", isList ? "false" : "true"); } catch (e3) {} }
+  if (ml && ml.classList) { if (ml.classList.toggle) ml.classList.toggle("on", isList); try { ml.setAttribute("aria-pressed", isList ? "true" : "false"); } catch (e4) {} }
+}
+// 내 현금: 저장 조건 → 현금 입력칸(#cashNum) 순. 둘 다 없으면 0(→ '내 현금 컷 확인하기' 링크)
+function v2aApplyCashMan() {
+  var sv = null; try { sv = getSavedCondition(); } catch (e) { sv = null; }
+  if (sv && sv.cond) { var c = Number(sv.cond.cash) || 0; if (c > 0) return c; }
+  try {
+    var el = document.getElementById("cashNum");
+    if (el && el.value !== "" && el.value != null) { var v = Number(el.value); if (v > 0) return v; }
+  } catch (e2) {}
+  return 0;
+}
+function v2aApplyCashInfo(it, cashMan) {
+  var dep = Number(it && it.deposit20_man) || 0;
+  if (!(cashMan > 0) || !(dep > 0)) return null;
+  return { cash: cashMan, deposit: dep, diff: cashMan - dep, ok: cashMan >= dep };
+}
+function v2aApplyPriceText(it) {
+  var mn = Number(it && it.min_price_man) || 0, mx = Number(it && it.max_price_man) || 0, p84 = Number(it && it.price84_man) || 0;
+  if (mn > 0 && mx > 0) return (mn === mx) ? ("분양가 " + v2aApplyEok1(mn)) : ("분양가 " + v2aApplyEok1(mn) + "~" + v2aApplyEok1(mx));
+  if (p84 > 0) return "84㎡ 최고가 " + v2aApplyEok1(p84);
+  if (mx > 0) return "분양가 " + v2aApplyEok1(mx);
+  if (mn > 0) return "분양가 " + v2aApplyEok1(mn);
+  return "분양가 공고문 참고";
+}
+function v2aApplySchedText(it) {
+  var parts = [];
+  if (it.kind === "remndr") {
+    if (it.rank1_date) parts.push("접수 " + v2aApplyMd(it.rank1_date));
+    if (it.end_date) parts.push("마감 " + v2aApplyMd(it.end_date));
+  } else {
+    if (it.special_date) parts.push("특공 " + v2aApplyMd(it.special_date));
+    if (it.rank1_date) parts.push("1순위 " + v2aApplyMd(it.rank1_date));
+    if (it.end_date) parts.push("마감 " + v2aApplyMd(it.end_date));
+  }
+  if (it.winner_date) parts.push("발표 " + v2aApplyMd(it.winner_date));
+  return parts.join(" · ");
+}
+function v2aApplyCashLine(it, cashMan) {
+  var info = v2aApplyCashInfo(it, cashMan);
+  if (!info) return '<button type="button" class="v2a-ap-cashlink" onclick="event.stopPropagation(); v2aApplyCashCta()">내 현금 컷 확인하기 →</button>';
+  if (info.ok) return '<div class="v2a-ap-cash is-ok">내 현금 ' + v2aApplyEsc(v2aApplyEok1(info.cash)) + '으로 계약금 여유</div>';
+  return '<div class="v2a-ap-cash is-short">계약금 ' + v2aApplyEsc(v2aApplyEok1(-info.diff)) + ' 부족</div>';
+}
+function v2aApplyCardKey(e) {
+  if (!e) return;
+  if (e.key !== "Enter" && e.key !== " " && e.key !== "Spacebar") return;
+  var t = e.currentTarget || e.target;
+  var id = t && t.getAttribute ? t.getAttribute("data-apply-id") : "";
+  if (!id) return;
+  try { e.preventDefault(); } catch (err) {}
+  v2aApplyOpenDetail(id);
+}
+function v2aApplyCardHtml(it, today) {
+  if (!it) return "";
+  var st = v2aApplyStatus(it, today);
+  var isRem = it.kind === "remndr";
+  var cashMan = v2aApplyCashMan();
+  var idAttr = v2aApplyEsc(String(it.id || ""));
+  var out = [];
+  out.push('<article class="v2a-ap-card" role="button" tabindex="0" data-apply-id="' + idAttr + '" onclick="v2aApplyOpenDetail(\'' + idAttr + '\')" onkeydown="v2aApplyCardKey(event)" aria-label="' + v2aApplyEsc(String(it.name || "청약 공고")) + ' 세부 보기">');
+  out.push('<div class="v2a-ap-c-top"><span class="v2a-ap-badge ' + (isRem ? "v2a-ap-b-remndr" : "v2a-ap-b-apt") + '">' + (isRem ? "무순위" : "APT") + '</span>' +
+    '<span class="v2a-ap-stat ' + v2aApplyStatusClass(st.key) + '">' + v2aApplyEsc(st.label) + '</span>' +
+    (it.region ? '<span class="v2a-ap-c-reg">' + v2aApplyEsc(String(it.region)) + '</span>' : '') + '</div>');
+  out.push('<div class="v2a-ap-c-name">' + v2aApplyEsc(String(it.name || "청약 공고")) + '</div>');
+  var meta = [];
+  if (Number(it.total_supply) > 0) meta.push("총 " + Number(it.total_supply).toLocaleString() + "세대");
+  if (it.move_in) meta.push("입주 " + String(it.move_in).replace("-", "."));
+  if (meta.length) out.push('<div class="v2a-ap-c-meta">' + v2aApplyEsc(meta.join(" · ")) + '</div>');
+  var sched = v2aApplySchedText(it);
+  if (sched) out.push('<div class="v2a-ap-c-sched">' + v2aApplyEsc(sched) + '</div>');
+  var depTxt = (Number(it.deposit20_man) > 0) ? ('<span>계약금 20% 약 ' + v2aApplyEsc(v2aApplyManText(it.deposit20_man)) + '</span>') : '';
+  out.push('<div class="v2a-ap-c-price"><b>' + v2aApplyEsc(v2aApplyPriceText(it)) + '</b>' + depTxt + '</div>');
+  out.push(v2aApplyCashLine(it, cashMan));
+  var url = v2aApplySafeUrl(it.url);
+  out.push('<div class="v2a-ap-c-acts">');
+  if (url) out.push('<a class="v2a-ap-btn v2a-ap-btn-orig" href="' + v2aApplyEsc(url) + '" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">모집공고 원문 ↗</a>');
+  out.push('<button type="button" class="v2a-ap-btn v2a-ap-btn-judge" onclick="event.stopPropagation(); v2aApplyJudge()">내 조건 10초 판정</button>');
+  out.push('</div></article>');
+  return out.join("");
+}
+function v2aApplyDayEventsMap(list, ym) {
+  var map = {};
+  for (var i = 0; i < list.length; i++) {
+    var evs = v2aApplyEvents(list[i]);
+    for (var j = 0; j < evs.length; j++) {
+      if (evs[j].date.slice(0, 7) !== ym) continue;
+      var d = evs[j].date;
+      if (!map[d]) map[d] = { types: {}, count: 0 };
+      if (!map[d].types[evs[j].type]) map[d].types[evs[j].type] = true;
+      map[d].count++;
+    }
+  }
+  return map;
+}
+function v2aApplyDayEntries(list, date) {
+  var out = [];
+  for (var i = 0; i < list.length; i++) {
+    var evs = v2aApplyEvents(list[i]), types = [];
+    for (var j = 0; j < evs.length; j++) {
+      if (evs[j].date === date && types.indexOf(evs[j].type) === -1) types.push(evs[j].type);
+    }
+    if (types.length) out.push({ it: list[i], types: types });
+  }
+  return out;
+}
+function v2aApplyCalHtml(list, today) {
+  var ym = (/^\d{4}-\d{2}$/.test(String(V2A_APPLY_YM || "")) ? V2A_APPLY_YM : today.slice(0, 7));
+  var y = Number(ym.slice(0, 4)), mo = Number(ym.slice(5, 7));
+  var firstDow = new Date(Date.UTC(y, mo - 1, 1)).getUTCDay();
+  var dim = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  var sel = (/^\d{4}-\d{2}-\d{2}$/.test(String(V2A_APPLY_SEL || "")) && V2A_APPLY_SEL.slice(0, 7) === ym) ? V2A_APPLY_SEL : "";
+  var evMap = v2aApplyDayEventsMap(list, ym);
+  var out = [], w, b, d, e, t, u;
+  out.push('<div class="v2a-ap-cal">');
+  out.push('<div class="v2a-ap-calnav">');
+  out.push('<button type="button" class="v2a-ap-nav" id="v2aApplyPrev" onclick="v2aApplyMonthShift(-1)" aria-label="이전 달">‹ 이전 달</button>');
+  out.push('<div class="v2a-ap-ym" id="v2aApplyYm">' + y + '년 ' + mo + '월</div>');
+  out.push('<button type="button" class="v2a-ap-nav" id="v2aApplyNext" onclick="v2aApplyMonthShift(1)" aria-label="다음 달">다음 달 ›</button>');
+  out.push('<button type="button" class="v2a-ap-today" id="v2aApplyTodayBtn" onclick="v2aApplyGoToday()">오늘</button>');
+  out.push('</div>');
+  out.push('<div class="v2a-ap-wd">');
+  for (w = 0; w < 7; w++) out.push('<span class="' + (w === 0 ? "is-sun" : (w === 6 ? "is-sat" : "")) + '">' + V2A_APPLY_WD[w] + '</span>');
+  out.push('</div>');
+  out.push('<div class="v2a-ap-grid">');
+  for (b = 0; b < firstDow; b++) out.push('<span class="v2a-ap-blank" aria-hidden="true"></span>');
+  for (d = 1; d <= dim; d++) {
+    var date = ym + "-" + v2aApplyPad2(d);
+    var ev = evMap[date];
+    var dow = (firstDow + d - 1) % 7;
+    var cls = "v2a-ap-day" + (dow === 0 ? " is-sun" : (dow === 6 ? " is-sat" : ""));
+    if (ev) cls += " has-ev";
+    if (date === today) cls += " is-today";
+    if (date === sel) cls += " is-sel";
+    var dots = "", cnt = "";
+    if (ev) {
+      for (t = 0; t < V2A_APPLY_EVT.length; t++) { if (ev.types[V2A_APPLY_EVT[t]]) dots += '<i class="v2a-ap-dot is-' + V2A_APPLY_EVT[t] + '"></i>'; }
+      if (ev.count > 1) cnt = '<span class="v2a-ap-dcnt">' + ev.count + '</span>';
+    }
+    var aria = mo + '월 ' + d + '일 ' + V2A_APPLY_WD[dow] + '요일' + (ev ? (', 청약 일정 ' + ev.count + '건') : ', 일정 없음');
+    out.push('<button type="button" class="' + cls + '" data-date="' + date + '" onclick="v2aApplySelectDay(\'' + date + '\')" aria-label="' + aria + '" aria-pressed="' + (date === sel ? "true" : "false") + '">' +
+      '<span class="v2a-ap-dnum">' + d + '</span>' + cnt + (dots ? '<span class="v2a-ap-dots">' + dots + '</span>' : '<span class="v2a-ap-dots v2a-ap-dots-none"></span>') + '</button>');
+  }
+  var tail = (7 - ((firstDow + dim) % 7)) % 7;
+  for (e = 0; e < tail; e++) out.push('<span class="v2a-ap-blank" aria-hidden="true"></span>');
+  out.push('</div>');
+  out.push('<div class="v2a-ap-legend" aria-label="범례"><span><i class="v2a-ap-dot is-special"></i>특공</span><span><i class="v2a-ap-dot is-rank1"></i>1순위</span><span><i class="v2a-ap-dot is-remndr"></i>무순위</span><span><i class="v2a-ap-dot is-winner"></i>발표</span></div>');
+  out.push('</div>');
+  if (!sel) {
+    out.push('<div class="v2a-ap-selhead" id="v2aApplySelHead">날짜를 선택해 주세요</div>');
+    out.push('<div class="v2a-ap-dayempty">달력에서 날짜를 누르면 그날의 청약 일정을 보여드려요.</div>');
+    return out.join("");
+  }
+  var entries = v2aApplyDayEntries(list, sel);
+  var sp = v2aApplyParse(sel);
+  out.push('<div class="v2a-ap-selhead" id="v2aApplySelHead">' + sp.m + '월 ' + sp.d + '일(' + V2A_APPLY_WD[sp.dow] + ') 청약 <b>' + entries.length + '건</b></div>');
+  if (!entries.length) {
+    out.push('<div class="v2a-ap-dayempty">이 날은 청약 일정이 없어요. 다른 날짜를 누르거나 달력을 넘겨 보세요.</div>');
+    return out.join("");
+  }
+  out.push('<div class="v2a-ap-cards">');
+  for (u = 0; u < entries.length; u++) out.push(v2aApplyCardHtml(entries[u].it, today));
+  out.push('</div>');
+  return out.join("");
+}
+function v2aApplyListHtml(list, today) {
+  var out = [];
+  out.push('<div class="v2a-ap-listmeta"><b>청약 공고 ' + list.length + '건</b> · 접수 임박·진행 우선 · 최근 공고순</div>');
+  out.push('<div class="v2a-ap-cards">');
+  for (var i = 0; i < list.length; i++) out.push(v2aApplyCardHtml(list[i], today));
+  out.push('</div>');
+  return out.join("");
+}
+function v2aApplyEmptyHtml() {
+  return '<div class="v2a-ap-empty"><b>청약 일정이 아직 비어 있어요</b><p>매일 08:25 KST에 청약홈에서 새 APT 분양·무순위(줍줍) 공고를 모아 와요.<br>그동안 부동산 뉴스의 청약·공급 탭에서 새 소식을 볼 수 있어요.</p><button type="button" class="v2a-ap-ebtn" id="v2aApplyGoNews" onclick="v2aApplyOpenNewsSupply()">부동산 뉴스 청약·공급 보기 →</button></div>';
+}
+function v2aApplyNoMatchHtml() {
+  return '<div class="v2a-ap-empty"><b>조건에 맞는 청약이 없어요</b><p>유형이나 지역을 넓히면 다른 청약 일정을 볼 수 있어요.</p><button type="button" class="v2a-ap-ebtn" onclick="v2aApplyClearFilter()">전체 청약 보기</button></div>';
+}
+function v2aApplyUpdatedLabel(iso) {
+  var d = new Date(String(iso || ""));
+  if (isNaN(d.getTime())) return "";
+  var k = new Date(d.getTime() + 9 * 3600 * 1000);
+  return (k.getUTCMonth() + 1) + "월 " + k.getUTCDate() + "일 " + v2aApplyPad2(k.getUTCHours()) + ":" + v2aApplyPad2(k.getUTCMinutes()) + " KST 갱신";
+}
+function v2aApplyOpenNewsSupply() {
+  v2aOpenView("news");
+  V2A_NEWS_CAT = "supply";
+  if (V2A_VIEW === "news") v2aRenderNews();
+}
+function v2aRenderApply() {
+  var bodyEl = document.getElementById("v2aApplyBody");
+  var updEl = document.getElementById("v2aApplyUpdated");
+  if (!bodyEl) return;
+  v2aApplySyncChips();
+  if (__v2aApply.state === "idle") { v2aApplyLoad(false); return; }
+  if (__v2aApply.state === "loading") {
+    if (updEl) updEl.textContent = "불러오는 중…";
+    bodyEl.innerHTML = '<div class="v2a-loading">청약 일정을 불러오는 중…</div>';
+    return;
+  }
+  if (__v2aApply.state === "error") {
+    if (updEl) updEl.textContent = "자동 수집 연결 안 됨";
+    bodyEl.innerHTML = '<div class="v2a-ap-empty"><b>청약 일정을 불러오지 못했어요</b><p>잠시 후 다시 열어 주세요. 잠깐 네트워크가 끊겼거나 자동 수집이 지연됐을 수 있어요.</p><button type="button" class="v2a-ap-ebtn" onclick="v2aApplyReload()">다시 불러오기</button></div>';
+    return;
+  }
+  var data = __v2aApply.data || {};
+  var items = v2aApplyItems();
+  if (updEl) updEl.textContent = v2aApplyUpdatedLabel(data.updated_at) || "갱신 시각 없음";
+  if (!items.length) { bodyEl.innerHTML = v2aApplyEmptyHtml(); return; }
+  var today = v2aApplyTodayStr();
+  var list = v2aApplyFiltered();
+  if (!list.length) { bodyEl.innerHTML = v2aApplyNoMatchHtml(); return; }
+  if (V2A_APPLY_MODE === "list") { bodyEl.innerHTML = v2aApplyListHtml(list, today); return; }
+  bodyEl.innerHTML = v2aApplyCalHtml(list, today);
+}
+function v2aApplySteps(it) {
+  var s = [];
+  s.push({ k: "공고일", v: it.notice_date });
+  if (it.kind === "remndr") {
+    s.push({ k: "접수 시작", v: it.rank1_date });
+    s.push({ k: "접수 마감", v: it.end_date });
+  } else {
+    s.push({ k: "특공", v: it.special_date });
+    s.push({ k: "1순위", v: it.rank1_date });
+    s.push({ k: "2순위", v: it.rank2_date });
+    s.push({ k: "접수 마감", v: it.end_date });
+  }
+  s.push({ k: "당첨 발표", v: it.winner_date });
+  s.push({ k: "계약 시작", v: it.contract_start });
+  var out = [];
+  for (var i = 0; i < s.length; i++) { if (s[i].v) out.push(s[i]); }
+  return out;
+}
+function v2aApplyModelsTableHtml(it) {
+  var models = Array.isArray(it && it.models) ? it.models : [];
+  if (!models.length) return "";
+  var out = ['<table class="v2a-ap-tbl"><thead><tr><th>전용면적</th><th>공급</th><th>최고가</th><th>계약금 20%</th></tr></thead><tbody>'];
+  for (var i = 0; i < models.length; i++) {
+    var m = models[i] || {};
+    var area = (Number(m.area) > 0) ? (Number(m.area).toFixed(2) + "㎡") : (m.type ? String(m.type) : "-");
+    var hh = Number(m.households) > 0 ? (Number(m.households).toLocaleString() + "세대") : "-";
+    var pr = Number(m.price_man) > 0 ? v2aApplyManText(m.price_man) : "-";
+    var dp = Number(m.deposit20_man) > 0 ? v2aApplyManText(m.deposit20_man) : "-";
+    out.push('<tr><td>' + v2aApplyEsc(area) + '</td><td>' + v2aApplyEsc(hh) + '</td><td>' + v2aApplyEsc(pr) + '</td><td>' + v2aApplyEsc(dp) + '</td></tr>');
+  }
+  out.push('</tbody></table>');
+  return out.join("");
+}
+function v2aApplySheetHtml(it, today) {
+  var st = v2aApplyStatus(it, today);
+  var isRem = it.kind === "remndr";
+  var out = [], i;
+  out.push('<div class="v2a-apm-top"><span class="v2a-ap-badge ' + (isRem ? "v2a-ap-b-remndr" : "v2a-ap-b-apt") + '">' + (isRem ? "무순위" : "APT") + '</span>' +
+    '<span class="v2a-ap-stat ' + v2aApplyStatusClass(st.key) + '">' + v2aApplyEsc(st.label) + '</span>' +
+    (it.region ? '<span class="v2a-apm-reg">' + v2aApplyEsc(String(it.region)) + '</span>' : '') + '</div>');
+  out.push('<h3 class="v2a-apm-name" id="v2aApplySheetTitle">' + v2aApplyEsc(String(it.name || "청약 공고")) + '</h3>');
+  var bits = [];
+  if (Number(it.total_supply) > 0) bits.push("총 공급 " + Number(it.total_supply).toLocaleString() + "세대");
+  if (it.move_in) bits.push("입주 예정 " + String(it.move_in).replace("-", "."));
+  if (bits.length) out.push('<div class="v2a-apm-meta">' + v2aApplyEsc(bits.join(" · ")) + '</div>');
+  if (it.address) out.push('<div class="v2a-apm-addr">' + v2aApplyEsc(String(it.address)) + '</div>');
+
+  out.push('<div class="v2a-apm-sec-t">일정</div>');
+  var steps = v2aApplySteps(it);
+  if (steps.length) {
+    out.push('<ol class="v2a-ap-tl">');
+    for (i = 0; i < steps.length; i++) {
+      var on = (steps[i].v === today);
+      out.push('<li class="v2a-ap-tl-i' + (on ? ' is-today' : '') + '"><i class="v2a-ap-tl-dot" aria-hidden="true"></i><span class="v2a-ap-tl-k">' + v2aApplyEsc(steps[i].k) + '</span><b class="v2a-ap-tl-v">' + v2aApplyEsc(v2aApplyFullDate(steps[i].v)) + '</b></li>');
+    }
+    out.push('</ol>');
+  } else {
+    out.push('<div class="v2a-apm-none">일정 정보가 없어요. 모집공고 원문을 확인해 주세요.</div>');
+  }
+
+  out.push('<div class="v2a-apm-sec-t">분양가 · 주택형</div>');
+  var tbl = v2aApplyModelsTableHtml(it);
+  if (tbl) {
+    out.push(tbl);
+    out.push('<div class="v2a-apm-note">주택형별 최고가(분양최고금액) 기준 · 계약금은 20% 가정 추정치예요</div>');
+  } else if (Number(it.min_price_man) > 0 || Number(it.max_price_man) > 0 || Number(it.price84_man) > 0) {
+    out.push('<div class="v2a-apm-range"><b>' + v2aApplyEsc(v2aApplyPriceText(it)) + '</b>' + (Number(it.deposit20_man) > 0 ? '<span>계약금 20% 약 ' + v2aApplyEsc(v2aApplyManText(it.deposit20_man)) + '</span>' : '') + '</div>');
+    out.push('<div class="v2a-apm-note">계약금은 20% 가정 추정치예요</div>');
+  } else {
+    out.push('<div class="v2a-apm-none">분양가 정보는 공고문에서 확인해 주세요.</div>');
+  }
+
+  var cashMan = v2aApplyCashMan();
+  var info = v2aApplyCashInfo(it, cashMan);
+  out.push('<div class="v2a-apm-cash ' + (info ? (info.ok ? 'is-ok' : 'is-short') : 'is-link') + '">');
+  out.push('<div class="v2a-apm-cash-k">내 현금 비교</div>');
+  if (info) {
+    out.push('<b>' + (info.ok ? ('내 현금 ' + v2aApplyEsc(v2aApplyEok1(info.cash)) + '으로 계약금 여유') : ('계약금 ' + v2aApplyEsc(v2aApplyEok1(-info.diff)) + ' 부족')) + '</b>');
+    out.push('<p>계약금 20% 약 ' + v2aApplyEsc(v2aApplyManText(info.deposit)) + ' · 내 현금 ' + v2aApplyEsc(v2aApplyManText(info.cash)) + (info.ok ? (' · 남는 현금 ' + v2aApplyEsc(v2aApplyManText(info.diff))) : '') + '</p>');
+  } else {
+    out.push('<b>내 현금으로 계약금이 되는지 확인해 보세요</b>');
+    out.push('<button type="button" class="v2a-ap-cashlink" onclick="v2aApplyCashCta()">내 현금 컷 확인하기 →</button>');
+  }
+  out.push('</div>');
+
+  var url = v2aApplySafeUrl(it.url);
+  out.push('<div class="v2a-apm-acts">');
+  if (url) out.push('<a class="v2a-ap-btn v2a-ap-btn-orig" href="' + v2aApplyEsc(url) + '" target="_blank" rel="noopener noreferrer">모집공고 원문 ↗</a>');
+  out.push('<button type="button" class="v2a-ap-btn v2a-ap-btn-judge" onclick="v2aApplyJudge()">내 조건 10초 판정</button>');
+  out.push('</div>');
+  out.push('<div class="v2a-apm-note">분양가·일정은 청약홈 공고 원문이 기준이에요. 최종 확인은 모집공고 원문에서 해 주세요.</div>');
+  return out.join("");
+}
+function v2aApplyOpenDetail(id) {
+  var it = v2aApplyFind(id);
+  if (!it) return;
+  V2A_APPLY_DETAIL = String(id);
+  var bd = document.getElementById("v2aApplySheetBody");
+  if (bd) bd.innerHTML = v2aApplySheetHtml(it, v2aApplyTodayStr());
+  var el = document.getElementById("v2aApplyModal");
+  if (el) el.hidden = false;
+  try { if (document.body && document.body.classList) document.body.classList.add("v2a-apm-open"); } catch (e) {}
+}
+function v2aApplyCloseDetail() {
+  V2A_APPLY_DETAIL = "";
+  var el = document.getElementById("v2aApplyModal");
+  if (el && el.hidden !== true) el.hidden = true;
+  try { if (document.body && document.body.classList) document.body.classList.remove("v2a-apm-open"); } catch (e) {}
+}
+function v2aApplyJudge() { v2aApplyCloseDetail(); v2aStart(); }
+function v2aApplyCashCta() { v2aApplyCloseDetail(); v2aOpenView("input"); }
+(function() {
+  try {
+    if (typeof window !== "undefined" && window.addEventListener) {
+      window.addEventListener("keydown", function(e) { if (e && e.key === "Escape" && V2A_APPLY_DETAIL) v2aApplyCloseDetail(); });
+    }
+  } catch (e) {}
+})();
+
 /* ── 42행 화면 이동(상태 머신) · ← 홈 · 뒤로가기 ── */
 function v2aRelocate(el, host) {
   if (!el || !host || !host.appendChild || !el.parentNode) return;
@@ -6866,12 +7449,14 @@ function v2aSetView(view, opts) {
   try { if (document.body && document.body.setAttribute) document.body.setAttribute("data-v2a-view", view); } catch (e) {}
   var sub = document.getElementById("v2aSub");
   if (sub) sub.hidden = (view === "home");
+  if (view !== "apply") v2aApplyCloseDetail();
   if (view !== prev) {
     if (view === "buy") { V2A_BUY_DETAIL = false; V2A_BUY_REGION = "ALL"; V2A_BUY_LIMIT = 20; }
     if (view === "survive") { V2A_SURVIVE_BAND = "ALL"; V2A_SURV_LIMIT = 20; }
     if (view === "search") { V2A_SEARCH_LIMIT = 20; }
     if (view === "changes") { V2A_CHG_FILTER = "ALL"; V2A_CHG_LIMIT = 20; }
     if (view === "news") { V2A_NEWS_CAT = "all"; }
+    if (view === "apply") { v2aApplyReset(); }
     if (view === "myhomes") { V2A_MH_VIEW.trackOnce = false; }
     if (view === "input") v2aPrepareInput();
     if (view === "card") v2aPrepareCard();
@@ -6891,7 +7476,7 @@ function v2aSetView(view, opts) {
 function v2aOpenView(view, opts) {
   opts = opts || {};
   if (!V2A_ON) return;
-  if (view === "signal") { /* 66행: 전국 시·도 신호등 지도 */ }
+  if (view === "signal" || view === "apply") { /* 66행: 전국 시·도 신호등 지도 · 2027-01-02 청약 캘린더 */ }
   else if (view !== "news" && ["buy", "survive", "input", "card", "search", "watch", "feedback", "rank", "myhomes"].indexOf(view) === -1 && view !== "changes") view = "home";
   if (view === "home") { v2aGoHome(); return; }
   if (!opts.fromPop) v2aHistoryEnter(view);
