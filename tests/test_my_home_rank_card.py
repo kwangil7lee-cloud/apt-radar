@@ -817,7 +817,7 @@ class RankDomTest(unittest.TestCase):
             self.assertEqual((R1["gu"]["rank"], R1["gu"]["n"]), tuple(exp["on"]["gu"]))
             self.assertIn("분양권 53개 제외", st1["note"])
             self.assertIn("분양권 제외", st1["ariaLabel"])
-            self.assertEqual(st1["shareUrl"], "https://apt-radar-5gh.pages.dev/?rank=45796&ex_pre=1")
+            self.assertEqual(st1["shareUrl"], "https://apt-radar-5gh.pages.dev/?rank=45796&ex_pre=1&utm_source=share&utm_campaign=rank_card")
             self.assertNotEqual(st1["png"], st0["png"], "카드 PNG가 재계산 값으로 다시 그려져야")
 
             # 다시 OFF — 원래 순위·URL 복귀

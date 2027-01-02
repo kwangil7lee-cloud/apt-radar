@@ -165,20 +165,26 @@ class CpaSlotStaticTest(unittest.TestCase):
         js = self.app
         self.assertIn('function trackCpaClick(slot)', js)
         calls = re.findall(r'window\.radarTrack\("cpa_click", \{[^}]*\}\)', js)
-        self.assertEqual(len(calls), 2, calls)
-        slots = []
-        for call in calls:
-            self.assertIn('partner: "modooisa"', call)
-            self.assertIn('campaign: "naejipcut_cpa_2wk"', call)
-            self.assertNotIn('slot: "top_banner"', call)
-            props = re.findall(r'(\w+):\s*"([^"]*)"', call)
-            self.assertEqual([k for k, _ in props], ["partner", "slot", "campaign"])
-            for k, v in props:
-                self.assertRegex(v, r"^[a-z0-9_-]{1,32}$", v)
-                for banned in ("cash", "inc", "name", "price", "amount", "region", "sgg"):
-                    self.assertNotIn(banned, k.lower())
-            slots.append(dict(props)["slot"])
-        self.assertEqual(sorted(slots), ["imjang_below", "myhome_tradeup_below"])
+        # 2027-01-02: 자리(slot) 허용 맵 하나로 partner·slot·campaign 태그만 보낸다
+        self.assertEqual(len(calls), 1, calls)
+        call = calls[0]
+        self.assertIn('partner: "modooisa"', call)
+        self.assertIn('campaign: "naejipcut_cpa_2wk"', call)
+        self.assertNotIn('slot: "top_banner"', call)
+        inner = call[call.index("{") + 1:call.rindex("}")]
+        props = re.findall(r'(\w+):\s*("[^"]*"|[a-z_]+)', inner)
+        self.assertEqual([k for k, _ in props], ["partner", "slot", "campaign"])
+        for k, v in props:
+            self.assertRegex(k, r"^[a-z]+$")
+            for banned in ("cash", "inc", "name", "price", "amount", "region", "sgg"):
+                self.assertNotIn(banned, k.lower())
+        for lit in ("partner: \"modooisa\"", "slot: s", "campaign: \"naejipcut_cpa_2wk\""):
+            self.assertIn(lit, call)
+        start = js.index("function trackCpaClick(slot) {")
+        block = js[start:js.index("\n}\n", start) + 3]
+        self.assertIn('var known = { myhome_tradeup_below: 1, survive_below: 1, apply_below: 1 };', block)
+        self.assertIn('slot: s,', block)
+        self.assertIn('"imjang_below"', block)
         self.assertNotIn('slot: "top_banner"', self.app)
         # 허용 목록 · 문서(자리 구분 slot imjang_below · 2026-12-31 하단 맨 아래로 되돌림)
         m = re.search(r"const EVENTS = new Set\(\[(.*?)\]\);", self.event_js, re.S)
@@ -187,8 +193,8 @@ class CpaSlotStaticTest(unittest.TestCase):
         self.assertIn("이벤트 31개", self.doc)
         self.assertIn("`cpa_click`", self.doc)
         self.assertIn("modooisa", self.doc)
-        self.assertIn("`imjang_below`", self.doc)
-        self.assertIn("`myhome_tradeup_below`", self.doc)
+        for slot in ("imjang_below", "myhome_tradeup_below", "survive_below", "apply_below"):
+            self.assertIn("`%s`" % slot, self.doc)
         self.assertNotIn("`top_banner`", self.doc)
         self.assertIn("결과 시트 맨 아래", self.doc)
         self.assertIn("리서치 카드 저장", self.doc)
