@@ -43,7 +43,7 @@ GOOGLE_NEWS_RSS = "https://news.google.com/rss/search?q={q}&hl=ko&gl=KR&ceid=KR:
 BING_NEWS_RSS = "https://www.bing.com/news/search?q={q}&format=rss&setlang=ko&cc=KR"
 BLOG_RSS_URL = "https://rss.blog.naver.com/pois85.xml"
 BLOG_BASE_URL = "https://blog.naver.com/pois85"
-USER_AGENT = "Mozilla/5.0 (compatible; naejipcut-news/1.0; +https://apt-radar-5gh.pages.dev)"
+USER_AGENT = "Mozilla/5.0 (compatible; naejipcut-news/1.0; +https://naejipcut.kr)"
 
 DEFAULT_MAX_ITEMS = 12
 DEFAULT_BLOG_MAX = 2

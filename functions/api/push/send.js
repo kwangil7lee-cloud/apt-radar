@@ -17,7 +17,7 @@
 //
 // 문구(서버 고정):
 //   제목 "내집컷 · 오늘의 변동" · 본문 "새로 N곳이 갱신됐어요. 내 조건 기준으로 확인해 보세요."
-//   클릭 "https://apt-radar-5gh.pages.dev/?utm_source=webpush&utm_campaign=daily_change&utm_content=YYYYMMDD"
+//   클릭 "https://naejipcut.kr/?utm_source=webpush&utm_campaign=daily_change&utm_content=YYYYMMDD"
 //
 // 동작:
 //   1) KV push:sub:* 목록을 페이지 단위로 읽는다(최대 10페이지 = 1만 구독, 넘으면 truncated:true)
@@ -32,7 +32,7 @@ import { buildPushRequest, isValidVapidPublicKey, isValidVapidPrivateKey } from 
 const PREFIX = "push:sub:";
 const LAST_KEY = "push:last";
 const COUNT_KEY = "push:count";
-const SITE_ORIGIN = "https://apt-radar-5gh.pages.dev";
+const SITE_ORIGIN = "https://naejipcut.kr";
 const MAX_PAGES = 10;
 const PAGE_SIZE = 1000;
 const MAX_SENDS_PER_RUN = 45;

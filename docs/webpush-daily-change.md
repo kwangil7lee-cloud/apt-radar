@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | `VAPID_PUBLIC_KEY` | 필수 | 65바이트 비압축 P-256 공개키(base64url, `0x04` 시작). 공개 정보라 일반 변수여도 된다. |
 | `VAPID_PRIVATE_KEY` | 필수 (**Secret**) | 32바이트 P-256 비밀 스칼라(base64url). **반드시 Secret(암호화)으로만 저장.** 코드·Git·로그·응답 어디에도 나오지 않는다. |
-| `VAPID_SUBJECT` | 필수 | `mailto:본인메일` 또는 `https://apt-radar-5gh.pages.dev` (푸시 서비스가 발송자 연락처로 쓴다). |
+| `VAPID_SUBJECT` | 필수 | `mailto:본인메일` 또는 `https://naejipcut.kr` (푸시 서비스가 발송자 연락처로 쓴다). |
 | `RADAR_ADMIN_TOKEN` | 이미 있음 | 기존 `/api/event`·`/api/feedback`·`/api/auth/stats` 관리자 조회와 같은 값. 발송·통계 API 인증에 쓴다. |
 
 KV 바인딩은 기존 **`RADAR_EVENTS`** 를 그대로 재사용한다(새 바인딩 없음).
@@ -49,7 +49,7 @@ python3 scripts/generate_vapid_keys.py --subject mailto:you@example.com
 - 문구(서버 고정 — 관리자여도 임의 문구는 보낼 수 없다):
   - 제목 `내집컷 · 오늘의 변동`
   - 본문 `새로 N곳이 갱신됐어요. 내 조건 기준으로 확인해 보세요.`
-  - 클릭 `https://apt-radar-5gh.pages.dev/?utm_source=webpush&utm_campaign=daily_change&utm_content=YYYYMMDD`
+  - 클릭 `https://naejipcut.kr/?utm_source=webpush&utm_campaign=daily_change&utm_content=YYYYMMDD`
 - 동작: KV `push:sub:*` 목록(최대 10페이지 = 1만 구독) → 배치(동시 10)로 암호화·발송 → `200/201/202` 발송, `404/410` 만료 구독 삭제(`removed`), 그 외 `failed` → 마지막 요약을 KV `push:last` 에 90일 보관.
 - 응답: `{ ok, date, count, subscribers, processed, sent, removed, failed, invalid, deferred, done, nextSkip, truncated, pages, statuses }`
 - 무료 요금제 한도: Workers 무료는 **요청당 외부 fetch(subrequest) 50회** 한도라 한 번에 45명까지 보낸다. 남은 인원(`deferred`)이 있으면 응답의 `nextSkip` 을 넘겨 다시 호출하면 이어서 보낸다(`scripts/send_daily_push.py` 가 자동 반복, 최대 20회).
@@ -126,4 +126,4 @@ python3 scripts/send_daily_push.py --count 12 --dry-run     # 건수 직접 지�
 2. GitHub 저장소 Secrets 에 `RADAR_ADMIN_TOKEN`(Cloudflare 와 같은 값) 추가.
 3. `drafts/webpush_workflow_snippet.yml` 의 스텝을 `.github/workflows/radar_alert.yml` 의 `Run 08:30 Change Alert Bot` 앞에 붙여넣기 → 다음 날 08:30 첫 발송(변동 있는 날만).
 
-확인: `curl -H "x-radar-admin: <RADAR_ADMIN_TOKEN>" https://apt-radar-5gh.pages.dev/api/push/stats` → `subscribers` 숫자와 `lastSend` 확인.
+확인: `curl -H "x-radar-admin: <RADAR_ADMIN_TOKEN>" https://naejipcut.kr/api/push/stats` → `subscribers` 숫자와 `lastSend` 확인.

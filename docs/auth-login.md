@@ -16,17 +16,17 @@ KV·세션·응답·로그 어디에도 저장하지 않는다. 전화번호는 
 | `KAKAO_CLIENT_SECRET` | 카카오 쓸 때 **선택(신규 앱은 권장)** | 카카오 개발자 앱의 클라이언트 시크릿. **카카오디벨로퍼스 신규 앱은 클라이언트 시크릿이 기본 '활성화 ON' 상태로 발급**되므로 대부분은 설정해야 토큰 교환이 된다. 설정돼 있으면 `/api/auth/kakao/callback` 토큰 교환에 `client_secret`을 함께 보내고, 없으면 생략한다. |
 | `GOOGLE_CLIENT_ID` | 구글 쓸 때 | Google Cloud OAuth 2.0 **웹 애플리케이션** 클라이언트 ID |
 | `GOOGLE_CLIENT_SECRET` | 구글 쓸 때 | 같은 웹 클라이언트의 클라이언트 시크릿. 토큰 교환에 필요하며, 없으면 `google:false` 로 내려간다. |
-| `AUTH_ALLOWED_ORIGINS` | 선택 | 쉼표로 구분한 추가 허용 오리진(예: `http://localhost:8788`). 기본 허용은 `https://apt-radar-5gh.pages.dev` 와 `*.apt-radar-5gh.pages.dev` 프리뷰 서브도메인뿐이다. |
+| `AUTH_ALLOWED_ORIGINS` | 선택 | 쉼표로 구분한 추가 허용 오리진(예: `http://localhost:8788`). 기본 허용은 `https://naejipcut.kr`, 전환 기간 옛 주소 `https://apt-radar-5gh.pages.dev`, 그리고 `*.apt-radar-5gh.pages.dev` 프리뷰 서브도메인이다. |
 
 KV 바인딩은 기존 **`RADAR_EVENTS`** 를 그대로 재사용한다(새 바인딩 없음).
 
 ## 제공자 콘솔에 등록할 Redirect URI · 동의 항목
 
-- 카카오: `https://apt-radar-5gh.pages.dev/api/auth/kakao/callback`
+- 카카오: `https://naejipcut.kr/api/auth/kakao/callback`
   - 카카오 로그인 → 활성화, **동의 항목은 `닉네임(profile_nickname)`과 `카카오계정(이메일)(account_email)` 둘 다 켠다.** (전화번호 동의 항목은 켜지 않는다.)
   - `account_email` 을 꺼 둔 앱은 `scope=profile_nickname,account_email` 인가 요청이 거부된다. 이메일을 못 받으면 계정 통합만 건너뛰고 로그인 자체는 기존처럼 `kakao:<id>` 독립 계정으로 동작하지만, 인가 단계에서 막히지 않도록 반드시 켜 둔다.
   - 통합에 쓰는 값은 `kakao_account.email` + `kakao_account.is_email_valid === true && kakao_account.is_email_verified === true` 가 모두 참일 때뿐이다.
-- 구글: `https://apt-radar-5gh.pages.dev/api/auth/google/callback`
+- 구글: `https://naejipcut.kr/api/auth/google/callback`
   - 승인된 리디렉션 URI에 위 주소만 등록. 요청 scope는 `openid email` (`email` 은 비민감 scope라 별도 검증 없이 id_token·userinfo에 `email`·`email_verified`가 온다).
   - 통합에 쓰는 값은 `email` 존재 + `email_verified === true` 일 때뿐이다.
 
@@ -49,7 +49,7 @@ KV 바인딩은 기존 **`RADAR_EVENTS`** 를 그대로 재사용한다(새 바�
 
 ```bash
 curl -H "x-radar-admin: <RADAR_ADMIN_TOKEN>" \
-  "https://apt-radar-5gh.pages.dev/api/auth/stats"
+  "https://naejipcut.kr/api/auth/stats"
 ```
 
 - 응답: `{ total, kakao, google, other, linked, linkedKakao, linkedGoogle, accounts: { kakao, google, other }, emailIndexed, truncated, pages, generatedAt }` — KV `RADAR_EVENTS` 의 키를 `list()` 로만 센다(기본 호출은 값 `get` 없음)

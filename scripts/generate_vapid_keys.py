@@ -4,7 +4,7 @@
 출력값 3줄을 Cloudflare Pages(프로젝트 apt-radar) → 설정 → 환경 변수 · 바인딩에 넣는다.
   - VAPID_PUBLIC_KEY   : 일반 변수로 두어도 된다(공개 정보).
   - VAPID_PRIVATE_KEY  : 반드시 Secret(암호화) 으로 저장한다. 코드·Git·메시지에 남기지 않는다.
-  - VAPID_SUBJECT      : mailto:본인메일 또는 https://apt-radar-5gh.pages.dev
+  - VAPID_SUBJECT      : mailto:본인메일 또는 https://naejipcut.kr
 
 실행
   python3 scripts/generate_vapid_keys.py

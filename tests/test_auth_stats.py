@@ -30,7 +30,7 @@ except Exception:  # pragma: no cover
     quickjs = None
 
 STATS_JS = os.path.join(REPO_ROOT, "functions", "api", "auth", "stats.js")
-PRIMARY = "https://apt-radar-5gh.pages.dev"
+PRIMARY = "https://naejipcut.kr"
 ADMIN_TOKEN = "admin-secret-stats-token"
 BASE_URL = PRIMARY + "/api/auth/stats"
 

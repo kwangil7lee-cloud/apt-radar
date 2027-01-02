@@ -48,7 +48,7 @@ MAX_MODEL_PAGES = 2
 MAX_MODEL_FETCH = 80
 DEFAULT_TIMEOUT = 20.0
 RETRIES = 2
-USER_AGENT = "naejipcut-applyhome/1.0 (+https://apt-radar-5gh.pages.dev)"
+USER_AGENT = "naejipcut-applyhome/1.0 (+https://naejipcut.kr)"
 
 KEY_ENV_NAMES = ("APPLYHOME_API_KEY", "MOLIT_API_KEY")
 MODELS_LIMIT = 8
