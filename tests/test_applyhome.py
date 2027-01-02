@@ -1295,6 +1295,99 @@ class ApplyhomeRuntimeTest(unittest.TestCase):
 # ════════════════════════════════════════════════════════════════════════
 # 5) DOM(Playwright 390×844) — 실제 브라우저에서 열기·날짜 선택·상세·ESC·넘침 0
 # ════════════════════════════════════════════════════════════════════════
+# ════════════════════════════════════════════════════════════════════════
+# 4-2) 오늘의 변동 바에 임박 청약 1건 같이 표시 (applyhome.json D-day)
+# ════════════════════════════════════════════════════════════════════════
+class ApplyhomeChipStaticTest(unittest.TestCase):
+    """홈 '오늘의 변동' 바 — 기존 마크업은 그대로 두고, applyhome.json 이 오면 뒤에 임박 청약 1건을 덧붙인다."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(DIST, "index.html"), encoding="utf-8") as f:
+            cls.index = f.read()
+        with open(os.path.join(REPO_ROOT, "build_site.py"), encoding="utf-8-sig") as f:
+            cls.source = f.read()
+
+    def test_chip_markup_unchanged_and_applyhome_is_display_only(self):
+        home = self.index
+        self.assertIn('class="v2a-tday" id="v2aChgChip" onclick="v2aOpenView(\'changes\')" aria-label="오늘의 변동 보기"', home)
+        # 임박 청약은 표시만 — 바 전체 탭은 기존대로 '오늘의 변동' 화면 하나
+        self.assertNotIn("event.stopPropagation();v2aOpenView(\'apply\')", home)
+        self.assertIn('class="v2a-tday-t v2a-only-first">매일 08:30 시세 갱신</span>', home)
+        self.assertIn(".v2a-tday-ap { color: #9A3E24; font-weight: 800; }", home)
+
+    def test_chip_js_contract(self):
+        for needle in [
+            "function v2aApplyShortName(name)",
+            "function v2aApplySoonPick(data, today)",
+            "function v2aApplySoonLabel(p, short)",
+            "function v2aApplySoonBoot()",
+            "function v2aApplySoonFetch()",
+            "function v2aChgApplySync()",
+            "function v2aChgApplyFit(el, base, apFull, apShort, apCount)",
+            'var V2A_APPLY_URL = "/applyhome.json";',
+        ]:
+            self.assertIn(needle, bs.APP_JS_CODE, needle)
+        # 홈 부트에서 조용히 받아 오고, 청약 화면이 이미 받아 둔 데이터는 다시 요청하지 않는다
+        self.assertIn("try { v2aApplySoonBoot(); } catch (eSoonBoot) {}", bs.APP_JS_CODE)
+        self.assertIn('if (__v2aApply.state === "ready" && __v2aApply.data) { st.data = __v2aApply.data;', bs.APP_JS_CODE)
+        self.assertIn('if (__v2aApply.state === "idle") { __v2aApply.data = data; __v2aApply.state = "ready"; }', bs.APP_JS_CODE)
+
+
+@unittest.skipIf(quickjs is None, "quickjs 없음")
+class ApplyhomeChipRuntimeTest(unittest.TestCase):
+    def test_nearest_upcoming_and_receiving_and_empty(self):
+        out = _run_apply(r'''
+          __bodyCls["v2a-returning"] = true;
+          __v2aChgBaseRet = "새로 가능 +2";
+          v2aApplySoonBoot();          // setTimeout 스텁이라 예약만 된다
+          __out.boot = __v2aApplySoon.state;
+          v2aApplySoonFetch();         // 가짜 fetch 가 같은 틱에 응답
+          v2aChgApplySync();
+          __out.state = __v2aApplySoon.state;
+          __out.pick = v2aApplySoonPick(__v2aApplySoon.data, "2027-01-02");
+          __out.html = __mk("v2aChgRetTxt").innerHTML;
+          __out.upcoming = v2aApplySoonLabel(v2aApplySoonPick(__v2aApplySoon.data, "2027-01-02"), false);
+          __out.short = v2aApplySoonLabel(v2aApplySoonPick(__v2aApplySoon.data, "2027-01-02"), true);
+          __out.name = v2aApplyShortName("디에이치 반포124");
+          __out.nameLong = v2aApplyShortName("고양창릉지구 S-2블록 공공분양주택(본청약)");
+          // 임박 건이 하나도 없으면 기존 문구 그대로
+          __v2aApplySoon.data = { updated_at: null, items: [ { id: "old", kind: "apt", name: "마감 아파트", region: "서울", total_supply: 10,
+              notice_date: "2026-12-01", special_date: "2026-12-02", rank1_date: "2026-12-03", end_date: "2026-12-04", winner_date: "2026-12-10", models: [] } ] };
+          __v2aApplySoon.state = "ready";
+          v2aChgApplySync();
+          __out.noneHtml = __mk("v2aChgRetTxt").innerHTML;
+          __out.noneText = __mk("v2aChgRetTxt").textContent;
+        ''', payload=_sample_apply_payload())
+        self.assertEqual(out["boot"], "idle")
+        self.assertEqual(out["state"], "ready")
+        self.assertEqual(out["pick"]["kind"], "upcoming")
+        self.assertEqual(out["pick"]["dday"], 2)
+        self.assertIn("청약 D-2", out["upcoming"])
+        self.assertEqual(out["short"], "청약 D-2")
+        self.assertIn("v2a-tday-ap", out["html"])
+        self.assertIn("새로 가능 +2", out["html"])
+        self.assertIn("청약 D-2", out["html"])
+        self.assertEqual(out["name"], "반포124")
+        self.assertLessEqual(len(out["nameLong"]), 8)
+        self.assertEqual(out["noneText"], "새로 가능 +2")
+        self.assertNotIn("청약", out["noneText"])
+
+    def test_fetch_failure_keeps_old_label(self):
+        out = _run_apply(r'''
+          __bodyCls["v2a-returning"] = true;
+          __v2aChgBaseRet = "새로 가능 +2";
+          v2aApplySoonFetch();
+          v2aChgApplySync();
+          __out.state = __v2aApplySoon.state;
+          __out.text = __mk("v2aChgRetTxt").textContent;
+          __out.html = __mk("v2aChgRetTxt").innerHTML;
+        ''', payload=None, fetch_mode="http500")
+        self.assertEqual(out["state"], "error")
+        self.assertEqual(out["text"], "새로 가능 +2")
+        self.assertNotIn("v2a-tday-ap", out["html"])
+
+
 @unittest.skipIf(sync_playwright is None, "playwright 없음")
 class ApplyhomeDomTest(unittest.TestCase):
     @classmethod
@@ -1360,10 +1453,19 @@ class ApplyhomeDomTest(unittest.TestCase):
               const dr = dock.getBoundingClientRect();
               const ask = document.querySelector('.v2a-links .v2a-lk-feedback');
               const ar = ask.getBoundingClientRect();
+              // 오늘의 변동 바 — applyhome.json 의 임박 청약 1건이 함께 보이고, 1줄(말줄임·넘침 0)인지
+              const bar = document.querySelector('.v2a-tday');
+              const tEl = document.querySelector('#v2aChgRetTxt');
+              const rr = document.createRange(); rr.selectNodeContents(tEl);
+              const trs = Array.from(rr.getClientRects()).filter(x => x.width > 0);
+              const textW = trs.length ? (Math.max.apply(null, trs.map(x => x.right)) - Math.min.apply(null, trs.map(x => x.left))) : 0;
+              const chip = { txt: bar.innerText.replace(/\\s+/g, ' ').trim(), ap: (bar.querySelector('.v2a-tday-ap') || {}).textContent || null,
+                             tW: +textW.toFixed(2), tCw: tEl.clientWidth, barH: Math.round(bar.getBoundingClientRect().height),
+                             sw: bar.scrollWidth, cw: bar.clientWidth };
               return { n: btns.length, rows: rows.length, rowCounts: rows.map(t => tops.filter(x => x === t).length),
                        onePerRow: rows.length === 2 && rows.every(t => tops.filter(x => x === t).length === 4), geom,
                        badgePos: badge ? getComputedStyle(badge).position : null,
-                       labels, dockBottom: dr.bottom, askTop: ar.top, askBottom: ar.bottom, askText: ask.textContent.trim(),
+                       labels, chip, dockBottom: dr.bottom, askTop: ar.top, askBottom: ar.bottom, askText: ask.textContent.trim(),
                        docW: document.documentElement.scrollWidth, vw: innerWidth, vh: innerHeight };
             }""")
             self.assertEqual(info["n"], 8, w)
@@ -1383,6 +1485,15 @@ class ApplyhomeDomTest(unittest.TestCase):
             self.assertEqual([x["t"] for x in info["labels"][4:]], ["관심 단지", "임장 체크", "청약 캘린더", "부동산 뉴스"], w)
             self.assertGreaterEqual(info["askTop"], info["dockBottom"] - 0.5, (w, info))
             self.assertLessEqual(info["askBottom"], info["vh"] + 0.5, (w, info))
+            # 오늘의 변동 바: 임박 청약 1건이 같이 보이고 1줄 유지(글자 폭 <= 칸 폭, 바 높이 32px, 가로 넘침 0)
+            chip = info["chip"]
+            self.assertIn("오늘의 변동", chip["txt"], w)
+            self.assertIn("청약 D-2", chip["txt"], w)
+            self.assertIsNotNone(chip["ap"], w)
+            self.assertTrue(chip["ap"].startswith("청약 D-2"), (w, chip))
+            self.assertLessEqual(chip["tW"], chip["tCw"] + 0.5, (w, chip))
+            self.assertLessEqual(chip["barH"], 32, (w, chip))
+            self.assertLessEqual(chip["sw"], chip["cw"] + 1, (w, chip))
             self.assertIn("건의", info["askText"])
             self.assertLessEqual(info["docW"], info["vw"], (w, info))
         page.set_viewport_size({"width": 390, "height": 844})
