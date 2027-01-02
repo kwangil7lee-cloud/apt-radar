@@ -283,7 +283,7 @@ class NY2027CardDomRenderTest(unittest.TestCase):
         self.assertIn("2027 내집컷 성적표", flat)
         self.assertNotIn("NAEJIPCUT · MY TIER REPORT", flat)
         # 기존 성적표 내용·금액 비공개는 그대로
-        for needle in ["상위 티어", "상위 ", "14%", " 가격대까지 도달", "인천 연수구", "내집컷 apt-radar-5gh.pages.dev · 매일 08:30 업데이트"]:
+        for needle in ["상위 티어", "상위 ", "14%", " 가격대까지 도달", "인천 연수구", "내집컷 naejipcut.kr · 매일 08:30 업데이트"]:
             self.assertIn(needle, flat)
         self.assertNotIn("보유 현금", flat)
 

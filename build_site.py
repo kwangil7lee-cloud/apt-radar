@@ -26,7 +26,34 @@ def asset_version(text):
     """배포 즉시 새 JS를 받도록 내용 해시 기반 캐시 버스터(app.js?v=… / data.js?v=…)를 만든다."""
     return hashlib.sha1(str(text).encode("utf-8")).hexdigest()[:10]
 
-SITE_BASE_URL = "https://apt-radar-5gh.pages.dev"
+# ── 사이트 오리진 단일 상수 ──
+# canonical·og:url·og:image·sitemap·robots·공유 URL·성적표 푸터가 모두 이 값 하나에서 나온다.
+# 2027-01-02 정식 주소 https://naejipcut.kr 로 전환: 호스팅케이알 등록 → Cloudflare DNS·Pages 연결(apex·www 200 OK) →
+# Google·카카오 로그인 정상 동작 + Google Search Console 도메인 속성 소유확인 완료(같은 날 실서비스 확인).
+# 옛 주소(apt-radar-5gh.pages.dev)는 팝업 기간 동안 계속 열리고(아래 MIGRATION_*), 팝업 종료 뒤 301로 합친다(docs/domain-migration.md).
+SITE_ORIGIN = "https://naejipcut.kr"
+SITE_ORIGIN_HOST = SITE_ORIGIN.split("://", 1)[-1]
+SITE_BASE_URL = SITE_ORIGIN
+
+# ── 정식 도메인(naejipcut.kr) 이사 안내 팝업 스위치(2027-01-02) ──
+# MIGRATION_ENABLED: 이사 안내 모달의 전원 스위치. False 면 호스트가 맞아도(또는 ?preview_migration=1 이어도) 뜨지 않는다.
+#   기본값 True. 2027-01-02 실서비스 확인 완료: naejipcut.kr·www.naejipcut.kr Cloudflare DNS/Pages 연결(둘 다 HTTP/2 200),
+#   Google Cloud Console·카카오 디벨로퍼스에 새 주소 등록 + 새 주소 로그인 정상 동작 → 머지되는 다음 배포부터 팝업이 바로 뜬다.
+#   남은 관문은 2주 검증 종료(2027-01-03) 뒤 사용자 최종 확인 → 머지(PR 머지 금지 상태 유지). 끄려면 False 한 줄.
+# 노출 조건: 옛 운영 호스트(MIGRATION_FROM_HOST)에서만 · 하루 한 번(오늘 하루 닫기).
+#   새 주소(naejipcut.kr·www.naejipcut.kr)·localhost·127.0.0.1·Cloudflare 브랜치 프리뷰에서는 뜨지 않으며,
+#   프리뷰·로컬은 테스트용 ?preview_migration=1 이 있을 때만 뜬다(새 주소에서는 이 쿼리로도 뜨지 않는다).
+MIGRATION_ENABLED = True
+# 옛 주소 호스트 — SITE_ORIGIN 을 새 주소로 바꾼 뒤에도 "어디서 오는 방문자에게 팝업을 띄울지"는 이 값 그대로다.
+MIGRATION_FROM_HOST = "apt-radar-5gh.pages.dev"
+MIGRATION_TO_ORIGIN = SITE_ORIGIN
+MIGRATION_TO_HOST = SITE_ORIGIN_HOST
+MIGRATION_STAY_HOSTS = ("naejipcut.kr", "www.naejipcut.kr")
+MIGRATION_PREVIEW_PARAM = "preview_migration"
+MIGRATION_DISMISS_KEY = "naejipcut_migration_dismissed"
+# 네이버 서치어드바이저 소유확인(2027-01-02, https://naejipcut.kr 도메인 속성) — <head>에 메타태그로 넣는다(공개 값).
+# 기존 파일 확인(dist/naver88d08aa267b4ce5fe3521adc264171ae.html)은 지우지 않고 그대로 둔다.
+NAVER_SITE_VERIFICATION = "b34ae56d2e15fbbc9c80da5f226b9d79a1f1480f"
 SITE_NAME = "직노20퍼센트 내집컷"
 SITE_TITLE = "내집컷 | 내 예산·월급 컷에 딱 들어오는 집 · 실부담금 판정"
 # 브랜드 한 줄(2026-12-27 확정): 첫 화면 히어로 하단 · 공유 성적표 카드 푸터 · 메타 설명 맨 앞에 같은 문구를 조용히 새긴다.
@@ -4957,7 +4984,7 @@ function buildConditionLinkForCond(cond, opts) {
       base = location.origin + (location.pathname || "/");
     }
   } catch (e) {}
-  if (!base) base = "https://apt-radar-5gh.pages.dev/";
+  if (!base) base = "__SITE_ORIGIN__/";
   var params = new URLSearchParams();
   params.set("mode", cond.mode);
   params.set("reg", cond.reg);
@@ -7239,7 +7266,7 @@ function buildFlexCardHtml(r) {
       '<div class="fc-amt"><span class="fc-amt-lbl">선택 가능 단지</span><span class="fc-amt-val">' + escHtml(a.eligible) + '</span></div>' +
       '</div>';
   }
-  html += '<div class="fc-foot">내집컷 apt-radar-5gh.pages.dev · 매일 08:30 업데이트</div>';
+  html += '<div class="fc-foot">내집컷 __SITE_ORIGIN_HOST__ · 매일 08:30 업데이트</div>';
   html += '</div>';
   return html;
 }
@@ -7308,12 +7335,12 @@ function toggleFlexAmounts() {
 // ── 2단계 성적표 이미지 저장·공유 + 공유 문구 ──
 // 외부 라이브러리 없이 클라이언트 Canvas로 1080×1350 메탈릭 등급 카드를 직접 그린다.
 // 금액은 '금액 보여주기' 토글을 켰을 때만 그리고, 구체 단지명은 이미지·문구 어디에도 넣지 않는다.
-var FLEX_SHARE_URL = "https://apt-radar-5gh.pages.dev/?utm_source=share&utm_campaign=max_card";
-var FLEX_COMPARE_URL_BASE = "https://apt-radar-5gh.pages.dev/";
+var FLEX_SHARE_URL = "__SITE_ORIGIN__/?utm_source=share&utm_campaign=max_card";
+var FLEX_COMPARE_URL_BASE = "__SITE_ORIGIN__/";
 var FLEX_NEXT_TARGET = { D: 60, C: 35, B: 15, A: 5 };
 var FLEX_CANVAS_W = 1080;
 var FLEX_CANVAS_H = 1350;
-var FLEX_CARD_FOOTER = "내집컷 apt-radar-5gh.pages.dev · 매일 08:30 업데이트";
+var FLEX_CARD_FOOTER = "내집컷 __SITE_ORIGIN_HOST__ · 매일 08:30 업데이트";
 var FLEX_CARD_TAGLINE = __BRAND_TAGLINE_JSON__;
 var FLEX_CARD_TAGLINE_LEAD = __BRAND_TAGLINE_LEAD_JSON__;
 var FLEX_CARD_TAGLINE_GOLD = __BRAND_TAGLINE_GOLD_JSON__;
@@ -8584,7 +8611,7 @@ function downloadCardImage() {
 
     ctx.fillStyle = "#FBBF24";
     ctx.font = "800 23px sans-serif";
-    ctx.fillText("내 현금 역산 조회: apt-radar-5gh.pages.dev", 188, 1301);
+    ctx.fillText("내 현금 역산 조회: __SITE_ORIGIN_HOST__", 188, 1301);
 
     ctx.fillStyle = "#94A3B8";
     ctx.font = "600 20px sans-serif";
@@ -9194,6 +9221,7 @@ if (__thrEl && __thrEl.addEventListener) {
   } catch (e) { /* 기록 실패가 앱 동작을 막지 않는다 */ }
 })();
 
+/* __DOMAIN_MIGRATION_JS__ */
 /* __V2A_HOME_JS__ */
 var initQ = new URLSearchParams(location.search).get("q");
 var initParams = new URLSearchParams(location.search);
@@ -9243,6 +9271,8 @@ if (initQ) {
   if (autoResultLanding && __fw && __fw.style) setTimeout(function() { __fw.style.transition = ""; }, 60);
   renderAll();
 }
+// 정식 도메인(naejipcut.kr) 이사 안내 — 화면을 다 그린 뒤 호스트·오늘 닫기 기록을 보고 연다
+try { v2aMigBoot(); } catch (eMig) {}
 '''
 
 # ── 2027 정미년(丁未) 새해 스킨 램 헤드 라인아트: 뽐 나선 2개 + 얼굴 윤곽 path d ──
@@ -9898,7 +9928,7 @@ function v2aRenderSurvive() {
    입력 완료 직후 홈 대시보드(#v2aHomeShareBtn)와 [버틸 수 있는 집] 결과(#v2aSvShareBtn)에서
    바로 공유할 수 있게 한다. 문구는 화면에 보이는 실계산값(진짜 남는 돈·부담률·가능 단지)과
    브랜드 한 줄, 그리고 utm_source=share 링크만 담는다(현금·연봉 금액은 넣지 않는다). */
-var V2A_VERDICT_SHARE_URL = "https://apt-radar-5gh.pages.dev/?utm_source=share&utm_campaign=verdict";
+var V2A_VERDICT_SHARE_URL = "__SITE_ORIGIN__/?utm_source=share&utm_campaign=verdict";
 var V2A_ICO_SHARE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="17.5" cy="5.5" r="2.4"/><circle cx="6.5" cy="12" r="2.4"/><circle cx="17.5" cy="18.5" r="2.4"/><path d="m8.6 10.8 6.8-4M8.6 13.2l6.8 4"/></svg>';
 function v2aShareTagline() {
   return (typeof FLEX_CARD_TAGLINE !== "undefined" && FLEX_CARD_TAGLINE) ? String(FLEX_CARD_TAGLINE) : "대출이 되는 집보다, 매달 마음이 편한 집.";
@@ -12352,6 +12382,7 @@ function v2aAuthRender() {
   v2aAuthSetHidden("v2aAuthKakao", !V2A_AUTH.kakao);
   v2aAuthSetHidden("v2aAuthGoogle", !V2A_AUTH.google);
   v2aAuthSetHidden("v2aAuthDeleteConfirm", !V2A_AUTH.confirmDelete);
+  try { if (typeof v2aMigSyncHint === "function") v2aMigSyncHint(); } catch (eMig) {}
 }
 function v2aAuthOpen() {
   if (!V2A_AUTH.configured) return;
@@ -13110,7 +13141,7 @@ var V2A_RANK_SUGG = [];
 var V2A_RANK_EXAMPLES = ["더샵남천프레스티지", "래미안대치팰리스", "반포자이", "헬리오시티"];
 var V2A_RANK_GROUP_CITY = { SEOUL: "서울", BUSAN: "부산", DAEGU: "대구", DAEJEON: "대전", GWANGJU: "광주", ULSAN: "울산", METRO: "수도권", LOCAL: "지방" };
 var V2A_RANK_GROUP_LABEL = { SEOUL: "서울", BUSAN: "부산시", DAEGU: "대구시", DAEJEON: "대전시", GWANGJU: "광주시", ULSAN: "울산시", METRO: "경기·인천", LOCAL: "지방" };
-var V2A_RANK_BASE = "https://apt-radar-5gh.pages.dev/";
+var V2A_RANK_BASE = "__SITE_ORIGIN__/";
 var V2A_RANK_W = 1080;
 var V2A_RANK_H = 1350;
 var __v2aRankCache = { rowsRef: null, fullRef: null, cid: "", exPre: null, data: null };
@@ -14032,7 +14063,7 @@ function v2aRankDrawCanvas(cv, R) {
   ctx.beginPath(); ctx.moveTo(PAD + 26, divY); ctx.lineTo(PAD + CW - 26, divY); ctx.stroke(); ctx.restore();
   var l2Base = divY + 11 + Math.round(23 * 0.86);
   var l2Left1 = "우리 집도 무료로 확인하기", l2Dot = " · ", l2Brand = "내집컷";
-  var l2Right = "naejipcut · apt-radar-5gh.pages.dev";
+  var l2Right = "naejipcut · __SITE_ORIGIN_HOST__";
   var l2Max = CW - 52;
   var l2Size = 23;
   while (l2Size > 15) {
@@ -15025,6 +15056,138 @@ function v2aRenderMyHomes() { v2aMhRender(); }
 
 '''
 APP_JS_CODE = APP_JS_CODE.replace("/* __V2A_HOME_JS__ */", V2A_JS, 1)
+
+# ── 정식 도메인(naejipcut.kr) 이사 안내 모달 JS(2027-01-02) ──
+# 부트 블록 앞 마커 자리에 삽입한다. 호스트 판정·이동 URL·하루 닫기를 모두 이 블록 하나가 맡는다.
+# 노출: 운영 호스트(apt-radar-5gh.pages.dev)에서만 · 하루 한 번. naejipcut.kr·www 에서는 쿼리로도 뜨지 않는다.
+DOMAIN_MIGRATION_JS = r'''/* ── 정식 도메인 이사 안내(naejipcut.kr) ──
+   MIGRATION_ENABLED=false 면 팝업 전원 OFF. 운영 호스트(MIGRATION_FROM_HOST)에서만 하루 한 번 뜨고,
+   새 주소(naejipcut.kr·www.naejipcut.kr)에서는 절대 뜨지 않는다. 로컬·브랜치 프리뷰는 ?preview_migration=1 로만 확인. */
+var MIGRATION_ENABLED = __MIGRATION_ENABLED__;
+var MIGRATION_FROM_HOST = __MIGRATION_FROM_HOST_JSON__;
+var MIGRATION_TO_ORIGIN = __MIGRATION_TO_ORIGIN_JSON__;
+var MIGRATION_TO_HOST = __MIGRATION_TO_HOST_JSON__;
+var MIGRATION_STAY_HOSTS = __MIGRATION_STAY_HOSTS_JSON__;
+var MIGRATION_PREVIEW_PARAM = __MIGRATION_PREVIEW_PARAM_JSON__;
+var MIGRATION_DISMISS_KEY = __MIGRATION_DISMISS_KEY_JSON__;
+
+function v2aMigTodayKst(nowMs) {
+  var ms = (typeof nowMs === "number") ? nowMs : Date.now();
+  return new Date(ms + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+function v2aMigHasPreview(search) {
+  var parts = String(search || "").replace(/^\?/, "").split("&");
+  for (var i = 0; i < parts.length; i++) {
+    var seg = parts[i] || "";
+    if (!seg) continue;
+    var at = seg.indexOf("=");
+    var k = at >= 0 ? seg.slice(0, at) : seg;
+    var v = at >= 0 ? seg.slice(at + 1) : "";
+    try { k = decodeURIComponent(k); } catch (e) {}
+    if (k === MIGRATION_PREVIEW_PARAM) return v === "1";
+  }
+  return false;
+}
+// 운영 호스트면 true. 새 주소(apex·www)는 항상 false. 그 밖(로컬·프리뷰)은 ?preview_migration=1 일 때만 true.
+function v2aMigHostEligible(host, search) {
+  var h = String(host || "").toLowerCase().replace(/\.$/, "");
+  if (!h) return false;
+  if (MIGRATION_STAY_HOSTS[h]) return false;
+  if (h === MIGRATION_FROM_HOST) return true;
+  return v2aMigHasPreview(search);
+}
+// 현재 경로·쿼리·해시를 새 주소로 그대로 옮긴다(테스트용 preview_migration 파라미터만 걷어낸다).
+function v2aMigTargetUrl(pathname, search, hash) {
+  var p = String(pathname || "/");
+  if (p.charAt(0) !== "/") p = "/" + p;
+  var q = String(search || "");
+  if (q && q.charAt(0) !== "?") q = "?" + q;
+  if (q) {
+    var keep = [];
+    var parts = q.slice(1).split("&");
+    for (var i = 0; i < parts.length; i++) {
+      var seg = parts[i] || "";
+      if (!seg) continue;
+      var at = seg.indexOf("=");
+      var k = at >= 0 ? seg.slice(0, at) : seg;
+      try { k = decodeURIComponent(k); } catch (e) {}
+      if (k === MIGRATION_PREVIEW_PARAM) continue;
+      keep.push(seg);
+    }
+    q = keep.length ? ("?" + keep.join("&")) : "";
+  }
+  return MIGRATION_TO_ORIGIN + p + q + String(hash || "");
+}
+function v2aMigDismissedToday(nowMs) {
+  try { return (localStorage.getItem(MIGRATION_DISMISS_KEY) || "") === v2aMigTodayKst(nowMs); } catch (e) { return false; }
+}
+// 비로그인 사용자에게만 "먼저 로그인해서 조건 저장하기" 한 줄을 보인다. 로그인 불가 환경(configured=false)에서는 숨긴다.
+function v2aMigSyncHint() {
+  var hint = document.getElementById("migHint");
+  if (!hint) return;
+  var logged = false, blocked = false;
+  try {
+    if (typeof V2A_AUTH !== "undefined" && V2A_AUTH) {
+      logged = !!V2A_AUTH.loggedIn;
+      blocked = !!V2A_AUTH.ready && !V2A_AUTH.configured;
+    }
+  } catch (e) {}
+  hint.hidden = logged || blocked;
+}
+function v2aMigOpen() {
+  var el = document.getElementById("migModal");
+  if (!el) return false;
+  var go = document.getElementById("migGoBtn");
+  if (go) go.setAttribute("href", v2aMigTargetUrl(location.pathname, location.search, location.hash));
+  el.hidden = false;
+  try { if (document.body && document.body.classList) document.body.classList.add("mig-open"); } catch (e) {}
+  v2aMigSyncHint();
+  // 초점은 카드 컨테이너로(스크린리더가 대화상자를 읽게) — 버튼에 바로 걸면 모바일에서 검은 링이 보인다
+  var card = document.getElementById("migCard");
+  try { if (card && card.focus) card.focus({ preventScroll: true }); } catch (e2) {}
+  return true;
+}
+function v2aMigClose() {
+  var el = document.getElementById("migModal");
+  if (el) el.hidden = true;
+  try { if (document.body && document.body.classList) document.body.classList.remove("mig-open"); } catch (e) {}
+}
+function v2aMigDismissToday(nowMs) {
+  try { localStorage.setItem(MIGRATION_DISMISS_KEY, v2aMigTodayKst(nowMs)); } catch (e) {}
+  v2aMigClose();
+}
+function v2aMigLogin() {
+  v2aMigClose();
+  try {
+    if (typeof V2A_AUTH !== "undefined" && V2A_AUTH && V2A_AUTH.configured && typeof v2aAuthOpen === "function") v2aAuthOpen();
+  } catch (e) {}
+}
+function v2aMigBoot() {
+  if (!MIGRATION_ENABLED) return false;
+  if (typeof location === "undefined" || typeof document === "undefined") return false;
+  if (!v2aMigHostEligible(location.hostname, location.search)) return false;
+  if (v2aMigDismissedToday()) return false;
+  if (!v2aMigOpen()) return false;
+  try {
+    document.addEventListener("keydown", function (ev) {
+      if (!ev || ev.key !== "Escape") return;
+      var el = document.getElementById("migModal");
+      if (el && !el.hidden) v2aMigDismissToday();
+    });
+  } catch (e3) {}
+  return true;
+}
+'''
+APP_JS_CODE = APP_JS_CODE.replace("/* __DOMAIN_MIGRATION_JS__ */", DOMAIN_MIGRATION_JS, 1)
+# 사이트 오리진 플레이스홀더를 단일 상수 값으로 채운다(치환 결과 문자열은 기존 apt-radar-5gh.pages.dev 그대로).
+APP_JS_CODE = APP_JS_CODE.replace("__SITE_ORIGIN_HOST__", SITE_ORIGIN_HOST).replace("__SITE_ORIGIN__", SITE_ORIGIN)
+APP_JS_CODE = APP_JS_CODE.replace("__MIGRATION_ENABLED__", "true" if MIGRATION_ENABLED else "false")
+APP_JS_CODE = APP_JS_CODE.replace("__MIGRATION_FROM_HOST_JSON__", json.dumps(MIGRATION_FROM_HOST))
+APP_JS_CODE = APP_JS_CODE.replace("__MIGRATION_TO_ORIGIN_JSON__", json.dumps(MIGRATION_TO_ORIGIN))
+APP_JS_CODE = APP_JS_CODE.replace("__MIGRATION_TO_HOST_JSON__", json.dumps(MIGRATION_TO_HOST))
+APP_JS_CODE = APP_JS_CODE.replace("__MIGRATION_STAY_HOSTS_JSON__", json.dumps({h: 1 for h in MIGRATION_STAY_HOSTS}, ensure_ascii=False))
+APP_JS_CODE = APP_JS_CODE.replace("__MIGRATION_PREVIEW_PARAM_JSON__", json.dumps(MIGRATION_PREVIEW_PARAM))
+APP_JS_CODE = APP_JS_CODE.replace("__MIGRATION_DISMISS_KEY_JSON__", json.dumps(MIGRATION_DISMISS_KEY))
 APP_JS_CODE = APP_JS_CODE.replace("__BRAND_TAGLINE_JSON__", json.dumps(BRAND_TAGLINE, ensure_ascii=False))
 APP_JS_CODE = APP_JS_CODE.replace("__BRAND_TAGLINE_LEAD_JSON__", json.dumps(BRAND_TAGLINE_LEAD, ensure_ascii=False))
 APP_JS_CODE = APP_JS_CODE.replace("__BRAND_TAGLINE_GOLD_JSON__", json.dumps(BRAND_TAGLINE_GOLD, ensure_ascii=False))
@@ -17549,6 +17712,56 @@ V2A_CSS = r'''
 '''
 V2A_CSS = V2A_CSS.replace("__BRAND_TAGLINE_GOLD_HEX__", BRAND_TAGLINE_GOLD_HEX)
 
+# ── 정식 도메인(naejipcut.kr) 이사 안내 모달 CSS · HTML (2027-01-02) ──
+# 따뜻한 아이보리 카드 + 테라코타 메인 버튼(홈 CTA와 같은 색) · 이모지 없음 · 390px 한 화면 가운데.
+DOMAIN_MIGRATION_CSS = r'''  /* ══ 정식 도메인 이사 안내 모달(naejipcut.kr) — 운영 호스트에서만 하루 한 번 ══ */
+  body.mig-open { overflow: hidden; }
+  .mig-m { position: fixed; inset: 0; z-index: 260; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .mig-m[hidden] { display: none !important; }
+  .mig-m, .mig-m *, .mig-m *::before, .mig-m *::after { box-sizing: border-box; }
+  .mig-m-bd { position: absolute; inset: 0; background: rgba(8, 15, 28, .62); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+  .mig-m-card { position: relative; width: 100%; max-width: 340px; padding: 24px 22px 16px; border-radius: 22px; background: linear-gradient(180deg, #FFFDF8 0%, #F5EFE1 100%); color: #0F1B2D; box-shadow: 0 28px 60px -24px rgba(4, 10, 22, .72), inset 0 1px 0 rgba(255, 255, 255, .9); animation: migRise .34s cubic-bezier(.2, .8, .25, 1) both; }
+  .mig-m-card:focus { outline: none; }
+  @keyframes migRise { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .mig-m-card { animation: none; } }
+  .mig-m-kick { font-size: 11px; font-weight: 900; letter-spacing: 1px; color: #9C7B3C; }
+  .mig-m-title { margin-top: 6px; font-size: 21px; font-weight: 900; letter-spacing: -0.7px; line-height: 1.28; color: #0F1B2D; word-break: keep-all; }
+  .mig-m-desc { margin-top: 8px; font-size: 13.5px; font-weight: 600; line-height: 1.62; letter-spacing: -0.2px; color: #3B4759; word-break: keep-all; }
+  .mig-m-swap { margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 8px; padding: 10px 12px; border-radius: 13px; border: 1px solid rgba(15, 27, 45, .09); background: #FFFEFB; }
+  .mig-m-old { font-size: 11.5px; font-weight: 700; color: #8A94A3; letter-spacing: -0.1px; }
+  .mig-m-arrow { font-size: 13px; font-weight: 900; color: #C65D3B; }
+  .mig-m-new { font-size: 14px; font-weight: 900; color: #0F1B2D; letter-spacing: -0.2px; }
+  .mig-m-go { display: flex; align-items: center; justify-content: center; margin-top: 14px; height: 52px; border-radius: 15px; text-decoration: none;
+    background: linear-gradient(180deg, #DB6E46 0%, #C65D3B 52%, #A9472A 100%); color: #FFF8F2; font-size: 16.5px; font-weight: 900; letter-spacing: -0.4px;
+    box-shadow: 0 14px 24px -12px rgba(198, 93, 59, .78), inset 0 1px 0 rgba(255, 226, 208, .5), inset 0 -1px 0 rgba(90, 30, 12, .35); }
+  .mig-m-go:active { transform: scale(0.985); }
+  .mig-m-go:focus { outline: none; }
+  .mig-m-go:focus-visible { outline: 2px solid #0F1B2D; outline-offset: 3px; }
+  .mig-m-later { display: block; width: 100%; height: 44px; margin-top: 6px; border: none; background: transparent; color: #6B7684; font-family: inherit; font-size: 13px; font-weight: 800; letter-spacing: -0.2px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .mig-m-later:active { opacity: .65; }
+  .mig-m-hint { margin-top: 2px; text-align: center; font-size: 11.5px; font-weight: 600; color: #7A8494; line-height: 1.5; word-break: keep-all; }
+  .mig-m-hint[hidden] { display: none; }
+  .mig-m-hint-link { border: none; background: transparent; padding: 2px 0; font-family: inherit; font-size: 11.5px; font-weight: 800; color: #9C7B3C; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+'''
+
+
+def build_domain_migration_html():
+    """정식 도메인 이사 안내 모달 마크업(기본 hidden — app.js v2aMigBoot()가 운영 호스트에서만 연다)."""
+    return f'''<!-- 정식 도메인 이사 안내 모달(naejipcut.kr): 옛 운영 호스트 {MIGRATION_FROM_HOST}에서만 하루 한 번 · JS v2aMigBoot()가 호스트와 오늘 닫기 기록을 보고 연다 -->
+<div id="migModal" class="mig-m" hidden role="dialog" aria-modal="true" aria-labelledby="migTitle" aria-describedby="migDesc">
+  <div class="mig-m-bd" onclick="v2aMigDismissToday()"></div>
+  <div class="mig-m-card" id="migCard" role="document" tabindex="-1">
+    <div class="mig-m-kick">새 주소 안내</div>
+    <h3 class="mig-m-title" id="migTitle">내집컷이 정식 주소로 이사했어요</h3>
+    <p class="mig-m-desc" id="migDesc">이제 {_esc_html(MIGRATION_TO_HOST)}에서 더 빠르게 만나보세요. 로그인한 계정의 저장 조건과 관심 단지는 새 주소에서 같은 계정으로 로그인하면 그대로 복구됩니다.</p>
+    <div class="mig-m-swap" aria-hidden="true"><span class="mig-m-old">{_esc_html(MIGRATION_FROM_HOST)}</span><span class="mig-m-arrow">→</span><span class="mig-m-new">{_esc_html(MIGRATION_TO_HOST)}</span></div>
+    <a class="mig-m-go" id="migGoBtn" href="{_esc_html(MIGRATION_TO_ORIGIN)}/">{_esc_html(MIGRATION_TO_HOST)}로 이동</a>
+    <button type="button" class="mig-m-later" id="migDismissBtn" onclick="v2aMigDismissToday()">오늘 하루 닫기</button>
+    <p class="mig-m-hint" id="migHint">로그인 전이라면 <button type="button" class="mig-m-hint-link" onclick="v2aMigLogin()">먼저 로그인해서 조건 저장하기</button></p>
+  </div>
+</div>
+'''
+
 
 def _dedup_types(types, rt_rows=None):
     """같은 면적(㎡)·평형 라벨의 중복 타입 칩을 제거(첫 항목 유지)하고,
@@ -18732,6 +18945,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
     ny2027_hero_svg = ny2027_hero_ram_svg()
     v2a_home_html = build_v2a_home_html(len(items), v2a_example_teaser(rows_data), v2a_seo_links=v2a_seo_links)
     v2a_signal_snapshot_html = build_signal_snapshot_html(load_housing_signal_snapshot())
+    domain_migration_html = build_domain_migration_html()
     html = f"""<!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -18740,6 +18954,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
 <title>{_esc_html(SITE_TITLE)}</title>
 <meta name="description" content="{_esc_html(SITE_DESC)}">
 <meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="naver-site-verification" content="{NAVER_SITE_VERIFICATION}" />
 <link rel="canonical" href="{SITE_BASE_URL}/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="{_esc_html(SITE_NAME)}">
@@ -19470,6 +19685,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
   .seo-link:active {{ opacity: 0.85; }}
   .seo-links-note {{ margin-top: 9px; font-size: 10.5px; color: var(--muted); font-weight: 600; }}
 {V2A_CSS}
+{DOMAIN_MIGRATION_CSS}
   @media (max-width:360px) {{
     .fb-cat {{ font-size:12px; }}
     .fb-sheet {{ padding-left:14px; padding-right:14px; }}
@@ -20074,7 +20290,7 @@ def build_rows_and_index(items, rows_data=None, landing_links=None, lite_js_ver=
   </div>
 </div>
 
-<!-- 공유 링크 복사 토스트 -->
+{domain_migration_html}<!-- 공유 링크 복사 토스트 -->
 <div class="app-toast" id="appToast" role="status" aria-live="polite"></div>
 <div id="imjangGlobalMount"></div>
 
@@ -20462,7 +20678,7 @@ PRIVACY_PAGE_UPDATED = "2026-12-27"
 def build_privacy_html():
     """정적 개인정보처리방침 초안(/privacy.html) — 선택형 카카오·구글 로그인 1단계(최소 수집) 기준.
     build_site.py main() 이 매일 dist/privacy.html 로 다시 쓰므로 dist 를 비워도 남는다."""
-    return '''<!DOCTYPE html>
+    html = '''<!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
@@ -20470,7 +20686,7 @@ def build_privacy_html():
 <title>개인정보처리방침 | 내집컷</title>
 <meta name="description" content="내집컷 개인정보처리방침 — 인증된 이메일은 계정 연결 대조용 해시로만 쓰고 원문은 저장하지 않으며, 선택형 로그인으로 내 조건·관심 단지만 백업합니다.">
 <meta name="robots" content="index,follow">
-<link rel="canonical" href="https://apt-radar-5gh.pages.dev/privacy.html">
+<link rel="canonical" href="__SITE_ORIGIN__/privacy.html">
 <meta name="theme-color" content="#0F1B2D">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -20582,11 +20798,12 @@ def build_privacy_html():
   </section>
 
   <div class="pv-note">이 문서는 선택형 로그인 2단계(최소 수집·인증 이메일 계정 통합) 기준 초안입니다. 유료화·사업자 등록 전에 법률 검토로 보완할 예정입니다.</div>
-  <div class="pv-foot">내집컷 · 직노20퍼센트 · apt-radar-5gh.pages.dev</div>
+  <div class="pv-foot">내집컷 · 직노20퍼센트 · __SITE_ORIGIN_HOST__</div>
 </main>
 </body>
 </html>
 '''
+    return html.replace("__SITE_ORIGIN_HOST__", SITE_ORIGIN_HOST).replace("__SITE_ORIGIN__", SITE_ORIGIN)
 
 
 def main():

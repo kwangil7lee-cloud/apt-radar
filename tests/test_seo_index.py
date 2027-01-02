@@ -169,7 +169,7 @@ class SeoIndexStaticTest(unittest.TestCase):
         self.assertEqual(len([n for n in os.listdir(LIST_DIR) if n.endswith(".html")]), 29)
 
 
-CANONICAL_BASE = "https://apt-radar-5gh.pages.dev"
+CANONICAL_BASE = "https://naejipcut.kr"
 CANONICAL_TAG_RE = re.compile(rb'<link\b[^>]*\brel=["\']canonical["\'][^>]*>', re.I)
 CANONICAL_HREF_RE = re.compile(rb'\bhref=["\']([^"\']*)["\']', re.I)
 HEAD_END_RE = re.compile(rb"</head\s*>", re.I)
@@ -263,7 +263,7 @@ class SeoCanonicalTest(unittest.TestCase):
     def test_index_head_canonical_matches_og_url(self):
         html = self.index_html
         self.assertEqual(len(CANONICAL_TAG_RE.findall(html.encode("utf-8"))), 1)
-        self.assertIn('<link rel="canonical" href="https://apt-radar-5gh.pages.dev/">', html)
+        self.assertIn('<link rel="canonical" href="https://naejipcut.kr/">', html)
         og_url = re.search(r'<meta property="og:url" content="(.*?)">', html).group(1)
         self.assertEqual(og_url, CANONICAL_BASE + "/")
         head = html[html.index("<head>"):html.index("</head>")]
@@ -291,7 +291,7 @@ class SeoCanonicalTest(unittest.TestCase):
             ("render_landing_html", '<link rel="canonical" href="{_esc_html(canonical)}">'),
             ("render_detail_html", '<link rel="canonical" href="{_esc_html(canon_url)}">'),
             ("render_compare_share_html", '<link rel="canonical" href="{_esc_html(canonical)}">'),
-            ("build_privacy_html", '<link rel="canonical" href="https://apt-radar-5gh.pages.dev/privacy.html">'),
+            ("build_privacy_html", '<link rel="canonical" href="__SITE_ORIGIN__/privacy.html">'),
         ]
         for name, literal in cases:
             body = fn_src(name)
@@ -301,7 +301,7 @@ class SeoCanonicalTest(unittest.TestCase):
         self.assertEqual(self.source.count('rel="canonical"'), 5)
         priv = bs.build_privacy_html()
         self.assertEqual(len(CANONICAL_TAG_RE.findall(priv.encode("utf-8"))), 1)
-        self.assertIn('rel="canonical" href="https://apt-radar-5gh.pages.dev/privacy.html"', priv)
+        self.assertIn('rel="canonical" href="https://naejipcut.kr/privacy.html"', priv)
 
 
 class _DistHandler(http.server.SimpleHTTPRequestHandler):

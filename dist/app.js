@@ -787,7 +787,7 @@ function buildConditionLinkForCond(cond, opts) {
       base = location.origin + (location.pathname || "/");
     }
   } catch (e) {}
-  if (!base) base = "https://apt-radar-5gh.pages.dev/";
+  if (!base) base = "https://naejipcut.kr/";
   var params = new URLSearchParams();
   params.set("mode", cond.mode);
   params.set("reg", cond.reg);
@@ -3069,7 +3069,7 @@ function buildFlexCardHtml(r) {
       '<div class="fc-amt"><span class="fc-amt-lbl">선택 가능 단지</span><span class="fc-amt-val">' + escHtml(a.eligible) + '</span></div>' +
       '</div>';
   }
-  html += '<div class="fc-foot">내집컷 apt-radar-5gh.pages.dev · 매일 08:30 업데이트</div>';
+  html += '<div class="fc-foot">내집컷 naejipcut.kr · 매일 08:30 업데이트</div>';
   html += '</div>';
   return html;
 }
@@ -3138,12 +3138,12 @@ function toggleFlexAmounts() {
 // ── 2단계 성적표 이미지 저장·공유 + 공유 문구 ──
 // 외부 라이브러리 없이 클라이언트 Canvas로 1080×1350 메탈릭 등급 카드를 직접 그린다.
 // 금액은 '금액 보여주기' 토글을 켰을 때만 그리고, 구체 단지명은 이미지·문구 어디에도 넣지 않는다.
-var FLEX_SHARE_URL = "https://apt-radar-5gh.pages.dev/?utm_source=share&utm_campaign=max_card";
-var FLEX_COMPARE_URL_BASE = "https://apt-radar-5gh.pages.dev/";
+var FLEX_SHARE_URL = "https://naejipcut.kr/?utm_source=share&utm_campaign=max_card";
+var FLEX_COMPARE_URL_BASE = "https://naejipcut.kr/";
 var FLEX_NEXT_TARGET = { D: 60, C: 35, B: 15, A: 5 };
 var FLEX_CANVAS_W = 1080;
 var FLEX_CANVAS_H = 1350;
-var FLEX_CARD_FOOTER = "내집컷 apt-radar-5gh.pages.dev · 매일 08:30 업데이트";
+var FLEX_CARD_FOOTER = "내집컷 naejipcut.kr · 매일 08:30 업데이트";
 var FLEX_CARD_TAGLINE = "대출이 되는 집보다, 매달 마음이 편한 집.";
 var FLEX_CARD_TAGLINE_LEAD = "대출이 되는 집보다, ";
 var FLEX_CARD_TAGLINE_GOLD = "매달 마음이 편한 집.";
@@ -4414,7 +4414,7 @@ function downloadCardImage() {
 
     ctx.fillStyle = "#FBBF24";
     ctx.font = "800 23px sans-serif";
-    ctx.fillText("내 현금 역산 조회: apt-radar-5gh.pages.dev", 188, 1301);
+    ctx.fillText("내 현금 역산 조회: naejipcut.kr", 188, 1301);
 
     ctx.fillStyle = "#94A3B8";
     ctx.font = "600 20px sans-serif";
@@ -5023,6 +5023,124 @@ if (__thrEl && __thrEl.addEventListener) {
     }
   } catch (e) { /* 기록 실패가 앱 동작을 막지 않는다 */ }
 })();
+
+/* ── 정식 도메인 이사 안내(naejipcut.kr) ──
+   MIGRATION_ENABLED=false 면 팝업 전원 OFF. 운영 호스트(MIGRATION_FROM_HOST)에서만 하루 한 번 뜨고,
+   새 주소(naejipcut.kr·www.naejipcut.kr)에서는 절대 뜨지 않는다. 로컬·브랜치 프리뷰는 ?preview_migration=1 로만 확인. */
+var MIGRATION_ENABLED = true;
+var MIGRATION_FROM_HOST = "apt-radar-5gh.pages.dev";
+var MIGRATION_TO_ORIGIN = "https://naejipcut.kr";
+var MIGRATION_TO_HOST = "naejipcut.kr";
+var MIGRATION_STAY_HOSTS = {"naejipcut.kr": 1, "www.naejipcut.kr": 1};
+var MIGRATION_PREVIEW_PARAM = "preview_migration";
+var MIGRATION_DISMISS_KEY = "naejipcut_migration_dismissed";
+
+function v2aMigTodayKst(nowMs) {
+  var ms = (typeof nowMs === "number") ? nowMs : Date.now();
+  return new Date(ms + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+function v2aMigHasPreview(search) {
+  var parts = String(search || "").replace(/^\?/, "").split("&");
+  for (var i = 0; i < parts.length; i++) {
+    var seg = parts[i] || "";
+    if (!seg) continue;
+    var at = seg.indexOf("=");
+    var k = at >= 0 ? seg.slice(0, at) : seg;
+    var v = at >= 0 ? seg.slice(at + 1) : "";
+    try { k = decodeURIComponent(k); } catch (e) {}
+    if (k === MIGRATION_PREVIEW_PARAM) return v === "1";
+  }
+  return false;
+}
+// 운영 호스트면 true. 새 주소(apex·www)는 항상 false. 그 밖(로컬·프리뷰)은 ?preview_migration=1 일 때만 true.
+function v2aMigHostEligible(host, search) {
+  var h = String(host || "").toLowerCase().replace(/\.$/, "");
+  if (!h) return false;
+  if (MIGRATION_STAY_HOSTS[h]) return false;
+  if (h === MIGRATION_FROM_HOST) return true;
+  return v2aMigHasPreview(search);
+}
+// 현재 경로·쿼리·해시를 새 주소로 그대로 옮긴다(테스트용 preview_migration 파라미터만 걷어낸다).
+function v2aMigTargetUrl(pathname, search, hash) {
+  var p = String(pathname || "/");
+  if (p.charAt(0) !== "/") p = "/" + p;
+  var q = String(search || "");
+  if (q && q.charAt(0) !== "?") q = "?" + q;
+  if (q) {
+    var keep = [];
+    var parts = q.slice(1).split("&");
+    for (var i = 0; i < parts.length; i++) {
+      var seg = parts[i] || "";
+      if (!seg) continue;
+      var at = seg.indexOf("=");
+      var k = at >= 0 ? seg.slice(0, at) : seg;
+      try { k = decodeURIComponent(k); } catch (e) {}
+      if (k === MIGRATION_PREVIEW_PARAM) continue;
+      keep.push(seg);
+    }
+    q = keep.length ? ("?" + keep.join("&")) : "";
+  }
+  return MIGRATION_TO_ORIGIN + p + q + String(hash || "");
+}
+function v2aMigDismissedToday(nowMs) {
+  try { return (localStorage.getItem(MIGRATION_DISMISS_KEY) || "") === v2aMigTodayKst(nowMs); } catch (e) { return false; }
+}
+// 비로그인 사용자에게만 "먼저 로그인해서 조건 저장하기" 한 줄을 보인다. 로그인 불가 환경(configured=false)에서는 숨긴다.
+function v2aMigSyncHint() {
+  var hint = document.getElementById("migHint");
+  if (!hint) return;
+  var logged = false, blocked = false;
+  try {
+    if (typeof V2A_AUTH !== "undefined" && V2A_AUTH) {
+      logged = !!V2A_AUTH.loggedIn;
+      blocked = !!V2A_AUTH.ready && !V2A_AUTH.configured;
+    }
+  } catch (e) {}
+  hint.hidden = logged || blocked;
+}
+function v2aMigOpen() {
+  var el = document.getElementById("migModal");
+  if (!el) return false;
+  var go = document.getElementById("migGoBtn");
+  if (go) go.setAttribute("href", v2aMigTargetUrl(location.pathname, location.search, location.hash));
+  el.hidden = false;
+  try { if (document.body && document.body.classList) document.body.classList.add("mig-open"); } catch (e) {}
+  v2aMigSyncHint();
+  // 초점은 카드 컨테이너로(스크린리더가 대화상자를 읽게) — 버튼에 바로 걸면 모바일에서 검은 링이 보인다
+  var card = document.getElementById("migCard");
+  try { if (card && card.focus) card.focus({ preventScroll: true }); } catch (e2) {}
+  return true;
+}
+function v2aMigClose() {
+  var el = document.getElementById("migModal");
+  if (el) el.hidden = true;
+  try { if (document.body && document.body.classList) document.body.classList.remove("mig-open"); } catch (e) {}
+}
+function v2aMigDismissToday(nowMs) {
+  try { localStorage.setItem(MIGRATION_DISMISS_KEY, v2aMigTodayKst(nowMs)); } catch (e) {}
+  v2aMigClose();
+}
+function v2aMigLogin() {
+  v2aMigClose();
+  try {
+    if (typeof V2A_AUTH !== "undefined" && V2A_AUTH && V2A_AUTH.configured && typeof v2aAuthOpen === "function") v2aAuthOpen();
+  } catch (e) {}
+}
+function v2aMigBoot() {
+  if (!MIGRATION_ENABLED) return false;
+  if (typeof location === "undefined" || typeof document === "undefined") return false;
+  if (!v2aMigHostEligible(location.hostname, location.search)) return false;
+  if (v2aMigDismissedToday()) return false;
+  if (!v2aMigOpen()) return false;
+  try {
+    document.addEventListener("keydown", function (ev) {
+      if (!ev || ev.key !== "Escape") return;
+      var el = document.getElementById("migModal");
+      if (el && !el.hidden) v2aMigDismissToday();
+    });
+  } catch (e3) {}
+  return true;
+}
 
 
 /* ── V2A 홈(첫 화면 A안): 처음 방문 판정 티저 · 저장 후 재방문 대시보드 ──
@@ -5674,7 +5792,7 @@ function v2aRenderSurvive() {
    입력 완료 직후 홈 대시보드(#v2aHomeShareBtn)와 [버틸 수 있는 집] 결과(#v2aSvShareBtn)에서
    바로 공유할 수 있게 한다. 문구는 화면에 보이는 실계산값(진짜 남는 돈·부담률·가능 단지)과
    브랜드 한 줄, 그리고 utm_source=share 링크만 담는다(현금·연봉 금액은 넣지 않는다). */
-var V2A_VERDICT_SHARE_URL = "https://apt-radar-5gh.pages.dev/?utm_source=share&utm_campaign=verdict";
+var V2A_VERDICT_SHARE_URL = "https://naejipcut.kr/?utm_source=share&utm_campaign=verdict";
 var V2A_ICO_SHARE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="17.5" cy="5.5" r="2.4"/><circle cx="6.5" cy="12" r="2.4"/><circle cx="17.5" cy="18.5" r="2.4"/><path d="m8.6 10.8 6.8-4M8.6 13.2l6.8 4"/></svg>';
 function v2aShareTagline() {
   return (typeof FLEX_CARD_TAGLINE !== "undefined" && FLEX_CARD_TAGLINE) ? String(FLEX_CARD_TAGLINE) : "대출이 되는 집보다, 매달 마음이 편한 집.";
@@ -8128,6 +8246,7 @@ function v2aAuthRender() {
   v2aAuthSetHidden("v2aAuthKakao", !V2A_AUTH.kakao);
   v2aAuthSetHidden("v2aAuthGoogle", !V2A_AUTH.google);
   v2aAuthSetHidden("v2aAuthDeleteConfirm", !V2A_AUTH.confirmDelete);
+  try { if (typeof v2aMigSyncHint === "function") v2aMigSyncHint(); } catch (eMig) {}
 }
 function v2aAuthOpen() {
   if (!V2A_AUTH.configured) return;
@@ -8886,7 +9005,7 @@ var V2A_RANK_SUGG = [];
 var V2A_RANK_EXAMPLES = ["더샵남천프레스티지", "래미안대치팰리스", "반포자이", "헬리오시티"];
 var V2A_RANK_GROUP_CITY = { SEOUL: "서울", BUSAN: "부산", DAEGU: "대구", DAEJEON: "대전", GWANGJU: "광주", ULSAN: "울산", METRO: "수도권", LOCAL: "지방" };
 var V2A_RANK_GROUP_LABEL = { SEOUL: "서울", BUSAN: "부산시", DAEGU: "대구시", DAEJEON: "대전시", GWANGJU: "광주시", ULSAN: "울산시", METRO: "경기·인천", LOCAL: "지방" };
-var V2A_RANK_BASE = "https://apt-radar-5gh.pages.dev/";
+var V2A_RANK_BASE = "https://naejipcut.kr/";
 var V2A_RANK_W = 1080;
 var V2A_RANK_H = 1350;
 var __v2aRankCache = { rowsRef: null, fullRef: null, cid: "", exPre: null, data: null };
@@ -9808,7 +9927,7 @@ function v2aRankDrawCanvas(cv, R) {
   ctx.beginPath(); ctx.moveTo(PAD + 26, divY); ctx.lineTo(PAD + CW - 26, divY); ctx.stroke(); ctx.restore();
   var l2Base = divY + 11 + Math.round(23 * 0.86);
   var l2Left1 = "우리 집도 무료로 확인하기", l2Dot = " · ", l2Brand = "내집컷";
-  var l2Right = "naejipcut · apt-radar-5gh.pages.dev";
+  var l2Right = "naejipcut · naejipcut.kr";
   var l2Max = CW - 52;
   var l2Size = 23;
   while (l2Size > 15) {
@@ -10848,3 +10967,5 @@ if (initQ) {
   if (autoResultLanding && __fw && __fw.style) setTimeout(function() { __fw.style.transition = ""; }, 60);
   renderAll();
 }
+// 정식 도메인(naejipcut.kr) 이사 안내 — 화면을 다 그린 뒤 호스트·오늘 닫기 기록을 보고 연다
+try { v2aMigBoot(); } catch (eMig) {}

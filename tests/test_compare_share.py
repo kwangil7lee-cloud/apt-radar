@@ -86,7 +86,7 @@ class CompareShareStaticTest(unittest.TestCase):
     def test_compare_js_and_privacy_policy_in_link_builder(self):
         self.assertEqual(self.app, bs.APP_JS_CODE)
         for needle in [
-            'var FLEX_COMPARE_URL_BASE = "https://apt-radar-5gh.pages.dev/";',
+            'var FLEX_COMPARE_URL_BASE = "https://naejipcut.kr/";',
             "function buildFlexCompareLink(cond)",
             "function buildFlexCompareText(r, cond, link)",
             "function copyFlexCompareLink()",
@@ -163,7 +163,7 @@ class CompareShareRuntimeTest(unittest.TestCase):
         link = payload.strip().split("\n")[-1]
         u = urlparse(link)
         self.assertEqual(u.scheme, "https")
-        self.assertEqual(u.netloc, "apt-radar-5gh.pages.dev")
+        self.assertEqual(u.netloc, "naejipcut.kr")
         qs = parse_qs(u.query)
         self.assertEqual(qs["mode"], ["LIVE"])
         self.assertEqual(qs["reg"], ["SEOUL"])

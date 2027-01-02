@@ -41,7 +41,7 @@ GRADE_TITLES = {
     "D": "지금부터 쌓는 구간",
 }
 FORBIDDEN_WORDS = ["주의", "압박", "위험", "부족", "역전세", "기죽"]
-FOOTER = "내집컷 apt-radar-5gh.pages.dev · 매일 08:30 업데이트"
+FOOTER = "내집컷 naejipcut.kr · 매일 08:30 업데이트"
 REASON = "내 현금·월급 컷 기준, 실부담 닿는 최고가 단지 가격 위치"
 
 

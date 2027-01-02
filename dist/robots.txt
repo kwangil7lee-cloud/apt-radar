@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://apt-radar-5gh.pages.dev/sitemap.xml
+Sitemap: https://naejipcut.kr/sitemap.xml
