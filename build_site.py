@@ -9499,9 +9499,13 @@ function v2aRenderHome() {
     if (chgTxt) {
       var chg = null;
       try { chg = v2aChangesData(); } catch (eChg) { chg = null; }
-      chgTxt.textContent = v2aChgChipLabel(chg);
+      var chgLabel = v2aChgChipLabel(chg);
+      chgTxt.textContent = chgLabel;
+      __v2aChgBaseRet = chgLabel;
     }
   }
+  // 45행+: 오늘의 변동 바에 임박 청약 1건(D-2 반포124 등)을 같이 — applyhome.json 이 아직 없으면 기존 문구 그대로
+  try { v2aChgApplySync(); } catch (eSoonSync) {}
   if (!isRet && !isPreset) return;
   var d = v2aReturningData(isPreset ? { cond: lc } : sv);
   function setTxt(id, txt) { var el = document.getElementById(id); if (el) el.textContent = txt; }
@@ -11642,6 +11646,160 @@ function v2aApplyCashCta() { v2aApplyCloseDetail(); v2aOpenView("input"); }
   } catch (e) {}
 })();
 
+/* ── 45행+: 오늘의 변동 바에 임박 청약 1건 같이 표시 ──
+   applyhome.json(매일 08:25 KST 자동 수집 · dist/applyhome.json)에서 가장 가까운 접수 예정(D-N) 청약을 고른다.
+   · 접수 예정(upcoming)을 먼저 보고, 없으면 진행 중(receiving) 1건. 가까운 날짜 우선, 같은 날이면 세대수 큰 단지.
+   · 문구: '청약 D-2 반포124' (이름은 짧은 토막) · 폭이 모자라면 '청약 D-2' · 그래도 넘치면 '청약 78건' · 없으면 기존 문구 그대로.
+   · 데이터가 없거나 임박 건이 없으면 아무것도 덧붙이지 않는다(거짓 숫자·지어낸 D-day 금지). */
+var __v2aApplySoon = { state: "idle", data: null, loading: false };   // idle | loading | ready | error
+var __v2aChgBaseRet = "";
+function v2aApplyShortName(name) {
+  var s = String(name == null ? "" : name).replace(/\([^)]*\)/g, " ").replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
+  var generic = /^(공공분양주택|공공분양|신혼희망타운|분양주택|아파트|주택|본청약|조합원|취소분|재건축|재개발)$/;
+  var raw = s.split(" ").filter(function(t) { return !!t; });
+  var toks = raw.filter(function(t) { return !generic.test(t); });
+  if (!toks.length) toks = raw;
+  var pick = "";
+  for (var i = toks.length - 1; i >= 0; i--) {
+    var t = toks[i];
+    if (/^[A-Za-z0-9]+(-[A-Za-z0-9]+)?블록$/.test(t)) continue;   // 'A-10블록' 같은 구획 코드는 단지 이름에서 밀어낸다
+    if (t.length >= 2 && t.length <= 8) { pick = t; break; }
+  }
+  if (!pick) pick = toks[0] || s;
+  if (pick.length > 8) pick = pick.slice(0, 8);
+  return pick;
+}
+function v2aApplySoonPick(data, today) {
+  var items = (data && Array.isArray(data.items)) ? data.items : [];
+  var up = null, rec = null;
+  for (var i = 0; i < items.length; i++) {
+    var it = items[i];
+    if (!it) continue;
+    var st = v2aApplyStatus(it, today);
+    var sup = Number(it.total_supply) || 0;
+    if (st.key === "upcoming" && st.dday != null) {
+      if (!up || st.dday < up.dday || (st.dday === up.dday && sup > up.sup)) up = { dday: st.dday, sup: sup, item: it };
+    } else if (st.key === "receiving") {
+      var end = it.end_date || v2aApplyStartDate(it);
+      var left = end ? v2aApplyDiffDays(end, today) : 0;
+      if (!rec || left < rec.left || (left === rec.left && sup > rec.sup)) rec = { left: left, sup: sup, item: it };
+    }
+  }
+  if (up) return { kind: "upcoming", dday: up.dday, item: up.item };
+  if (rec) return { kind: "receiving", left: rec.left, item: rec.item };
+  return null;
+}
+function v2aApplySoonLabel(p, short) {
+  if (!p || !p.item) return "";
+  if (p.kind === "upcoming") return short ? ("청약 D-" + p.dday) : ("청약 D-" + p.dday + (v2aApplyShortName(p.item.name) ? " " + v2aApplyShortName(p.item.name) : ""));
+  return short ? "청약 접수중" : ("청약 접수중" + (v2aApplyShortName(p.item.name) ? " " + v2aApplyShortName(p.item.name) : ""));
+}
+function v2aApplySoonBoot() {
+  var st = __v2aApplySoon;
+  if (st.state === "ready") { try { v2aChgApplySync(); } catch (e0) {} return; }
+  if (st.loading) return;
+  // 청약 화면에서 이미 받아 둔 데이터가 있으면 그대로 쓴다(중복 요청 없음)
+  if (__v2aApply.state === "ready" && __v2aApply.data) { st.data = __v2aApply.data; st.state = "ready"; try { v2aChgApplySync(); } catch (e1) {} return; }
+  st.loading = true;
+  var go = function() { try { v2aApplySoonFetch(); } catch (e2) { st.loading = false; st.state = "error"; } };
+  try { setTimeout(go, 0); } catch (e3) { go(); }
+}
+function v2aApplySoonFetch() {
+  var st = __v2aApplySoon;
+  try {
+    if (typeof fetch !== "function") throw new Error("no_fetch");
+    fetch(V2A_APPLY_URL, { cache: "no-store" })
+      .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
+      .then(function(data) {
+        if (!data || !Array.isArray(data.items)) throw new Error("bad_data");
+        st.data = data; st.state = "ready"; st.loading = false;
+        // 청약 화면을 아직 안 열었으면 받아 둔 데이터를 넘겨 준다 — 청약 캘린더는 다시 요청하지 않는다
+        if (__v2aApply.state === "idle") { __v2aApply.data = data; __v2aApply.state = "ready"; }
+        try { v2aChgApplySync(); } catch (eSync) {}
+      })
+      .catch(function() { st.loading = false; st.state = "error"; });
+  } catch (e) { st.loading = false; st.state = "error"; }
+}
+function v2aChgApplyFirstSpan() {
+  var chip = document.getElementById("v2aChgChip");
+  if (!chip || !chip.children) return null;
+  for (var i = 0; i < chip.children.length; i++) {
+    var c = chip.children[i];
+    if (c && c.className && String(c.className).indexOf("v2a-only-first") !== -1 && String(c.className).indexOf("v2a-tday-t") !== -1) return c;
+  }
+  return null;
+}
+function v2aChgApplyWrite(el, base, ap) {
+  if (!el) return;
+  if (!ap) { el.textContent = base; return; }
+  el.innerHTML = base + '<span class="v2a-tday-sep">·</span><span class="v2a-tday-ap">' + v2aEsc(ap) + '</span>';
+}
+// 말줄임(…) 상태에서는 scrollWidth 가 실제 글자 폭을 알려 주지 않는다(크롬) — Range 로 그린 글자 폭을 잰다
+function v2aChgTextWidth(el) {
+  try {
+    if (document.createRange) {
+      var r = document.createRange();
+      r.selectNodeContents(el);
+      var rects = r.getClientRects(), minL = 1e9, maxR = -1e9;
+      if (rects && rects.length) {
+        for (var i = 0; i < rects.length; i++) {
+          if (!rects[i].width) continue;
+          if (rects[i].left < minL) minL = rects[i].left;
+          if (rects[i].right > maxR) maxR = rects[i].right;
+        }
+        if (maxR > minL) return maxR - minL;
+      }
+    }
+  } catch (eR) {}
+  return el.scrollWidth || 0;
+}
+function v2aChgApplyFits(el) {
+  if (!el.clientWidth) return true;   // 숨은 쪽(토글 반대편)은 재지 않는다
+  return v2aChgTextWidth(el) <= el.clientWidth + 0.5;
+}
+function v2aChgApplyFit(el, base, apFull, apShort, apCount) {
+  if (!el) return "";
+  if (!apFull) { el.textContent = base; return ""; }
+  v2aChgApplyWrite(el, base, apFull);
+  if (!el.clientWidth) return apFull;
+  if (!v2aChgApplyFits(el)) {
+    v2aChgApplyWrite(el, base, apShort);
+    if (!v2aChgApplyFits(el)) v2aChgApplyWrite(el, base, apCount);
+    if (!v2aChgApplyFits(el)) { el.textContent = base; return ""; }
+    return (apShort && el.innerHTML.indexOf(v2aEsc(apShort)) !== -1) ? apShort : apCount;
+  }
+  return apFull;
+}
+function v2aChgApplySync() {
+  if (typeof document === "undefined" || !document.getElementById) return;
+  // 보이는 쪽(저장 조건 재방문/미리 채움 ↔ 첫 방문)만 문구를 다시 쓴다 — 반대편은 그대로 둔다
+  var returning = false;
+  try {
+    var cl = document.body && document.body.classList;
+    returning = !!(cl && typeof cl.contains === "function" && (cl.contains("v2a-returning") || cl.contains("v2a-preset")));
+  } catch (eCls) { returning = false; }
+  var st = __v2aApplySoon;
+  var p = (st && st.state === "ready") ? v2aApplySoonPick(st.data, v2aApplyTodayStr()) : null;
+  var apFull = p ? v2aApplySoonLabel(p, false) : "";
+  var apShort = p ? v2aApplySoonLabel(p, true) : "";
+  var apCount = (p && st.data) ? ("청약 " + ((st.data.items && st.data.items.length) || 0) + "건") : "";
+  if (returning) {
+    var ret = document.getElementById("v2aChgRetTxt");
+    if (ret) v2aChgApplyFit(ret, __v2aChgBaseRet || "어제 대비 변동 확인", apFull, apShort, apCount);
+  } else {
+    var first = v2aChgApplyFirstSpan();
+    if (first) v2aChgApplyFit(first, "매일 08:30 시세 갱신", apFull, apShort, apCount);
+  }
+  var chip = document.getElementById("v2aChgChip");
+  if (chip && chip.setAttribute) chip.setAttribute("aria-label", apFull ? ("오늘의 변동 보기 · " + apFull) : "오늘의 변동 보기");
+  // 웹폰트가 늦게 적용되면 글자 폭이 달라진다 — 폰트 준비 뒤 한 번 더 맞추고, 폭이 바뀌어도 다시 맞춘다(1줄 유지)
+  if (apFull && !v2aChgApplySync.__binds) {
+    v2aChgApplySync.__binds = true;
+    try { if (document.fonts && document.fonts.ready && document.fonts.ready.then) document.fonts.ready.then(function() { try { v2aChgApplySync(); } catch (eF) {} }); } catch (eF2) {}
+    try { if (window && window.addEventListener) window.addEventListener("resize", function() { try { v2aChgApplySync(); } catch (eR) {} }); } catch (eR2) {}
+  }
+}
+
 /* ── 42행 화면 이동(상태 머신) · ← 홈 · 뒤로가기 ── */
 function v2aRelocate(el, host) {
   if (!el || !host || !host.appendChild || !el.parentNode) return;
@@ -11874,6 +12032,8 @@ function v2aHomeBoot() {
   v2aRender();
   // 66행: 홈 1줄 신호등 바 — 빌드 스냅샷으로 먼저 그리고, 19호기 공개 JSON을 실시간으로 다시 받아 덮어쓴다
   try { v2aSignalBoot(); } catch (e) {}
+  // 45행+: 오늘의 변동 바 임박 청약(D-day) — applyhome.json 을 부트 다음 틱에 받아 온다
+  try { v2aApplySoonBoot(); } catch (eSoonBoot) {}
   // 선택형 로그인 UI 확인은 부트 뒤 다음 틱에 — 첫 화면 그리기를 막지 않고, /api/auth/providers 가 configured일 때만 노출된다
   try { setTimeout(function() { try { v2aAuthInit(); } catch (e) {} }, 0); } catch (e) {}
   // 공유 직행 URL(?rank=<cid>): 홈을 거치지 않고 곧장 [내집 순위] 카드 화면을 연다
@@ -15642,8 +15802,8 @@ V2A_CSS = r'''
   .v2a-upd-go i { font-style: normal; color: #C65D3B; font-weight: 900; flex: 0 0 auto; }
   .v2a-upd-x { width: 30px; height: 30px; flex: 0 0 auto; border: none; border-radius: 50%; background: transparent; color: #8A7A5E; font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1; cursor: pointer; padding: 0; }
   /* 45행: 오늘의 변동 칩 — 히어로 위 한 줄, 높이 32px 컴팩트 · 100% 폭
-     margin-bottom: 12px = 칩 ↔ 히어로 '최소 간격'(남는 높이는 히어로의 margin-top:auto가 더해 준다) */
-  .v2a-tday { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 4px; margin-bottom: 12px; padding: 0 11px;
+     2027-01-02 세로 리듬: 신호등 바 ↔ 칩 8px(업데이트 칩이 떠 있으면 4px+4px) · 칩 ↔ 히어로 8px 고정 */
+  .v2a-tday { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; margin-top: 8px; margin-bottom: 8px; padding: 0 11px;
     border-radius: 999px; border: 1px solid rgba(15, 27, 45, .12); background: linear-gradient(180deg, #FFFDF8 0%, #FBF5E9 100%);
     font-family: inherit; color: #0F1B2D; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
     box-shadow: 0 6px 14px -12px rgba(15, 27, 45, .35), inset 0 1px 0 rgba(255, 255, 255, .85); }
@@ -15652,6 +15812,11 @@ V2A_CSS = r'''
   .v2a-tday-k { flex: 0 0 auto; font-size: 11px; font-weight: 900; letter-spacing: -0.2px; color: #9A3E24; white-space: nowrap; }
   .v2a-tday-t { flex: 1 1 auto; min-width: 0; font-size: 11px; font-weight: 700; letter-spacing: -0.2px; color: #5B6576; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .v2a-tday-ar { flex: 0 0 auto; font-size: 12px; font-weight: 900; color: #9C7B3C; }
+  /* 임박 청약 1건 — '새로 가능 +11,560 · 청약 D-2 반포124' (탭하면 청약 캘린더로) */
+  .v2a-tday-sep { margin: 0 4px; color: #C2B69F; font-weight: 700; }
+  .v2a-tday-ap { color: #9A3E24; font-weight: 800; }
+  /* 1회성 업데이트 칩이 보일 때: 신호등 바 ↔ 칩 ↔ 오늘의 변동 을 4px+4px 로 나눠 같은 리듬 유지 */
+  .v2a-upd:not([hidden]) + .v2a-tday { margin-top: 4px; }
   @keyframes v2aPushSpin { to { transform: rotate(360deg); } }
   .v2a-brand { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; overflow: hidden; }
   .v2a-mark { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex: 0 0 auto;
@@ -15691,11 +15856,11 @@ V2A_CSS = r'''
     text-shadow: 0 1px 1px rgba(96, 34, 18, .55); }
 
   /* ── 다크 히어로 카드 ── */
-  /* 세로 숨통: .v2a-in(flex column) 안에서 히어로·내집 티켓·도크의 margin-top:auto 세 곳이 남는 높이를 똑같이 나눠 갖는다.
-     앞 요소의 margin-bottom 12px은 '최소 간격' — 화면이 낮아 남는 높이가 없어도 칩↔히어로↔내집 티켓↔도크가 12px 이상 띄워지고,
-     그보다 내용이 길면(로그인 상태·안드로이드 실제 가용 높이) 억지로 구기지 않고 .v2a-scroll(overflow-y:auto)로 자연 스크롤한다. */
-  .v2a-hero { position: relative; overflow: hidden; flex: 0 0 auto; margin-top: auto; margin-bottom: 12px; display: flex; flex-direction: column;
-    padding: 16px 20px 10px; border-radius: 28px; color: #FFFFFF;
+  /* 세로 리듬(2027-01-02): 오늘의 변동 ↔ 히어로 ↔ 내집 티켓 ↔ 도크 세 간격을 8px로 고정·통일한다(신호등 바 ↔ 오늘의 변동 8px과 같은 리듬).
+     예전에는 남는 높이를 margin-top:auto 세 곳이 똑같이 나눠 가져 화면이 클수록 간격이 38~61px로 벌어졌다(띄엄띄엄).
+     이제 내용은 위에서부터 촘촘히 쌓고 남는 높이는 화면 맨 아래에 둔다. 내용이 길면 .v2a-scroll(overflow-y:auto)로 자연 스크롤. */
+  .v2a-hero { position: relative; overflow: hidden; flex: 1 0 auto; margin-bottom: 8px; display: flex; flex-direction: column;
+    padding: 18px 20px 16px; border-radius: 28px; color: #FFFFFF;
     background:
       radial-gradient(88% 56% at 100% 0%, rgba(198, 93, 59, .30), rgba(198, 93, 59, 0) 60%),
       radial-gradient(70% 48% at 0% 100%, rgba(216, 184, 120, .13), rgba(216, 184, 120, 0) 64%),
@@ -15722,22 +15887,24 @@ V2A_CSS = r'''
   .v2a-hl .v2a-hsub { display: block; margin-bottom: 2px; font-size: 24px; font-weight: 800; letter-spacing: -0.9px; color: #DCE4EE; }
 
   /* ── 판정 박스 ── */
-  .v2a-proof { position: relative; margin-top: 6px; padding: 8px 14px 8px; border-radius: 20px;
+  .v2a-proof { position: relative; flex: 1 0 auto; display: flex; flex-direction: column; justify-content: space-between; margin-top: 6px; padding: 8px 14px 8px; border-radius: 20px;
     background: linear-gradient(180deg, rgba(255, 255, 255, .085) 0%, rgba(255, 255, 255, .032) 100%);
     border: 1px solid rgba(216, 184, 120, .28);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .09), 0 12px 24px -16px rgba(0, 0, 0, .6); }
   .v2a-pt { display: flex; align-items: center; gap: 8px; }
-  .v2a-demo { flex: 0 0 auto; display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px;
+  /* 2027-01-02 배지 위아래 정중앙: 한글 글리프 잉크가 line-height:1 라인박스 위쪽에 붙어 배지 안에서 위로 떠 보이던 것 —
+     inline-flex 가운데 정렬 + 윗 패딩(패딩 1px 당 내용 0.5px 아래로)으로 잉크 중심을 배지 중심선에 맞춘다. */
+  .v2a-demo { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; height: 20px; padding: 3px 7px 0; border-radius: 6px;
     border: 1px solid rgba(216, 184, 120, .58); background: rgba(216, 184, 120, .14);
     color: #F0D9A8; font-size: 10.5px; font-weight: 800; letter-spacing: 0.3px; line-height: 1; }
-  .v2a-mine { flex: 0 0 auto; display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 7px;
+  .v2a-mine { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; height: 22px; padding: 3.5px 8px 0; border-radius: 7px;
     background: linear-gradient(135deg, #F0D9A8 0%, #D8B878 55%, #B78D46 100%); color: #2A1C07; font-size: 11px; font-weight: 900; letter-spacing: 0.2px; line-height: 1;
     box-shadow: 0 5px 12px -5px rgba(216, 184, 120, .75), inset 0 1px 0 rgba(255, 250, 232, .60); }
   .v2a-pcond { flex: 1 1 auto; min-width: 0; font-size: 12px; font-weight: 700; letter-spacing: -0.2px; color: #C3CFDF; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .v2a-verdict { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px 0 7px; border-radius: 999px;
+  .v2a-verdict { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 24px; padding: 3.5px 9px 0 7px; border-radius: 999px;
     background: linear-gradient(180deg, #D36A44 0%, #BC5331 60%, #A8462A 100%); color: #FFF5EE; font-size: 11.5px; font-weight: 800; letter-spacing: 0.2px; line-height: 1; white-space: nowrap;
     box-shadow: 0 5px 12px -5px rgba(168, 70, 42, .85), inset 0 1px 0 rgba(255, 222, 203, .40); }
-  .v2a-verdict svg { width: 12px; height: 12px; display: block; flex: 0 0 auto; }
+  .v2a-verdict svg { width: 12px; height: 12px; display: block; flex: 0 0 auto; margin-top: -4.5px; }
   .v2a-v-safe { background: linear-gradient(180deg, #2F9E6B 0%, #237E55 60%, #1B6645 100%); box-shadow: 0 5px 12px -5px rgba(27, 102, 69, .85), inset 0 1px 0 rgba(197, 240, 219, .40); color: #F0FFF7; }
   .v2a-v-risk { background: linear-gradient(180deg, #B7362F 0%, #96261F 60%, #7A1A15 100%); box-shadow: 0 5px 12px -5px rgba(122, 26, 21, .85), inset 0 1px 0 rgba(255, 203, 196, .36); color: #FFF3F1; }
   .v2a-pmid { margin-top: 4px; }
@@ -15786,7 +15953,7 @@ V2A_CSS = r'''
   .v2a-acap { margin-top: 3px; font-size: 10px; font-weight: 700; letter-spacing: -0.15px; line-height: 1.28; color: #93A5BC; word-break: keep-all; }
 
   /* 보유 효과: 재방문 홈 kick 옆 '저장됨' 알약 — 내 조건 저장됨 · 매일 08:30 실거래 변동 반영 */
-  .v2a-saved-tag { flex: 0 0 auto; display: inline-flex; align-items: center; height: 16px; padding: 0 6px; border-radius: 999px;
+  .v2a-saved-tag { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; height: 16px; padding: 2.4px 6px 0; border-radius: 999px;
     border: 1px solid rgba(79, 192, 138, .42); background: rgba(79, 192, 138, .12); color: #9CE3BD;
     font-size: 9.5px; font-weight: 900; letter-spacing: -0.1px; line-height: 1; }
 
@@ -15809,7 +15976,7 @@ V2A_CSS = r'''
   .v2a-tagline-gold { color: var(--v2a-gold); }
 
   /* ── [내집 순위] 홈 전용 입구 — 프리미엄 블랙·골드 미니 티켓 (좌: 내집 배지 · 중앙: 카피 · 우: 골드 원형 화살표) ── */
-  .v2a-rank-entry { position: relative; overflow: hidden; flex: 0 0 auto; margin-top: auto; margin-bottom: 12px; display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; align-items: center; column-gap: 10px; width: 100%; height: 68px; padding: 0 12px; border-radius: 18px;
+  .v2a-rank-entry { position: relative; overflow: hidden; flex: 0 0 auto; margin-bottom: 8px; display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; align-items: center; column-gap: 10px; width: 100%; height: 68px; padding: 0 12px; border-radius: 18px;
     border: 1px solid rgba(230, 198, 135, .55);
     background:
       radial-gradient(120% 170% at 0% 0%, rgba(230, 198, 135, .16), rgba(230, 198, 135, 0) 58%),
@@ -15836,34 +16003,16 @@ V2A_CSS = r'''
      — 히어로가 25~35px 짧아진 만큼 칩↔히어로↔내집 티켓↔도크 최소 간격(12px)이 낮은 화면에서도 지켜진다 */
   @media (max-height: 860px) {
     .v2a-rank-entry { height: 66px; }
-    .v2a-hero { padding-top: 11px; padding-bottom: 8px; }
-    .v2a-hl { font-size: 27px; line-height: 1.18; margin-top: 3px; }
-    .v2a-on .v2a-hl { margin-top: 3px; }
-    .v2a-hl .v2a-hsub { font-size: 20px; }
-    .v2a-proof { margin-top: 5px; padding-top: 6px; padding-bottom: 6px; }
-    .v2a-pmid { margin-top: 2px; }
-    .v2a-num { font-size: 46px; }
-    .v2a-num.is-sm { font-size: 38px; }
-    .v2a-unit { font-size: 15px; }
-    .v2a-g { margin-top: 3px; }
-    .v2a-ledger { margin-top: 3px; padding-top: 3px; }
-    .v2a-delta { margin-top: 2px; padding-top: 2px; }
-    .v2a-anchor { margin-top: 3px; padding-top: 3px; }
-    .v2a-arow-safe .v2a-av-safe, .v2a-av-safe { font-size: 15px; }
-    .v2a-av-bank { font-size: 12.5px; }
-    .v2a-abar { margin-top: 2px; }
-    .v2a-acap { margin-top: 2px; font-size: 9.5px; }
-    .v2a-pnote { margin-top: 2px; font-size: 9.5px; line-height: 1.32; }
-    .v2a-cta-wrap { margin-top: 12px; }
-    .v2a-cta { height: 48px; }
     .v2a-cta-sub { display: none; }
-    .v2a-tagline { margin-top: 2px; }
     .v2a-links { margin-top: 6px; }
   }
 
-  /* ── 4×2 아이콘 도크(8개) — margin-top:auto는 히어로·내집 티켓과 함께 남는 높이를 3등분한다 ── */
-  .v2a-dock { flex: 0 0 auto; margin-top: auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 7px; }
-  .v2a-d { position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; width: 100%; min-width: 0;
+  /* ── 4×2 아이콘 도크(8개) — 2027-01-02: 8개 카드 높이·폭·아이콘·글자 기준선을 픽셀까지 똑같이 맞춘다.
+     grid-auto-rows: 1fr 로 1행·2행 높이를 같게 하고, 카드 안 내용은 justify-content:center 로 세로 가운데 정렬.
+     테두리 두께(1px ↔ 1.5px 강조)는 box-sizing:border-box 라 카드 바깥 높이에 영향이 없고,
+     잠금/체크 배지(.v2a-lock·.v2a-unlock)는 position:absolute 라 높이를 밀지 않는다. ── */
+  .v2a-dock { flex: 0 0 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 6px 7px; }
+  .v2a-d { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; width: 100%; height: 100%; min-width: 0;
     padding: 10px 3px 9px; border-radius: 18px; border: 1px solid rgba(15, 27, 45, .11);
     background: linear-gradient(180deg, #FFFDF8 0%, #FBF7EE 100%); font-family: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
     box-shadow: 0 8px 18px -13px rgba(15, 27, 45, .28), inset 0 1px 0 rgba(255, 255, 255, .85); }
@@ -15905,11 +16054,8 @@ V2A_CSS = r'''
   body.v2a-returning .v2a-d-rc .v2a-dot { display: inline-block; background: #D8B878; }
   body.v2a-returning .v2a-lock { display: none; }
   body.v2a-returning .v2a-unlock { display: grid; }
-  /* 2행 보조 4아이콘(관심 단지·임장 체크·청약 캘린더·부동산 뉴스): 1행과 같은 라운드 스퀘어 아이콘 박스 · 세로 높이는 컴팩트 */
-  .v2a-d2 { gap: 3px; padding: 5px 2px 4px; border-radius: 15px; }
-  .v2a-d2 .v2a-ico { width: 30px; height: 30px; border-radius: 10px; }
-  .v2a-d2 .v2a-ico svg { width: 16px; height: 16px; }
-  .v2a-d2 .v2a-lb { font-size: 10px; letter-spacing: -0.65px; word-spacing: 0.3px; }
+  /* 2행 보조 4아이콘(관심 단지·임장 체크·청약 캘린더·부동산 뉴스): 1행과 같은 카드 크기·라운드·아이콘 박스·글자 크기를 그대로 쓴다
+     (예전에는 2행만 30px 아이콘·10px 글자·낮은 패딩이라 카드 높이가 51px vs 67.6px 로 달라 보였다 → 8개 동일 크기로 통일) */
   .v2a-d2-apply .v2a-lb { color: #1B2E48; }
   .v2a-d2-apply .v2a-dot { display: inline-block; background: #D8B878; }
   .v2a-d2-news .v2a-lb { color: #B4502F; }
@@ -15945,12 +16091,12 @@ V2A_CSS = r'''
     .v2a-ram { width: 19px; height: 19px; }
     /* 45행: 오늘의 변동 칩이 한 줄 늘어도 작은 화면(360×800) 한 화면 유지 · 앵커링 대비 블록까지 한 화면에 들어오게 조인다 */
     .v2a-in { padding-top: calc(8px + env(safe-area-inset-top, 0px)); }
-    .v2a-upd { margin-top: 3px; }
-    .v2a-tday { margin-top: 3px; }
+    .v2a-upd { margin-top: 4px; }
+    .v2a-tday { margin-top: 8px; }
     .v2a-hero { padding: 9px 14px 6px; }
     .v2a-proof { margin-top: 4px; }
     .v2a-cta-wrap { margin-top: 12px; }
-    .v2a-rank-entry { height: 60px; margin-bottom: 12px; grid-template-columns: 44px minmax(0, 1fr) 44px; column-gap: 8px; padding: 0 10px; }
+    .v2a-rank-entry { height: 60px; margin-bottom: 8px; grid-template-columns: 44px minmax(0, 1fr) 44px; column-gap: 8px; padding: 0 10px; }
     .v2a-rank-badge { width: 42px; height: 34px; padding: 3px 0 0 2px; font-size: 13px; }
     .v2a-rank-copy b { font-size: 14.5px; }
     .v2a-rank-copy small { font-size: 11.5px; }
@@ -16013,8 +16159,82 @@ V2A_CSS = r'''
      히어로 카드 + 내집 순위 배너 + 8아이콘 + 제보 링크가 한 화면에 들어오도록 컴팩트.
      다른 @media(폭) 규칙보다 뒤에 두어 높이 기준 컴팩트가 우선 적용된다. ══ */
   @media (max-height: 940px) {
-    .v2a-upd { margin-top: 2px; }
-    .v2a-tday { margin-top: 2px; }
+    .v2a-d { gap: 4px; padding: 7px 3px 6px; border-radius: 16px; }
+    .v2a-d-core { padding: 6.5px 2px 5.5px; }
+    .v2a-d-rc { padding: 7px 3px 6px; }
+    body.v2a-returning .v2a-d-rc { padding: 6.5px 2px 5.5px; }
+    .v2a-ico-wrap, .v2a-ico { width: 36px; height: 36px; }
+    .v2a-ico { border-radius: 11px; }
+    .v2a-ico svg { width: 19px; height: 19px; }
+  }
+
+  /* ══ 2027-01-02 메인 다크 카드 숨통(높이 3구간) ══
+     · 히어로(.v2a-hero)가 flex 로 남는 높이를 먹고, 그 안의 판정 박스(.v2a-proof)가 세로로 늘어나며 줄 사이 숨통이 생긴다.
+       카드 밖 간격(신호등↔변동↔히어로↔티켓↔도크 = 8px, 도크↔제보 = 6px)과 8아이콘 카드 크기는 그대로다.
+     · 861~940(390×900·412×915): 여유가 있어 글자·안쪽 여백을 더 키운 '숨통' 규격
+     · 831~860(390×844): 중간 규격 — 1회성 업데이트 칩이 떠 있어도 한 화면에 들어가는 만큼만 키운다
+     · ≤830(375×812·360×800): 지금 한 화면 규격 유지(업데이트 칩이 떠 있어도 넘침 0) + 남는 높이는 판정 박스가 흡수 */
+  @media (min-height: 861px) and (max-height: 940px) {
+    .v2a-upd { margin-top: 4px; }
+    .v2a-tday { margin-top: 8px; }
+    .v2a-hero { padding: 14px 18px 10px; }
+    .v2a-hl { font-size: 26px; line-height: 1.17; margin-top: 3px; }
+    .v2a-on .v2a-hl { margin-top: 7px; }
+    .v2a-hl .v2a-hsub { font-size: 19px; margin-bottom: 2px; }
+    .v2a-proof { margin-top: 9px; padding: 10px 14px 10px; }
+    .v2a-pmid { margin-top: 3px; }
+    .v2a-plbl { font-size: 12px; }
+    .v2a-pval { margin-top: 3px; gap: 8px; }
+    .v2a-num { font-size: 44px; letter-spacing: -1.8px; }
+    .v2a-num.is-sm { font-size: 36px; letter-spacing: -1.4px; }
+    .v2a-unit { font-size: 15.5px; }
+    .v2a-g { margin-top: 5px; }
+    .v2a-gh { font-size: 11.5px; }
+    .v2a-gh b { font-size: 12.5px; }
+    .v2a-gb { margin-top: 4px; height: 5px; }
+    .v2a-ledger { margin-top: 4px; padding-top: 4px; }
+    .v2a-anchor { margin-top: 4px; padding-top: 4px; }
+    .v2a-arow + .v2a-arow { margin-top: 4px; }
+    .v2a-arow-safe .v2a-av-safe, .v2a-av-safe { font-size: 14.5px; }
+    .v2a-av-bank { font-size: 12px; }
+    .v2a-abar { margin-top: 3px; height: 5px; }
+    .v2a-acap { margin-top: 3px; font-size: 9.5px; line-height: 1.26; }
+    .v2a-pnote { margin-top: 3px; font-size: 9.5px; line-height: 1.32; }
+    .v2a-cta-wrap { margin-top: 15px; }
+    .v2a-cta { height: 47px; font-size: 16px; }
+    .v2a-tagline { margin-top: 4px; }
+  }
+  @media (max-height: 860px) {
+    .v2a-upd { margin-top: 4px; }
+    .v2a-tday { margin-top: 8px; }
+    .v2a-hero { padding: 12px 18px 10px; }
+    .v2a-hl { font-size: 25px; line-height: 1.16; margin-top: 3px; }
+    .v2a-on .v2a-hl { margin-top: 6px; }
+    .v2a-hl .v2a-hsub { font-size: 18px; margin-bottom: 1px; }
+    .v2a-proof { margin-top: 7px; padding: 8px 13px 8px; }
+    .v2a-pmid { margin-top: 1px; }
+    .v2a-plbl { font-size: 11.5px; }
+    .v2a-pval { margin-top: 1px; gap: 7px; }
+    .v2a-num { font-size: 40px; letter-spacing: -1.6px; }
+    .v2a-num.is-sm { font-size: 32px; letter-spacing: -1.2px; }
+    .v2a-unit { font-size: 14px; }
+    .v2a-g { margin-top: 3px; }
+    .v2a-gh { font-size: 11px; }
+    .v2a-gh b { font-size: 12px; }
+    .v2a-gb { margin-top: 3px; height: 5px; }
+    .v2a-ledger { margin-top: 3px; padding-top: 3px; }
+    .v2a-anchor { margin-top: 3px; padding-top: 3px; }
+    .v2a-arow + .v2a-arow { margin-top: 2px; }
+    .v2a-arow-safe .v2a-av-safe, .v2a-av-safe { font-size: 14px; }
+    .v2a-av-bank { font-size: 11.5px; }
+    .v2a-abar { margin-top: 2px; height: 4px; }
+    .v2a-acap { margin-top: 2px; font-size: 9px; line-height: 1.24; }
+    .v2a-pnote { margin-top: 2px; font-size: 9px; line-height: 1.28; }
+    .v2a-cta-wrap { margin-top: 14px; }
+    .v2a-cta { height: 46px; font-size: 15.5px; }
+    .v2a-tagline { margin-top: 4px; }
+  }
+  @media (max-height: 830px) {
     .v2a-hero { padding: 9px 18px 6px; }
     .v2a-hl { font-size: 25px; line-height: 1.16; margin-top: 3px; }
     .v2a-on .v2a-hl { margin-top: 3px; }
@@ -16032,24 +16252,45 @@ V2A_CSS = r'''
     .v2a-gb { margin-top: 3px; height: 5px; }
     .v2a-ledger { margin-top: 2px; padding-top: 2px; }
     .v2a-anchor { margin-top: 2px; padding-top: 2px; }
+    .v2a-arow + .v2a-arow { margin-top: 1px; }
     .v2a-arow-safe .v2a-av-safe, .v2a-av-safe { font-size: 13.5px; }
     .v2a-av-bank { font-size: 11.5px; }
     .v2a-abar { margin-top: 2px; height: 4px; }
     .v2a-acap { margin-top: 2px; font-size: 9px; line-height: 1.24; }
     .v2a-pnote { margin-top: 2px; font-size: 9px; line-height: 1.28; }
+    .v2a-cta-wrap { margin-top: 12px; }
     .v2a-cta { height: 44px; font-size: 15.5px; }
     .v2a-tagline { margin-top: 2px; }
-    .v2a-d { gap: 4px; padding: 7px 3px 6px; border-radius: 16px; }
-    .v2a-d-core { padding: 6.5px 2px 5.5px; }
-    .v2a-d-rc { padding: 7px 3px 6px; }
-    body.v2a-returning .v2a-d-rc { padding: 6.5px 2px 5.5px; }
-    .v2a-ico-wrap, .v2a-ico { width: 36px; height: 36px; }
-    .v2a-ico { border-radius: 11px; }
-    .v2a-ico svg { width: 19px; height: 19px; }
-    .v2a-d2 { gap: 2px; padding: 4px 2px 3px; border-radius: 14px; }
-    .v2a-d2 .v2a-ico { width: 28px; height: 28px; border-radius: 9px; }
-    .v2a-d2 .v2a-ico svg { width: 15px; height: 15px; }
-    .v2a-d2 .v2a-lb { font-size: 10px; }
+  }
+
+  /* 1회성 업데이트 칩이 떠 있는 동안(닫기 전)은 예전 한 화면 규격으로 되돌린다 —
+     칩 30px + 4px 만큼 위가 차지해도 360×800·390×844 에서 한 화면(넘침 0)이고, 남는 높이는 그대로 판정 박스가 흡수한다. */
+  @media (max-height: 940px) {
+    .v2a-upd:not([hidden]) ~ .v2a-hero { padding: 9px 18px 6px; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-hl { font-size: 25px; line-height: 1.16; margin-top: 3px; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-hsub { font-size: 18px; margin-bottom: 1px; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-proof { margin-top: 4px; padding: 4px 12px 4px; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-pmid { margin-top: 1px; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-plbl { font-size: 11.5px; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-pval { margin-top: 1px; gap: 7px; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-num { font-size: 38px; letter-spacing: -1.6px; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-num.is-sm { font-size: 31px; letter-spacing: -1.2px; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-unit { font-size: 14px; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-g { margin-top: 2px; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-gh { font-size: 11px; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-gh b { font-size: 12px; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-gb { margin-top: 3px; height: 5px; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-ledger { margin-top: 2px; padding-top: 2px; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-anchor { margin-top: 2px; padding-top: 2px; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-arow + .v2a-arow { margin-top: 1px; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-av-safe { font-size: 13.5px; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-av-bank { font-size: 11.5px; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-abar { margin-top: 2px; height: 4px; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-acap { margin-top: 2px; font-size: 9px; line-height: 1.24; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-pnote { margin-top: 2px; font-size: 9px; line-height: 1.28; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-cta-wrap { margin-top: 12px; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-cta { height: 44px; font-size: 15.5px; }
+    .v2a-upd:not([hidden]) ~ .v2a-hero .v2a-tagline { margin-top: 2px; }
   }
 
   /* ══ V2A 전용 서브 화면(42행): body[data-v2a-view] 상태 머신 · ← 홈 고정 상단 바 ══ */
@@ -16739,7 +16980,7 @@ V2A_CSS = r'''
   #v2aViewMyHomes.v2a-view { padding: 0; }
   #v2aRankEntry[hidden], .v2a-mh-entry[hidden] { display: none !important; }
   /* 홈 첫 화면 — 저장된 내 집 요약 미니 티켓(같은 자리·같은 높이·같은 여백으로 [내집 순위] 티켓을 대신한다) */
-  .v2a-mh-entry { position: relative; overflow: hidden; flex: 0 0 auto; margin-top: auto; margin-bottom: 12px; display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; align-items: center; column-gap: 10px; width: 100%; height: 68px; padding: 0 12px; border-radius: 18px;
+  .v2a-mh-entry { position: relative; overflow: hidden; flex: 0 0 auto; margin-bottom: 8px; display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; align-items: center; column-gap: 10px; width: 100%; height: 68px; padding: 0 12px; border-radius: 18px;
     border: 1px solid rgba(230, 198, 135, .62);
     background:
       radial-gradient(120% 170% at 0% 0%, rgba(230, 198, 135, .20), rgba(230, 198, 135, 0) 58%),
@@ -16757,7 +16998,7 @@ V2A_CSS = r'''
   .v2a-mh-entry .v2a-mh-copy small { max-width: 100%; font-size: 12px; font-weight: 500; letter-spacing: 0; color: #E8D8B5; line-height: 1.35; white-space: nowrap; overflow: visible; }
   @media (max-width: 380px) { .v2a-mh-entry .v2a-mh-copy b { font-size: 14.5px; } .v2a-mh-entry .v2a-mh-copy small { font-size: 11.5px; } .v2a-mh-entry .v2a-mh-copy { padding-top: 1.5px; } }
   @media (max-height: 860px) { .v2a-mh-entry { height: 66px; } }
-  @media (max-width: 380px) { .v2a-mh-entry { height: 60px; margin-bottom: 12px; grid-template-columns: 44px minmax(0, 1fr) 44px; column-gap: 8px; padding: 0 10px; } }
+  @media (max-width: 380px) { .v2a-mh-entry { height: 60px; margin-bottom: 8px; grid-template-columns: 44px minmax(0, 1fr) 44px; column-gap: 8px; padding: 0 10px; } }
   /* 내집 분석 전용 화면 */
   .mh, .mh * { box-sizing: border-box; }
   .mh { max-width: 480px; margin: 0 auto; padding: 0 16px calc(34px + env(safe-area-inset-bottom, 0px)); color: #F4EFE4; }

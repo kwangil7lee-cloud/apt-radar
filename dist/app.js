@@ -5275,9 +5275,13 @@ function v2aRenderHome() {
     if (chgTxt) {
       var chg = null;
       try { chg = v2aChangesData(); } catch (eChg) { chg = null; }
-      chgTxt.textContent = v2aChgChipLabel(chg);
+      var chgLabel = v2aChgChipLabel(chg);
+      chgTxt.textContent = chgLabel;
+      __v2aChgBaseRet = chgLabel;
     }
   }
+  // 45행+: 오늘의 변동 바에 임박 청약 1건(D-2 반포124 등)을 같이 — applyhome.json 이 아직 없으면 기존 문구 그대로
+  try { v2aChgApplySync(); } catch (eSoonSync) {}
   if (!isRet && !isPreset) return;
   var d = v2aReturningData(isPreset ? { cond: lc } : sv);
   function setTxt(id, txt) { var el = document.getElementById(id); if (el) el.textContent = txt; }
@@ -7418,6 +7422,160 @@ function v2aApplyCashCta() { v2aApplyCloseDetail(); v2aOpenView("input"); }
   } catch (e) {}
 })();
 
+/* ── 45행+: 오늘의 변동 바에 임박 청약 1건 같이 표시 ──
+   applyhome.json(매일 08:25 KST 자동 수집 · dist/applyhome.json)에서 가장 가까운 접수 예정(D-N) 청약을 고른다.
+   · 접수 예정(upcoming)을 먼저 보고, 없으면 진행 중(receiving) 1건. 가까운 날짜 우선, 같은 날이면 세대수 큰 단지.
+   · 문구: '청약 D-2 반포124' (이름은 짧은 토막) · 폭이 모자라면 '청약 D-2' · 그래도 넘치면 '청약 78건' · 없으면 기존 문구 그대로.
+   · 데이터가 없거나 임박 건이 없으면 아무것도 덧붙이지 않는다(거짓 숫자·지어낸 D-day 금지). */
+var __v2aApplySoon = { state: "idle", data: null, loading: false };   // idle | loading | ready | error
+var __v2aChgBaseRet = "";
+function v2aApplyShortName(name) {
+  var s = String(name == null ? "" : name).replace(/\([^)]*\)/g, " ").replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
+  var generic = /^(공공분양주택|공공분양|신혼희망타운|분양주택|아파트|주택|본청약|조합원|취소분|재건축|재개발)$/;
+  var raw = s.split(" ").filter(function(t) { return !!t; });
+  var toks = raw.filter(function(t) { return !generic.test(t); });
+  if (!toks.length) toks = raw;
+  var pick = "";
+  for (var i = toks.length - 1; i >= 0; i--) {
+    var t = toks[i];
+    if (/^[A-Za-z0-9]+(-[A-Za-z0-9]+)?블록$/.test(t)) continue;   // 'A-10블록' 같은 구획 코드는 단지 이름에서 밀어낸다
+    if (t.length >= 2 && t.length <= 8) { pick = t; break; }
+  }
+  if (!pick) pick = toks[0] || s;
+  if (pick.length > 8) pick = pick.slice(0, 8);
+  return pick;
+}
+function v2aApplySoonPick(data, today) {
+  var items = (data && Array.isArray(data.items)) ? data.items : [];
+  var up = null, rec = null;
+  for (var i = 0; i < items.length; i++) {
+    var it = items[i];
+    if (!it) continue;
+    var st = v2aApplyStatus(it, today);
+    var sup = Number(it.total_supply) || 0;
+    if (st.key === "upcoming" && st.dday != null) {
+      if (!up || st.dday < up.dday || (st.dday === up.dday && sup > up.sup)) up = { dday: st.dday, sup: sup, item: it };
+    } else if (st.key === "receiving") {
+      var end = it.end_date || v2aApplyStartDate(it);
+      var left = end ? v2aApplyDiffDays(end, today) : 0;
+      if (!rec || left < rec.left || (left === rec.left && sup > rec.sup)) rec = { left: left, sup: sup, item: it };
+    }
+  }
+  if (up) return { kind: "upcoming", dday: up.dday, item: up.item };
+  if (rec) return { kind: "receiving", left: rec.left, item: rec.item };
+  return null;
+}
+function v2aApplySoonLabel(p, short) {
+  if (!p || !p.item) return "";
+  if (p.kind === "upcoming") return short ? ("청약 D-" + p.dday) : ("청약 D-" + p.dday + (v2aApplyShortName(p.item.name) ? " " + v2aApplyShortName(p.item.name) : ""));
+  return short ? "청약 접수중" : ("청약 접수중" + (v2aApplyShortName(p.item.name) ? " " + v2aApplyShortName(p.item.name) : ""));
+}
+function v2aApplySoonBoot() {
+  var st = __v2aApplySoon;
+  if (st.state === "ready") { try { v2aChgApplySync(); } catch (e0) {} return; }
+  if (st.loading) return;
+  // 청약 화면에서 이미 받아 둔 데이터가 있으면 그대로 쓴다(중복 요청 없음)
+  if (__v2aApply.state === "ready" && __v2aApply.data) { st.data = __v2aApply.data; st.state = "ready"; try { v2aChgApplySync(); } catch (e1) {} return; }
+  st.loading = true;
+  var go = function() { try { v2aApplySoonFetch(); } catch (e2) { st.loading = false; st.state = "error"; } };
+  try { setTimeout(go, 0); } catch (e3) { go(); }
+}
+function v2aApplySoonFetch() {
+  var st = __v2aApplySoon;
+  try {
+    if (typeof fetch !== "function") throw new Error("no_fetch");
+    fetch(V2A_APPLY_URL, { cache: "no-store" })
+      .then(function(res) { if (!res || !res.ok) throw new Error("bad_status"); return res.json(); })
+      .then(function(data) {
+        if (!data || !Array.isArray(data.items)) throw new Error("bad_data");
+        st.data = data; st.state = "ready"; st.loading = false;
+        // 청약 화면을 아직 안 열었으면 받아 둔 데이터를 넘겨 준다 — 청약 캘린더는 다시 요청하지 않는다
+        if (__v2aApply.state === "idle") { __v2aApply.data = data; __v2aApply.state = "ready"; }
+        try { v2aChgApplySync(); } catch (eSync) {}
+      })
+      .catch(function() { st.loading = false; st.state = "error"; });
+  } catch (e) { st.loading = false; st.state = "error"; }
+}
+function v2aChgApplyFirstSpan() {
+  var chip = document.getElementById("v2aChgChip");
+  if (!chip || !chip.children) return null;
+  for (var i = 0; i < chip.children.length; i++) {
+    var c = chip.children[i];
+    if (c && c.className && String(c.className).indexOf("v2a-only-first") !== -1 && String(c.className).indexOf("v2a-tday-t") !== -1) return c;
+  }
+  return null;
+}
+function v2aChgApplyWrite(el, base, ap) {
+  if (!el) return;
+  if (!ap) { el.textContent = base; return; }
+  el.innerHTML = base + '<span class="v2a-tday-sep">·</span><span class="v2a-tday-ap">' + v2aEsc(ap) + '</span>';
+}
+// 말줄임(…) 상태에서는 scrollWidth 가 실제 글자 폭을 알려 주지 않는다(크롬) — Range 로 그린 글자 폭을 잰다
+function v2aChgTextWidth(el) {
+  try {
+    if (document.createRange) {
+      var r = document.createRange();
+      r.selectNodeContents(el);
+      var rects = r.getClientRects(), minL = 1e9, maxR = -1e9;
+      if (rects && rects.length) {
+        for (var i = 0; i < rects.length; i++) {
+          if (!rects[i].width) continue;
+          if (rects[i].left < minL) minL = rects[i].left;
+          if (rects[i].right > maxR) maxR = rects[i].right;
+        }
+        if (maxR > minL) return maxR - minL;
+      }
+    }
+  } catch (eR) {}
+  return el.scrollWidth || 0;
+}
+function v2aChgApplyFits(el) {
+  if (!el.clientWidth) return true;   // 숨은 쪽(토글 반대편)은 재지 않는다
+  return v2aChgTextWidth(el) <= el.clientWidth + 0.5;
+}
+function v2aChgApplyFit(el, base, apFull, apShort, apCount) {
+  if (!el) return "";
+  if (!apFull) { el.textContent = base; return ""; }
+  v2aChgApplyWrite(el, base, apFull);
+  if (!el.clientWidth) return apFull;
+  if (!v2aChgApplyFits(el)) {
+    v2aChgApplyWrite(el, base, apShort);
+    if (!v2aChgApplyFits(el)) v2aChgApplyWrite(el, base, apCount);
+    if (!v2aChgApplyFits(el)) { el.textContent = base; return ""; }
+    return (apShort && el.innerHTML.indexOf(v2aEsc(apShort)) !== -1) ? apShort : apCount;
+  }
+  return apFull;
+}
+function v2aChgApplySync() {
+  if (typeof document === "undefined" || !document.getElementById) return;
+  // 보이는 쪽(저장 조건 재방문/미리 채움 ↔ 첫 방문)만 문구를 다시 쓴다 — 반대편은 그대로 둔다
+  var returning = false;
+  try {
+    var cl = document.body && document.body.classList;
+    returning = !!(cl && typeof cl.contains === "function" && (cl.contains("v2a-returning") || cl.contains("v2a-preset")));
+  } catch (eCls) { returning = false; }
+  var st = __v2aApplySoon;
+  var p = (st && st.state === "ready") ? v2aApplySoonPick(st.data, v2aApplyTodayStr()) : null;
+  var apFull = p ? v2aApplySoonLabel(p, false) : "";
+  var apShort = p ? v2aApplySoonLabel(p, true) : "";
+  var apCount = (p && st.data) ? ("청약 " + ((st.data.items && st.data.items.length) || 0) + "건") : "";
+  if (returning) {
+    var ret = document.getElementById("v2aChgRetTxt");
+    if (ret) v2aChgApplyFit(ret, __v2aChgBaseRet || "어제 대비 변동 확인", apFull, apShort, apCount);
+  } else {
+    var first = v2aChgApplyFirstSpan();
+    if (first) v2aChgApplyFit(first, "매일 08:30 시세 갱신", apFull, apShort, apCount);
+  }
+  var chip = document.getElementById("v2aChgChip");
+  if (chip && chip.setAttribute) chip.setAttribute("aria-label", apFull ? ("오늘의 변동 보기 · " + apFull) : "오늘의 변동 보기");
+  // 웹폰트가 늦게 적용되면 글자 폭이 달라진다 — 폰트 준비 뒤 한 번 더 맞추고, 폭이 바뀌어도 다시 맞춘다(1줄 유지)
+  if (apFull && !v2aChgApplySync.__binds) {
+    v2aChgApplySync.__binds = true;
+    try { if (document.fonts && document.fonts.ready && document.fonts.ready.then) document.fonts.ready.then(function() { try { v2aChgApplySync(); } catch (eF) {} }); } catch (eF2) {}
+    try { if (window && window.addEventListener) window.addEventListener("resize", function() { try { v2aChgApplySync(); } catch (eR) {} }); } catch (eR2) {}
+  }
+}
+
 /* ── 42행 화면 이동(상태 머신) · ← 홈 · 뒤로가기 ── */
 function v2aRelocate(el, host) {
   if (!el || !host || !host.appendChild || !el.parentNode) return;
@@ -7650,6 +7808,8 @@ function v2aHomeBoot() {
   v2aRender();
   // 66행: 홈 1줄 신호등 바 — 빌드 스냅샷으로 먼저 그리고, 19호기 공개 JSON을 실시간으로 다시 받아 덮어쓴다
   try { v2aSignalBoot(); } catch (e) {}
+  // 45행+: 오늘의 변동 바 임박 청약(D-day) — applyhome.json 을 부트 다음 틱에 받아 온다
+  try { v2aApplySoonBoot(); } catch (eSoonBoot) {}
   // 선택형 로그인 UI 확인은 부트 뒤 다음 틱에 — 첫 화면 그리기를 막지 않고, /api/auth/providers 가 configured일 때만 노출된다
   try { setTimeout(function() { try { v2aAuthInit(); } catch (e) {} }, 0); } catch (e) {}
   // 공유 직행 URL(?rank=<cid>): 홈을 거치지 않고 곧장 [내집 순위] 카드 화면을 연다

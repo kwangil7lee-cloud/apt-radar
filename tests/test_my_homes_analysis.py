@@ -227,9 +227,10 @@ class MyHomesStaticTest(unittest.TestCase):
         seg = home[home.index('id="v2aRankEntry"'):home.index('<nav class="v2a-dock"')]
         self.assertNotIn("v2a-cta", seg)
         # 같은 높이·같은 여백(68px · max-height 860 → 66px · max-width 380 → 60px) — 첫 화면 숨통 유지
-        self.assertIn(".v2a-mh-entry { position: relative; overflow: hidden; flex: 0 0 auto; margin-top: auto; margin-bottom: 12px; display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; align-items: center; column-gap: 10px; width: 100%; height: 68px; padding: 0 12px; border-radius: 18px;", self.html)
+        # 2027-01-02: 히어로 ↔ 내 집 티켓 ↔ 도크 간격 8px 고정(margin-top:auto 제거)
+        self.assertIn(".v2a-mh-entry { position: relative; overflow: hidden; flex: 0 0 auto; margin-bottom: 8px; display: grid; grid-template-columns: 46px minmax(0, 1fr) 46px; align-items: center; column-gap: 10px; width: 100%; height: 68px; padding: 0 12px; border-radius: 18px;", self.html)
         self.assertIn("@media (max-height: 860px) { .v2a-mh-entry { height: 66px; } }", self.html)
-        self.assertIn("@media (max-width: 380px) { .v2a-mh-entry { height: 60px; margin-bottom: 12px; grid-template-columns: 44px minmax(0, 1fr) 44px; column-gap: 8px; padding: 0 10px; } }", self.html)
+        self.assertIn("@media (max-width: 380px) { .v2a-mh-entry { height: 60px; margin-bottom: 8px; grid-template-columns: 44px minmax(0, 1fr) 44px; column-gap: 8px; padding: 0 10px; } }", self.html)
         self.assertIn("#v2aRankEntry[hidden], .v2a-mh-entry[hidden] { display: none !important; }", self.html)
 
     def test_my_homes_view_is_separate_dark_gold_view(self):
@@ -589,9 +590,10 @@ class MyHomesDomTest(unittest.TestCase):
                 self.assertIn("탭해서 분석", m["text"])
                 self.assertAlmostEqual(m["h"], want_h, delta=0.6, msg=(w, h))
                 self.assertLessEqual(m["dockBottom"], m["vh"] + 0.5, (w, h))
-                # 위아래 여백이 같은 값(히어로·도크와 남는 높이 균등 배분) · 최소 12px
-                self.assertAlmostEqual(m["gapHero"], m["gapDock"], delta=0.8, msg=(w, h))
-                self.assertGreaterEqual(min(m["gapHero"], m["gapDock"]), 11.5, (w, h))
+                # 2027-01-02: 위아래 여백은 고정 8px로 같고(남는 높이 균등 배분 제거) 촘촘하다 — 화면이 크면 남는 높이는 맨 아래에
+                self.assertAlmostEqual(m["gapHero"], 8.0, delta=0.6, msg=(w, h))
+                self.assertAlmostEqual(m["gapDock"], 8.0, delta=0.6, msg=(w, h))
+                self.assertLessEqual(m["gapHero"], 12.0, (w, h))
                 self.assertEqual(m["docW"], m["vw"], (w, h))
                 self.assertEqual(errs, [])
             finally:
