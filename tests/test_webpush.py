@@ -67,7 +67,7 @@ FUNCS = os.path.join(REPO_ROOT, "functions")
 KST = timezone(timedelta(hours=9))
 
 ADMIN_TOKEN = "admin-secret-push-token"
-SITE = "https://apt-radar-5gh.pages.dev"
+SITE = "https://naejipcut.kr"
 
 V2A_PUSH_START = "/* ── 47행: '오늘의 변동' 웹 푸시 알림 토글"
 V2A_NEWS_START = "/* ── 46행: 부동산 뉴스 전용 화면"

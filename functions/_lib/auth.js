@@ -8,12 +8,14 @@
 //   - GOOGLE_CLIENT_ID      Google Cloud OAuth 2.0 '웹 애플리케이션' 클라이언트 ID
 //   - GOOGLE_CLIENT_SECRET  같은 웹 클라이언트 시크릿 (토큰 교환에 필요 — 없으면 google:false)
 //   - (선택) AUTH_ALLOWED_ORIGINS  쉼표로 구분한 추가 허용 오리진(예: http://localhost:8788).
-//                                  기본 허용은 https://apt-radar-5gh.pages.dev 와 * .apt-radar-5gh.pages.dev 프리뷰뿐이다.
+//                                  기본 허용은 https://naejipcut.kr, 전환 기간 옛 주소 https://apt-radar-5gh.pages.dev,
+//                                  그리고 * .apt-radar-5gh.pages.dev 프리뷰다.
 // KV: 기존 바인딩 RADAR_EVENTS 재사용.
 //   - user:{provider}:{hashId}  로그인 사용자의 조건·저장 스냅샷·관심 단지·임장 기록(64KB 이하, 탈퇴 시 삭제)
 // OAuth Redirect URI (제공자 콘솔에 그대로 등록):
-//   - https://apt-radar-5gh.pages.dev/api/auth/kakao/callback
-//   - https://apt-radar-5gh.pages.dev/api/auth/google/callback
+//   - https://naejipcut.kr/api/auth/kakao/callback
+//   - https://naejipcut.kr/api/auth/google/callback
+//   - (전환 기간 유지) https://apt-radar-5gh.pages.dev/api/auth/kakao/callback · /api/auth/google/callback
 // 계정 통합(2026-12-28): 카카오·구글에서 "인증된 이메일"이 확인되면 같은 사람의 두 계정을 하나로 묶는다.
 //   - Google OIDC: email 존재 + email_verified === true 일 때만
 //   - Kakao OAuth: kakao_account.email 존재 + is_email_valid === true && is_email_verified === true 일 때만
@@ -21,7 +23,9 @@
 //     KV auth:email:<hash> 인덱스에 쓴다. 미인증·누락 이메일은 절대 다른 계정과 합치지 않는다.
 // 원칙: 전화번호는 요청하지도, 저장하지도 않는다. 토큰 원문·시크릿·원문 이메일은 응답·로그에 남기지 않는다.
 
-const PRIMARY_ORIGIN = "https://apt-radar-5gh.pages.dev";
+const PRIMARY_ORIGIN = "https://naejipcut.kr";
+// 전환 기간 동안 옛 주소에서 시작하는 OAuth 로그인도 계속 허용한다(제거 금지).
+const LEGACY_ORIGINS = ["https://apt-radar-5gh.pages.dev"];
 const PREVIEW_ORIGIN_RE = /^https:\/\/[a-z0-9-]+\.apt-radar-5gh\.pages\.dev$/;
 const SESSION_COOKIE = "naejipcut_session";
 const STATE_COOKIE = "naejipcut_oauth_state";
@@ -621,6 +625,7 @@ function readConfig(env) {
 function isAllowedOrigin(origin, env) {
   if (!origin) return false;
   if (origin === PRIMARY_ORIGIN) return true;
+  if (LEGACY_ORIGINS.indexOf(origin) !== -1) return true;
   if (PREVIEW_ORIGIN_RE.test(origin)) return true;
   const extra = String((env && env.AUTH_ALLOWED_ORIGINS) || "")
     .split(",")

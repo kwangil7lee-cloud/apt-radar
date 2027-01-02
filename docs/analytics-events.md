@@ -62,7 +62,7 @@
 - **V2A 검색·관심·건의 전용 화면 + 경기·인천 분리(43행)** — 홈 헤더 2027 정미년 배지 옆 돋보기(`#v2aTopSearch`)는 `body[data-v2a-view="search"]`(단지 검색), 하단 `관심 단지`·`건의하기`는 `watch`·`feedback` 전용 화면을 연다. `살 수 있는 집`·`버틸 수 있는 집` 상단 우측 돋보기(`#v2aSubSearch`)도 `search` 로 연결되고, 모든 새 화면도 `#v2aSubBar`(← 홈) + `history.pushState/popstate` 로 물리 뒤로가기 시 홈 복귀한다. 검색 응답(`POST /api/feedback` 은 `feedback` 화면의 전용 폼에서도 같은 형식으로 전송) 외 새 트래킹 이벤트는 없다. 지역 선택은 경기(`GYEONGGI`)·인천(`INCHEON`)을 분리하고 시·군·구 다중 선택(`sggs`)을 조건(`jikno_saved_condition.sggs`)·URL(`?sggs=a,b`)·`jikno_filter_state` 에 함께 저장한다. 구 저장값·기존 링크의 `?reg=METRO` 는 경기+인천 둘 다 선택으로 해석하고, 경기+인천이 함께 선택되면 다시 `reg=METRO` 로 정규화한다.
 - 내 조건 레이더의 '요약 + 링크 복사' 버튼은 기존 `shareOrCopyLink`를 거쳐 `share_link`로 집계된다. 2027-01-01 추가한 `share_click`은 공유·저장 버튼마다 `slot`·`kind`만 보내 어느 자리의 공유가 먹히는지 본다(`shareFlexReport`·`saveFlexReportImage`·`copyFlexReportText`·`copyFlexCompareLink`·`copyConditionLink`·`shareSheetLink`·`copyConditionSummary`·내집 순위 카드 저장/공유). 단지명·금액·등급은 보내지 않는다. 2027-01-02부터 결과가 나오는 순간의 공유 CTA를 추가했다 — 입력 완료 직후 홈 대시보드 `내 생존 등급 공유`(`slot`: `home_verdict`), `버틸 수 있는 집` 요약의 같은 버튼(`slot`: `survive_verdict`), `내집 분석`의 `우리집 등수 카드 공유`(`slot`: `myhome_rank`). 문구는 화면에 보이는 실계산값(진짜 남는 돈·부담률·가능 단지 수)과 브랜드 한 줄 `대출이 되는 집보다, 매달 마음이 편한 집.`, 그리고 `utm_source=share&utm_campaign=verdict`(등수 카드는 `rank_card`, 조건 링크는 `condition_link`) 링크만 담고 현금·연봉 금액은 넣지 않는다. 성적표 공유 문구(`buildFlexShareText`)와 내집 순위 공유 문구에도 같은 브랜드 한 줄을 붙이고, 성적표 이미지 네이티브 공유에는 링크까지 함께 보낸다. 내집 순위 공유 링크(`?rank=<cid>&utm_source=share&utm_campaign=rank_card`)에도 `utm_source=share`를 넣어 공유 유입이 `share`로 집계되게 했다.
 - `flex_*` 이벤트 props는 `grade`(등급 한 글자 `s`/`a`/`b`/`c`/`d`)와 선택 항목만 보낸다. 현금·연소득·실부담 금액과 단지명은 이미지·문구·이벤트 어디에도 넣지 않는다(서버가 소문자화).
-- 등급표 공유 문구의 링크(`https://apt-radar-5gh.pages.dev/?utm_source=share&utm_campaign=max_card`)로 들어온 방문은 기존 `visit` 이벤트의 `source` 값(`share`)으로 그대로 집계된다 — `cnt:YYYY-MM-DD:visit:src:share`, `ucnt:YYYY-MM-DD:visit`에 포함. 별도 출처 목록 없이 `utm_source` 값을 그대로 쓰므로 추가 설정은 없다.
+- 등급표 공유 문구의 링크(`https://naejipcut.kr/?utm_source=share&utm_campaign=max_card`)로 들어온 방문은 기존 `visit` 이벤트의 `source` 값(`share`)으로 그대로 집계된다 — `cnt:YYYY-MM-DD:visit:src:share`, `ucnt:YYYY-MM-DD:visit`에 포함. 별도 출처 목록 없이 `utm_source` 값을 그대로 쓰므로 추가 설정은 없다.
 - `utm_campaign`이 붙은 방문은 `visit` 이벤트의 `campaign` prop으로도 함께 집계된다 — `cnt:YYYY-MM-DD:visit:campaign:max_card` / `compare_link` / `detail_to_tier`.
 - **임장 준비팩**(`/apt/{cid}.html`의 `이 집, 임장 준비하기` CTA → 시트)은 로그인·외부 API·서버 업로드 없이 동작한다. 체크 결과는 그 브라우저의 `localStorage`(`naejipcut_imjang_v1`)에만 저장하고, 이벤트 props에는 `from`(cta/hash)만 보낸다. 단지명·금액·체크 내용은 보내지 않는다. 같은 브라우저는 메인 앱과 같은 익명 ID(`jikno_radar_anon`)를 쓰고 `?radar_self=1` 제외를 그대로 따른다.
 - **임장 2단계(저장·비교·판단)**는 같은 `naejipcut_imjang_v1`에 단지별 `saved`(임장 대상), `memo`(한 줄 메모), 표시용 메타 스냅샷(단지명·지역·면적·추정 실부담·월 원리금·전세가율·급매 점수)만 브라우저에 저장한다. 판단은 체크리스트·입력 조건 기준의 규칙 기반 참고 분류이며 투자·매수 자문이 아니다. `imjang_save`·`imjang_compare_open`·`imjang_judge_copy` props에는 `action`·`from`·`count`만 보내고 **메모 문구·현금·금액·단지명은 보내지 않는다**. 메인 앱의 `임장 비교·판단` 진입 바는 저장·체크한 임장 단지가 1곳 이상일 때만 보인다.
@@ -83,13 +83,13 @@ Pages 프로젝트(apt-radar) 설정에서:
 
 ## 자기 방문 제외
 
-본인 브라우저에서 `https://apt-radar-5gh.pages.dev/?radar_self=1`을 한 번 열면 그 브라우저는 집계에서 빠진다. 해제는 `?radar_self=0`.
+본인 브라우저에서 `https://naejipcut.kr/?radar_self=1`을 한 번 열면 그 브라우저는 집계에서 빠진다. 해제는 `?radar_self=0`.
 
 ## 집계 조회
 
 ```bash
 curl -H "x-radar-admin: <RADAR_ADMIN_TOKEN>" \
-  "https://apt-radar-5gh.pages.dev/api/event?from=2026-12-20&to=2027-01-02"
+  "https://naejipcut.kr/api/event?from=2026-12-20&to=2027-01-02"
 ```
 
 응답 키 예: `ucnt:2026-12-20:visit`(그날 고유 방문자), `cnt:2026-12-20:visit:src:threads`(출처별 방문),
@@ -155,7 +155,7 @@ Cloudflare Pages 프로젝트(apt-radar) 설정 → 환경 변수에 아래 둘�
 
 ```bash
 curl -H "x-radar-admin: <RADAR_ADMIN_TOKEN>" \
-  "https://apt-radar-5gh.pages.dev/api/feedback?days=14&limit=100"
+  "https://naejipcut.kr/api/feedback?days=14&limit=100"
 ```
 
 - `days`: 최근 N일(기본 14, 1~90), `limit`: 최대 건수(기본 100, 1~500)

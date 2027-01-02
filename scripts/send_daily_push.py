@@ -32,7 +32,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 KST = timezone(timedelta(hours=9))
-DEFAULT_SITE_URL = "https://apt-radar-5gh.pages.dev"
+DEFAULT_SITE_URL = "https://naejipcut.kr"
 SEND_PATH = "/api/push/send"
 DATA_PREFIX = "window.FULL_ROWS="
 DATA_SUFFIX = ";if(window.onFullRowsLoaded)"

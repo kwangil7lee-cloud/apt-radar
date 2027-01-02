@@ -47,7 +47,8 @@ except Exception:  # pragma: no cover
 
 DIST = os.path.join(REPO_ROOT, "dist")
 AUTH_LIB = os.path.join(REPO_ROOT, "functions", "_lib", "auth.js")
-PRIMARY = "https://apt-radar-5gh.pages.dev"
+PRIMARY = "https://naejipcut.kr"
+LEGACY = "https://apt-radar-5gh.pages.dev"
 SECRET = "test-session-secret-0123456789abcdef0123456789"
 KAKAO_ID = "kakao-rest-api-key-1234"
 KAKAO_SECRET = "kakao-client-secret-5678"
@@ -722,6 +723,10 @@ class OAuthStartTest(unittest.TestCase):
         qs2 = urllib.parse.parse_qs(urllib.parse.urlparse(res2["location"]).query)
         self.assertEqual(qs2["redirect_uri"], [PRIMARY + "/api/auth/google/callback"])
         self.assertNotIn("evil", res2["location"])
+        # 전환 기간 옛 주소(apt-radar-5gh.pages.dev)도 허용 목록에 남아 그대로 동작한다
+        res_legacy = run_auth(ROUTES["kakao"][0][1], env=FULL_ENV, url=LEGACY + "/api/auth/kakao/start")
+        qs_legacy = urllib.parse.parse_qs(urllib.parse.urlparse(res_legacy["location"]).query)
+        self.assertEqual(qs_legacy["redirect_uri"], [LEGACY + "/api/auth/kakao/callback"])
         # 프리뷰 서브도메인은 그대로 허용, AUTH_ALLOWED_ORIGINS 추가 허용도 동작
         res3 = run_auth(ROUTES["kakao"][0][1], env=FULL_ENV, url="https://abc123.apt-radar-5gh.pages.dev/api/auth/kakao/start")
         qs3 = urllib.parse.parse_qs(urllib.parse.urlparse(res3["location"]).query)
