@@ -115,7 +115,7 @@ class RebrandCopyTest(unittest.TestCase):
 
     def test_internal_contracts_untouched(self):
         # 도메인·API 경로·KV 이름·테마 색은 그대로 (봇·이벤트 집계 연동 유지)
-        self.assertEqual(bs.SITE_BASE_URL, "https://apt-radar-5gh.pages.dev")
+        self.assertEqual(bs.SITE_BASE_URL, "https://naejipcut.kr")
         self.assertEqual(bs.PWA_THEME_COLOR, "#070B14")
         self.assertEqual(bs.TELEGRAM_URL, "https://t.me/jikno20_radar")
         self.assertIn('"/api/event"', self.source)

@@ -98,7 +98,7 @@ class ShareCpaFunnelStaticTest(unittest.TestCase):
         self.assertIn(".v2a-share-btn svg { width: 15px; height: 15px;", self.src)
 
     def test_verdict_share_text_and_url(self):
-        self.assertIn('var V2A_VERDICT_SHARE_URL = "https://apt-radar-5gh.pages.dev/?utm_source=share&utm_campaign=verdict";', self.app)
+        self.assertIn('var V2A_VERDICT_SHARE_URL = "https://naejipcut.kr/?utm_source=share&utm_campaign=verdict";', self.app)
         self.assertIn("function v2aVerdictSharePayload()", self.app)
         self.assertIn("function v2aShareVerdict(slot)", self.app)
         block = self.app[self.app.index("function v2aVerdictSharePayload() {"):self.app.index("function v2aShareVerdict(slot) {")]
@@ -128,7 +128,7 @@ class ShareCpaFunnelStaticTest(unittest.TestCase):
         fstart = self.app.index("function buildFlexShareText(r) {")
         fblock = self.app[fstart:self.app.index("function flexShareTaglineLine()", fstart)]
         self.assertEqual(fblock.count("flexShareTaglineLine()"), 2)
-        self.assertIn('var FLEX_SHARE_URL = "https://apt-radar-5gh.pages.dev/?utm_source=share&utm_campaign=max_card";', self.app)
+        self.assertIn('var FLEX_SHARE_URL = "https://naejipcut.kr/?utm_source=share&utm_campaign=max_card";', self.app)
         # 성적표 이미지 네이티브 공유에는 링크까지 붙인 문구를 보낸다
         self.assertIn('navigator.share({ files: [file], title: "내집컷 · 내 조건 등급표", text: buildFlexSharePayload(r, true) })', self.app)
 
@@ -206,7 +206,7 @@ class ShareCpaFunnelRuntimeTest(unittest.TestCase):
         ctx.eval(js[start:end])
         ctx.eval("var __p = v2aVerdictSharePayload();")
         payload = json.loads(ctx.eval("JSON.stringify(__p)"))
-        self.assertEqual(payload["url"], "https://apt-radar-5gh.pages.dev/?utm_source=share&utm_campaign=verdict")
+        self.assertEqual(payload["url"], "https://naejipcut.kr/?utm_source=share&utm_campaign=verdict")
         self.assertIn("utm_source=share", payload["url"])
         self.assertEqual(payload["text"].replace("8355곳", "8,355곳"), "내집컷 · 지금 내 월급으로 버틸 수 있는 집\n진짜 남는 돈 188만 원/월 · 월급 부담률 41%(주의) · 가능 단지 8,355곳\n" + TAGLINE)
         for banned in ("420", "2억", "현금", "연봉"):
@@ -369,7 +369,7 @@ class ShareCpaFunnelPlaywrightTest(unittest.TestCase):
                 self.assertEqual(len(copied), 1)
                 self.assertIn("진짜 남는 돈 ", copied[0])
                 self.assertIn(TAGLINE, copied[0])
-                self.assertIn("https://apt-radar-5gh.pages.dev/?utm_source=share&utm_campaign=verdict", copied[0])
+                self.assertIn("https://naejipcut.kr/?utm_source=share&utm_campaign=verdict", copied[0])
                 self.assertNotIn("현금", copied[0])
                 self.assertNotIn("연봉", copied[0])
 

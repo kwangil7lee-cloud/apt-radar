@@ -37,8 +37,8 @@ DIST = os.path.join(REPO_ROOT, "dist")
 EVENT_JS = os.path.join(REPO_ROOT, "functions", "api", "event.js")
 FLEX_MARK = "// ── 1단계 내 조건 등급표 카드 ──"
 FLEX_END_MARK = "function applyTypeToRow"
-SHARE_URL = "https://apt-radar-5gh.pages.dev/?utm_source=share&utm_campaign=max_card"
-FOOTER = "내집컷 apt-radar-5gh.pages.dev · 매일 08:30 업데이트"
+SHARE_URL = "https://naejipcut.kr/?utm_source=share&utm_campaign=max_card"
+FOOTER = "내집컷 naejipcut.kr · 매일 08:30 업데이트"
 KST = timezone(timedelta(hours=9))
 
 
@@ -266,7 +266,7 @@ class FlexShareStaticTest(unittest.TestCase):
     def test_app_js_matches_dist_and_share_logic_present(self):
         self.assertEqual(self.app, bs.APP_JS_CODE)
         for needle in [
-            "var FLEX_SHARE_URL = \"https://apt-radar-5gh.pages.dev/?utm_source=share&utm_campaign=max_card\";",
+            "var FLEX_SHARE_URL = \"https://naejipcut.kr/?utm_source=share&utm_campaign=max_card\";",
             "var FLEX_NEXT_TARGET = { D: 60, C: 35, B: 15, A: 5 };",
             "var FLEX_CANVAS_W = 1080;",
             "var FLEX_CANVAS_H = 1350;",

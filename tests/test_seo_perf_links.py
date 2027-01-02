@@ -126,7 +126,7 @@ class LandingPageTest(unittest.TestCase):
         og_alt = re.search(r'<meta property="og:image:alt" content="(.*?)">', html).group(1)
         tw_card = re.search(r'<meta name="twitter:card" content="(.*?)">', html).group(1)
         canonical = re.search(r'<link rel="canonical" href="(.*?)">', html).group(1)
-        self.assertEqual(canonical, "https://apt-radar-5gh.pages.dev/list/seoul-3eok")
+        self.assertEqual(canonical, "https://naejipcut.kr/list/seoul-3eok")
         self.assertEqual(og_title, title)
         self.assertEqual(og_desc, desc)
         self.assertIn("서울", title)
@@ -136,7 +136,7 @@ class LandingPageTest(unittest.TestCase):
         self.assertIn("서울", desc)
         self.assertIn("3억", desc)
         self.assertIn("175", desc)
-        self.assertEqual(og_img, "https://apt-radar-5gh.pages.dev/og/list-cover.png")
+        self.assertEqual(og_img, "https://naejipcut.kr/og/list-cover.png")
         self.assertIn("서울 3억", og_alt)
         self.assertEqual(tw_card, "summary_large_image")
         self.assertIn('name="robots" content="index,follow,max-image-preview:large"', html)
@@ -211,7 +211,7 @@ class LandingPageTest(unittest.TestCase):
 
     def test_sitemap_has_all_landing_and_detail_urls(self):
         for slug in self.slugs:
-            self.assertIn(f"<loc>https://apt-radar-5gh.pages.dev/list/{slug}</loc>", self.sitemap)
+            self.assertIn(f"<loc>https://naejipcut.kr/list/{slug}</loc>", self.sitemap)
         self.assertEqual(self.sitemap.count("<url>"), 15001 + len(self.slugs))  # 홈 + 상세 15,000 + 랜딩 29
         self.assertNotIn("/compare/", self.sitemap)  # 공유 미리보기 페이지는 noindex·sitemap 제외
 
@@ -556,9 +556,9 @@ class CompareSharePreviewTest(unittest.TestCase):
         self.assertEqual(og_title, "내집컷 S등급 도전장 · 서울 실거주")
         self.assertIn("서울 실거주", og_desc)
         self.assertIn("S등급", og_desc)
-        self.assertEqual(og_img, "https://apt-radar-5gh.pages.dev/og/compare-s.png")
+        self.assertEqual(og_img, "https://naejipcut.kr/og/compare-s.png")
         self.assertIn("S등급 조건 비교 카드", og_alt)
-        self.assertEqual(canonical, "https://apt-radar-5gh.pages.dev/compare/seoul-live-s")
+        self.assertEqual(canonical, "https://naejipcut.kr/compare/seoul-live-s")
         self.assertIn('name="twitter:card" content="summary_large_image"', html)
         self.assertIn('name="robots" content="noindex,follow"', html)
         # 브라우저에서는 공유 링크의 쿼리(utm 포함)를 그대로 들고 메인 앱으로 이동
@@ -568,7 +568,7 @@ class CompareSharePreviewTest(unittest.TestCase):
             base_html = f.read()
         self.assertIn("서울 실거주 조건 비교 · 내집컷 등급 대결", base_html)
         self.assertEqual(re.search(r'<meta property="og:image" content="(.*?)">', base_html).group(1),
-                         "https://apt-radar-5gh.pages.dev/og/compare-default.png")
+                         "https://naejipcut.kr/og/compare-default.png")
 
     def test_compare_link_builder_points_to_static_condition_grade_page(self):
         app = bs.APP_JS_CODE

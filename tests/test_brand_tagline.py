@@ -50,7 +50,7 @@ GOLD_HEX = "#EBCB93"          # 히어로 강조색(.v2a-hl em) = CSS 변수 --v
 GOLD_RGB = "rgb(235, 203, 147)"
 CARD_GOLD_HEX = "#E2C799"     # 공유 성적표 Canvas 푸터 뒷구절
 OLD_TAGLINE_FRAGMENT = "숨 쉬고 버티는"
-FOOTER = "내집컷 apt-radar-5gh.pages.dev · 매일 08:30 업데이트"
+FOOTER = "내집컷 naejipcut.kr · 매일 08:30 업데이트"
 SAVED = {
     "v": 2,
     "cond": {"mode": "LIVE", "reg": "ALL", "cash": 20000, "inc": 10000, "houses": 1, "first": 0, "hh300": 1, "goal": "MAX"},
