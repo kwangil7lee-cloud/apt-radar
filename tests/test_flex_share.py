@@ -283,7 +283,7 @@ class FlexShareStaticTest(unittest.TestCase):
             "flexTrack(\"flex_copy\", { grade: r.grade, mode: withLink ? \"link\" : \"text\" });",
             "flexTrack(\"flex_share\", { grade: grade, mode: \"download\" });",
             "flexTrack(\"flex_share\", { grade: grade, mode: \"native\" });",
-            "navigator.share({ files: [file], title: \"내집컷 · 내 조건 등급표\", text: buildFlexShareText(r) })",
+            "navigator.share({ files: [file], title: \"내집컷 · 내 조건 등급표\", text: buildFlexSharePayload(r, true) })",
             "cv.toDataURL(\"image/png\")",
             "flexSyncShareBar(true);",
             "flexSyncShareBar(false);",
@@ -347,7 +347,7 @@ class FlexShareTextTest(unittest.TestCase):
             rows_d.append(mk_row("HI%02d" % i, "LOCAL", "중구", 100000 + i * 1000, req=90000, jr=60))
         res_d = self._report(rows_d, 10000)
         self.assertEqual(res_d["r"]["grade"], "D")
-        self.assertEqual(res_d["text"], "지금 내 컷은 전국 단지 중 5% 선택 가능.\n다음 목표는 상위 60% 가격대.")
+        self.assertEqual(res_d["text"], "지금 내 컷은 전국 단지 중 5% 선택 가능.\n다음 목표는 상위 60% 가격대.\n대출이 되는 집보다, 매달 마음이 편한 집.")
 
         # C: 서울 10곳 + 경기 10곳, 현금 3억 → 전국 60% 선택 가능, 도달 40% → C
         rows_c = []
@@ -357,7 +357,7 @@ class FlexShareTextTest(unittest.TestCase):
             rows_c.append(mk_row("M%02d" % i, "METRO", "부천시 원미구", 50000 + i * 5000, req=(50000 + i * 5000) // 2, jr=60))
         res_c = self._report(rows_c, 30000)
         self.assertEqual(res_c["r"]["grade"], "C")
-        self.assertEqual(res_c["text"], "지금 내 컷은 전국 단지 중 60% 선택 가능.\n다음 목표는 상위 35% 가격대.")
+        self.assertEqual(res_c["text"], "지금 내 컷은 전국 단지 중 60% 선택 가능.\n다음 목표는 상위 35% 가격대.\n대출이 되는 집보다, 매달 마음이 편한 집.")
 
     def test_regional_scope_uses_region_selection_rate(self):
         rows = []
@@ -368,19 +368,19 @@ class FlexShareTextTest(unittest.TestCase):
         res = self._report(rows, 30000, reg="METRO")
         self.assertEqual(res["r"]["grade"], "C")
         self.assertEqual(res["r"]["scopePct"], 20)
-        self.assertEqual(res["text"], "지금 내 컷은 경기·인천 단지 중 20% 선택 가능.\n다음 목표는 상위 35% 가격대.")
+        self.assertEqual(res["text"], "지금 내 컷은 경기·인천 단지 중 20% 선택 가능.\n다음 목표는 상위 35% 가격대.\n대출이 되는 집보다, 매달 마음이 편한 집.")
 
     def test_s_a_b_use_plain_message_and_link_option(self):
         rows = [mk_row("R%03d" % i, "SEOUL", "구로구", i * 1000, req=i * 1000) for i in range(1, 101)]
         res_s = self._report(rows, 100000)
         self.assertEqual(res_s["r"]["grade"], "S")
-        self.assertEqual(res_s["text"], "내집컷 등급 S · 최상위 컷\n상위 1% 이내 가격대까지 도달 · 전국 단지 중 100% 선택 가능.")
+        self.assertEqual(res_s["text"], "내집컷 등급 S · 최상위 컷\n상위 1% 이내 가격대까지 도달 · 전국 단지 중 100% 선택 가능.\n대출이 되는 집보다, 매달 마음이 편한 집.")
         res_a = self._report(rows, 94000)
         self.assertEqual(res_a["r"]["grade"], "A")
-        self.assertEqual(res_a["text"], "내집컷 등급 A · 상위 티어\n상위 6% 가격대까지 도달 · 전국 단지 중 94% 선택 가능.")
+        self.assertEqual(res_a["text"], "내집컷 등급 A · 상위 티어\n상위 6% 가격대까지 도달 · 전국 단지 중 94% 선택 가능.\n대출이 되는 집보다, 매달 마음이 편한 집.")
         res_b = self._report(rows, 84000)
         self.assertEqual(res_b["r"]["grade"], "B")
-        self.assertEqual(res_b["text"], "내집컷 등급 B · 탄탄한 선택권\n상위 16% 가격대까지 도달 · 전국 단지 중 84% 선택 가능.")
+        self.assertEqual(res_b["text"], "내집컷 등급 B · 탄탄한 선택권\n상위 16% 가격대까지 도달 · 전국 단지 중 84% 선택 가능.\n대출이 되는 집보다, 매달 마음이 편한 집.")
         # 링크 포함 옵션은 utm_source=share&utm_campaign=max_card 주소를 그대로 붙인다
         self.assertEqual(res_a["withLink"], res_a["text"] + "\n" + SHARE_URL)
         self.assertIn("?utm_source=share&utm_campaign=max_card", res_a["withLink"])
@@ -578,7 +578,7 @@ class FlexCanvasAndShareBehaviorTest(unittest.TestCase):
         '''
         res = _run_js(body)
         self.assertEqual(len(res["textCopied"]), 1)
-        self.assertEqual(res["textCopied"][0], "내집컷 등급 B · 탄탄한 선택권\n상위 30% 가격대까지 도달 · 경기·인천 단지 중 70% 선택 가능.")
+        self.assertEqual(res["textCopied"][0], "내집컷 등급 B · 탄탄한 선택권\n상위 30% 가격대까지 도달 · 경기·인천 단지 중 70% 선택 가능.\n대출이 되는 집보다, 매달 마음이 편한 집.")
         self.assertEqual(res["trackedText"], [["share_click", {"slot": "flex_report", "kind": "copy_text"}], ["flex_copy", {"grade": "B", "mode": "text"}]])
         self.assertEqual(res["linkCopied"][1], res["textCopied"][0] + "\n" + SHARE_URL)
         self.assertEqual(res["trackedLink"][-1], ["flex_copy", {"grade": "B", "mode": "link"}])

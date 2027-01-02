@@ -4970,6 +4970,9 @@ function buildConditionLinkForCond(cond, opts) {
   params.set("hh300", cond.hh300 ? "1" : "0");
   if (cond.net > 0) params.set("net", String(cond.net));
   if (opts && opts.q) params.set("q", String(opts.q));
+  // 2027-01-02: 조건 링크 공유도 utm_source=share 로 유입 출처를 남긴다(전에는 share 유입이 direct 로 잡혔다)
+  params.set("utm_source", "share");
+  params.set("utm_campaign", (opts && opts.campaign) ? String(opts.campaign) : "condition_link");
   return base + "?" + params.toString();
 }
 
@@ -7345,9 +7348,14 @@ function buildFlexShareText(r) {
   var scopeLine = (r.scopeLabel || "전국") + " 단지 중 " + flexPctText(flexScopePct(r)) + " 선택 가능";
   if (r.grade === "D" || r.grade === "C") {
     var target = FLEX_NEXT_TARGET[r.grade];
-    return "지금 내 컷은 " + scopeLine + ".\n다음 목표는 상위 " + target + "% 가격대.";
+    return "지금 내 컷은 " + scopeLine + ".\n다음 목표는 상위 " + target + "% 가격대." + flexShareTaglineLine();
   }
-  return "내집컷 등급 " + r.grade + " · " + r.title + "\n상위 " + r.reachEm + " 가격대까지 도달 · " + scopeLine + ".";
+  return "내집컷 등급 " + r.grade + " · " + r.title + "\n상위 " + r.reachEm + " 가격대까지 도달 · " + scopeLine + "." + flexShareTaglineLine();
+}
+// 2027-01-02: 공유 문구 끝에 브랜드 한 줄(대출이 되는 집보다, 매달 마음이 편한 집.)을 붙인다 — 호갱노노·아실과 다른 내집컷의 한 줄
+function flexShareTaglineLine() {
+  var tag = (typeof FLEX_CARD_TAGLINE !== "undefined" && FLEX_CARD_TAGLINE) ? String(FLEX_CARD_TAGLINE) : "대출이 되는 집보다, 매달 마음이 편한 집.";
+  return "\n" + tag;
 }
 function buildFlexSharePayload(r, withLink) {
   var text = buildFlexShareText(r);
@@ -7958,7 +7966,7 @@ function shareFlexReport() {
     }
     var pd;
     try {
-      pd = navigator.share({ files: [file], title: "내집컷 · 내 조건 등급표", text: buildFlexShareText(r) });
+      pd = navigator.share({ files: [file], title: "내집컷 · 내 조건 등급표", text: buildFlexSharePayload(r, true) });
     } catch (errSync) {
       fallback();
       return;
@@ -8698,12 +8706,33 @@ function toggleSheetImjang() {
 }
 // 생활 제휴 컴팩트 배너(계약 전 이사 견적 미리 확인 · 결과 시트 하단·내집 분석 갈아타기 아래) 클릭 기록 — 업체·자리·캠페인 태그만 보낸다(연봉·현금·지역·단지명 금지)
 // 2026-12-29~2027-01-03 2주 테스트 때의 자리(07 임장 준비팩 아래) 그대로 slot="imjang_below"로 집계한다(2026-12-30 상단 이동 때만 top_banner였고 2026-12-31 하단으로 되돌림)
+// 2027-01-02: 결과 하단 맥락형 배치 추가 — 버틸 수 있는 집 결과 아래 survive_below · 청약 상세 아래 apply_below (허용 자리 외 값은 기존 imjang_below로)
 function trackCpaClick(slot) {
   try {
     if (!window.radarTrack) return;
-    // 결과 시트 하단(07 임장 준비팩 아래)은 slot=imjang_below, 내집 분석 갈아타기 아래는 slot=myhome_tradeup_below
-    if (slot === "myhome_tradeup_below") window.radarTrack("cpa_click", { partner: "modooisa", slot: "myhome_tradeup_below", campaign: "naejipcut_cpa_2wk" });
-    else window.radarTrack("cpa_click", { partner: "modooisa", slot: "imjang_below", campaign: "naejipcut_cpa_2wk" });
+    var known = { myhome_tradeup_below: 1, survive_below: 1, apply_below: 1 };
+    var s = (slot && known[slot]) ? slot : "imjang_below";
+    window.radarTrack("cpa_click", { partner: "modooisa", slot: s, campaign: "naejipcut_cpa_2wk" });
+  } catch (e) {}
+}
+// 고정 제휴 배너(#shCpaBox)를 ids 없이 복제해 다른 결과 화면 하단에 붙인다 — 링크·공정위 문구·개인정보 미전달 한 줄은 원본 그대로, 제목만 자리 맥락에 맞춘다
+function v2aCpaInject(hostId, slot, title) {
+  try {
+    var host = document.getElementById(hostId);
+    var src = document.getElementById("shCpaBox");
+    if (!host || !src) return;
+    host.innerHTML = "";
+    var clone = src.cloneNode(true);
+    clone.removeAttribute("id");
+    var withId = clone.querySelectorAll ? clone.querySelectorAll("[id]") : [];
+    for (var i = 0; i < withId.length; i++) withId[i].removeAttribute("id");
+    var lnk = clone.querySelector ? clone.querySelector("a.sh-cpa-banner") : null;
+    if (lnk) lnk.setAttribute("onclick", "trackCpaClick('" + slot + "')");
+    if (title) {
+      var tt = clone.querySelector ? clone.querySelector(".sh-cpa-btitle") : null;
+      if (tt) tt.textContent = title;
+    }
+    host.appendChild(clone);
   } catch (e) {}
 }
 
@@ -9835,10 +9864,13 @@ function v2aRenderSurvive() {
     // 앵커링 대비(판정 요약): 은행 최대 한도 vs 월급이 편한 안전 컷 — 저장 조건·현재 조건 모두 같은 SSOT 공식
     var svAnc = null; try { svAnc = v2aAnchorFor(cond, netMan); } catch (eAnc) { svAnc = null; }
     if (svAnc) out.push('<div class="v2a-anchor v2a-anchor-sv" role="group" aria-label="' + v2aEsc(v2aAnchorAria(svAnc)) + '" title="' + v2aEsc(V2A_ANCHOR_TITLE) + '">' + v2aAnchorInner(svAnc) + '</div>');
+    out.push(v2aShareBtnHtml("v2aSvShareBtn", "survive_verdict", "내 생존 등급 공유"));
   }
   out.push('<div class="v2a-pnote">' + v2aEsc(d.note) + '</div>');
   out.push('</div>');
   if (d.cnt > 0 && d.topRow) {
+    // 2027-01-02: 결과 요약 카드 바로 아래 맥락형 제휴 배너 자리(눈에 보이는 첫 결과 하단)
+    if (hasNet) out.push('<div class="v2a-cpa-host" id="v2aSvCpaHost"></div>');
     if (hasNet) {
       out.push('<div class="v2a-chiprow" id="v2aSvChips" role="group" aria-label="3단 상태 필터">');
       out.push('<button type="button" class="v2a-chip' + (V2A_SURVIVE_BAND === "ALL" ? " on" : "") + '" onclick="v2aSurviveBand(\'ALL\')">전체 <b>' + sd.counts.all.toLocaleString() + '</b></button>');
@@ -9860,6 +9892,75 @@ function v2aRenderSurvive() {
     if (list.length > lim) out.push('<button type="button" class="v2a-more" onclick="v2aMore(\'survive\')">더 보기 (' + (list.length - lim).toLocaleString() + '곳 남음)</button>');
   }
   el.innerHTML = out.join("");
+  try { if (hasNet && d.cnt > 0 && d.topRow && typeof v2aCpaInject === "function") v2aCpaInject("v2aSvCpaHost", "survive_below", "후보 집 골랐다면, 계약 전 이사 견적 미리 확인 →"); } catch (eCpa) {}
+}
+/* ── 결과 순간 공유 CTA (2027-01-02) ──
+   입력 완료 직후 홈 대시보드(#v2aHomeShareBtn)와 [버틸 수 있는 집] 결과(#v2aSvShareBtn)에서
+   바로 공유할 수 있게 한다. 문구는 화면에 보이는 실계산값(진짜 남는 돈·부담률·가능 단지)과
+   브랜드 한 줄, 그리고 utm_source=share 링크만 담는다(현금·연봉 금액은 넣지 않는다). */
+var V2A_VERDICT_SHARE_URL = "https://apt-radar-5gh.pages.dev/?utm_source=share&utm_campaign=verdict";
+var V2A_ICO_SHARE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="17.5" cy="5.5" r="2.4"/><circle cx="6.5" cy="12" r="2.4"/><circle cx="17.5" cy="18.5" r="2.4"/><path d="m8.6 10.8 6.8-4M8.6 13.2l6.8 4"/></svg>';
+function v2aShareTagline() {
+  return (typeof FLEX_CARD_TAGLINE !== "undefined" && FLEX_CARD_TAGLINE) ? String(FLEX_CARD_TAGLINE) : "대출이 되는 집보다, 매달 마음이 편한 집.";
+}
+function v2aVerdictSharePayload() {
+  var cond = null;
+  try { cond = v2aViewCond(); } catch (e0) { cond = null; }
+  if (!cond) return null;
+  var d = null;
+  try { d = v2aReturningData({ cond: cond }); } catch (e1) { d = null; }
+  if (!d) return null;
+  var line = "";
+  if (d.cnt > 0 && d.topRow) {
+    var parts = [];
+    if (d.netMan > 0) {
+      var remTxt = (d.remain < 0 ? "−" : "") + Math.abs(d.remain).toLocaleString();
+      parts.push("진짜 남는 돈 " + remTxt + "만 원/월");
+      parts.push("월급 부담률 " + d.pct + "%(" + d.verdict.txt + ")");
+    } else {
+      parts.push("최고 도달가 " + fmtEok(d.topSale));
+    }
+    parts.push("가능 단지 " + d.cnt.toLocaleString() + "곳");
+    line = parts.join(" · ");
+  }
+  var text = "내집컷 · 지금 내 월급으로 버틸 수 있는 집";
+  if (line) text += "\n" + line;
+  text += "\n" + v2aShareTagline();
+  return { title: "내집컷 · 내 월급으로 버틸 수 있는 집", text: text, url: V2A_VERDICT_SHARE_URL };
+}
+function v2aCopySharePayload(payload, toastMsg) {
+  var full = payload.text + "\n" + payload.url;
+  var handle = function(ok) {
+    try { if (typeof showAppToast === "function") showAppToast(ok ? (toastMsg || "공유 문구와 링크를 복사했어요") : "문구를 복사하지 못했어요"); } catch (e) {}
+  };
+  var pr = copyTextToClipboard(full);
+  if (pr && typeof pr.then === "function") pr.then(handle); else handle(true);
+}
+function v2aShareVerdict(slot) {
+  try {
+    var payload = v2aVerdictSharePayload();
+    if (!payload) { try { if (typeof showAppToast === "function") showAppToast("공유할 판정을 준비 중이에요"); } catch (e0) {} return; }
+    var useNative = (typeof navigator !== "undefined" && typeof navigator.share === "function");
+    if (typeof trackShareClick === "function") trackShareClick(slot || "home_verdict", useNative ? "native" : "copy_link");
+    if (useNative) {
+      var pd;
+      try { pd = navigator.share({ title: payload.title, text: payload.text, url: payload.url }); } catch (e1) { pd = null; }
+      if (pd && typeof pd.then === "function") {
+        pd.then(function() {}).catch(function(err) {
+          if (err && (err.name === "AbortError" || err.name === "NotAllowedError")) return;
+          v2aCopySharePayload(payload);
+        });
+        return;
+      }
+      if (pd) return;
+    }
+    v2aCopySharePayload(payload);
+  } catch (err) {
+    try { if (typeof showAppToast === "function") showAppToast("공유하지 못했어요. 잠시 후 다시 시도해 주세요"); } catch (e2) {}
+  }
+}
+function v2aShareBtnHtml(id, slot, label) {
+  return '<button type="button" class="v2a-share-btn" id="' + id + '" onclick="v2aShareVerdict(\'' + slot + '\')">' + V2A_ICO_SHARE + '<span>' + label + '</span></button>';
 }
 function v2aRenderView(view) {
   if (view === "buy") v2aRenderBuy();
@@ -11618,6 +11719,8 @@ function v2aApplySheetHtml(it, today) {
   out.push('<button type="button" class="v2a-ap-btn v2a-ap-btn-judge" onclick="v2aApplyJudge()">내 조건 10초 판정</button>');
   out.push('</div>');
   out.push('<div class="v2a-apm-note">분양가·일정은 청약홈 공고 원문이 기준이에요. 최종 확인은 모집공고 원문에서 해 주세요.</div>');
+  // 2027-01-02: 청약 상세 아래 맥락형 제휴 배너 자리(공고 확인 다음, 입주 준비 동선의 이사 견적)
+  out.push('<div class="v2a-cpa-host" id="v2aApplyCpaHost"></div>');
   return out.join("");
 }
 function v2aApplyOpenDetail(id) {
@@ -11626,6 +11729,7 @@ function v2aApplyOpenDetail(id) {
   V2A_APPLY_DETAIL = String(id);
   var bd = document.getElementById("v2aApplySheetBody");
   if (bd) bd.innerHTML = v2aApplySheetHtml(it, v2aApplyTodayStr());
+  try { if (typeof v2aCpaInject === "function") v2aCpaInject("v2aApplyCpaHost", "apply_below", "청약 당첨 후 입주 준비, 이사 견적 미리 확인 →"); } catch (eCpa) {}
   var el = document.getElementById("v2aApplyModal");
   if (el) el.hidden = false;
   try { if (document.body && document.body.classList) document.body.classList.add("v2a-apm-open"); } catch (e) {}
@@ -13038,7 +13142,7 @@ function v2aRankPctText(rank, n) {
 }
 function v2aRankGroupCity(grp) { return V2A_RANK_GROUP_CITY[String(grp || "")] || ""; }
 function v2aRankGroupLabel(grp) { return V2A_RANK_GROUP_LABEL[String(grp || "")] || ""; }
-function v2aRankShareUrl(cid) { return V2A_RANK_BASE + "?rank=" + encodeURIComponent(String(cid)) + (V2A_RANK_EX_PRE ? "&ex_pre=1" : ""); }
+function v2aRankShareUrl(cid) { return V2A_RANK_BASE + "?rank=" + encodeURIComponent(String(cid)) + (V2A_RANK_EX_PRE ? "&ex_pre=1" : "") + "&utm_source=share&utm_campaign=rank_card"; }
 
 /* 전용 평당가(만 원/전용평) — 단지 타입(r[28]: [전용㎡, 평형, 매매시세, 전세시세, 최근실거래일, 최근실거래가]) 중
    전용㎡>0·매매시세>0인 유효 타입들의 (매매시세 / 전용㎡ × 3.3058) 평균. 반올림 전 실수로 비교한다.
@@ -13413,7 +13517,8 @@ function v2aRankSaveImage() {
 }
 function v2aRankShareText(R, link) {
   return R.name + " · " + (R.sgg || "") + " " + R.gu.n.toLocaleString() + "개 단지 중 " + R.gu.rank.toLocaleString() + "위 (상위 " + v2aRankPctText(R.gu.rank, R.gu.n) + (R.exPre ? " · 분양권 제외" : "") + ")\n" +
-    "전국 " + R.nat.n.toLocaleString() + "개 단지 중 " + R.nat.rank.toLocaleString() + "위 · 내집컷 내집 순위\n" + link;
+    "전국 " + R.nat.n.toLocaleString() + "개 단지 중 " + R.nat.rank.toLocaleString() + "위 · 내집컷 내집 순위\n" +
+    ((typeof FLEX_CARD_TAGLINE !== "undefined" && FLEX_CARD_TAGLINE) ? (FLEX_CARD_TAGLINE + "\n") : "") + link;
 }
 function v2aRankShareLink() {
   try {
@@ -14714,6 +14819,38 @@ function v2aMhPatch() {
   }
 }
 
+function v2aCopyRankShareText(text) {
+  var handle = function(ok) { try { showAppToast(ok ? "우리집 등수 문구와 링크를 복사했어요" : "문구를 복사하지 못했어요"); } catch (e) {} };
+  var pr = copyTextToClipboard(text);
+  if (pr && typeof pr.then === "function") pr.then(handle); else handle(true);
+}
+// 2027-01-02: 내집 분석 첫 번째 집의 순위를 [우리집 등수 카드 공유]로 바로 보낸다(share_click slot myhome_rank)
+function v2aMhShareRank() {
+  try {
+    var data = v2aMhLoad();
+    if (!data || !data.homes.length) return;
+    var R = null;
+    try { R = v2aRankCompute(data.homes[0].cid); } catch (e0) { R = null; }
+    if (!R) { try { showAppToast("순위 정보를 찾지 못했어요"); } catch (e1) {} return; }
+    var link = v2aRankShareUrl(R.cid);
+    var text = v2aRankShareText(R, link);
+    var useNative = (typeof navigator !== "undefined" && typeof navigator.share === "function");
+    if (typeof trackShareClick === "function") trackShareClick("myhome_rank", useNative ? "native" : "copy_link");
+    if (useNative) {
+      var pd;
+      try { pd = navigator.share({ title: "내집컷 · " + R.name + " 내집 순위", text: text, url: link }); } catch (e2) { pd = null; }
+      if (pd && typeof pd.then === "function") {
+        pd.then(function() {}).catch(function(err) {
+          if (err && (err.name === "AbortError" || err.name === "NotAllowedError")) return;
+          v2aCopyRankShareText(text);
+        });
+        return;
+      }
+      if (pd) return;
+    }
+    v2aCopyRankShareText(text);
+  } catch (err) { try { showAppToast("등수 카드를 공유하지 못했어요"); } catch (e3) {} }
+}
 function v2aMhCloneCpa() {
   var host = document.getElementById("mhCpaHost");
   var src = document.getElementById("shCpaBox");
@@ -14726,6 +14863,9 @@ function v2aMhCloneCpa() {
   // 복제 배너는 별도 자리(slot)로 집계한다 — 결과 시트 하단(imjang_below)과 구분
   var lnk = clone.querySelector ? clone.querySelector("a.sh-cpa-banner") : null;
   if (lnk) lnk.setAttribute("onclick", "trackCpaClick('myhome_tradeup_below')");
+  // 2027-01-02: 이 자리 맥락에 맞는 제목으로만 바꿔 단다(링크·공정위 문구·미전달 한 줄은 원본 그대로)
+  var tt = clone.querySelector ? clone.querySelector(".sh-cpa-btitle") : null;
+  if (tt) tt.textContent = "갈아탈 집 정했다면, 계약 전 이사 견적 미리 확인 →";
   host.appendChild(clone);
 }
 
@@ -14770,6 +14910,7 @@ function v2aMhRender() {
   h.push('<div class="on"><span>순자산</span><b data-mh-hero="net">' + v2aEsc(v2aMhEok(netWorth)) + '</b></div>');
   h.push('</div>');
   h.push('<p class="mh-hero-note">' + (n > 1 ? '2채 이상은 합계로 보여드려요. ' : '') + 'KB 매매 시세는 저장한 평형 기준 · 실거래 합계는 최근 실거래가 있는 집만 더했어요.</p>');
+  h.push('<button type="button" class="v2a-share-btn mh-share-btn" id="mhShareRankBtn" onclick="v2aMhShareRank()">' + V2A_ICO_SHARE + '<span>우리집 등수 카드 공유</span></button>');
   h.push('</section>');
   for (i = 0; i < list.length; i++) h.push(v2aMhHomeHtml(list[i]));
   h.push(v2aMhCalcHtml(list, data));
@@ -15351,6 +15492,8 @@ def build_v2a_home_html(n_items, t, v2a_seo_links=None):
 
     <!-- ② 저장 후 재방문(jikno_saved_condition 있음): 내 기준 판정 대시보드 — 수치는 JS가 실데이터로 계산해 채운다 -->
     <section class="v2a-hero v2a-hero-return" aria-label="저장한 조건 재방문 판정">
+      <!-- 2027-01-02: 입력 완료 직후 결과(생존 판정)를 바로 공유하는 칩 — 절대 배치라 홈 한 화면 높이를 키우지 않는다(share_click slot home_verdict) -->
+      <button type="button" class="v2a-hero-share" id="v2aHomeShareBtn" onclick="v2aShareVerdict('home_verdict')" aria-label="내 생존 등급 공유"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="17.5" cy="5.5" r="2.4"/><circle cx="6.5" cy="12" r="2.4"/><circle cx="17.5" cy="18.5" r="2.4"/><path d="m8.6 10.8 6.8-4M8.6 13.2l6.8 4"/></svg><span>공유</span></button>
       <div class="v2a-kick"><span class="v2a-live" aria-hidden="true"></span><span id="v2aUpdTxt">내 조건 기준 · 실데이터 갱신</span><span class="v2a-saved-tag" aria-label="내 조건 저장됨 · 매일 08:30 실거래 변동 반영">저장됨</span></div>
       <h2 class="v2a-hl"><span class="v2a-hsub" id="v2aCondLine">저장한 내 조건</span>지금 <em>버틸 수 있는 집</em></h2>
 
@@ -15968,6 +16111,21 @@ V2A_CSS = r'''
   .v2a-cta-sub { margin-top: 2px; text-align: center; font-size: 11px; font-weight: 600; letter-spacing: 0.1px; color: #93A4BA; }
   .v2a-cta-sub i { font-style: normal; color: rgba(216, 184, 120, .75); margin: 0 5px; }
   .v2a-cta-sub b { font-weight: 800; color: #EBCB93; }
+  /* 2027-01-02: 홈 재방문 히어로 우상단 공유 칩 — 절대 배치(문서 높이·히어로 높이를 키우지 않음) */
+  .v2a-hero-share { position: absolute; top: 13px; right: 16px; z-index: 2; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px 0 8px; border-radius: 999px;
+    border: 1px solid rgba(216, 184, 120, .44); background: rgba(255, 255, 255, .07); color: #F0D9A8;
+    font-family: inherit; font-size: 11.5px; font-weight: 800; letter-spacing: -0.1px; line-height: 1; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .v2a-hero-share:active { background: rgba(255, 255, 255, .13); }
+  .v2a-hero-share svg { width: 13px; height: 13px; display: block; flex: 0 0 auto; }
+  /* 2027-01-02: 결과 순간 공유 CTA — 결과 요약 카드 안 조용한 보조 버튼(다크 히어로 안에서 골드 헤어라인) */
+  .v2a-share-btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 40px; margin-top: 8px; border-radius: 13px;
+    border: 1px solid rgba(216, 184, 120, .44); background: rgba(255, 255, 255, .05); color: #F0D9A8;
+    font-family: inherit; font-size: 13px; font-weight: 800; letter-spacing: -0.25px; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .v2a-share-btn:active { transform: scale(0.985); background: rgba(255, 255, 255, .09); }
+  .v2a-share-btn svg { width: 15px; height: 15px; display: block; flex: 0 0 auto; }
+  /* 2027-01-02: 결과 하단 맥락형 제휴 배너 자리(버틸 수 있는 집 · 청약 상세) — 배너 자체 스타일은 .sh-cpa-* 재사용 */
+  .v2a-cpa-host { margin: 12px 0 0; }
+  .v2a-cpa-host .sh-cpa-wrap { margin: 0; }
 
   /* ── 브랜드 한 줄: 히어로 카드 맨 아래 조용한 서명 (강조 박스·테두리 없음) ── */
   .v2a-tagline { flex: 0 0 auto; margin: 4px 0 0; text-align: center; font-size: 11.5px; font-weight: 600; letter-spacing: -0.15px; line-height: 1.42;
